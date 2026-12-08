@@ -66,7 +66,8 @@ backup the installer makes.
    `tests/update-checks.sh` (as a normal user: in WSL as `nobody`, see tests/README.md); the rest,
    and which to run for which change: [tests/README.md](../tests/README.md). GitHub runs the unit
    tests, `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
-   (`test-guard.sh`) and a syntax check of every script on each push and pull request
+   (`test-guard.sh`), a syntax check of every script, ShellCheck at error level on every shell
+   script and the installer's scripts parsed by `busybox sh` on each push and pull request
    (`.github/workflows/checks.yml`).
 4. **Look at the UI on the PC**: `bash dev/ui-sandbox.sh` (Git Bash) serves the mixer's UI with the
    mod at http://127.0.0.1/ (the first start copies `/srv` from the mount). Always stop it with

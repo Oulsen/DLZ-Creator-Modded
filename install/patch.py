@@ -10,8 +10,10 @@ Usage: patch.py app <app.js>
                                                    eMMC before its accept screen)
 
 The first run keeps the original as <file>.orig; every run patches from that original, so it can
-be re-run after changing the patches. Each anchor must occur exactly once in the original,
-otherwise nothing is written (a different firmware build needs its anchors checked). Our own code
+be re-run after changing the patches. The patches are applied in order, each to the text the ones
+before it left, so an anchor may chain onto an earlier patch's replacement (it is then counted in
+that text, not in the original). Each anchor must occur exactly once there (or the number of times
+the patch names), otherwise nothing is written (a different firmware build needs its anchors checked). Our own code
 is appended afterwards: app-mod/dlzmod.js (with the mod version and its CHANGELOG.md section stamped in),
 server-mod/dlzmod-server.js or graph-mod/dlzmod-graph.js, the latter on both models' graphs.
 

@@ -1,6 +1,8 @@
 // DLZ Creator Modded additions to Mackie's /srv/app.js, appended by install/patch.py.
-// Only function declarations here: they are hoisted, so the patched Mackie code can call them
-// even when the UI is built before this part of the script has run.
+// Functions are declarations: they are hoisted, so the patched Mackie code can call them even when
+// the UI is built before this part of the script has run. The top-level var/const/let further down
+// (constants, the mod's own state) are for the mod's own functions only: a const or let is not usable
+// before its line has run, so a patch in patch.py must not use one (tests/hooks.js checks).
 
 // the mod's own colour, where the owner chose none (#21)
 function DLZMOD_yellow() {

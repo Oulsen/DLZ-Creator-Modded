@@ -10,6 +10,7 @@
 # - the patched app.js carries the version's CHANGELOG.md section (What's New after an update, #224)
 # - the Time tab's zones (#9, DLZMOD_zoneList) are in the mixer's tzdata, and each row's offset is the
 #   zone's winter offset (standard time: the lower of January's and July's, by the mixer's node)
+# - every Mackie class, helper and lang key the app mod uses exists in the stock app.js (tests/names-check.js)
 # - the top sheet's clear goes only when the sheet is known to be empty (tests/overlay-check.js, #243)
 #   bash tests/patches.sh
 set -u
@@ -71,6 +72,12 @@ if [ -f "$TMP/app.js" ]; then
   else
     bad "app.js: top sheet: $(grep -v '^ok' "$TMP/overlay.check" | head -5)"
   fi
+fi
+# the Mackie names the app mod reaches into (classes, $NET, lang keys) exist in the stock app.js
+if dnode tests/names-check.js install/app-mod/dlzmod.js "$TMP/orig-app.js" > "$TMP/names.check" 2>&1; then
+  ok "$(sed -n 's/^ok *//p' "$TMP/names.check") (tests/names-check.js)"
+else
+  bad "app.js: Mackie names of dlzmod.js: $(grep -v '^ok' "$TMP/names.check" | head -5)"
 fi
 # #224: the patched app carries VERSION's CHANGELOG.md section, as patch.py groups it (not empty:
 # every version's section gets a bullet per finished issue)
