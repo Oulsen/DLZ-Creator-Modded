@@ -128,8 +128,35 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
   over SSH]: `lit`, `button`, `k`, `pad` -2, `dim` 0, black `<ch>.colorhex` (also the colour strips
   under the knobs), `K.N.color` and `B.x.y.colorhex`, `<ch>.mute` 0. Left: a faint red glow in Home,
   REC and AUTOMIX, the same in all three, with the screen dark too and every key at off, `strip`
-  included; no key sets their colour (white idle, REC red while recording). Their white's level is `button`, which the mod's Home, REC, AUTOMIX Brightness slider sets (#331, mod.md). Likely leakage in the LED
-  hardware (red has the lowest forward voltage) [guess].
+  included; no key sets their colour (white idle, REC red while recording). Their white's level is `button`, which the mod's Home, REC, AUTOMIX Brightness slider sets (#331, mod.md).
+- **The glow in Home, REC and AUTOMIX (#332)**: not reachable from the main processor; a hardware
+  matter, cause not proven. Trace in `firmware-dlzlite-154.bin` (loads at 0x08000000, GD32F30x,
+  hardware float):
+  - The LEDs are two groups [static]. Pad and knob LEDs: a byte per step shifted out over SPI1
+    (PB12 latch), built by the function the periodic timer interrupt (TIM7) reaches (near
+    0x0800b17c, five bytes). The Home, REC and AUTOMIX LEDs: single MCU pins, GPIOA PA3..PA5 and
+    GPIOE PE11..PE15, set up as push-pull outputs in the init routine (near 0x0800a0d0..0x0800a13c) and
+    switched through BSRR/BRR by a second routine (near 0x0800d7a0..0x0800e240, the writes next to
+    the `lit`/`button` level in the float struct). The `hw_rec`/`amix`/`lock` flag handlers (the
+    brightness key handler near 0x08008e8c) only choose which of their level slots is filled.
+  - Both groups run the same software modulator [static]: level (brightness x colour) squared,
+    compared against a threshold of about 0.0004, and an accumulator; below the threshold the
+    accumulator is zeroed and the output stays in its off state. So a 0 level is never a lit
+    output, there is no floor and no separate channel left unwritten, and the firmware has no
+    command that makes a pin high-impedance or changes its mode. The key filter (above) lets
+    nothing else through, so the mod has no value to send that goes lower.
+  - Off is the pin driven high, on is the pin driven low (active-low, push-pull) [static]. Reading
+    this with the symptom (only the red die shows, in all three, no setting moves it):
+    an anode rail above the 3.3 V of the pin's high level would leave about 1-2 V across the LED,
+    enough for red (lowest forward voltage) and not for green, blue or white [guess; not measured,
+    schematic unknown]. Not settled: how many pins belong to which button and whether the red die
+    sits on one of these pins (the slot-to-button map was not traced).
+  - Software fix: none without a change in the GD32 firmware (pin mode open-drain or input for
+    off), which the hard rules exclude [static]. What the mod can do is only what the sliders do now.
+  - One cheap check that settles the cause: with the mixer opened, the voltage at the Home
+    button's LED anode (rail) against the pin's high level when off; rail above ~3.6 V = this
+    cause. Seeing the glow on a stock mixer does not help: stock cannot go below 60 % lit, so only the
+    mod's off state shows it.
 - **Pad LEDs**: `B.%d.%d.colorhex` / `.blink` → `P.%d.color` / `P.%d.blink` to the GD32.
 - `ctrl.fade.in/out`, per-pad `B.x.y.ctrl.fade.*`, `B.temp.N.fx.{del,rev}.mix`, `lock`, `K.*`.
 
