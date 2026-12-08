@@ -2834,8 +2834,8 @@ function DLZMOD_wifiKeyfile(ssid, security, psk, uuid) {
 
 // runs a program without a shell; input goes to its stdin. Never rejects: {ok, out, err}.
 // evolve-node runs at nice -20 (and at real-time priority, SCHED_FIFO 20, on a card the #140 drop-in
-// has not reached) and children inherit it: they run as normal processes at low priority (chrt -o 0,
-// nice 20), so ssh-keygen cannot hold up the screen or audio.
+// has not reached) and children inherit it: they run as normal processes (chrt -o 0, and nice -n 20
+// on top of the inherited -20 gives nice 0), so ssh-keygen cannot hold up the screen or audio.
 function DLZMOD_run(file, args, input, timeout = 30000) {
   return new Promise((resolve) => {
     try {

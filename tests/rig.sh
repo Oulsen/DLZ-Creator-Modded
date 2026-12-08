@@ -76,12 +76,17 @@ mount_src() {
 
 # #347: the cache keeps one card per model (the newest package): delete <model>'s cards of packages
 # other than <keep> (the card's name without the model: <pkg>-<model>) from <dir>, with their .log and
-# .part-prog-*.txt; prints what went and the cache's size. fullsize-src.img never matches
+# .part-prog-*.txt and the .part a stopped rehearsal left; prints what went and the cache's size.
+# fullsize-src.img never matches (its .part is overwritten by the next copy). A package whose .part
+# changed in the last hour may be rehearsing in another shell: its files stay (one card build at a
+# time is the rule anyway: each switches the dump mount)
 prune() {   # <dir> <model> <keep>
-  local d=$1 m=$2 k=$3 f n=0
-  for f in "$d"/*-$m.img "$d"/*-$m.log "$d"/*-$m.img.part-prog-*.txt; do
+  local d=$1 m=$2 k=$3 f b n=0
+  for f in "$d"/*-$m.img "$d"/*-$m.log "$d"/*-$m.img.part-prog-*.txt "$d"/*-$m.img.part; do
     [ -e "$f" ] || continue
-    case ${f##*/} in "$k".*) continue ;; esac
+    b=${f##*/}
+    case $b in "$k".*) continue ;; esac
+    [ -n "$(find "$d" -maxdepth 1 -name "${b%%-"$m".*}-$m.img.part" -mmin -60 2>/dev/null)" ] && continue
     rm -f "$f" && { echo "rig: removed ${f##*/}" >&2; n=$((n+1)); }
   done
   echo "rig: $n old $m files removed, the cache is now $(du -sh "$d" | cut -f1)" >&2

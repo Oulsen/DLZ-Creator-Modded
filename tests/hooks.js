@@ -120,7 +120,8 @@ console.log(`messages: ${msgs.cmdSent.length} commands and ${msgs.evSent.length}
 // a patch runs before the mod's part of the script: what it uses must be a function (or var), not let/const
 if (s && !s.stray) TARGETS.forEach(([name, , modFile], i) => {
   const lex = lexical(read(modFile));
-  const lets = used(s.parts[i]).filter((n) => lex.has(n));
+  // every DLZMOD_ name, the ALL-CAPS constants too (used() leaves those out)
+  const lets = [...new Set(s.parts[i].match(/\bDLZMOD_\w+/g) || [])].filter((n) => lex.has(n));
   check(lets.length === 0, `${name}: used by patch.py but a top-level let/const in ${modFile} (not usable before the mod has run): ${lets.join(", ")}`);
 });
 

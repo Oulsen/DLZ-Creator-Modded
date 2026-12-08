@@ -115,7 +115,9 @@ jobs:
       # ShellCheck (preinstalled on the runner) at error severity on every shell script: by shebang, and
       # the sourced ones without one by name (*.sh). Excluded: SC2148 (no shebang: the sourced scripts
       # install-card.sh, probe.sh, apply-mod.sh, vendor.sh and the test fixtures have none by design;
-      # the shell step above already parses them by both shells). Warnings are not gated yet.
+      # the shell step above already parses them by both shells). Without a shebang ShellCheck reads a
+      # script as bash: the installer's two, which busybox sh runs, say `# shellcheck shell=sh` at the
+      # top. Warnings are not gated yet.
       - name: ShellCheck (errors)
         run: |
           command -v shellcheck > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq shellcheck; }

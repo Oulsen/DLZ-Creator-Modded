@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # The backup ("dump") of a mixer the mod does not support, for analysis only, with a hardware report
 # next to it (notes/installer.md, design decision 9; #46). Sourced by /init after install-card.sh
 # (ic_zst, ic_bk_check, ic_counts), once the eMMC is locked and mounted in the chroot.
