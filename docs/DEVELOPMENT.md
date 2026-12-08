@@ -411,12 +411,33 @@ issue's technical notes point to the note section instead of copying it.
 - **Milestones are versions** (`v0.1.0`, `v0.2.0`, ...), plus `Later` for planned work without a
   version; an issue moves to a version milestone once it is planned. A version fixes and adds: a
   headline feature with one or two bug fixes, maybe a mod item or an analysis alongside, and at most
-  one change that needs the heaviest device review (a new write path or boot route). Small and
-  confined (3-5 issues) is fine, up to 10 when needed; more than 10 is a reason to consider
-  splitting it. Each milestone's description says in plain words what the version brings.
+  one change that needs the heaviest device review (a new write path or boot route). The number of
+  issues is not the limit, because the work goes in waves (below): what limits a version is that one
+  heaviest change and the maintainer's time on the mixer, about 2-4 waves. Each milestone's
+  description says in plain words what the version brings.
+- **Waves**: a milestone's work goes in waves, not one PR per issue. When an issue is planned, its
+  technical notes get its test group and its wave:
+  - **A, no mixer**: DEV, docs and analysis; the fast tests and the checks show it.
+  - **B, drop-in**: what a drop-in on the dev card shows, looked at once.
+  - **C, rehearsal**: a new write path or boot route; the heaviest device review and a card
+    rehearsal (`tests/README.md`).
+  - **D, observe**: what only shows over many starts or hours (an intermittent fault, the audio
+    core's load); merged early in the cycle, watched on the daily card, checked at the release.
+
+  Issues of groups A, B and D that touch one area share a wave: one branch (named after all its
+  issues, e.g. `feature/157-51-343-phone-control`), one PR (`Refs #N` for each), one `/code-review`,
+  one device review at the highest tier among them, one drop-in with a checklist of what to look at
+  per issue. A group C change goes alone. The issues of a wave can be coded side by side, one agent
+  and worktree per issue (no commits, the sandbox and the dev card stay with the main session),
+  then put together on the wave's branch, one commit per issue, the fast tests run over the whole.
+  An issue that fails its drop-in gets a fix commit, or its commit leaves the wave and the issue
+  moves to the next one; the rest merges. While the maintainer looks at one wave on the mixer, the
+  next is coded. Waves of 3-5 issues keep the agents within a Pro plan's usage. The squash makes a
+  wave one commit in `develop`; the changelog still gets a bullet per issue.
 - **Issue body**: "What's wrong" / "What it adds" (plain, changelog tone), "Done when" (checklist,
-  tested), "Technical notes" (short: approach, risk, device-review tier, pointer to the notes; long
-  work details in a collapsed `<details>` block), "Related". The note rules above apply.
+  tested), "Technical notes" (short: approach, risk, device-review tier, test group and wave, pointer
+  to the notes; long work details in a collapsed `<details>` block), "Related". The note rules above
+  apply.
 - **Life cycle** (board Status):
 
   ```
@@ -431,7 +452,7 @@ issue's technical notes point to the note section instead of copying it.
   install) is noted in the issue's "Done when" and checked at the release ("Releases", step 4).
   After the merge the issue is closed by hand with "Fixed in develop, comes with vX.Y.Z." and its
   card goes to "Fixed in develop", so the milestone's progress shows what is done; "Fixed in develop" = in `develop`, not on `main` yet, "Released" =
-  on `main`. Work PRs say `Refs #N`: `develop` is not the default branch, so `Fixes #N` would do
+  on `main`. Work PRs say `Refs #N` (a wave: one per issue): `develop` is not the default branch, so `Fixes #N` would do
   nothing there. The board's "Item closed" workflow is off (it would move a closed card past "Fixed
   in develop").
 - **Branches**: `develop` for work and tests, `main` for releases (and patches to them, below). Nothing is committed to
@@ -456,7 +477,7 @@ issue's technical notes point to the note section instead of copying it.
   PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
   device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
-  looks at it → merge. So `develop` only holds changes that were reviewed for the device and seen on the mixer. A
+  looks at it → merge. A wave ("Waves" above) goes this way once, as one PR. So `develop` only holds changes that were reviewed for the device and seen on the mixer. A
   fix from the device review or the drop-in is a new commit on the PR; the device review reads it
   again at its tier, and the drop-in shows it. A change a drop-in cannot carry (a full install, see
   "Dev card") gets its device review before the merge and is tried with the next dev install image.
