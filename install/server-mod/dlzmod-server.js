@@ -334,6 +334,27 @@ function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = 
   }
 }
 
+// #343: the mixer's screen from its connection, not only from GUI_LOADED (stock app.js sends that
+// once per run of the screen: after evolve-node alone restarts, the screen reconnects and sends no
+// more, so .screen stayed unset). Called from the TCP handler for each connection on port 89
+// (patch.py); only loopback ones count (stamped dlzmodLocal; the port listens on loopback only,
+// DLZMOD_listen89, and its only Mackie client is the screen). GUI_LOADED still sets it too, and a
+// connection's close only unsets its own
+function DLZMOD_screenConnect(send, socket) {
+  try {
+    if (!(send && send.dlzmodLocal === true)) return false;
+    DLZMOD_updateNoteSend.screen = send;
+    if (socket && typeof socket.once === "function") {
+      socket.once("close", () => {
+        if (DLZMOD_updateNoteSend.screen === send) DLZMOD_updateNoteSend.screen = null;
+      });
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // the OK: what is there now counts as shown (atomic writes; a failure only means it shows again).
 // Flushed to the card right away, file and folder: the mixer is switched off by cutting the power,
 // and the card's root is ext4 in writeback mode with commit=10, so a write that is only in the page
@@ -1939,9 +1960,7 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
         const asked = DLZMOD_uploadAsk(state, sum, name);
         DLZMOD_uploadAnswer(res, 200, name + " is on the mixer's card.\n" + (asked === "asked"
           ? "Tap Install on the mixer's screen, then switch the mixer off and on."
-          : asked === "failed"
-            ? "This same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card."
-            : "Switch the mixer off and on:\nits screen then asks whether to install it."));
+          : DLZMOD_ASK_TEXT[asked]));
       },
       (e) => {
         console.error("dlzmod: update upload:", e.message);
@@ -1965,7 +1984,8 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
 // The pending it replaces was about the files the upload replaced. Install stays the screen's
 // (DLZMOD_updateApprove). Flushed (DLZMOD_writeDurable): the switch may come right after. "asked";
 // "failed": these very files failed before, which the updater never tries again (its "failed"
-// record), so no question that would install nothing; "": not saved, the start after the switch asks
+// record), so no question that would install nothing; "noscreen": saved, but the mixer's screen is
+// not connected (or went away): it asks when it loads (#343); "": not saved, the start after the switch asks
 // as before
 function DLZMOD_uploadAsk(state, sum, name) {
   try {
@@ -1978,18 +1998,27 @@ function DLZMOD_uploadAsk(state, sum, name) {
     return "";
   }
   const screen = DLZMOD_updateNoteSend.screen;
-  if (screen) {
-    try {
-      const status = DLZMOD_updateStatusFrom(DLZMOD_updateFile(state), true);
-      screen({ cmd: "DLZMOD_UPDATE_STATUS", id: 0, data: status });
-      if (status.pending && !status.pending.approved) screen({ cmd: "DLZMOD_UPDATE_ASK", id: 0, data: status.pending });
-    } catch (e) {
-      // (a screen that went away: the next one asks when it loads)
-      console.error("dlzmod: update upload: the question not sent:", e.message);
-    }
+  if (!screen) return "noscreen";
+  try {
+    const status = DLZMOD_updateStatusFrom(DLZMOD_updateFile(state), true);
+    screen({ cmd: "DLZMOD_UPDATE_STATUS", id: 0, data: status });
+    if (status.pending && !status.pending.approved) screen({ cmd: "DLZMOD_UPDATE_ASK", id: 0, data: status.pending });
+  } catch (e) {
+    // (a screen that went away: the next one asks when it loads)
+    console.error("dlzmod: update upload: the question not sent:", e.message);
+    if (DLZMOD_updateNoteSend.screen === screen) DLZMOD_updateNoteSend.screen = null;
+    return "noscreen";
   }
   return "asked";
 }
+
+// the answer for a phone or computer when DLZMOD_uploadAsk could not ask ("asked" has the caller's
+// own text): "failed", "noscreen", and "" (the question was not saved)
+const DLZMOD_ASK_TEXT = {
+  failed: "This same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card.",
+  noscreen: "The mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it.",
+  "": "Switch the mixer off and on:\nits screen then asks whether to install it.",
+};
 
 // the version as the updater names it ("v0.5.0 (dev-fa646fa)", a release "v0.5.0"), from the
 // package's name (dlzmod-v0.5.0-dev-fa646fa.tar); other names as they are, without dlzmod- and .tar
@@ -2243,9 +2272,7 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
     console.log("dlzmod: update download: " + name + " in place");
     const asked = DLZMOD_uploadAsk(state, sum, name);
     r.state = "done";
-    r.error = asked === "asked" ? "" : asked === "failed"
-      ? "This same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card."
-      : "Switch the mixer off and on:\nits screen then asks whether to install it.";
+    r.error = asked === "asked" ? "" : DLZMOD_ASK_TEXT[asked];
     tell();
   } catch (e) {
     console.error("dlzmod: update download:", e.message);
@@ -2340,9 +2367,7 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
     console.log("dlzmod: update from the USB stick: " + f.name + " in place");
     const asked = DLZMOD_uploadAsk(state, sum, f.name);
     r.state = "done";
-    r.error = asked === "asked" ? "" : asked === "failed"
-      ? "This same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card."
-      : "Switch the mixer off and on:\nits screen then asks whether to install it.";
+    r.error = asked === "asked" ? "" : DLZMOD_ASK_TEXT[asked];
     tell();
   } catch (e) {
     console.error("dlzmod: update from the USB stick:", e.message);

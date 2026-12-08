@@ -1042,9 +1042,9 @@ SERVER_PATCHES = [
         'Xt(),e.on("message",(async e=>await la(e,t)))}',
     ),
     (
-        "network: TCP connections (port 89) marked local or not",
+        "network: TCP connections (port 89) marked local or not; a local one is the screen (#343)",
         'i=[];e.setEncoding("utf8")',
-        'i=[];a.send.dlzmodLocal=DLZMOD_isLocal(e.remoteAddress),e.setEncoding("utf8")',
+        'i=[];a.send.dlzmodLocal=DLZMOD_isLocal(e.remoteAddress),DLZMOD_screenConnect(a.send,e),e.setEncoding("utf8")',
     ),
     (
         # #47: Mackie's file commands take paths and names from any client unchecked (notes/system.md,

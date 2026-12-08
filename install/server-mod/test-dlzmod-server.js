@@ -2111,6 +2111,78 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     ctx.DLZMOD_updateNoteSend.screen = null;
   }
 });
+test("update upload: after evolve-node restarts alone the screen's connection is the screen, no GUI_LOADED (#343)", async () => {
+  const { EventEmitter } = require("events");
+  const sum = require("crypto").createHash("sha256").update(Buffer.concat([PKG, SIG])).digest("hex");
+  ctx.DLZMOD_updateNoteSend.screen = null;
+  try {
+    // a connection that is not from the mixer itself is never the screen
+    const phone = [];
+    assert.strictEqual(ctx.DLZMOD_screenConnect(remoteTo(phone), new EventEmitter()), false);
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    assert.strictEqual(ctx.DLZMOD_screenConnect(null, null), false);
+    // nothing connected yet: the question is saved, the phone is told the screen cannot be asked
+    const up = upMedia();
+    const none = await upCall(up, upReq([SIG, PKG]));
+    assert.strictEqual(none.status, 200, none.body);
+    assert.ok(none.body.endsWith("\nThe mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it."), none.body);
+    assert.ok(!/Tap Install/.test(none.body));
+    assert.strictEqual(fs.readFileSync(path.join(up.state, "pending"), "utf8"), sum + " v0.2.0\n");
+    // the screen's connection after the restart (no GUI_LOADED): it gets the question
+    const screen = [];
+    const sock = new EventEmitter();
+    assert.strictEqual(ctx.DLZMOD_screenConnect(sendTo(screen), sock), true);
+    const up2 = upMedia();
+    const res = await upCall(up2, upReq([SIG, PKG]));
+    assert.ok(res.body.endsWith("Tap Install on the mixer's screen, then switch the mixer off and on."), res.body);
+    assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"]);
+    assert.strictEqual(screen[1].data.sum, sum);
+    // the connection ends: no screen again; a newer connection is not unset by the older one's close
+    const sock2 = new EventEmitter();
+    const send2 = sendTo([]);
+    ctx.DLZMOD_screenConnect(send2, sock2);
+    sock.emit("close");
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send2, "the older connection's close leaves the newer");
+    sock2.emit("close");
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
+    // a screen that throws is dropped and reported the same way
+    ctx.DLZMOD_screenConnect(local(() => {
+      throw new Error("gone");
+    }), new EventEmitter());
+    assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    // GUI_LOADED still takes the screen as before
+    ctx.DLZMOD_updateNoteSend(sendTo([]), up2.state, path.join(up2.state, "no-card-note"));
+    assert.ok(ctx.DLZMOD_updateNoteSend.screen);
+  } finally {
+    ctx.DLZMOD_updateNoteSend.screen = null;
+  }
+});
+test("release: the update dot follows a release check after the screen reconnected alone (#343)", async () => {
+  ctx.DLZMOD_updateNoteSend.screen = null;
+  const { EventEmitter } = require("events");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzroute-"));
+  const file = path.join(dir, "route");
+  const HEAD = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n";
+  const LAN = "eth0\t0001A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n";
+  fs.writeFileSync(file, HEAD + LAN);
+  ctx.DLZMOD_relOnline.file = file;
+  try {
+    delete ctx.DLZMOD_relPublic.online;
+    assert.strictEqual(ctx.DLZMOD_relNetTick(), "", "no screen yet");
+    const screen = [];
+    ctx.DLZMOD_screenConnect(sendTo(screen), new EventEmitter());
+    assert.strictEqual(ctx.DLZMOD_relPublic().online, false);
+    fs.writeFileSync(file, HEAD + "eth0\t00000000\t0101A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n");
+    assert.strictEqual(ctx.DLZMOD_relNetTick(), "sent");
+    assert.strictEqual(relLast(screen).online, true);
+  } finally {
+    ctx.DLZMOD_updateNoteSend.screen = null;
+    delete ctx.DLZMOD_relOnline.file;
+    delete ctx.DLZMOD_relPublic.online;
+  }
+});
 test("update upload: the version for the question from the package's name, as the updater names it", () => {
   for (const [name, label] of [["dlzmod-v0.5.0.tar", "v0.5.0"], ["dlzmod-v0.5.0-dev-fa646fa.tar", "v0.5.0 (dev-fa646fa)"],
     ["dlzmod-v10.0.1_rc1.tar", "v10.0.1_rc1"], ["dlzmod-test+3.tar", "test+3"], ["dlzmod-" + "a".repeat(80) + ".tar", "a".repeat(60)]]) {
