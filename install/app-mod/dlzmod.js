@@ -1822,7 +1822,10 @@ function DLZMOD_ctlSet(n, prefix) {
 // XS: a strip whose channel has no knob gets the fader on the screen (stock: the virtual strips and
 // LR), one with a knob not (patch.py, the strip's sync). The full-size keeps stock: a fader for every
 // channel, none on the screen. Strips seen here are synced again when the choice changes.
+// In a browser (#157) every Overview strip has it, with a control on the mixer or not: the virtual
+// strips' layout and the same `<channel>.mix` write (DLZMOD_browserFader). Not the Aux page's copies.
 function DLZMOD_ctlScreen(strip) {
+  if (DLZMOD_external() && strip && strip.sl && !strip.noMarks) return !0;
   const stockScreen = strip.type === E_CH_TYPE.VIRTUAL || (!!LITE_MODE && strip.type === E_CH_TYPE.MASTER);
   const prefix = String(strip.prefix || "").replace(/\.$/, "");
   if (!LITE_MODE || !DLZMOD_ctlChannels().some((c) => c[0] === prefix)) return stockScreen;
@@ -1832,6 +1835,16 @@ function DLZMOD_ctlScreen(strip) {
     Data.regWidget("dlzmod.controls", () => DLZMOD_ctlScreen.strips.forEach((s) => s.sync && s.sync(!0)));
   }
   return !DLZMOD_ctlMap().slice(0, DLZMOD_ctlKnobs()).includes(prefix);
+}
+
+// #157: the fader a browser shows for a channel that has a control on the mixer (patch.py, the strip's
+// sync). A drag writes what one of Mackie's own faders writes, `Data.set("<channel>.mix", ...)`: the
+// key a knob or fader on the mixer moves, so the two follow each other's last move (neither has a
+// motor, so the other control stays where it is, as with stock's screen fader and a control). The
+// knob takes the channel's colour as the virtual strips' does, LR's stays white as stock's LR.
+function DLZMOD_browserFader(strip) {
+  if (!DLZMOD_external() || !strip || !strip.sl || strip.noMarks) return;
+  strip.sl.colored = strip.type !== E_CH_TYPE.MASTER;
 }
 
 // the colour as the Overview has it (Mackie's palette; the phones Mackie's getAuxColor); a light grey
@@ -4486,6 +4499,8 @@ function DLZMOD_padsMuteLayout(strip) {
   const on = strip.isSelected() && app.curPage === E_PAGE.OVERVIEW, e = on ? 61 : 25, b = strip.botHeight;
   for (const w of [strip.vu, strip.vu2]) if (w) w.anchors.bottom = b + e;
   for (const w of [strip.mixPos, strip.mixPos2]) if (w) w.anchors.bottom = b + e - 4;
+  // a browser's fader (#157) clears the button too, as Mackie's does on LR and the virtual strips
+  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + 8 + (e - 25);
   strip.updateGeometry();
   on ? strip.bMute.show() : strip.bMute.hide();
 }

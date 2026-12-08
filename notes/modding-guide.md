@@ -286,6 +286,23 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
   `regKey`), none of stock's `K.*` writes; `setUser` already skips them when `EXTERNAL`. It shows the
   browser's own page, not the mixer's (the maintainer's choice: the mixer's page would need a name
   for every key a knob can get). A tap on a box opens that phones mix's page in the browser only.
+- **A fader on every channel in the browser** (#157) [static, app.js and faderlink; sandbox and mixer
+  to check]. Stock's `Strip.sync` (search `this.sl.hide()`) hides the strip's fader (`sl`, an `E1Slider`
+  on `<prefix>mix`) and shows it only for the virtual strips and, on the XS, LR (`LITE_MODE&&...MASTER`),
+  the channels with no knob or fader of their own; the full-size has none on the screen (no virtual
+  strips, LR has a fader). Nothing is left out for `EXTERNAL`: it is the mixer's own screen layout.
+  The mod's `DLZMOD_ctlScreen` (#23) already decides that per strip; in a browser it says yes for every
+  Overview strip (not the Aux page's `noMarks` copies), so each strip takes the virtual strips' layout
+  (the meter between the level mark and the fader, `mixPos2` hidden, the fader's room above the mute
+  button of LR, the virtual strips and the pads, `DLZMOD_padsMuteLayout` on the full-size too) and
+  `DLZMOD_browserFader` gives the knob the channel's colour. Mackie's own `paintMarks` already leaves
+  the right-hand marks out when the fader shows. The fader writes `Data.set("<channel>.mix")`, as
+  every Mackie fader does, which reaches the hub as the key's dB (`VtoMix`): the key a knob or fader
+  on the mixer writes (components/faderlink.md, "Faders"), so there is no second path. From a browser
+  that is a socket.io message from a remote client; the hub rebroadcasts it, faderlink forwards
+  `(i|p|a).#.mix` / `(s|m).mix` to the GD32 as before (the screen's own LR fader and the phones'
+  levels send those too) and neither firmware has a `.mix` pattern. A hub `*.mix` marks no save by
+  itself (la()'s dirty flag skips `i|p|s|m` mix keys), as for the physical faders.
 - **Phones: touch misses and the screen does not fit** (#52) [static, reproduced in the sandbox with
   headless Chrome, Android UA, 915x412 touch emulation; Chrome on Android: "touch does nothing"].
   `index.html` centres the canvas with `left/top: 50%` + `transform: translate(-50%,-50%)`.

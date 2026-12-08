@@ -333,6 +333,14 @@ APP_PATCHES = [
         "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show())",
     ),
     (
+        # #157: in a browser every Overview strip has the fader (DLZMOD_ctlScreen says so there), also
+        # the channels with a knob or fader on the mixer; its knob in the channel's colour like the
+        # virtual strips'. Chained on the patch above; the mixer's own screen is not EXTERNAL
+        "browser: a fader on every channel",
+        "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show())",
+        "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show(),DLZMOD_browserFader(this))",
+    ),
+    (
         # the same strips get its layout (room for the fader, the mute/solo buttons when selected:
         # only the strips that have them, the virtual strips and LR, else a gap under the strip);
         # a virtual strip or LR with a knob runs it unselected, back to the plain layout
