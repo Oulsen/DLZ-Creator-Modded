@@ -338,17 +338,27 @@ function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = 
 // once per run of the screen: after evolve-node alone restarts, the screen reconnects and sends no
 // more, so .screen stayed unset). Called from the TCP handler for each connection on port 89
 // (patch.py); only loopback ones count (stamped dlzmodLocal; the port listens on loopback only,
-// DLZMOD_listen89, and its only Mackie client is the screen). GUI_LOADED still sets it too, and a
-// connection's close only unsets its own
+// DLZMOD_listen89, and its only Mackie client is the screen). GUI_LOADED still sets it too. Another
+// local client (a tool over SSH, the sandbox's pair.js) is the newest while it is open; its close
+// hands back to the newest one still open, so the screen is not lost. The screen hears the release
+// state right away (as from GUI_LOADED, which a lone restart never sends): the update dot and its
+// online state then follow the network again (DLZMOD_relNetTick)
 function DLZMOD_screenConnect(send, socket) {
   try {
     if (!(send && send.dlzmodLocal === true)) return false;
+    const live = DLZMOD_screenConnect.live || (DLZMOD_screenConnect.live = []);
+    live.push(send);
     DLZMOD_updateNoteSend.screen = send;
     if (socket && typeof socket.once === "function") {
       socket.once("close", () => {
-        if (DLZMOD_updateNoteSend.screen === send) DLZMOD_updateNoteSend.screen = null;
+        const i = live.indexOf(send);
+        if (i >= 0) live.splice(i, 1);
+        if (DLZMOD_updateNoteSend.screen === send) DLZMOD_updateNoteSend.screen = live[live.length - 1] || null;
       });
     }
+    try {
+      send({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: DLZMOD_relPublic() });
+    } catch (e) {}
     return true;
   } catch (e) {
     return false;

@@ -449,7 +449,9 @@ on-screen strip button, Mackie's LR mute neither).
   XS pads strip without a knob (#23) has the screen fader's layout, which shows it the same way.
 - **Browser faders** (#157): in a browser every Overview strip has the screen fader (also the ones
   with a knob or fader on the mixer), through `DLZMOD_ctlScreen` and `DLZMOD_browserFader` (`patch.py`
-  "browser: a fader on every channel"); the mixer's own screen is unchanged. How and why:
+  "browser: a fader on every channel"); on the full-size with Automix on the input strips hide it
+  for the Automix buttons ("browser: no fader over the Automix buttons"); the mixer's own screen is
+  unchanged. How and why:
   modding-guide.md, "A fader on every channel in the browser".
 - Mackie's `SELECT` syncs the newly and the last selected strip on the Overview on the XS only; the
   full-size now does too when one of them is the pads strip (`DLZMOD_padsSel`).

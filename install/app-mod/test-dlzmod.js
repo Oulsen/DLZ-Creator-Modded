@@ -3421,10 +3421,10 @@ test("a browser's fader clears the pads' mute button on the full-size too, the m
     ctx.EXTERNAL = true;
     const browser = mk(true);
     ctx.DLZMOD_padsMuteLayout(browser);
-    assert.strictEqual(browser.sl.anchors.bottom, 84 + 8 + 36, "selected: raised as Mackie's LR fader is");
+    assert.strictEqual(browser.sl.anchors.bottom, 84 + 18 + 36, "selected: raised as Mackie's LR fader is");
     browser.isSelected = () => false;
     ctx.DLZMOD_padsMuteLayout(browser);
-    assert.strictEqual(browser.sl.anchors.bottom, 84 + 8, "not selected: its stock place");
+    assert.strictEqual(browser.sl.anchors.bottom, 84 + 18, "not selected: in line with the full-size's other faders (E1Slider's bottom)");
     ctx.EXTERNAL = false;
     const own = mk(false);
     ctx.DLZMOD_padsMuteLayout(own);

@@ -341,6 +341,14 @@ APP_PATCHES = [
         "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show(),DLZMOD_browserFader(this))",
     ),
     (
+        # #157: the full-size's Automix branch of the same sync hides the meter and level marks but
+        # not the fader (stock never shows one there): a browser's fader would stay on top of the
+        # Automix buttons. A no-op on the mixer's own screen; the XS never takes that branch
+        "browser: no fader over the Automix buttons",
+        "this.amix_btns.forEach((t=>t.show())),this.swAmix.show(),",
+        "this.amix_btns.forEach((t=>t.show())),this.swAmix.show(),this.sl&&this.sl.hide(),",
+    ),
+    (
         # the same strips get its layout (room for the fader, the mute/solo buttons when selected:
         # only the strips that have them, the virtual strips and LR, else a gap under the strip);
         # a virtual strip or LR with a knob runs it unselected, back to the plain layout

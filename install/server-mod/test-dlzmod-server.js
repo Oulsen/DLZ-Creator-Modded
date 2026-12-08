@@ -2135,31 +2135,47 @@ test("update upload: after evolve-node restarts alone the screen's connection is
     const up2 = upMedia();
     const res = await upCall(up2, upReq([SIG, PKG]));
     assert.ok(res.body.endsWith("Tap Install on the mixer's screen, then switch the mixer off and on."), res.body);
-    assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"]);
-    assert.strictEqual(screen[1].data.sum, sum);
-    // the connection ends: no screen again; a newer connection is not unset by the older one's close
+    // the release state on connect (the update dot), then the question
+    assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_RELEASE_STATE", "DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"]);
+    assert.strictEqual(screen[2].data.sum, sum);
+    // another local client for a moment (a tool over SSH): while open it is the newest; its close
+    // hands back to the screen, still connected
     const sock2 = new EventEmitter();
     const send2 = sendTo([]);
     ctx.DLZMOD_screenConnect(send2, sock2);
-    sock.emit("close");
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send2, "the older connection's close leaves the newer");
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send2);
     sock2.emit("close");
+    assert.ok(ctx.DLZMOD_updateNoteSend.screen, "the screen is not lost");
+    screen.length = 0;
+    assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "asked");
+    assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"], "the question on the screen's own connection");
+    // a newer connection is not unset by the older one's close; the last close leaves no screen
+    const sock3 = new EventEmitter();
+    const send3 = sendTo([]);
+    ctx.DLZMOD_screenConnect(send3, sock3);
+    sock.emit("close");
+    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send3, "the older connection's close leaves the newer");
+    sock3.emit("close");
     assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
     assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
-    // a screen that throws is dropped and reported the same way
-    ctx.DLZMOD_screenConnect(local(() => {
+    // a screen that throws (also on its release state at connect) is dropped and reported the same way
+    const sock4 = new EventEmitter();
+    assert.strictEqual(ctx.DLZMOD_screenConnect(local(() => {
       throw new Error("gone");
-    }), new EventEmitter());
+    }), sock4), true);
     assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
     assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    sock4.emit("close");
+    assert.strictEqual(ctx.DLZMOD_screenConnect.live.length, 0, "every closed connection gone from the list");
     // GUI_LOADED still takes the screen as before
     ctx.DLZMOD_updateNoteSend(sendTo([]), up2.state, path.join(up2.state, "no-card-note"));
     assert.ok(ctx.DLZMOD_updateNoteSend.screen);
   } finally {
     ctx.DLZMOD_updateNoteSend.screen = null;
+    ctx.DLZMOD_screenConnect.live = [];
   }
 });
-test("release: the update dot follows a release check after the screen reconnected alone (#343)", async () => {
+test("release: the update dot follows the network after the screen reconnected alone (#343)", async () => {
   ctx.DLZMOD_updateNoteSend.screen = null;
   const { EventEmitter } = require("events");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzroute-"));
@@ -2172,13 +2188,16 @@ test("release: the update dot follows a release check after the screen reconnect
     delete ctx.DLZMOD_relPublic.online;
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "", "no screen yet");
     const screen = [];
+    // its connection alone tells it the release state (no GUI_LOADED, no release check offline)
     ctx.DLZMOD_screenConnect(sendTo(screen), new EventEmitter());
-    assert.strictEqual(ctx.DLZMOD_relPublic().online, false);
+    assert.strictEqual(relLast(screen).online, false);
+    assert.strictEqual(ctx.DLZMOD_relNetTick(), "same");
     fs.writeFileSync(file, HEAD + "eth0\t00000000\t0101A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n");
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "sent");
     assert.strictEqual(relLast(screen).online, true);
   } finally {
     ctx.DLZMOD_updateNoteSend.screen = null;
+    ctx.DLZMOD_screenConnect.live = [];
     delete ctx.DLZMOD_relOnline.file;
     delete ctx.DLZMOD_relPublic.online;
   }

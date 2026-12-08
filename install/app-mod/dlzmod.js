@@ -4499,8 +4499,9 @@ function DLZMOD_padsMuteLayout(strip) {
   const on = strip.isSelected() && app.curPage === E_PAGE.OVERVIEW, e = on ? 61 : 25, b = strip.botHeight;
   for (const w of [strip.vu, strip.vu2]) if (w) w.anchors.bottom = b + e;
   for (const w of [strip.mixPos, strip.mixPos2]) if (w) w.anchors.bottom = b + e - 4;
-  // a browser's fader (#157) clears the button too, as Mackie's does on LR and the virtual strips
-  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + 8 + (e - 25);
+  // a browser's fader (#157) clears the button too, as Mackie's does on LR and the virtual strips;
+  // unselected it stays where the full-size's other faders are (E1Slider's own bottom, b + 18)
+  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + (LITE_MODE ? 8 : 18) + (e - 25);
   strip.updateGeometry();
   on ? strip.bMute.show() : strip.bMute.hide();
 }
