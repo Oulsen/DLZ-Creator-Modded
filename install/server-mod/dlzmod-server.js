@@ -1,6 +1,8 @@
 // DLZ Creator Modded additions to Mackie's /srv/server.js, appended by install/patch.py.
-// Only function declarations here: they are hoisted, so the patched Mackie code can call them
-// before this part of the script has run.
+// Functions are declarations: they are hoisted, so the patched Mackie code can call them before this
+// part of the script has run. The top-level var/const/let (constants, the mod's own state) are for the
+// mod's own functions only: a const or let is not usable before its line has run, so a patch in
+// patch.py must not use one (tests/hooks.js checks).
 
 // Recording names. Stock takes the first REC_NNNN in `ls -r` order plus one and falls back to
 // REC_0001 on any shell error, without checking that the name is free; it also throws after
@@ -2831,8 +2833,9 @@ function DLZMOD_wifiKeyfile(ssid, security, psk, uuid) {
 }
 
 // runs a program without a shell; input goes to its stdin. Never rejects: {ok, out, err}.
-// evolve-node runs at real-time priority (SCHED_FIFO 20, nice -20) and children inherit it: they
-// run as normal processes (chrt -o 0, nice 0), so ssh-keygen cannot hold up the screen or audio.
+// evolve-node runs at nice -20 (and at real-time priority, SCHED_FIFO 20, on a card the #140 drop-in
+// has not reached) and children inherit it: they run as normal processes (chrt -o 0, and nice -n 20
+// on top of the inherited -20 gives nice 0), so ssh-keygen cannot hold up the screen or audio.
 function DLZMOD_run(file, args, input, timeout = 30000) {
   return new Promise((resolve) => {
     try {

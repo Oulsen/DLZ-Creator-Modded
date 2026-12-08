@@ -73,7 +73,11 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
 - Never commit to `main` or `develop` directly: every change on its own branch from `develop`, a PR
   into `develop` (`/pr`, squash-merged by the user); a release is a PR `develop` → `main`,
   fast-forwarded by the user with `git push origin <commit>:main` (never the merge button), so `main`
-  and `develop` stay one commit (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). Every PR: `/pr`
+  and `develop` stay one commit (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). A milestone's
+  issues of one area share one branch and PR (`docs/DEVELOPMENT.md`, "Several issues in one PR")
+  (coded side by side by agents in their own worktrees, one commit per issue), one `/code-review`,
+  one device review at their highest tier and one drop-in with a checklist; a new write path or
+  boot route goes alone; the next PR is coded while the user looks at the last. Every PR: `/pr`
   → `/code-review` → fixes → the user merges. Right after `/pr`, run `/code-review` on the opened
   PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets no
   agent, Claude reads it for consistency and correctness instead; findings fixed as new commits on

@@ -4,8 +4,8 @@
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
 # release (tests/announce.sh), the updater
 # checks (tests/update-checks.sh), the UI sandbox's guards (tests/ui-sandbox.js), the mixer-ssh
-# skill's read-only guard (offline), and a syntax check of every shell script, JavaScript and Python
-# file. The
+# skill's read-only guard (offline), ShellCheck (errors) on every shell script, the installer's scripts by busybox sh, and a
+# syntax check of every shell script, JavaScript and Python file. The
 # rehearsals on card images run on a PC with the dump (tests/README.md).
 name: checks
 
@@ -111,6 +111,38 @@ jobs:
           done < <(git ls-files)
           echo "shell scripts: $n checked, $f failed"
           [ "$f" = 0 ]
+
+      # ShellCheck (preinstalled on the runner) at error severity on every shell script: by shebang, and
+      # the sourced ones without one by name (*.sh). Excluded: SC2148 (no shebang: the sourced scripts
+      # install-card.sh, probe.sh, apply-mod.sh, vendor.sh and the test fixtures have none by design;
+      # the shell step above already parses them by both shells). Without a shebang ShellCheck reads a
+      # script as bash: the installer's two, which busybox sh runs, say `# shellcheck shell=sh` at the
+      # top. Warnings are not gated yet.
+      - name: ShellCheck (errors)
+        run: |
+          command -v shellcheck > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq shellcheck; }
+          files=()
+          while IFS= read -r p; do
+            first=$(head -c 100 "$p" | head -n 1 | tr -d '\0')
+            case $first in
+              '#!'*bash*|'#!'*/sh|'#!'*/sh' '*|'#!/usr/bin/env sh'*|'#!/bin/busybox sh'*) files+=("$p") ;;
+              '#!'*) ;;
+              *) case $p in *.sh) files+=("$p") ;; esac ;;
+            esac
+          done < <(git ls-files)
+          echo "ShellCheck: ${#files[@]} scripts"
+          [ "${#files[@]}" -gt 0 ]
+          shellcheck -S error -e SC2148 "${files[@]}"
+
+      # the installer runs under busybox sh as PID 1 (init) and in its own shell: parse its three
+      # scripts with that very shell, which dash and bash do not match
+      - name: Installer scripts by busybox sh
+        run: |
+          command -v busybox > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq busybox-static; }
+          for p in install/installer/init install/installer/install-card.sh install/installer/probe.sh; do
+            busybox sh -n "$p" || { echo "::error file=$p::syntax error (busybox sh)"; exit 1; }
+            echo "ok: $p"
+          done
 
       # the app mod and the sandbox are otherwise only parsed by tests/patches.sh, which needs the dump
       - name: JavaScript syntax (*.js and node scripts)

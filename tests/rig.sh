@@ -5,7 +5,8 @@
 #                     journal replayed first (else the installer's own replay puts the old /root back),
 #                     /root/.dlzlite removed, the GD32 marker of the full-size's firmware
 #   cards             one per package and model, made by rehearse-install.sh from that source
-# Each cached image takes ~2.5 GB inside WSL's disk (it does not shrink by itself): clean at the end.
+# Each cached image takes ~2.5 GB inside WSL's disk (it does not shrink by itself): a new card removes
+# that model's cards of other packages (at most one per model stays), `clean` at the end (#347).
 # Usage: rig.sh card <XS|full-size> <pkg dir>          prints the cached card (made when missing)
 #        rig.sh copy <XS|full-size> <pkg dir> <out>    a scratch copy of it, for tests that change it
 #        rig.sh clean
@@ -73,6 +74,24 @@ mount_src() {
   sh install/check-rootfs.sh /mnt/dlz "$1" > /dev/null || die "the $1 source does not pass check-rootfs.sh"
 }
 
+# #347: the cache keeps one card per model (the newest package): delete <model>'s cards of packages
+# other than <keep> (the card's name without the model: <pkg>-<model>) from <dir>, with their .log and
+# .part-prog-*.txt and the .part a stopped rehearsal left; prints what went and the cache's size.
+# fullsize-src.img never matches (its .part is overwritten by the next copy). A package whose .part
+# changed in the last hour may be rehearsing in another shell: its files stay (one card build at a
+# time is the rule anyway: each switches the dump mount)
+prune() {   # <dir> <model> <keep>
+  local d=$1 m=$2 k=$3 f b n=0
+  for f in "$d"/*-$m.img "$d"/*-$m.log "$d"/*-$m.img.part-prog-*.txt "$d"/*-$m.img.part; do
+    [ -e "$f" ] || continue
+    b=${f##*/}
+    case $b in "$k".*) continue ;; esac
+    [ -n "$(find "$d" -maxdepth 1 -name "${b%%-"$m".*}-$m.img.part" -mmin -60 2>/dev/null)" ] && continue
+    rm -f "$f" && { echo "rig: removed ${f##*/}" >&2; n=$((n+1)); }
+  done
+  echo "rig: $n old $m files removed, the cache is now $(du -sh "$d" | cut -f1)" >&2
+}
+
 card() {   # <model> <pkg dir>: prints the card's path
   local m=$1 p=${2%/} out
   case $m in XS|full-size) ;; *) die "model XS or full-size" ;; esac
@@ -86,6 +105,7 @@ card() {   # <model> <pkg dir>: prints the card's path
     grep -q "^rc=0" $C/$(basename "$p")-$m.log || { rm -f $out.part; mount_src XS; die "rehearsal failed, see $C/$(basename "$p")-$m.log"; }
     mv $out.part $out
     mount_src XS   # the dump back at /mnt/dlz, as the other scripts expect
+    prune $C $m "$(basename "$p")-$m"
   fi
   echo $out
 }

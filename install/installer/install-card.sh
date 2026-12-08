@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # The real install (milestone 4): build the mod card on the SD card from the eMMC. Sourced by /init
 # (busybox sh); also by the PC rehearsal, which sets the same variables to loop devices.
 #

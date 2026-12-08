@@ -73,7 +73,69 @@ if (s && !s.stray) {
   });
 }
 
+// the names a mod file defines with let/const at its top level: they are not usable before the mod's
+// part of the script has run (temporal dead zone), unlike a function declaration (hoisted) or a var
+// (hoisted, undefined). The patched Mackie code runs before that point, so a patch must not use them.
+const lexical = (js) => new Set([...js.matchAll(/^(?:let|const)\s+(DLZMOD_\w+)\s*(?:=|;|$)/gm)].map((m) => m[1]));
+
+// comments out (a line comment after whitespace or at the start of a line; "https://" stays)
+const nocomment = (js) => js.split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
+// messages between the screen (app.js) and the server (server.js), by their ALL-CAPS DLZMOD_ names:
+//   commands (screen to server): sent by $NET.cmd("DLZMOD_X") in the app mod, received by the method
+//     DLZMOD_X(e,t,a,i){...} that patch.py puts into server.js's command table
+//   events (server to screen): sent by reply("DLZMOD_X") or {cmd: "DLZMOD_X"} in the server mod,
+//     received by $NET.addCallback("DLZMOD_X") that patch.py puts into app.js
+// a name with a sender and no receiver (or the other way round) does nothing, silently, on the mixer
+const uniq = (text, re) => [...new Set([...text.matchAll(re)].map((m) => m[1]))].sort();
+function messages(appJs, serverJs, patchPy) {
+  const app = nocomment(appJs), server = nocomment(serverJs), pat = code(patchPy);
+  const q = String.raw`"(DLZMOD_[A-Z0-9_]+)"`;
+  return {
+    cmdSent: uniq(app, new RegExp(String.raw`\$NET\.cmd\(\s*` + q, "g")),
+    cmdGot: uniq(pat, /\b(DLZMOD_[A-Z0-9_]+)\([\w,]*\)\{/g),
+    evSent: uniq(server, new RegExp(String.raw`(?:\breply\(\s*|\bcmd:\s*)` + q, "g")),
+    evGot: uniq(pat, new RegExp(String.raw`addCallback\(` + q, "g")),
+    // every quoted message name anywhere in the mod and in patch.py's code
+    quoted: uniq(app + server + pat, new RegExp(q, "g")),
+  };
+}
+const diff = (a, b) => a.filter((n) => !b.includes(n));
+function messageProblems(m) {
+  const p = [];
+  const add = (list, what) => { if (list.length) p.push(`${what}: ${list.join(", ")}`); };
+  add(diff(m.cmdSent, m.cmdGot), "sent by the app mod ($NET.cmd) but no command in patch.py's server.js table receives it");
+  add(diff(m.cmdGot, m.cmdSent), "received by a command in patch.py's table but never sent by the app mod");
+  add(diff(m.evSent, m.evGot), "sent by the server mod but no addCallback in patch.py receives it");
+  add(diff(m.evGot, m.evSent), "received by an addCallback in patch.py but never sent by the server mod");
+  add(diff(m.quoted, m.cmdSent.concat(m.cmdGot, m.evSent, m.evGot)),
+    "named in a string but neither sent nor received as a message (a typo, or a use this check does not know)");
+  return p;
+}
+
+const msgs = messages(read(TARGETS[0][2]), read(TARGETS[1][2]), py);
+check(msgs.cmdSent.length > 5 && msgs.evSent.length > 5, "messages: too few found (the patterns no longer match the mod's code)");
+for (const p of messageProblems(msgs)) check(false, "messages: " + p);
+console.log(`messages: ${msgs.cmdSent.length} commands and ${msgs.evSent.length} events, each with a sender and a receiver`);
+
+// a patch runs before the mod's part of the script: what it uses must be a function (or var), not let/const
+if (s && !s.stray) TARGETS.forEach(([name, , modFile], i) => {
+  const lex = lexical(read(modFile));
+  // every DLZMOD_ name, the ALL-CAPS constants too (used() leaves those out)
+  const lets = [...new Set(s.parts[i].match(/\bDLZMOD_\w+/g) || [])].filter((n) => lex.has(n));
+  check(lets.length === 0, `${name}: used by patch.py but a top-level let/const in ${modFile} (not usable before the mod has run): ${lets.join(", ")}`);
+});
+
 // controls: the check must be able to fail
+check([...lexical("let DLZMOD_a = 1;\nconst DLZMOD_b = 2;\nvar DLZMOD_c = 3;\nfunction DLZMOD_d() {}\n  const DLZMOD_e = 5;")].join() === "DLZMOD_a,DLZMOD_b",
+  "control: only top-level let/const are flagged");
+{
+  const pr = messageProblems(messages(
+    '$NET.cmd("DLZMOD_PING", {}); $NET.cmd("DLZMOD_ONLYSENT")',
+    'reply("DLZMOD_PONG", 1); send({ cmd: "DLZMOD_NOBODY", id: 0 }); // reply("DLZMOD_COMMENT")',
+    'DLZMOD_PING(e,t,a,i){DLZMOD_ping(e,i)}, DLZMOD_ORPHAN(e){x()},\n$NET.addCallback("DLZMOD_PONG",(t=>1)),\n# $NET.addCallback("DLZMOD_COMMENT"')).join("\n");
+  check(/ONLYSENT/.test(pr) && /ORPHAN/.test(pr) && /NOBODY/.test(pr) && !/PING|PONG|COMMENT/.test(pr),
+    "control: a message with only a sender or only a receiver is caught, a complete one and a comment are not: " + pr);
+}
 const defs = defined([
   "function DLZMOD_here() {}",
   "async function DLZMOD_later(x) {}",

@@ -34,3 +34,5 @@ dlz-dev*
 sd.env
 .env
 dev/push.env
+# Git Bash's crash dumps (grep.exe.stackdump and the like)
+*.stackdump

@@ -54,9 +54,11 @@ block appears only commented out in the graph. JUCE's `dsp::FFT` is linked into 
 block exposes it (the only "analysis" in the descriptors is a `Vocoder` parameter) [static]. The
 mod's EQ spectrum (#131, [../mod.md](../mod.md)) for app.js's RTA overlay is built from stock
 blocks: per band an `EqBand` high-pass and low-pass (`T_HP`, `T_LP`), followed by a `MaxMeter`
-[device; CPU cost not measured yet]. `T_BP` (band-pass, unused by Mackie) read silence there
+[device, XS: ~3.9 points of mean headroom with 20 bands, an active `EqBand` ~5 µs per block;
+measurements in [dspserver.md](dspserver.md)]. `T_BP` (band-pass, unused by Mackie) read silence there
 [device].
-Unused blocks are available to mods, but their CPU cost on the A40i is unknown.
+Unused blocks are available to mods; only the EQ spectrum's blocks have a measured cost on the A40i
+(above), any other block's is unknown until it is tried.
 
 ## Hardware I/O map
 
