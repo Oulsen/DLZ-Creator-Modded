@@ -1824,7 +1824,10 @@ function DLZMOD_ctlSet(n, prefix) {
 // XS: a strip whose channel has no knob gets the fader on the screen (stock: the virtual strips and
 // LR), one with a knob not (patch.py, the strip's sync). The full-size keeps stock: a fader for every
 // channel, none on the screen. Strips seen here are synced again when the choice changes.
+// In a browser (#157) every Overview strip has it, with a control on the mixer or not: the virtual
+// strips' layout and the same `<channel>.mix` write (DLZMOD_browserFader). Not the Aux page's copies.
 function DLZMOD_ctlScreen(strip) {
+  if (DLZMOD_external() && strip && strip.sl && !strip.noMarks) return !0;
   const stockScreen = strip.type === E_CH_TYPE.VIRTUAL || (!!LITE_MODE && strip.type === E_CH_TYPE.MASTER);
   const prefix = String(strip.prefix || "").replace(/\.$/, "");
   if (!LITE_MODE || !DLZMOD_ctlChannels().some((c) => c[0] === prefix)) return stockScreen;
@@ -1834,6 +1837,16 @@ function DLZMOD_ctlScreen(strip) {
     Data.regWidget("dlzmod.controls", () => DLZMOD_ctlScreen.strips.forEach((s) => s.sync && s.sync(!0)));
   }
   return !DLZMOD_ctlMap().slice(0, DLZMOD_ctlKnobs()).includes(prefix);
+}
+
+// #157: the fader a browser shows for a channel that has a control on the mixer (patch.py, the strip's
+// sync). A drag writes what one of Mackie's own faders writes, `Data.set("<channel>.mix", ...)`: the
+// key a knob or fader on the mixer moves, so the two follow each other's last move (neither has a
+// motor, so the other control stays where it is, as with stock's screen fader and a control). The
+// knob takes the channel's colour as the virtual strips' does, LR's stays white as stock's LR.
+function DLZMOD_browserFader(strip) {
+  if (!DLZMOD_external() || !strip || !strip.sl || strip.noMarks) return;
+  strip.sl.colored = strip.type !== E_CH_TYPE.MASTER;
 }
 
 // the colour as the Overview has it (Mackie's palette; the phones Mackie's getAuxColor); a light grey
@@ -3777,8 +3790,9 @@ function DLZMOD_padKnobs(mode, prefix) {
 }
 DLZMOD_padKnobs.delay = 150;
 
+// (in a browser the panel only shows them, #51)
 function DLZMOD_padKnobsNow(mode, prefix) {
-  if (typeof app === "undefined" || !app || !app.panel || DLZMOD_external()) return;
+  if (typeof app === "undefined" || !app || !app.panel) return;
   const M = typeof E_PAD_CONTROL_MODE === "undefined" ? {} : E_PAD_CONTROL_MODE;
   const want = mode === undefined || mode === null ? null
     : mode === M.DUCKING ? "ducking" : mode === M.FADE && prefix ? "fade " + prefix : null;
@@ -4487,6 +4501,9 @@ function DLZMOD_padsMuteLayout(strip) {
   const on = strip.isSelected() && app.curPage === E_PAGE.OVERVIEW, e = on ? 61 : 25, b = strip.botHeight;
   for (const w of [strip.vu, strip.vu2]) if (w) w.anchors.bottom = b + e;
   for (const w of [strip.mixPos, strip.mixPos2]) if (w) w.anchors.bottom = b + e - 4;
+  // a browser's fader (#157) clears the button too, as Mackie's does on LR and the virtual strips;
+  // unselected it stays where the full-size's other faders are (E1Slider's own bottom, b + 18)
+  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + (LITE_MODE ? 8 : 18) + (e - 25);
   strip.updateGeometry();
   on ? strip.bMute.show() : strip.bMute.hide();
 }
@@ -4711,4 +4728,18 @@ function DLZMOD_fitInit() {
   } catch (e) {
     console.log("dlzmod: fit to the window: " + e);
   }
+}
+
+// #51: the knob panel in a browser (patch.py): what stock's setData does there, without its K.0-4.*
+// writes, which would point the mixer's knobs at the browser's page. Names and levels come from the
+// page's own list and follow the mixer live through the keys registered here
+function DLZMOD_panelShow(p, list) {
+  if (typeof LITE_MODE !== "undefined" && LITE_MODE && list && list.length > 4) list.splice(4, list.length - 4);
+  p.data = list || [];
+  p.unRegAllKeys();
+  p.data.forEach((e) => e && e.keys && e.keys.forEach((k) => p.regKey(k)));
+  // the fifth box (the user knob), followed as stock's recallUser does, without its K.4 write
+  if (p.data.length < 5 && p.user && p.user.keys) p.user.keys.forEach((k) => p.regKey(k));
+  if (p.tour) p.tour.setVisible(IS_DEMO() && !LITE_MODE && app.curPage === E_PAGE.OVERVIEW);
+  p.update();
 }

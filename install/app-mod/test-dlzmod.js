@@ -3368,6 +3368,72 @@ test("controls: on the CTL_XS a channel without a channel knob has the fader on 
   ctlWith(true, "", () => assert.strictEqual(ctx.DLZMOD_ctlScreen(strip(T.INPUT, "f.0.")), false));
 });
 
+test("a browser has the fader on every Overview strip, both models, the mixer's own screen as before (#157)", () => {
+  const T = ctx.E_CH_TYPE;
+  const strip = (type, prefix, extra) => Object.assign({ type, prefix, sl: { colored: false } }, extra);
+  const channels = [[T.INPUT, "i.0."], [T.INPUT, "i.1."], [T.PLAYER, "p.0."], [T.PLAYER, "p.1."], [T.INPUT, "s."],
+    [T.INPUT, "i.2."], [T.INPUT, "i.3."], [T.PLAYER, "p.2."], [T.MASTER, "m."], [T.VIRTUAL, "v.0."]];
+  const saved = ctx.EXTERNAL;
+  try {
+    for (const lite of [true, false]) {
+      for (const raw of ["", "s=m,m=s", "i.0=a.0,a.0=i.0"]) {
+        ctlWith(lite, raw, () => {
+          const own = channels.map(([type, prefix]) => ctx.DLZMOD_ctlScreen(strip(type, prefix)));
+          ctx.EXTERNAL = true;
+          for (const [type, prefix] of channels) {
+            assert.strictEqual(ctx.DLZMOD_ctlScreen(strip(type, prefix)), true, `${lite ? "XS" : "full-size"} ${raw}: ${prefix} in a browser`);
+            const s = strip(type, prefix);
+            ctx.DLZMOD_browserFader(s);
+            assert.strictEqual(s.sl.colored, type !== T.MASTER, "the knob in the channel's colour, LR's white as stock");
+          }
+          // the Aux page's copies keep what they had; a strip without a slider is none
+          const aux = strip(T.INPUT, "i.0.", { noMarks: true });
+          assert.strictEqual(ctx.DLZMOD_ctlScreen(aux), own[0], "the Aux page's copy: as without a browser");
+          assert.strictEqual(ctx.DLZMOD_ctlScreen(strip(T.INPUT, "i.0.", { sl: undefined })), own[0]);
+          ctx.DLZMOD_browserFader(aux);
+          assert.strictEqual(aux.sl.colored, false, "not touched on the Aux page");
+          // the mixer's own screen: the answers are the ones without a browser
+          ctx.EXTERNAL = false;
+          assert.deepStrictEqual(channels.map(([type, prefix]) => ctx.DLZMOD_ctlScreen(strip(type, prefix))), own);
+          const s = strip(T.INPUT, "i.0.");
+          ctx.DLZMOD_browserFader(s);
+          assert.strictEqual(s.sl.colored, false, "nothing on the mixer's own screen");
+        });
+      }
+    }
+    // stock, by name: the full-size has no fader on its screen, the XS one on LR and 9/10, 11/12
+    ctlWith(false, "", () => assert.deepStrictEqual(channels.slice(0, 9).map(([type, prefix]) => ctx.DLZMOD_ctlScreen(strip(type, prefix))),
+      channels.slice(0, 9).map(() => false), "full-size: none (it has no virtual strips)"));
+    ctlWith(true, "", () => assert.deepStrictEqual(channels.slice(0, 5).map(([type, prefix]) => ctx.DLZMOD_ctlScreen(strip(type, prefix))),
+      [false, false, false, false, false], "XS: the channels with a knob have none"));
+  } finally {
+    ctx.EXTERNAL = saved;
+  }
+});
+
+test("a browser's fader clears the pads' mute button on the full-size too, the mixer's own screen unchanged (#157)", () => {
+  const keep = { type: ctx.E_CH_TYPE, page: ctx.E_PAGE, app: ctx.app, lite: ctx.LITE_MODE, ext: ctx.EXTERNAL };
+  try {
+    Object.assign(ctx, { E_CH_TYPE: Object.assign({ SAMPLE: 2 }, keep.type), E_PAGE: { OVERVIEW: 0 }, app: { curPage: 0 }, LITE_MODE: 0 });
+    const w = () => ({ anchors: { bottom: 0 } });
+    const mk = (visible) => ({ type: 2, botHeight: 84, noMarks: false, vu: w(), mixPos: w(), mixPos2: w(), sl: Object.assign(w(), { visible }),
+      bMute: { show() {}, hide() {} }, isSelected: () => true, updateGeometry() {}, prefix: "s." });
+    ctx.EXTERNAL = true;
+    const browser = mk(true);
+    ctx.DLZMOD_padsMuteLayout(browser);
+    assert.strictEqual(browser.sl.anchors.bottom, 84 + 18 + 36, "selected: raised as Mackie's LR fader is");
+    browser.isSelected = () => false;
+    ctx.DLZMOD_padsMuteLayout(browser);
+    assert.strictEqual(browser.sl.anchors.bottom, 84 + 18, "not selected: in line with the full-size's other faders (E1Slider's bottom)");
+    ctx.EXTERNAL = false;
+    const own = mk(false);
+    ctx.DLZMOD_padsMuteLayout(own);
+    assert.strictEqual(own.sl.anchors.bottom, 0, "the mixer's own screen: no fader, not touched");
+  } finally {
+    Object.assign(ctx, { E_CH_TYPE: keep.type, E_PAGE: keep.page, app: keep.app, LITE_MODE: keep.lite, EXTERNAL: keep.ext });
+  }
+});
+
 test("controls: the Overview's side knobs: stock entries kept, a moved one on its level through a stand-in", () => {
   const entry = (key, sub) => ({ title: () => "", subTitle: () => sub, valueText: "fmt", value: () => 0, keys: [key],
     color: () => "c", control: { key, color: "c" } });
@@ -4406,6 +4472,53 @@ test("phones: the fit only in a browser's layout, not on the mixer's screen or i
     assert.doesNotThrow(() => ctx.DLZMOD_fitInit());
   } finally {
     Object.assign(ctx, { window: w0, document: d0, $ENV: e0 });
+  }
+});
+
+test("knob panel in a browser: shows the page's knobs and follows their keys, never sets the mixer's knobs (#51)", () => {
+  const saved = { app: ctx.app, LITE_MODE: ctx.LITE_MODE, IS_DEMO: ctx.IS_DEMO, E_PAGE: ctx.E_PAGE, EXTERNAL: ctx.EXTERNAL,
+    E_PAD_CONTROL_MODE: ctx.E_PAD_CONTROL_MODE };
+  const sets = ui.sets.length;
+  const p = { regs: [], updates: 0, tour: { v: null, setVisible(v) { this.v = v; } },
+    unRegAllKeys() { this.regs = []; }, regKey(k) { this.regs.push(k); }, update() { this.updates++; } };
+  const knob = (key) => ({ title: () => key, keys: [key], control: { key, color: "c" } });
+  Object.assign(ctx, { app: { curPage: 0, panel: p }, IS_DEMO: () => false, E_PAGE: { OVERVIEW: 0 }, EXTERNAL: true });
+  try {
+    ctx.LITE_MODE = 0;
+    const list = [knob("a.0.mix"), null, knob("a.1.mix"), knob("v.0.mix"), knob("v.1.mix")];
+    ctx.DLZMOD_panelShow(p, list);
+    assert.strictEqual(p.data, list, "the page's own list");
+    assert.deepStrictEqual(p.regs, ["a.0.mix", "a.1.mix", "v.0.mix", "v.1.mix"], "a level that changes on the mixer redraws it");
+    p.user = { keys: ["u.key"] };
+    ctx.DLZMOD_panelShow(p, [knob("a.0.mix")]);
+    assert.deepStrictEqual(p.regs, ["a.0.mix", "u.key"], "four or fewer: the user knob's keys followed too");
+    p.updates = 0;
+    p.user = {};
+    ctx.DLZMOD_panelShow(p, list);
+    assert.deepStrictEqual([p.updates, p.tour.v], [1, false], "drawn; the tour button as stock leaves it");
+    ctx.DLZMOD_panelShow(p, null);
+    assert.deepStrictEqual([plain(p.data), p.regs], [[], []], "no knobs: an empty panel, nothing followed");
+    ctx.LITE_MODE = 1;
+    const five = [knob("a"), knob("b"), knob("c"), knob("d"), knob("e")];
+    ctx.DLZMOD_panelShow(p, five);
+    assert.strictEqual(p.data.length, 4, "the XS: four boxes, as stock");
+    assert.strictEqual(ui.sets.length, sets, "no K.0-4.* or anything else set on the hub");
+    // the pad editor's knobs (#18) go to the panel in a browser too
+    const delay = ctx.DLZMOD_padKnobs.delay, set = ctx.SET_KNOBS;
+    let got;
+    ctx.SET_KNOBS = (l) => (got = l);
+    ctx.E_PAD_CONTROL_MODE = { MUTE: 1, FADE: 4, DUCKING: 5 };
+    try {
+      ctx.DLZMOD_padKnobsNow(4, "B.1.0.");
+      assert.strictEqual(got && got[0].control.key, "B.1.0.ctrl.fade.out", "the Fade page's knobs in a browser");
+    } finally {
+      Object.assign(ctx, { SET_KNOBS: set });
+      ctx.DLZMOD_padKnobs.delay = delay;
+      ctx.DLZMOD_padKnobs.list = null;
+      ctx.DLZMOD_padKnobs.sig = null;
+    }
+  } finally {
+    Object.assign(ctx, saved);
   }
 });
 

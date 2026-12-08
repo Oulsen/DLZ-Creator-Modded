@@ -335,6 +335,22 @@ APP_PATCHES = [
         "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show())",
     ),
     (
+        # #157: in a browser every Overview strip has the fader (DLZMOD_ctlScreen says so there), also
+        # the channels with a knob or fader on the mixer; its knob in the channel's colour like the
+        # virtual strips'. Chained on the patch above; the mixer's own screen is not EXTERNAL
+        "browser: a fader on every channel",
+        "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show())",
+        "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show(),DLZMOD_browserFader(this))",
+    ),
+    (
+        # #157: the full-size's Automix branch of the same sync hides the meter and level marks but
+        # not the fader (stock never shows one there): a browser's fader would stay on top of the
+        # Automix buttons. A no-op on the mixer's own screen; the XS never takes that branch
+        "browser: no fader over the Automix buttons",
+        "this.amix_btns.forEach((t=>t.show())),this.swAmix.show(),",
+        "this.amix_btns.forEach((t=>t.show())),this.swAmix.show(),this.sl&&this.sl.hide(),",
+    ),
+    (
         # the same strips get its layout (room for the fader, the mute/solo buttons when selected:
         # only the strips that have them, the virtual strips and LR, else a gap under the strip);
         # a virtual strip or LR with a knob runs it unselected, back to the plain layout
@@ -960,6 +976,24 @@ APP_PATCHES = [
         "let l=n.pageX-e.offsetLeft,h=n.pageY-e.offsetTop;",
         "let[l,h]=DLZMOD_touchXY(n,e);",
     ),
+    (
+        # #51: a browser gets the knob panel too, of the page it shows. Stock leaves it out (a 0-wide
+        # Widget) because the panel also points the mixer's knobs (K.0-4.*) at its page; in a
+        # browser the panel only shows (DLZMOD_panelShow), so its K.* writes never happen there
+        "knob panel in the browser: the panel itself",
+        't.panel=EXTERNAL?new Widget(t,{anchors:[null,t.topBar,0,0],w:0,debugAlias:"panel"}):new RightPanel(',
+        "t.panel=new RightPanel(",
+    ),
+    (
+        "knob panel in the browser: the pages hand it their knobs",
+        "SET_KNOBS=t=>{EXTERNAL||app.panel&&app.panel.setData(t)}",
+        "SET_KNOBS=t=>{app.panel&&app.panel.setData&&app.panel.setData(t)}",
+    ),
+    (
+        "knob panel in the browser: it shows them, never sets the mixer's knobs",
+        "setData(t){if(!EXTERNAL){LITE_MODE&&",
+        "setData(t){if(EXTERNAL)return DLZMOD_panelShow(this,t);if(!EXTERNAL){LITE_MODE&&",
+    ),
 ]
 
 SERVER_PATCHES = [
@@ -1018,9 +1052,9 @@ SERVER_PATCHES = [
         'Xt(),e.on("message",(async e=>await la(e,t)))}',
     ),
     (
-        "network: TCP connections (port 89) marked local or not",
+        "network: TCP connections (port 89) marked local or not; a local one is the screen (#343)",
         'i=[];e.setEncoding("utf8")',
-        'i=[];a.send.dlzmodLocal=DLZMOD_isLocal(e.remoteAddress),e.setEncoding("utf8")',
+        'i=[];a.send.dlzmodLocal=DLZMOD_isLocal(e.remoteAddress),DLZMOD_screenConnect(a.send,e),e.setEncoding("utf8")',
     ),
     (
         # #47: Mackie's file commands take paths and names from any client unchecked (notes/system.md,

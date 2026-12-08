@@ -41,6 +41,11 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
     from localhost are faderlink and dspserver; the screen (app.js) talks over TCP :89 [device: `ss
     -tnp`]. So a `*.mix` on a local socket.io connection is a fader or channel knob, one over :89 the
     screen (#23)
+  - The mod's browser fader (#157) writes the same key from a browser (a remote socket.io client,
+    not faderlink's connection and not :89); the position is the UI's own, converted by Mackie's
+    `VtoMix` as the screen's LR and virtual faders are, so the two controls follow the key's last
+    value, and the mixer's fader or knob jumps to its own position at its next move (no pickup, no
+    motor: this note's "Nothing is read back") [static; behaviour on the mixer to check]
 - **Mute and solo buttons**: the GD32 sends `{"<channel>.mute":v}` / `{"<channel>.solo":v}` for the
   button's own channel, and faderlink passes the line on to the hub unchanged [static: both GD32
   firmwares build these strings]. `v` is the new state, the opposite of what the GD32 last got for

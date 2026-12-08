@@ -249,5 +249,12 @@ Whether the `HAVE_*` flags unlock anything without native support is unknown [gu
 - Reload: browser = refresh; on-device UI = `systemctl restart evolve-app` (DSP keeps running);
   hub = `systemctl restart evolve-node`. A restart of the hub leaves the screen running (app.js
   reconnects) but the knob lights blink once, as during an update [device, 2026-11-02]; likely
-  faderlink reconnecting and getting the whole state again [guess].
+  faderlink reconnecting and getting the whole state again [guess]. The screen does **not** send
+  `GUI_LOADED` again on that reconnect (app.js sends it once, from startGUI) [static], so the mod takes
+  the screen from its port-89 connection (`DLZMOD_screenConnect`, #343), not only from `GUI_LOADED`:
+  the update question after an upload, `DLZMOD_RELEASE_STATE` and the update dot depend on it. The
+  connection gets the release state right away (the dot's online state then follows the network
+  again); another local client on :89 (a tool over SSH, the sandbox's `pair.js`) is the screen only
+  while it is open, its close hands back to the newest connection still open
+  [static + unit tests; device: `systemctl restart evolve-node`, then an upload, still to check].
 - The `/app.js` route already prepends code: a natural injection point for flags.

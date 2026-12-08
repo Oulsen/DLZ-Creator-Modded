@@ -210,8 +210,12 @@ rehearsal: `tests/update.sh` case 3a]:
   (`DLZMOD_uploadAsk`): the same record the updater would (sha256 of the tar and then the `.sig`,
   hashed as they stream in) and the version from the package's name (`DLZMOD_uploadLabel`,
   `dlzmod-v0.5.0-dev-fa646fa.tar` → `v0.5.0 (dev-fa646fa)`), and sends the question to the mixer's
-  screen (the one that last loaded, `DLZMOD_updateNoteSend.screen`; none up: it asks when it
-  loads). Install then writes `approved` as above, and one switch off and on installs it (before: a
+  screen (`DLZMOD_updateNoteSend.screen`: the mixer's own connection on port 89, taken when it
+  connects and again in `GUI_LOADED`, so also after evolve-node alone restarted and the screen
+  reconnected without a new `GUI_LOADED`, #343 [static + unit tests]; a connection that ends hands
+  it to the newest local one still open, or unsets it). With no screen connected the question is saved and the answer says so ("The mixer's screen
+  is not connected right now. Switch the mixer off and on: its screen then asks ...") instead of
+  "Tap Install"; it asks when the screen loads. Install then writes `approved` as above, and one switch off and on installs it (before: a
   start to find the files, Install, a second start). The updater's checks (signature, version) only
   come at that start: a refused file gets its red popup then, as a copied one, and an Install on the
   question for files the upload replaced is refused (the record differs). The very files that failed
