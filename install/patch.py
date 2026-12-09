@@ -1453,6 +1453,18 @@ GRAPH_SPECTRUM_PATCHES = [
     ),
 ]
 
+GRAPH_ROBOT_PATCHES = [
+    # Robot voice on the pads: the UI and the server already have the Robot choice (mode 2, the size
+    # as a pitch), only the graph did nothing for it but shift the pitch (#61). The mod's comb filter
+    # (DLZMOD_robotVoice) goes right after Mackie's voice effect, before the telephone, in the same
+    # mic loop of both graphs
+    (
+        "robot voice: the comb filter after Mackie's voice effect",
+        "        //Telphone FX on Ch from Smart Pads\n",
+        "        DLZMOD_robotVoice(i),\n\n        //Telphone FX on Ch from Smart Pads\n",
+    ),
+]
+
 GRAPH_HEADPHONE_PATCHES = [
     # #60 the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
     # when its Hear Solo is on (a.N.dlzmodSolo, server patches; stock: headphone 1 only), and its
@@ -1709,7 +1721,7 @@ GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PA
         "['b1', 'b2', 'b3', 'b4']",
         10,
     ),
-]
+] + GRAPH_ROBOT_PATCHES
 
 # the full-size's graph: the spectrum, #60's headphones, #18's ducking, and #25's fourth band in its 9 lists of bands
 GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_FULL_SRC_PATCHES + [
@@ -1720,7 +1732,7 @@ GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DU
         "['b1', 'b2', 'b3', 'b4']",
         9,
     ),
-]
+] + GRAPH_ROBOT_PATCHES
 
 # target: (patches, appended mod file or None, stamp the mod version into it)
 TARGETS = {

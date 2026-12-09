@@ -1305,3 +1305,53 @@ and the timing (~0.3 s on the normal path) are tested on the PC (`tests/cardchec
 Accepted: the CID hash is not a secret (the serial has little entropy), only not the raw CID; root
 over SSH can change the card's flag and marker together (the eMMC comparison still catches it); a
 `.dlzlite` symlink on the eMMC reads as full-size and is refused (the factory makes a file).
+
+## Robot voice on the pads (#61)
+
+Stock already has everything but the sound: app.js's Voice FX page has the Robot button with Small /
+Medium / Large (`E_FX_VOICES.ROBOT`, `E_FX_ROBOT`), server.js's pad trigger sets `fx.voice.mode` 2
+(`T_ROBOT`) and `fx.voice.ch.pitch` 7 / 2 / -6 from the pad's `fx.voice.robotSize`, and both graphs
+define `T_ROBOT` but only run the pitch shifter. So no UI or server patch: only the graph [static].
+All four keys the graph binds have server defaults from the start (`fx.ch` -1, pitch 0.5) [static].
+
+- **First try** (a `Vocoder` with a square excitation at one pitch per size): speech unintelligible
+  at every size [device, XS]. Dropped.
+- **Graph** (`DLZMOD_robotVoice(i)`, patched in right after Mackie's voice effect and before the
+  telephone, in the mic loop of both models' graphs, `GRAPH_ROBOT_PATCHES`): a comb filter on the
+  pitch-shifted voice. The voice goes through a `DCFilter` into the mod's buffer `dlzmodRobot`, a
+  `FeedbackDelay` there turns it into its echo train (the block outputs the echo alone,
+  [components/mixergraph.md](components/mixergraph.md)), the voice in `workBuf` gets a `Gain` trim
+  and the echo is added with `GainWithLinMixTo` at the same trim. Voice + echo =
+  (1 + (1 - fb) z^-D) / (1 - fb z^-D): peaks at 1000 / D Hz and its multiples, ~20 dB over the
+  notches, the metallic ring, while the voice itself stays whole, so speech stays intelligible
+  [static; the sound: listening test].
+- **Per size** (`DLZMOD_robotSizes`, chosen in the bindings by the pitch: > 4 Small, < -2 Large, else
+  Medium):
+
+  | Size | Pitch | Delay | Ring at | Feedback | Trim |
+  |---|---|---|---|---|---|
+  | Small | +7 | 5 ms | 200 Hz | 0.82 | -9.1 dB |
+  | Medium | +2 | 8 ms | 125 Hz | 0.74 | -8.1 dB |
+  | Large | -6 | 12 ms | 83 Hz | 0.63 | -7.2 dB |
+
+  A shorter delay rings higher, as the pitch is higher. The feedback gives each the same ring,
+  ~180 ms to -60 dB (fb = 10^(-3 D / 180)); with a constant feedback the long delay would ring
+  longest and smear words. All well below the block's 1: the loop always dies out.
+- **Level**: no block of the chain caps a level (`FeedbackDelay` has no output setting; a
+  `Compressor` would need a meter of its own and cost a full compressor per mic). Voice + echo raise
+  white noise by 1 + 1 / (1 - fb²) in power (+6.1 / +5.1 / +4.2 dB); the trim (`DLZMOD_robotTrim`)
+  takes that off and 3 dB more, so the robot sits ~3 dB under the dry voice on average and a tone
+  right on the ring at most ~+7 dB over it (before the trim: +16.3 / +13.7 / +11.4 dB).
+- **Off** (another mic, the effect off, another mode): the delay gets silence (`zero`) and feedback 0,
+  the echo is added at -200 dB, the trim is 0 dB, as Mackie's own delay effect switches off. Never
+  bypassed, so the line empties itself and no old echo plays at the next robot. The delay's time
+  follows the pitch in every mode; a change mutes the (silent) echo for ~88 ms, so a robot pad whose
+  size differs from the last robot starts with ~88 ms of dry voice [static].
+- Extra blocks: 4 per mic (one `FeedbackDelay` each, 2^17-sample ring ≈ 512 KB): XS 8 (2 mics),
+  full-size 16 (4 mics); the delay runs on silence while off, as Mackie's delay effect does.
+  [measure on the mixer, `dev/dsp-headroom.sh`]
+- Tests: `tests/graph-check.js` (the four blocks per mic between the voice effect and the telephone,
+  over fx mic, on, mode and pitch only robot mode on the fx mic feeds the delay, gives feedback and
+  trims; the sizes' delay, feedback, ring time and level bounds), `tests/patches.sh`.
+- Open: that it sounds like a robot and stays intelligible, the sizes' values and the level
+  [device, listening test].

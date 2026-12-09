@@ -67,6 +67,63 @@ function DLZMOD_rtaAnalyser() {
   ])]
 }
 
+// Robot voice on the pads: stock's Robot choice (fx.voice.mode T_ROBOT, the size as fx.voice.ch.pitch)
+// only shifted the pitch. The mod adds a comb filter on the shifted voice, a short FeedbackDelay
+// mixed back onto it, so the voice rings, metallic, and stays intelligible (notes/mod.md, "Robot
+// voice on the pads"). Per size: the pitch the server sets, the delay (a shorter one rings higher)
+// and a feedback that gives each the same ~180 ms ring (fb = 10^(-3 ms / 180)), well below the
+// block's 1, so the loop always dies out.
+function DLZMOD_robotSizes() {
+  return [
+    {name: 'Small', pitch: 7, ms: 5, feedback: 0.82},
+    {name: 'Medium', pitch: 2, ms: 8, feedback: 0.74},
+    {name: 'Large', pitch: -6, ms: 12, feedback: 0.63},
+  ]
+}
+
+// the trim in dB for a feedback, on the voice and the echo alike: voice + echo raise white noise by
+// 1 + 1 / (1 - fb^2) in power, a voice about as much; the trim takes that off and 3 dB more, so the
+// robot sits a little under the dry voice and a tone right on the ring at most ~7 dB over it. No
+// block of this chain can cap a level itself.
+function DLZMOD_robotTrim(feedback) {
+  return Math.round((-10 * Math.log10(1 + 1 / (1 - feedback * feedback)) - 3) * 10) / 10
+}
+
+// a value per size in a binding, by the pitch the server set: > 4 Small, < -2 Large, else Medium
+function DLZMOD_robotBySize(values) {
+  return `(@fx.voice.ch.pitch > 4 ? ${values[0]} : @fx.voice.ch.pitch < -2 ? ${values[2]} : ${values[1]})`
+}
+
+// the echo's buffer, the mod's own, made on first use (one for all mics: each mic's blocks fill it
+// before they read it)
+function DLZMOD_robotBuf() {
+  if (!globalThis.DLZMOD_robotBuffer) globalThis.DLZMOD_robotBuffer = createBuffer('dlzmodRobot')
+  return globalThis.DLZMOD_robotBuffer
+}
+
+// mic i's robot, right after Mackie's voice effect has put the shifted voice into workBuf: the echo
+// alone (FeedbackDelay outputs only the delayed signal [static]) is made on the mod's buffer and
+// added to the trimmed voice. Off, the delay is fed silence with no feedback and the echo added at
+// -200 dB, as Mackie's own delay effect does; never bypassed, so no old echo is left in the line. A
+// nested list: flattenGraph keeps the current buffer of the list around it
+function DLZMOD_robotVoice(i) {
+  let on = `@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == ${T_ROBOT}`
+  let sizes = DLZMOD_robotSizes()
+  let trim = DLZMOD_robotBySize(sizes.map(s => DLZMOD_robotTrim(s.feedback)))
+  return [
+    DLZMOD_robotBuf(),
+    {type: 'DCFilter', src: `(${on}) ? workBuf : zero`},
+    {
+      type: 'FeedbackDelay',
+      time: DLZMOD_robotBySize(sizes.map(s => s.ms)),
+      feedback: `!(${on}) ? 0.0 : ${DLZMOD_robotBySize(sizes.map(s => s.feedback))}`,
+    },
+    workBuf,
+    {type: 'Gain', gain: `!(${on}) ? 0.0 : ${trim}`},
+    {type: 'GainWithLinMixTo', src: DLZMOD_robotBuf(), gain: `!(${on}) ? -200 : ${trim}`, dest: workBuf},
+  ]
+}
+
 // #60 a headphone's computer send (a.N.send2usb) on its own USB pair: headphone 1 on USB 3/4 (as
 // stock, where every headphone used that pair), 2 on 5/6, and on the full-size 3 on 7/8, 4 on 9/10.
 // ch 0 left, 1 right; the index into the graph's usbOuts. Outside "record to computer" (the send's
