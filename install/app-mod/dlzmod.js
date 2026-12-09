@@ -3221,9 +3221,21 @@ function DLZMOD_wifiCard(parent, x, w) {
           this.enabled = s.stick && s.wifi !== "unavailable";
         },
       });
+      // the mixer's network name (#17), not Wi-Fi's own but on the same network: asks for a new one
+      this.rename = new E1Button(this, {
+        anchors: [w - 24 - 160, 252], size: [160, 56], text: "Change...",
+        onPress: () => DLZMOD_askMixerName(),
+        getState: function () {
+          const s = DLZMOD_netState();
+          this.enabled = !s.remote && !s.unknown;
+        },
+      });
     },
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Wi-Fi", Color.white, Font.font(500, "20pt"));
+      const s = DLZMOD_netState();
+      DLZMOD_paintRow(t, 24, this.rename.geomCenterY(), "Mixer Name",
+        s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…", this.w - 24 - 160 - 36);
       const max = this.w - 48;
       const [line1, line2, color] = DLZMOD_wifiStatusText(DLZMOD_netState());
       t.drawText(line1, 24, 92, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
@@ -3297,6 +3309,17 @@ function DLZMOD_sshCard(parent, x, w) {
       if (s.ssh && s.ip) t.drawText("ssh root@" + s.ip, this.w / 2 | 0, 278, { color: "#888888", font: Font.font(500, "12pt"),
         align: "center", valign: "middle", max: max });
     },
+  });
+}
+
+// Mixer Name (#17): Mackie's keyboard, then the server turns the text into a hostname label (lower
+// case, hyphens; DLZMOD_hostClean) and says which name it set. Empty = the original name.
+function DLZMOD_askMixerName() {
+  const s = DLZMOD_netState();
+  if (s.unknown || s.remote) return $NET.cmd("DLZMOD_NET", { op: "status" });
+  DLZMOD_askPassword("New mixer name (empty: the original name)", (v) => {
+    DLZMOD_netBusy("Changing the mixer name…", 45, $FA.wifi);
+    $NET.cmd("DLZMOD_NET", { op: "hostname", name: typeof v === "string" ? v.trim() : "" });
   });
 }
 

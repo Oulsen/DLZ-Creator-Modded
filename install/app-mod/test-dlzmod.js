@@ -1523,6 +1523,47 @@ test("Network: which Wi-Fi and SSH controls work in which state", () => {
     ctx.DLZMOD_setNetState(undefined);
   }
 });
+test("Mixer Name: the Change button works on the screen only; the keyboard's text goes to the server as typed", async () => {
+  reset();
+  settings();
+  const pg = settingsPage();
+  pg.tabs[3].onToggleON();
+  const rename = pg.network.wifi.rename;
+  const kbd = keyboard();
+  const base = { stick: false, wifi: "", ssh: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" };
+  try {
+    for (const [s, want] of [[base, true], [{ ...base, unknown: true }, false], [{ ...base, remote: true }, false]]) {
+      ctx.DLZMOD_setNetState(s);
+      assert.strictEqual(enabled(rename), want, JSON.stringify(s));
+    }
+    assert.strictEqual(rename.text, "Change...");
+    ctx.DLZMOD_setNetState(base);
+    ui.cmds.length = 0;
+    rename.onPress();
+    assert.deepStrictEqual(ui.titles.at(-1), "New mixer name (empty: the original name)");
+    assert.strictEqual(ui.inputs.length > 0, true);
+    ui.inputs.at(-1).accept("  Studio A ");
+    assert.strictEqual(kbd.maxInput, 36, "Mackie's keyboard as it was");
+    await tick(5);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "hostname", name: "Studio A" }]], "the server cleans the name");
+    assert.strictEqual(ui.progress.at(-1).text, "Changing the mixer name…");
+    ctx.DLZMOD_netResult({ ok: true, text: "The mixer is now called\nstudio-a.local", title: "Mixer Name" });
+    assert.strictEqual(ui.popups.at(-1).opts.title, "Mixer Name");
+    ui.cmds.length = 0;
+    rename.onPress();
+    ui.inputs.at(-1).accept("");
+    await tick(5);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "hostname", name: "" }]], "empty: back to the original name");
+    ctx.DLZMOD_netIdle();
+    ctx.DLZMOD_setNetState({ ...base, remote: true });
+    ui.cmds.length = 0;
+    ctx.DLZMOD_askMixerName();
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "status" }]], "not on another device: only a status request");
+  } finally {
+    ctx.DLZMOD_netIdle();
+    ctx.DLZMOD_setNetState(undefined);
+  }
+});
 test("Remote Control: which controls work in which state; Show PIN says Hide PIN while shown", () => {
   reset();
   settings();

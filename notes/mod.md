@@ -831,7 +831,7 @@ that choice and the whole screen shows it at once: the screen is the preview, no
 
 ## Network panel: Wi-Fi and SSH
 
-- One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`); answers go
+- One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
 - **Changes only from the mixer itself**, also for paired devices (#45): a phone must not set the
   root password or pair more devices. server.js's socket.io and TCP
@@ -866,6 +866,21 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   Accepted: open sessions survive "off" (stock `KillMode=process`); the root password stays valid
   after SSH is off (console);  after the update that
   brings a changed drop-in, systemd uses the new one only from the next start (no `daemon-reload`).
+- **Mixer Name** (#17, a row on the Wi-Fi card: name + `.local`, "Change..." opens Mackie's keyboard):
+  `DLZMOD_NET {op: "hostname", name}`, only from the screen, one change at a time. The server turns the
+  text into a hostname label (lower case, spaces and `_` to `-`, other characters dropped, 1 to 63
+  characters, no hyphen at either end; `localhost` refused; nothing left = refused) and shows the
+  result; an empty entry goes back to the stock name (`mackie-dlz-creator-xs` with `/root/.dlzlite`,
+  else `mackie-dlz-creator`: the only place the model is told apart). Writes: `/etc/hosts` (only
+  the old name's tokens and the `127.0.1.1` line change, every other line byte for byte; temp file,
+  fsync, rename, folder fsync) and, through `hostnamectl set-hostname`, `/etc/hostname` plus the
+  running name; then `systemctl restart avahi-daemon` (it takes its name at start; the dump has no
+  `avahi-set-host-name`). A failing `hostnamectl` puts the old `/etc/hosts` back. faderlink's marker
+  `/root/.sethostname` is never touched, so the name is not set back. NetworkManager needs nothing:
+  dhclient's `send host-name = gethostname()` is read when it asks for a lease, so the router's list
+  follows at the next lease or reconnect. Stock only uses the name for `.local`; no page or text of
+  Mackie's shows it. [static: not seen on a mixer yet; whether avahi needs the restart and how soon the
+  router shows the name are open]
 - **USB Wi-Fi stick**: the mixer has no Wi-Fi of its own (no Wi-Fi node in the DTB, [system.md](system.md)).
   The stock kernel has many USB Wi-Fi drivers and blacklists none [static]. The TP-Link Archer T3U
   (AC1300, RTL8822BU, 2357:012e) is not in the stock `88x2bu` driver's id list, so

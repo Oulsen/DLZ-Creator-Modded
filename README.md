@@ -103,6 +103,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   a phone the whole screen fits (best held sideways) and touch lands where you tap; the knob panel
   on the right shows on every page, as on the mixer, without taking over the mixer's knobs; every channel has a fader there,
   also those with a fader or knob on the mixer *(Remote)*
+- Give the mixer your own name on the network (`<name>.local`, the router's device list) *(Network)*
 - Remote login (SSH), for support and tinkering *(Network)*
 
 ### Updates and safety

@@ -453,8 +453,15 @@ function fakeNet(o = {}) {
     return { ok: true, out: "", err: "" };
   };
   // Diagnostic Logging's marker (#302) in a folder of its own, never this PC's /var/lib
-  return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on") };
+  // the mixer's name (#17) from a fake, its hosts file and model marker in a folder of its own
+  const hd = tmpDir("host");
+  fs.writeFileSync(path.join(hd, "hosts"), o.hosts === undefined ? HOSTS_XS : o.hosts);
+  if (o.xs !== false) fs.writeFileSync(path.join(hd, "dlzlite"), "");
+  return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on"),
+    hostsFile: path.join(hd, "hosts"), liteFile: path.join(hd, "dlzlite"), hostname: () => o.host || "mackie-dlz-creator-xs" };
 }
+// faderlink's /etc/hosts of the XS (the name on the 127.0.1.1 line and the ::1 line)
+const HOSTS_XS = "127.0.0.1   localhost\n127.0.1.1   mackie-dlz-creator-xs\n::1         localhost mackie-dlz-creator-xs ip6-localhost ip6-loopback\nfe00::0     ip6-localnet\n";
 const tmpDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), "dlznet-" + name + "-"));
 // the device's own screen (server.js stamps its connection's send, see patch.py); remote: a browser on the LAN
 const local = (fn) => Object.assign(fn, { dlzmodLocal: true });
@@ -509,7 +516,7 @@ test("net status: stick, network, address, SSH", async () => {
   delete sent[0].data.pair;
   assert.deepStrictEqual(sent, [{ cmd: "DLZMOD_NET_STATE", id: 0, data:
     { stick: true, wifi: "connected", ssid: "Home:Net", signal: 74, ip: "192.168.1.42", ssh: true, sshKeep: false,
-      sshBusy: "", diag: false } }]);
+      sshBusy: "", diag: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" } }]);
   assert.deepStrictEqual(Object.keys(pair).sort(), ["devices", "ips", "on", "own", "pin", "wait"], "the Remote Control panel's status");
   const s2 = plain(await netState(fakeNet({ nostick: true }).run));
   assert.strictEqual(s2.stick, false);
@@ -735,13 +742,15 @@ test("net: from another device on the network only the status, nothing changed o
   const dir = tmpDir("remote");
   for (const a of [{ op: "ssh", on: true, password: "takeover1" }, { op: "ssh", on: false }, { op: "sshKeep", on: true },
     { op: "connect", ssid: "Cafe", security: "open" }, { op: "forget", ssid: "Cafe" }, { op: "diag", on: true },
-    { op: "diag", on: false }]) {
+    { op: "diag", on: false }, { op: "hostname", name: "studio" }]) {
     const f = Object.assign(fakeNet(), { dir });
     const sent = [];
     await net(a, remoteTo(sent), f);
     assert.deepStrictEqual(result(sent).map((r) => ({ ok: r.ok, text: r.text })),
       [{ ok: false, text: "Network settings can only be changed\non the mixer's own screen." }], a.op);
-    assert.strictEqual(result(sent)[0].title, a.op === "diag" ? "Diagnostic Logging" : undefined, a.op + ": its own title");
+    assert.strictEqual(result(sent)[0].title, a.op === "diag" ? "Diagnostic Logging" : a.op === "hostname" ? "Mixer Name" : undefined,
+      a.op + ": its own title");
+    assert.strictEqual(fs.readFileSync(f.hostsFile, "utf8"), HOSTS_XS, a.op + ": the hosts file stays");
     assert.deepStrictEqual(f.calls, [], a.op + ": something ran");
   }
   const f = fakeNet();
@@ -760,6 +769,108 @@ test("net: from another device on the network only the status, nothing changed o
   await net({ op: "ssh", on: false }, Object.assign((m) => s3.push(plain(m)), { dlzmodLocal: "yes" }), fakeNet());
   assert.strictEqual(result(s3)[0].ok, false, "only a true stamp counts");
   assert.deepStrictEqual(fs.readdirSync(dir), []);
+});
+// Mixer Name (#17)
+const nameTest = async (typed, o = {}) => {
+  const f = fakeNet(o);
+  const sent = [];
+  await net({ op: "hostname", name: typed }, sendTo(sent), f);
+  return { f, sent, res: result(sent), hosts: fs.readFileSync(f.hostsFile, "utf8"),
+    prog: f.calls.filter((c) => /hostnamectl|systemctl/.test(c.file) && c.args[0] !== "is-active").map((c) => c.file + " " + c.args.join(" ")) };
+};
+test("mixer name: what the owner types becomes a hostname label", () => {
+  const c = ctx.DLZMOD_hostClean;
+  assert.strictEqual(c("Studio A"), "studio-a");
+  assert.strictEqual(c("  My_Mixer 2 "), "my-mixer-2");
+  assert.strictEqual(c("Caf\u00e9 #1!"), "caf-1");
+  assert.strictEqual(c("--a--b--"), "a-b");
+  assert.strictEqual(c("x".repeat(80)).length, 63);
+  assert.strictEqual(c("a".repeat(62) + "-b"), "a".repeat(62), "no hyphen left at the end after the cut");
+  assert.strictEqual(c("!!! ???"), "");
+  assert.strictEqual(c("a;rm -rf /"), "arm-rf");
+  assert.strictEqual(c(undefined), "");
+  for (const n of ["a", "studio-1", "x".repeat(63), "9"]) assert.ok(ctx.DLZMOD_hostValid(n), n);
+  for (const n of ["", "-a", "a-", "a b", "A", "x".repeat(64), "a.b", "ä", undefined]) assert.ok(!ctx.DLZMOD_hostValid(n), String(n));
+});
+test("mixer name: /etc/hosts changes the name only, every other line byte for byte", () => {
+  const w = ctx.DLZMOD_hostsRewrite;
+  assert.strictEqual(w(HOSTS_XS, "mackie-dlz-creator-xs", "studio"),
+    "127.0.0.1   localhost\n127.0.1.1   studio\n::1         localhost studio ip6-localhost ip6-loopback\nfe00::0     ip6-localnet\n");
+  const odd = "# my notes mackie-dlz-creator-xs\r\n127.0.0.1\tlocalhost\r\n\r\n10.0.0.5 nas mackie-dlz-creator-xs-old\r\n";
+  const r = w(odd, "mackie-dlz-creator-xs", "studio");
+  assert.ok(r.startsWith(odd), "comments, CRLF, tabs and other names untouched");
+  assert.ok(r.endsWith("127.0.1.1   studio\n"), "a missing 127.0.1.1 line is added");
+  assert.strictEqual(w("127.0.0.1 localhost\n127.0.1.1 old-stale\n", "mackie-dlz-creator-xs", "studio"),
+    "127.0.0.1 localhost\n127.0.1.1 old-stale studio\n", "a stale 127.0.1.1 line gets the name too");
+  assert.strictEqual(w("127.0.0.1 localhost", "x", "studio"), "127.0.0.1 localhost\n127.0.1.1   studio\n", "no final newline");
+  assert.strictEqual(w("", "x", "studio"), "127.0.1.1   studio\n");
+  const done = HOSTS_XS.replace(/mackie-dlz-creator-xs/g, "studio");
+  assert.strictEqual(w(done, "studio", "studio"), done, "already right: unchanged");
+});
+test("mixer name: set from the screen: hosts file, hostnamectl, avahi, in that order", async () => {
+  const r = await nameTest("Studio A");
+  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio-a", "/bin/systemctl restart avahi-daemon"]);
+  assert.ok(r.hosts.includes("127.0.1.1   studio-a\n") && r.hosts.includes("127.0.0.1   localhost\n"));
+  assert.strictEqual(r.res.length, 1);
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(r.res[0].text.includes("studio-a.local"), "shows the cleaned name");
+  assert.strictEqual(r.res[0].title, "Mixer Name");
+  assert.strictEqual(r.sent.filter((m) => m.cmd === "DLZMOD_NET_STATE").length, 1, "the status follows");
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(r.f.hostsFile)).sort(), ["dlzlite", "hosts"], "no temp file left");
+});
+test("mixer name: empty goes back to the stock name of the model", async () => {
+  const xs = await nameTest("   ", { host: "studio", hosts: HOSTS_XS.replace(/mackie-dlz-creator-xs/g, "studio") });
+  assert.deepStrictEqual(xs.prog[0], "/usr/bin/hostnamectl set-hostname mackie-dlz-creator-xs");
+  assert.ok(xs.res[0].text.startsWith("Back to the original name") && xs.res[0].ok);
+  const full = await nameTest("", { xs: false, host: "studio" });
+  assert.deepStrictEqual(full.prog[0], "/usr/bin/hostnamectl set-hostname mackie-dlz-creator");
+  assert.strictEqual(ctx.DLZMOD_hostDefault({ lite: fakeNet({ xs: false }).liteFile }), "mackie-dlz-creator");
+});
+test("mixer name: unusable or odd input is refused before anything runs", async () => {
+  for (const typed of ["!!!", "---", "???", "localhost", 42, null, { x: 1 }]) {
+    const r = await nameTest(typed);
+    assert.strictEqual(r.res[0].ok, false, JSON.stringify(typed));
+    assert.deepStrictEqual(r.prog, [], JSON.stringify(typed));
+    assert.strictEqual(r.hosts, HOSTS_XS, JSON.stringify(typed));
+  }
+  assert.strictEqual((await nameTest("localhost")).res[0].text, "That name cannot be used.");
+  for (const typed of ["ip6-localhost", "IP6 Loopback", "ip6-localnet"]) {
+    const r = await nameTest(typed);
+    assert.strictEqual(r.res[0].text, "That name cannot be used.", typed);
+    assert.strictEqual(r.prog.length, 0, typed);
+    assert.strictEqual(r.hosts, HOSTS_XS, typed);
+  }
+  assert.ok(/Not a usable name/.test((await nameTest("!!!")).res[0].text));
+});
+test("mixer name: a shell-looking entry is only ever a plain label in the arguments", async () => {
+  const r = await nameTest("a; reboot $(id) `x`");
+  assert.deepStrictEqual(r.prog[0], "/usr/bin/hostnamectl set-hostname a-reboot-id-x");
+  assert.ok(!/[;$`]/.test(r.hosts));
+});
+test("mixer name: the name it already has changes nothing", async () => {
+  const r = await nameTest("Mackie-DLZ-Creator-XS");
+  assert.deepStrictEqual(r.prog, []);
+  assert.strictEqual(r.res[0].ok, true);
+  assert.strictEqual(r.hosts, HOSTS_XS);
+});
+test("mixer name: a failing hostnamectl puts /etc/hosts back and says so", async () => {
+  const r = await nameTest("studio", { fail: "hostnamectl" });
+  assert.strictEqual(r.res[0].ok, false);
+  assert.strictEqual(r.hosts, HOSTS_XS, "old file back");
+  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio"], "avahi not touched");
+});
+test("mixer name: an avahi failure still counts, with a hint", async () => {
+  const r = await nameTest("studio", { fail: "systemctl" });
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(/after a restart/.test(r.res[0].text));
+});
+test("mixer name: no hosts file to write: nothing runs, refused", async () => {
+  const f = fakeNet();
+  f.hostsFile = path.join(tmpDir("nohosts"), "missing", "hosts");
+  const sent = [];
+  await net({ op: "hostname", name: "studio" }, sendTo(sent), f);
+  assert.strictEqual(result(sent)[0].ok, false);
+  assert.deepStrictEqual(f.calls.filter((c) => /hostnamectl/.test(c.file)), []);
 });
 // #47: stock's file commands, checked before they run
 const { DLZMOD_cmdAllowed: cmdOk, DLZMOD_keyAllowed: keyOk, DLZMOD_inMedia: inMedia, DLZMOD_noOrig: noOrig } = ctx;

@@ -183,7 +183,7 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 
 | Item | Value | Conf. |
 |---|---|---|
-| Hostname | `mackie-dlz-creator-xs` (set by faderlink on first boot, marker `/root/.sethostname`) | [static] |
+| Hostname | `mackie-dlz-creator-xs` (full-size: `mackie-dlz-creator`); set by faderlink on first boot (marker `/root/.sethostname`, `sed` on `/etc/hosts` + `hostnamectl`; the `127.0.1.1` and `::1` lines carry it). The mod can change it from the Network panel ("Mixer Name", #17): `/etc/hosts`, `hostnamectl`, avahi restart; the marker stays, so it is not set back ([mod.md](mod.md)) | [static] |
 | Ethernet | `eth0` (sun4i-emac, IP101GR PHY), DHCP via NetworkManager/netplan | [static] |
 | Wi-Fi | **None on board**: the DTB's SDIO slot `mmc@1c10000` is disabled, with no Wi-Fi node or pwrseq (`vcc-wifi*` are only AXP rail names from the Banana Pi M2 Ultra reference); no wlan in the dump's logs. netplan `wlan0.yaml` holds a saved network, a leftover. Wi-Fi only via a USB stick (drivers for Realtek, Broadcom, MediaTek etc. are in the image as modules) | [static] |
 | USB net | `usb0.network`: 10.10.10.1/24 with DHCP server; probably never appears (no OTG) | [guess] |
