@@ -927,15 +927,19 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
 
 - **The panel**: a row "Name" (the mod's yellow mark) between the status and the buttons, with the
   owner's name or the stock one (`DLZ | Creator XS` with `/root/.dlzlite`, else `DLZ | Creator`);
-  under it "Phones see it from the next start" (or "Original name from the next start") while it
-  waits, "Not given to Bluetooth at this start" in red when this start's faderlink could not take
-  it. **Rename...** takes the left half of the buttons' row, Unpair... the right half (patch.py,
+  under it, in yellow, "Phones see it from the next start" (or "Original name from the next start")
+  for a rename made after this start, else "Phones see it once Bluetooth is on" (or "Original name
+  once Bluetooth is on", only while the start has not taken the Back request yet) while the module does
+  not have it yet (an own name and no marker; with no own name and nothing asked, no note); "Not given to Bluetooth
+  at this start" in red when this start's faderlink could not take it and nothing newer is asked. **Rename...** takes the left half of the buttons' row, Unpair... the right half (patch.py,
   "bluetooth name:"). Rename opens Mackie's keyboard with the name in it, at most the stock name's
   length (16 XS, 13 full-size: faderlink's frame has no room for more); empty = back to the original.
   The popup says it comes at the next start once Bluetooth is on, and that a phone paired before may
-  show the old name until it pairs again. The panel asks for the state whenever the page shows.
+  show the old name until it pairs again. The panel asks for the state when its tab is picked and
+  when Settings shows on that tab (`onShow`, no `setPage` then).
 - **Server** (`dlzmod-server.js`, `DLZMOD_bt*`): `DLZMOD_BT_NAME` answers `DLZMOD_BT_NAME_STATE` to
-  anyone (`{name, stock, max, pending, last, remote}`; another device's Rename stays grey);
+  anyone (`{name, stock, max, pending, asked, last, remote}`: pending = a request or no marker,
+  asked = a request newer than this start's status file; another device's Rename stays grey);
   `DLZMOD_BT_NAME_SET {name}` is in `DLZMOD_SCREEN_ONLY` (not paired devices either). Trimmed,
   printable ASCII 0x20-0x7E, 1 to max; the stock name = back. Writes, each temp file + fsync + rename
   + folder fsync: first the request `/var/lib/dlzmod/bt-name-new` (empty), then the name
@@ -946,31 +950,36 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   models; only the stock name and the length differ (by `/root/.dlzlite`).
 - **The start** (`dlzmod-faderlink`, dash, from faderlink's drop-in; everything else stays stock's
   unit: real-time 20, nice -20, `Restart=always`, before `basic.target`):
-  1. `/run/dlzmod-faderlink/tried` there (a start earlier in this boot): stock, nothing else.
+  1. `/run/dlzmod-faderlink/tried` there (a start earlier in this boot): stock (after step 5).
   2. The request there: the marker, then the request removed, both folders synced.
   3. A name and no marker: `tried` written (touch: a failed redirection of `:` would end the shell),
      then `dlzmod-btname` at normal scheduling (`chrt -o 0`, `nice -n 20`, `timeout 30`); on success
      status `patched` and `exec` of the copy `/run/dlzmod-faderlink/faderlink` (tmpfs, folder 700);
-     else status `refused` and stock.
-  4. Otherwise stock's `exec /usr/local/bin/faderlink`.
+     else step 5, status `refused` and stock.
+  4. Otherwise step 5 and stock's `exec /usr/local/bin/faderlink`.
+  5. Before any stock: a name and no marker (the owner's name not given yet) puts the marker back
+     (stock then sends nothing; else it would send Mackie's name at the next turn-on and write the
+     marker, and the owner's name would be lost) and the request (the next start tries again), both
+     with `touch`, synced.
   So the copy runs at most once per boot: a copy that stops is followed by stock at systemd's
   restart, never a loop into the start limit (dspserver `Requires=` faderlink). With Bluetooth off,
   no name goes out and the marker stays away: the copy runs again at the next start until Bluetooth
-  is on once. Then faderlink writes the marker and later starts are stock (two file tests).
+  is on once (a second start in that boot is stock with marker and request put back). Then faderlink writes the marker and later starts are stock (two file tests).
 - **The copy** (`dlzmod-btname`, python3, `-I -B`): only from a faderlink of the stock size and hash;
   checks the model's stock frame, end pointer and `sub` at their offsets; writes the new frame so it
   ends at the stock end and the immediate = N + 5; checks that the copy differs from stock only
   there; writes `<out>.new` (O_EXCL, no link followed), reads it back, 755, renames. Any doubt: a
   line in the journal, exit 1, stock runs. `/usr/local/bin/faderlink` is never written.
 - **Accepted**: a rename asked for in the same boot as a copy already ran waits for the next start
-  (the one try per boot); a name refused at one start is not tried again with the same name
-  (refusal = another faderlink, which on the card does not change); on a card updated from v0.7.x the
+  (the one try per boot); a refused name is tried again at each start (the request put back; a
+  refusal = another faderlink, which on the card does not change, so it costs one python run per
+  start until the owner goes back to the original name); on a card updated from v0.7.x the
   drop-in is placed at the first start without an update file, so a rename made before that start
   comes one start later; after Go Back (#56) to a version without it, the name file stays and stock
   runs; nothing tells a phone to drop its old pairing name.
 - Tests: `tests/btname.sh` (the frame formula against both stock frames, names of 1, 13 and 16
   characters on the XS and 1 and 13 on the full-size against the dump's faderlink, refusals, the start's paths through dash
-  with every `exec` replaced), unit tests in both test files, `update-checks.sh` (the updater's
+  with every `exec` replaced, the marker and request put back before stock), unit tests in both test files, `update-checks.sh` (the updater's
   `FADERLINK_CONF` is the shipped drop-in, its allowlist takes it).
 
 ## Remote Control: control from other devices (#45, #48)

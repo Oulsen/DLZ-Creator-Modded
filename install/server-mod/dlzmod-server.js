@@ -3371,17 +3371,31 @@ function DLZMOD_btSaved(p = DLZMOD_btPaths()) {
   return DLZMOD_btValid(n, DLZMOD_btStock(p).length) ? n : "";
 }
 
-// the panel's state: name ("" = the stock name), stock, max, pending (the name the panel shows goes
-// to Bluetooth at the next start), last (this start's faderlink: "patched", "refused" or ""), remote
+// the panel's state: name ("" = the stock name), stock, max, pending (the module does not have the
+// name the panel shows yet: a request, or an own name and no marker: faderlink sends it only once
+// Bluetooth is on; with no own name and nothing asked, no note, also on a mixer whose Bluetooth was
+// never on, where Mackie's name simply comes at the first turn-on), asked (a request newer than this start's faderlink:
+// a rename made after it, which only the next start takes), last (this start's faderlink:
+// "patched", "refused" or ""), remote. dlzmod-faderlink puts the request back when it could not give
+// the name (a refused copy, a second start in one boot) and writes its status after that, so such a
+// request is not "asked"
 function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
   const fs = require("fs");
   const stock = DLZMOD_btStock(p), name = DLZMOD_btSaved(p);
+  const mtime = (f) => {
+    try {
+      return fs.statSync(f).mtimeMs;
+    } catch (e) {
+      return -1;
+    }
+  };
   let last = "";
   try {
     last = fs.readFileSync(p.status, "utf8").trim();
   } catch (e) {}
+  const ask = mtime(p.ask), status = mtime(p.status);
   return { name: name, stock: stock, max: stock.length,
-    pending: fs.existsSync(p.ask) || (name !== "" && !fs.existsSync(p.marker)),
+    pending: ask >= 0 || (name !== "" && !fs.existsSync(p.marker)), asked: ask >= 0 && ask > status,
     last: last === "patched" || last === "refused" ? last : "", remote: !local };
 }
 
@@ -3419,7 +3433,9 @@ function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
   const askOpen = fs.existsSync(p.ask), sent = fs.existsSync(p.marker);
   if (back && saved === "" && !askOpen && sent) return result(true, "Bluetooth already has its original name:\n" + stock);
   if (!back && saved === n) {
-    return result(true, askOpen || !sent ? "That name is already set:\n" + n + later : "That is the name it already has:\n" + n);
+    // a request: the next start; no marker only: the running faderlink sends it at the turn-on
+    if (askOpen) return result(true, "That name is already set:\n" + n + later);
+    return result(true, sent ? "That is the name it already has:\n" + n : "That name is already set:\n" + n + "\nPhones see it once Bluetooth is on.");
   }
   try {
     const dir = path.dirname(p.ask);

@@ -469,7 +469,8 @@ APP_PATCHES = [
     (
         # #17: the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
         # which gives it half its width (DLZMOD_btNameRow); the name between the status and the
-        # buttons (DLZMOD_btNamePaint); asked for whenever the page shows (DLZMOD_btNameAsk)
+        # buttons (DLZMOD_btNamePaint); its state asked for when the tab is picked and when Settings
+        # shows on that tab (DLZMOD_btNameAsk)
         "bluetooth name: Unpair on the right half",
         'this.unpair=new E1Button(this,{anchors:[0,null,null,i,!0,!1],text:lang.UNPAIR+"...",size:[230,50],',
         'this.unpair=new E1Button(this,{anchors:[null,null,30,i],text:lang.UNPAIR+"...",size:[105,50],',
@@ -487,9 +488,15 @@ APP_PATCHES = [
         'this.sd=new Widget',
     ),
     (
-        "bluetooth name: the state when the page shows",
+        "bluetooth name: the state when its tab is picked",
         "case 1:this.bt.show(),this.sd.show(),this.usb.show();break;",
         "case 1:this.bt.show(),this.sd.show(),this.usb.show(),DLZMOD_btNameAsk();break;",
+    ),
+    (
+        # back to Settings on the tab it was left on: no setPage, only the page's onShow
+        "bluetooth name: the state when Settings shows on its tab",
+        "this.initWidgets(),this.setPage(0)}onShow(){this.sync(),this.setKnobs()}",
+        "this.initWidgets(),this.setPage(0)}onShow(){this.sync(),this.setKnobs(),1===this.page&&DLZMOD_btNameAsk()}",
     ),
     (
         "settings: hide Format SD Card",

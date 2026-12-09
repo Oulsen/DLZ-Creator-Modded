@@ -1162,8 +1162,9 @@ function DLZMOD_paintSdNote(t, panel) {
 // #17 the Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the
 // name phones see, between the status and the buttons, and Rename... on the left half of the
 // buttons' row (Unpair... keeps the right half). The state is the server's (dlzmod-server.js,
-// DLZMOD_btState: {name, stock, max, pending, last, remote}), asked whenever the page shows; {} until
-// it answers. The name goes to Bluetooth at the next start, once Bluetooth is on.
+// DLZMOD_btState: {name, stock, max, pending, asked, last, remote}), asked when Settings shows on its
+// Bluetooth / Disk tab and when that tab is picked; {} until it answers. A rename goes to Bluetooth
+// at the next start, once Bluetooth is on.
 function DLZMOD_btNameState() {
   return DLZMOD_setBtName.s || {};
 }
@@ -1206,10 +1207,12 @@ function DLZMOD_btNamePaint(t, panel) {
     valign: "middle", max: panel.w - 8 });
 }
 
-// [text, colour] under the name, or ["", null]
+// [text, colour] under the name, or ["", null]: a rename made after this start first (also after a
+// refusal), then this start's refusal, then a name the module gets once Bluetooth is on
 function DLZMOD_btNameNote(s) {
+  if (s.asked) return [s.name ? "Phones see it from the next start" : "Original name from the next start", DLZMOD_yellow()];
   if (s.last === "refused") return ["Not given to Bluetooth at this start", Color.red2];
-  if (s.pending) return [s.name ? "Phones see it from the next start" : "Original name from the next start", DLZMOD_yellow()];
+  if (s.pending) return [s.name ? "Phones see it once Bluetooth is on" : "Original name once Bluetooth is on", DLZMOD_yellow()];
   return ["", null];
 }
 

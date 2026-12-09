@@ -8,7 +8,9 @@
 #   link, the stock size with other bytes
 # - the start: stock without a name, with the marker, on a second start in one boot (also after a
 #   refusal), when /run cannot be written; a rename's request takes the marker away first (also for
-#   Back to the original name, which then starts stock); a refused copy starts stock and says so
+#   Back to the original name, which then starts stock); a refused copy starts stock and says so;
+#   stock with a name not given yet (a refusal, also after a request; a second start after a copy
+#   that ran with Bluetooth off) puts the marker and the request back first, before the status
 # With the dump mounted read-only at /mnt/dlz (WSL; a copy of its faderlink, the dump itself is only read):
 # - XS and full-size: names of 1, 13 and 16 (XS) characters patched, only the frame's bytes and the
 #   immediate differ from stock, the frame is the formula's, the end pointer and the code around it
@@ -102,23 +104,45 @@ r=$T/s-ref; rig "$r" xs Studio; head -c 1000 /dev/zero > "$r/usr/local/bin/fader
 start "$r"; is "a name, an unknown faderlink: stock" "$r/usr/local/bin/faderlink" "$(started)"
 is "  status refused" "refused" "$(st "$r")"
 grep -qF "dlzmod-btname: not the faderlink this knows" "$T/start" && ok "  its reason in the log" || bad "  no reason: $(cat "$T/start")"
+[ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
+  && ok "  marker and request put back (stock sends nothing, the next start tries again)" || bad "  marker or request missing"
+[ "$r/var/lib/dlzmod/bt-name-new" -nt "$r/run/dlzmod-faderlink/status" ] \
+  && bad "  the request newer than the status (the panel would say: next start)" || ok "  the status not older than the request"
 start "$r"; is "  the second start in this boot: stock without a try" "$r/usr/local/bin/faderlink" "$(started)"
 grep -qF dlzmod-btname "$T/start" && bad "  the patcher ran again" || ok "  the patcher not run again"
+rm -r "$r/run/dlzmod-faderlink"   # the next boot
+start "$r"; grep -qF dlzmod-btname "$T/start" && ok "  the next boot: tried again" || bad "  the next boot: not tried again"
+is "  refused again: stock" "$r/usr/local/bin/faderlink" "$(started)"
+[ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] && ok "  marker and request back again" || bad "  marker or request missing"
 r=$T/s-ask; rig "$r" xs; : > "$r/root/.bt-name-set-v2"; : > "$r/var/lib/dlzmod/bt-name-new"
 start "$r"; is "back to the original (request, no name): stock" "$r/usr/local/bin/faderlink" "$(started)"
 [ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
   && ok "  the marker and the request gone (stock sends its own name)" || bad "  marker or request left"
 r=$T/s-ask2; rig "$r" xs Studio; head -c 1000 /dev/zero > "$r/usr/local/bin/faderlink"
 : > "$r/root/.bt-name-set-v2"; : > "$r/var/lib/dlzmod/bt-name-new"
-start "$r"; [ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
-  && ok "a rename's request: the marker taken away before the copy is made" || bad "a rename's request: marker or request left"
+start "$r"; is "a rename's request, the copy refused: stock" "$r/usr/local/bin/faderlink" "$(started)"
+grep -qF "dlzmod-btname: not the faderlink this knows" "$T/start" && ok "  the copy was tried (the marker taken away first)" || bad "  no try: $(cat "$T/start")"
+is "  status refused" "refused" "$(st "$r")"
+[ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
+  && ok "  marker and request put back (stock would send Mackie's name)" || bad "  marker or request missing"
 r=$T/s-tried; rig "$r" xs Studio; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlzmod-faderlink/tried"
 : > "$r/var/lib/dlzmod/bt-name-new"; : > "$r/root/.bt-name-set-v2"
 start "$r"; is "a rename asked for after this boot's try: stock" "$r/usr/local/bin/faderlink" "$(started)"
 [ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
   && ok "  marker and request kept for the next start" || bad "  marker or request gone"
+r=$T/s-off; rig "$r" xs Studio; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlzmod-faderlink/tried"
+echo patched > "$r/run/dlzmod-faderlink/status"
+start "$r"; is "the copy ran with Bluetooth off and stopped: stock" "$r/usr/local/bin/faderlink" "$(started)"
+[ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
+  && ok "  marker and request put back (stock sends nothing, the next start tries again)" || bad "  marker or request missing"
+r=$T/s-offback; rig "$r" xs; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlzmod-faderlink/tried"
+start "$r"; is "a second start after Back (no name, no marker): stock" "$r/usr/local/bin/faderlink" "$(started)"
+[ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
+  && ok "  nothing put back (stock sends its own name)" || bad "  marker or request written"
 r=$T/s-norun; rig "$r" xs Studio; rmdir "$r/run"; : > "$r/run"
 start "$r"; is "/run not writable: stock" "$r/usr/local/bin/faderlink" "$(started)"
+[ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
+  && ok "  marker and request put back" || bad "  marker or request missing"
 
 if [ ! -f "$DUMP" ]; then
   echo "== with the dump: skipped (no $DUMP; WSL: install/mount-ro.sh)"
@@ -171,6 +195,12 @@ print((bytes([0xA5, l]) + p + bytes([~(l + sum(p)) & 0xFF, 0x5A])).hex())' "$n")
   is "  status patched" "patched" "$(st "$r")"
   is "  mode of the copy's folder 700" "700" "$(stat -c %a "$r/run/dlzmod-faderlink")"
   start "$r"; is "  a second start in this boot (faderlink stopped): stock" "$r/usr/local/bin/faderlink" "$(started)"
+  [ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
+    && ok "  marker and request put back (the copy sent nothing: Bluetooth off)" || bad "  marker or request missing"
+  rm -r "$r/run/dlzmod-faderlink"   # the next boot
+  start "$r"; is "  the next boot: the copy again" "$r/run/dlzmod-faderlink/faderlink" "$(started)"
+  [ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
+    && ok "  the marker and the request taken away before it" || bad "  marker or request left"
   r=$T/s-full; rig "$r" full "Studio"; cp "$DUMP" "$r/usr/local/bin/faderlink"
   start "$r"; is "full-size: the copy in /run" "$r/run/dlzmod-faderlink/faderlink" "$(started)"
   # (cmp -l counts from 1: the XS frame is bytes 0xb5e11..0xb5e25, the full-size one 0xb5e29..0xb5e3a)

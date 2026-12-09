@@ -87,7 +87,7 @@ def main():
         return 1
     out = sys.argv[1]
     try:
-        model = "XS" if os.path.lexists(LITE) else "full-size"
+        model = "XS" if os.path.exists(LITE) else "full-size"   # as faderlink's access(): a link followed
         longest = len(MODELS[model]["name"])
         with open(NAME_FILE, "rb") as f:
             name = ok_name(f.read(256), longest)

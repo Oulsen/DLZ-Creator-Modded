@@ -1634,7 +1634,7 @@ const btPanel = () => {
   ctx.DLZMOD_btNameRow(panel, 30);
   return panel;
 };
-const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, last: "", remote: false };
+const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, last: "", remote: false };
 test("Bluetooth name: Rename... on the left half of the buttons' row, only on the mixer's own screen", () => {
   reset();
   const panel = btPanel(), b = panel.dlzmodRename;
@@ -1695,10 +1695,18 @@ test("Bluetooth name: the note under the name, the answer's popup, the state ask
   reset();
   const note = (s) => ctx.DLZMOD_btNameNote(s);
   assert.deepStrictEqual(plain(note(XS_STATE)), ["", null]);
-  assert.strictEqual(note({ ...XS_STATE, name: "Studio", pending: true })[0], "Phones see it from the next start");
-  assert.strictEqual(note({ ...XS_STATE, pending: true })[0], "Original name from the next start");
+  // a request newer than this start: the next start
+  assert.strictEqual(note({ ...XS_STATE, name: "Studio", pending: true, asked: true })[0], "Phones see it from the next start");
+  assert.strictEqual(note({ ...XS_STATE, pending: true, asked: true })[0], "Original name from the next start");
+  // no marker yet (also a request put back by a refused start): the running faderlink at the turn-on
+  assert.strictEqual(note({ ...XS_STATE, name: "Studio", pending: true })[0], "Phones see it once Bluetooth is on");
+  assert.strictEqual(note({ ...XS_STATE, pending: true })[0], "Original name once Bluetooth is on");
   assert.deepStrictEqual(plain(note({ ...XS_STATE, name: "Studio", pending: true, last: "refused" })),
     ["Not given to Bluetooth at this start", "red2"]);
+  // a rename after a refusal: that one waits for the next start, the refusal is history
+  assert.strictEqual(note({ ...XS_STATE, name: "Other", pending: true, asked: true, last: "refused" })[0],
+    "Phones see it from the next start");
+  assert.strictEqual(note({ ...XS_STATE, pending: true, asked: true, last: "refused" })[0], "Original name from the next start");
   ctx.DLZMOD_btNameResult({ ok: true, text: "New Bluetooth name:\nStudio" });
   assert.strictEqual(ui.popups.at(-1).opts.title, "Bluetooth Name");
   assert.strictEqual(ui.popups.at(-1).opts.textColor, "green");
@@ -1709,7 +1717,9 @@ test("Bluetooth name: the note under the name, the answer's popup, the state ask
   ctx.DLZMOD_btNameAsk();
   assert.deepStrictEqual(ui.cmds, [["DLZMOD_BT_NAME", {}]]);
   const src = fs.readFileSync(path.join(__dirname, "..", "patch.py"), "utf8");
-  assert.ok(src.includes("case 1:this.bt.show(),this.sd.show(),this.usb.show(),DLZMOD_btNameAsk();break;"), "asked when the page shows");
+  assert.ok(src.includes("case 1:this.bt.show(),this.sd.show(),this.usb.show(),DLZMOD_btNameAsk();break;"), "asked when the tab is picked");
+  assert.ok(src.includes("onShow(){this.sync(),this.setKnobs(),1===this.page&&DLZMOD_btNameAsk()}"),
+    "asked when Settings shows on that tab (no setPage then)");
 });
 test("Remote Control: which controls work in which state; Show PIN says Hide PIN while shown", () => {
   reset();

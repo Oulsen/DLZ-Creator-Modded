@@ -12,20 +12,30 @@
 #
 # Any doubt is stock: no copy, a copy refused, or a second start in the same boot (a copy that
 # stopped would otherwise run again and again, until systemd gives up on faderlink and dspserver).
-# What happened this start: /run/dlzmod-faderlink/status (patched / refused), read by the server mod.
+# Stock with the owner's name not given yet (no marker) would send Mackie's name at the next turn-on
+# of Bluetooth and write the marker, and the owner's name would be lost: so before stock runs then,
+# the marker goes back (stock sends nothing) and so does the request (the next start tries again).
+# What happened this start: /run/dlzmod-faderlink/status (patched / refused), read by the server mod;
+# written after the request, so a request newer than it is a rename made after this start.
 STOCK=/usr/local/bin/faderlink
 DIR=/run/dlzmod-faderlink
 NAME=/var/lib/dlzmod/bt-name
 ASK=/var/lib/dlzmod/bt-name-new
 MARK=/root/.bt-name-set-v2
 
+# (touch, not a redirection: a failed redirection of a special builtin ends a non-interactive shell)
+keep() {
+  if [ -f "$NAME" ] && [ ! -e "$MARK" ]; then
+    /usr/bin/touch "$MARK" && /usr/bin/touch "$ASK" && sync /root /var/lib/dlzmod
+  fi
+}
+
 # one try per boot, before anything else (also before a rename asked for meanwhile: that one waits
 # for the next start)
-if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then exec "$STOCK" "$@"; fi
+if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then keep; exec "$STOCK" "$@"; fi
 if [ -e "$ASK" ]; then
   rm -f "$MARK" && rm -f "$ASK" && sync /root /var/lib/dlzmod
 fi
-# (touch, not a redirection: a failed redirection of a special builtin ends a non-interactive shell)
 if [ -f "$NAME" ] && [ ! -e "$MARK" ] && mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/tried"; then
   # at normal scheduling (the unit runs faderlink at real-time priority, which this would inherit)
   if /usr/bin/timeout 30 /usr/bin/chrt -o 0 /usr/bin/nice -n 20 /usr/bin/python3 -I -B \
@@ -33,6 +43,9 @@ if [ -f "$NAME" ] && [ ! -e "$MARK" ] && mkdir -p -m 700 "$DIR" && /usr/bin/touc
     echo patched > "$DIR/status"
     exec "$DIR/faderlink" "$@"
   fi
+  keep
   echo refused > "$DIR/status"
+  exec "$STOCK" "$@"
 fi
+keep
 exec "$STOCK" "$@"

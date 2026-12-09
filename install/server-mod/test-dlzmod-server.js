@@ -4818,7 +4818,7 @@ test("bluetooth name: only from the mixer's own screen (also not paired devices)
   // another device sees the name, marked remote
   const s = b.state(PHONE);
   assert.strictEqual(s.cmd, "DLZMOD_BT_NAME_STATE");
-  assert.deepStrictEqual(s.data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, last: "", remote: true });
+  assert.deepStrictEqual(s.data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, last: "", remote: true });
 });
 test("bluetooth name: a new name is the request and the name, trimmed; the marker stays for faderlink's start", () => {
   const b = btRig();
@@ -4829,13 +4829,17 @@ test("bluetooth name: a new name is the request and the name, trimmed; the marke
   assert.strictEqual(b.read("btName"), "Studio Mixer", "no newline, no spaces at the ends");
   assert.strictEqual(b.read("btAsk"), "");
   assert.ok(b.has("btMarker"), "never removed here: a running faderlink would send its own name");
-  assert.deepStrictEqual(b.state().data, { name: "Studio Mixer", stock: "DLZ | Creator XS", max: 16, pending: true, last: "", remote: false });
+  assert.deepStrictEqual(b.state().data, { name: "Studio Mixer", stock: "DLZ | Creator XS", max: 16, pending: true, asked: true, last: "", remote: false });
   assert.ok(!fs.readdirSync(path.dirname(b.p.btName)).some((f) => f.endsWith(".dlzmod-new")), "no temp file left");
   // the same name again: nothing written, it says so
   fs.unlinkSync(b.p.btAsk);
   fs.unlinkSync(b.p.btMarker);   // faderlink took the request, the name not sent yet (Bluetooth off)
-  assert.match(b.set("Studio Mixer")[0].data.text, /^That name is already set:\nStudio Mixer\nPhones show it/);
+  assert.strictEqual(b.set("Studio Mixer")[0].data.text, "That name is already set:\nStudio Mixer\nPhones see it once Bluetooth is on.");
   assert.ok(!b.has("btAsk"));
+  assert.deepStrictEqual([b.state().data.pending, b.state().data.asked], [true, false]);
+  fs.writeFileSync(b.p.btAsk, "");   // put back by faderlink's start (refused): from the next start
+  assert.match(b.set("Studio Mixer")[0].data.text, /^That name is already set:\nStudio Mixer\nPhones show it from the next start/);
+  fs.unlinkSync(b.p.btAsk);
   fs.writeFileSync(b.p.btMarker, "");   // sent
   assert.strictEqual(b.set("Studio Mixer")[0].data.text, "That is the name it already has:\nStudio Mixer");
   assert.strictEqual(b.state().data.pending, false);
@@ -4871,7 +4875,7 @@ test("bluetooth name: empty or the stock name goes back to the original; nothing
     assert.strictEqual(out[0].data.ok, true, JSON.stringify(back));
     assert.match(out[0].data.text, /^Back to the original name:\nDLZ \| Creator XS\nPhones show it/);
     assert.ok(!b.has("btName") && b.has("btAsk") && b.has("btMarker"), "the name gone, the request there");
-    assert.deepStrictEqual(b.state().data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: true, last: "", remote: false });
+    assert.deepStrictEqual(b.state().data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: true, asked: true, last: "", remote: false });
   }
   // full-size: its own stock name is the original
   const f = btRig({ xs: false });
@@ -4886,7 +4890,7 @@ test("bluetooth name: the panel's state (pending, this start's faderlink, a name
     [{ name: "Studio", sent: false }, false, { name: "Studio", pending: true, last: "" }],   // Bluetooth was off
     [{ name: "Studio" }, true, { name: "Studio", pending: true, last: "" }],
     [{}, true, { name: "", pending: true, last: "" }],   // back to the original, not done yet
-    [{ sent: false }, false, { name: "", pending: false, last: "" }],   // stock, not sent yet: stock's own business
+    [{ sent: false }, false, { name: "", pending: false, last: "" }],   // no own name and nothing asked (Bluetooth never on, or after Back once the start took the request): no note
     [{ name: "Studio\n", last: "patched" }, false, { name: "Studio", pending: false, last: "patched" }],
     [{ name: "Studio", last: "refused" }, false, { name: "Studio", pending: false, last: "refused" }],
     [{ name: "Studio", last: "something" }, false, { name: "Studio", pending: false, last: "" }],
@@ -4902,6 +4906,31 @@ test("bluetooth name: the panel's state (pending, this start's faderlink, a name
     const s = b.state().data;
     assert.deepStrictEqual({ name: s.name, pending: s.pending, last: s.last }, want, JSON.stringify([o, ask]));
   }
+});
+test("bluetooth name: a request newer than this start's faderlink is asked; one it put back before its status is not", () => {
+  const T0 = new Date("2026-01-01T10:00:00Z"), T1 = new Date("2026-01-01T10:05:00Z");
+  const rig = (o, askAt, statusAt) => {
+    const b = btRig(o);
+    fs.mkdirSync(path.dirname(b.p.btAsk), { recursive: true });
+    fs.writeFileSync(b.p.btAsk, "");
+    fs.utimesSync(b.p.btAsk, askAt, askAt);
+    if (statusAt) fs.utimesSync(b.p.btStatus, statusAt, statusAt);
+    return b.state().data;
+  };
+  // refused at this start, request and marker put back before the status: red, not "next start"
+  let s = rig({ name: "Studio", last: "refused" }, T0, T1);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, false, "refused"]);
+  // the same time: not asked (only a later rename is)
+  s = rig({ name: "Studio", last: "refused" }, T0, T0);
+  assert.strictEqual(s.asked, false);
+  // a rename after that start: asked
+  s = rig({ name: "Other", last: "refused" }, T1, T0);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, true, "refused"]);
+  s = rig({ name: "Studio", last: "patched" }, T1, T0);
+  assert.deepStrictEqual([s.pending, s.asked], [true, true]);
+  // no start of the copy in this boot (no status): any request is for the next start
+  s = rig({ name: "Studio" }, T0);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, true, ""]);
 });
 test("bluetooth name: a write that fails says so", () => {
   const b = btRig();
