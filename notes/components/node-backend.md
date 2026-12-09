@@ -52,6 +52,15 @@ The mod's Wi-Fi and SSH command (`DLZMOD_NET`) and its screen-only gate: [../mod
 - In-memory dict, initialised by `createSrvData()` and merged with `srv_data.json` on start;
   transient keys reset, `version` always taken from the code.
 - Saved every 3 s when dirty: write `srv_data.json.tmp` → `mv` → `sync -d`.
+- **Overlapping saves** [static]: stock's save function (`setInterval(<save>,3e3)`, plus one forced call
+  when the data was created at the start; no other caller) clears the dirty flag, writes the `.tmp` with a
+  write stream and runs `mv` and `sync -d` through the promisified `exec` in the stream's `finish`
+  handler without awaiting them, so its `try/catch` catches nothing. A save taking over 3 s lets the next
+  one truncate and rewrite the `.tmp` while the first's `mv` is pending: a partial file can be moved
+  into place and the second `mv` fails ("cannot stat"), an unhandled rejection, which ends node 18.
+  Also a write stream's `error` event (disk full) has no handler. [device]: seen once, a restart of
+  `faderlink` and `dspserver` while busy, 9 s later `evolve-node` exited with this error and systemd
+  restarted it; `srv_data.json` was complete. The mod's fix (#355): [mod.md](../mod.md), "State save".
 - To edit offline: stop `evolve-node` first, or it overwrites your changes within 3 s.
 - Snapshot (`presets/snaps/*.json`) = flat dict of full keys (~733); channel preset = flat dict of
   relative keys (`eq.b1.freq` ...).

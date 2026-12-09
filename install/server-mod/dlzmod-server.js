@@ -657,6 +657,31 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
 // (notes/components/faderlink.md). The LED keys go to it alone: to dspserver a mute is the sound.
 var DLZMOD_ctlFader = null;
 
+// #342: faderlink's connection ending (it crashed, or was stopped) clears DLZMOD_ctlFader, or the
+// mixer could go to sleep with nothing left to wake it. Only when it is still the current one: a
+// restarted faderlink has taken the old one's place already. Asleep, the mixer wakes. A faderlink
+// that hangs with its connection up is not seen here: a press on the screen wakes the mixer then
+// (DLZMOD_sleepCommand). Called for every socket.io connection (patch.py); only the current one matters.
+function DLZMOD_ctlWatch(socket, conn) {
+  try {
+    if (!socket || typeof socket.on !== "function") return;
+    socket.on("disconnect", () => DLZMOD_ctlGone(conn));
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
+function DLZMOD_ctlGone(conn, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite) {
+  try {
+    if (!conn || conn !== DLZMOD_ctlFader) return;
+    DLZMOD_ctlFader = null;
+    console.log("dlzmod: controls: faderlink disconnected");
+    if (DLZMOD_sleepState().on) DLZMOD_sleepSet(false, get, set, lite);
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
 // after what stock sends, so the LED keys win over the stock channel's own
 function DLZMOD_ctlFaderSend(msg, fader = DLZMOD_ctlFader) {
   if (!fader || !Object.keys(msg).length) return;
@@ -809,8 +834,9 @@ function DLZMOD_knobCatch(key, value, hub, get = globalThis.getDataKey, set = gl
 // those get -2 and 0, and the states and colours go off or black too. A pad set to Sleep (a pad's
 // Control mode, ctrl.mode "sleep") stays lit, dimly (its idle colour, the pads at their lowest), to show where to press.
 // Home, REC and AUTOMIX keep a faint red glow no key turns off (the LED hardware, faderlink.md).
-// Asleep: touch does nothing (the screen drops it, dlzmod.js), any button, pad, knob or fader wakes
-// the mixer; a button or pad press that wakes does nothing else, a knob or fader keeps working.
+// Asleep: any button, pad, knob or fader wakes the mixer; a button or pad press that wakes does
+// nothing else, a knob or fader keeps working. A touch wakes it too and does nothing else (the screen
+// drops it and sends {wake: 1}, dlzmod.js).
 // dlzmod.sleep (0/1) says it to the screens; only this server sets it. dlzmod.sleepAfter: minutes
 // without a hand on the mixer before it sleeps by itself (0: never), not while it records.
 var DLZMOD_SLEEP_BL = "/sys/class/backlight/backlight/bl_power";
@@ -901,7 +927,8 @@ function DLZMOD_sleepBacklight(off, write = require("fs").writeFileSync) {
 }
 
 // on: true to sleep, false to wake. Nothing when it already is so. No sleep without faderlink
-// connected: only the control surface wakes the mixer (touch does not), so it would stay dark
+// connected: the control surface is the mixer's usual way back. A faderlink that disconnects later
+// clears DLZMOD_ctlFader (DLZMOD_ctlGone) and wakes the mixer; a touch wakes it as well
 function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite,
   write) {
   const s = DLZMOD_sleepState();
@@ -1021,10 +1048,13 @@ function DLZMOD_sleepKeys(msg, conn, get = globalThis.getDataKey, set = globalTh
 }
 
 // DLZMOD_SLEEP from a screen: {sleep: 1} (Sleep Now) from the mixer's own screen; {touch: 1}: a hand
-// on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake)
+// on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake); {wake: 1}: a
+// press on it while asleep (#342: the way back when the buttons and knobs hang with faderlink's
+// connection still up)
 function DLZMOD_sleepCommand(args, send, get = globalThis.getDataKey, set = globalThis.setDataKey) {
   if (!(send && send.dlzmodLocal === true) || !args || typeof args !== "object") return;
   if (args.sleep === 1) DLZMOD_sleepSet(true, get, set);
+  else if (args.wake === 1) DLZMOD_sleepSet(false, get, set);
   else if (args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
 }
 
@@ -3939,5 +3969,57 @@ async function DLZMOD_time(args, send, opts = {}) {
   } catch (e) {
     console.error("dlzmod: time " + a.op + ":", e.message);
     result(false, "That did not work (" + a.op + ")");
+  }
+}
+
+// The state save (#355). Stock's save (the 3 s timer; once at the start when the data was created)
+// writes srv_data.json.tmp with a write stream and, on its finish, runs mv and sync -d without
+// awaiting them: a rejected mv was an unhandled rejection (node exits), and a save taking over 3 s
+// let the next one truncate the .tmp while the first's mv was pending (a partial file moved into
+// place, then "cannot stat"). Here one save runs at a time: a save due meanwhile is skipped and the
+// dirty flag stays set, so the next tick saves. mv and sync are awaited; a failure is logged (once
+// per run of failures) and leaves the dirty flag set, so the next tick retries. The .tmp is only
+// opened again once the previous save's mv is done. A save busy for over 30 s is logged once (the
+// later ones wait: a second write would truncate the .tmp under the first's pending mv). Same file, same JSON, same mv and sync -d.
+// io: dirty() / setDirty(b): stock's flag; json(): the text to write; path: srv_data.json; exec(cmd):
+// stock's promisified exec; create(path): fs.createWriteStream. A function-local state on globalThis:
+// the startup save can run before this part of the script has run (a top-level const would not be set).
+async function DLZMOD_save(force, io) {
+  const st = (globalThis.dlzmodSave = globalThis.dlzmodSave || { busy: false, failed: false });
+  const now = io.now ? io.now() : Date.now();
+  if (st.busy) {
+    if (force) io.setDirty(true);
+    // a save that never settles (sync -d on a stalled card) blocks the later ones: say so, once
+    if (now - st.since > 30000 && !st.warned) {
+      st.warned = true;
+      console.error("dlzmod: [SAVE JSON DATA] a save has not finished for " + Math.round((now - st.since) / 1000) + " s, later saves wait");
+    }
+    return false;
+  }
+  if (!io.dirty() && !force) return false;
+  st.busy = true;
+  st.since = now;
+  st.warned = false;
+  try {
+    const text = io.json();
+    io.setDirty(false);
+    await new Promise((resolve, reject) => {
+      const stream = io.create(io.path + ".tmp");
+      stream.on("error", reject);
+      stream.on("finish", resolve);
+      stream.write(text);
+      stream.end();
+    });
+    await io.exec("mv " + io.path + ".tmp " + io.path);
+    await io.exec("sync -d " + io.path);
+    st.failed = false;
+    return true;
+  } catch (e) {
+    io.setDirty(true);
+    if (!st.failed) console.error("dlzmod: [SAVE JSON DATA] failed, retrying at the next save:", e && e.message);
+    st.failed = true;
+    return false;
+  } finally {
+    st.busy = false;
   }
 }

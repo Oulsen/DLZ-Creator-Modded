@@ -53,7 +53,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Sleep mode: the screen and the lights off while the sound keeps running (Home, REC and AUTOMIX
   keep a faint glow the mixer's hardware gives them; REC still blinks while recording), from a
   button, a pad or after a set time without a hand on the mixer (Off unless you choose one; never
-  while recording); any button, pad, knob or fader wakes it, the screen does not, and a pad set to
+  while recording); any button, pad, knob, fader or a tap on the screen wakes it, and a pad set to
   Sleep glows dimly to show where to press *(Settings → System, Sleep After / Sleep Now; Pads, a pad
   in Control mode, Sleep)*
 - The Home, REC and AUTOMIX buttons dimmer, or off; while recording or AUTOMIX is on they light up
@@ -140,6 +140,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The SD card or USB stick no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting, held up by its screen and control software
+- The mixer's software no longer restarts by itself while it is very busy, and its settings are never left half-saved
 - The clock no longer jumps back to November 2023 after every power-off: it goes on from where it
   was, so new recordings sort after older ones. The mixer has no clock battery, so after a
   power-off its clock is behind by the time it was off: online it corrects itself, without internet

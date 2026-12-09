@@ -511,7 +511,12 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   timer counts hands on the mixer (control-surface input, touches reported by the screen at most
   every 10 s, a change from the screen or a paired device), not audio, and never runs out while
   `DLZMOD_recBusy` (recording, the sample recorder) [static, tests]. No sleep while faderlink is not
-  connected (`DLZMOD_ctlFader`): only the control surface wakes it.
+  connected (`DLZMOD_ctlFader`): only the control surface wakes it. That also holds when the
+  connection ends after the start (#342): `DLZMOD_ctlWatch` (called from the socket.io connection
+  patch) clears `DLZMOD_ctlFader` on that socket's `disconnect`, only if it is still the current
+  one (a restarted faderlink has taken the old one's place), and a mixer asleep then wakes at once
+  (`DLZMOD_ctlGone`) [static, tests]. A faderlink that hangs with its socket open (a hung GD32) is
+  not noticed there; a touch wakes the mixer then (below).
 - **Screen**: `bl_power` 4 / 0 written by the server (`DLZMOD_sleepBacklight`); fully black on the
   XS [device]. The server writes 0 at its start, so a crash while asleep cannot leave it dark.
 - **LEDs**: sent to faderlink alone (`DLZMOD_ctlFaderSend`), never into the state, so a switch-off
@@ -534,9 +539,10 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   point at) drops a mute, solo, lock or `pad.*` key (the GD32 firmwares of both models build
   `{"pad.` messages [static]) that wakes it, while a level or a side knob's key wakes it and still
   moves (dropping it would leave faderlink's own copy out of step). Bluetooth's state from
-  faderlink is no input. Touch does not wake it: the
+  faderlink is no input. A touch wakes it and does nothing else (#342): the
   screen drops touches while `dlzmod.sleep` is 1 (`DLZMOD_sleepTouch` in glesgui's touch path; a
-  release still goes through, so nothing stays held). `dlzmod.sleep` is set by the server alone
+  release still goes through, so nothing stays held) and a press sends `DLZMOD_SLEEP {wake: 1}`, at
+  most once a second, which the server takes from the mixer's own screen only [static, tests]. `dlzmod.sleep` is set by the server alone
   (`DLZMOD_keyAllowed` refuses it from every client); a 1 left in `srv_data.json` by a switch-off
   while asleep is put back to 0 within 10 s of the start (`DLZMOD_sleepTick`).
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
@@ -1201,6 +1207,24 @@ power cuts); the mixer still to come]:
   A power cut between the files and the
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
+
+## State save, one at a time (#355)
+
+Stock's save of `srv_data.json` (every 3 s when dirty) can overlap itself and crash `evolve-node`
+([components/node-backend.md](components/node-backend.md), "State persistence"). The patch "state save"
+in `patch.py` makes the save function call `DLZMOD_save` (`dlzmod-server.js`); stock's body stays as
+dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models, the same code. [static]
+
+- One save at a time: while one is in flight a due save is skipped and the dirty flag stays set, so
+  the next tick saves. The `.tmp` is only opened again after the previous `mv` is done.
+- The write's `finish`, `mv` and `sync -d` are awaited. A failure (also the write stream's `error`) is
+  logged once per run of failures (`dlzmod: [SAVE JSON DATA] failed`), never thrown, and sets the
+  dirty flag again, so the next tick retries. The flag is cleared when the save starts, so a change
+  during a slow write is saved by the next one.
+- The forced save at the start (data created) is skipped if one is in flight, with the flag set.
+- The guard's state lives on `globalThis`, not in a top-level `const` (the start's save can run before
+  the mod's part of the script has).
+- Tests: `install/server-mod/test-dlzmod-server.js`, "save: ...".
 
 ## Diagnostic Logging (#302)
 

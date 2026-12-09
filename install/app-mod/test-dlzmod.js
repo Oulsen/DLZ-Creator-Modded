@@ -4604,19 +4604,27 @@ test("limiter: its meters from the VU group dlzmod.lim, only while its page show
   }
 });
 
-test("sleep: asleep, touches are dropped but a release goes through; awake, the server hears of a touch every 10 s", () => {
+test("sleep: asleep, a press only asks to wake (once a second) and a release goes through; awake, the server hears of a touch every 10 s", () => {
   let mono = 1000;
   ctx.performance = { now: () => mono };
   const keep = ctx.Data.data["dlzmod.sleep"];
   ui.cmds.length = 0;
   ctx.DLZMOD_sleepTouch.sent = undefined;
+  ctx.DLZMOD_sleepTouch.woke = undefined;
   ctx.DLZMOD_sleepTouch.down = false;
   try {
     ctx.Data.data["dlzmod.sleep"] = 1;
     assert.strictEqual(ctx.DLZMOD_sleepTouch("DOWN_10_10"), true);
     assert.strictEqual(ctx.DLZMOD_sleepTouch("MOVE_12_10"), true);
     assert.strictEqual(ctx.DLZMOD_sleepTouch("UP_12_10"), true, "a release without its press is dropped");
-    assert.deepStrictEqual(ui.cmds, [], "asleep: no touch reported");
+    assert.strictEqual(ctx.DLZMOD_sleepTouch("DOWN_10_10"), true, "a second press within a second");
+    assert.strictEqual(ctx.DLZMOD_sleepTouch("UP_10_10"), true);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_SLEEP", { wake: 1 }]], "asleep: a press asks to wake, once");
+    mono += 1000;
+    assert.strictEqual(ctx.DLZMOD_sleepTouch("DOWN_10_10"), true, "still asleep: dropped, asks again");
+    assert.strictEqual(ctx.DLZMOD_sleepTouch("UP_10_10"), true);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_SLEEP", { wake: 1 }], ["DLZMOD_SLEEP", { wake: 1 }]]);
+    ui.cmds.length = 0;
     ctx.Data.data["dlzmod.sleep"] = 0;
     assert.strictEqual(ctx.DLZMOD_sleepTouch("DOWN_10_10"), false);
     // held when the mixer falls asleep: its release still goes on, nothing stays held

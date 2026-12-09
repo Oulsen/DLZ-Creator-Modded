@@ -12,6 +12,22 @@ the full-size runs the same firmware (build 1731); one owner's full-size install
 - `notes/modding-guide.md`: ground rules, hook points, dev loop
 - `notes/system.md`, `notes/components/*.md`, `notes/hardware.md`, `notes/mod.md`, `notes/updates.md` for details
 - `notes/open-questions.md` before assuming anything tagged **[guess]**
+- `docs/CODING-STANDARDS.md` before writing or changing code
+
+Code follows `docs/CODING-STANDARDS.md`, which applies to new and changed lines. In practice:
+- Comments say why, never the history of a change, and carry no `#N:` labels.
+- Functions fit on a screen, and state does not live on function objects.
+- Errors are never swallowed silently, and every failure falls back to stock.
+- Nothing new depends on anything that is not on the card.
+
+Its section 0 lists the text that is frozen and must never be reformatted or "cleaned up":
+- the `patch.py` anchors
+- the hash-pinned guard files
+- `dlzmod-update`'s guard list and gate lines
+
+Lint with the root configs (`eslint.config.js`, `ruff.toml`, `.shellcheckrc`), and run no
+formatter over existing code. Where existing code is far from the standards, follow
+the refactor plan in issue #354, not a drive-by rewrite.
 
 Keep these notes current: when a fact is learned or verified, update the note and its confidence
 tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the conversation.
