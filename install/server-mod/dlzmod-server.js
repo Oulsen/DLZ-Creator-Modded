@@ -442,13 +442,13 @@ function DLZMOD_isLocal(address) {
 // - loading samples from a path, formatting the USB stick, a factory reset and restarting the screen
 //   (RESTART_GUI: a few in a row run evolve-app into systemd's start limit, the screen stays dark
 //   until a power cycle): only from the mixer's own screen
-// - installing a mod update (#65) or going back (#56): only from the mixer's own screen, always (also
-//   not paired devices)
+// - installing a mod update (#65), going back (#56) or deleting the installer's backup (#57): only
+//   from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
   "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT"];
+  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];
@@ -517,17 +517,36 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
 // (#131, dlzmod.rta: the screen's EQ page) only from the screen; track names (multitrack file names)
 // from other devices plain
 function DLZMOD_keyAllowed(key, value, send) {
-  if (key === "__proto__" || key === "constructor" || key === "prototype") return false;
-  // #20: whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
-  if (key === "dlzmod.sleep") return false;
   const local = !!(send && send.dlzmodLocal === true);
-  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return false;
-  if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) return false;
+  if (key === "__proto__" || key === "constructor" || key === "prototype") return DLZMOD_keyRefused(key, "reserved name");
+  // #20: whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
+  if (key === "dlzmod.sleep") return DLZMOD_keyRefused(key, "the server's own");
+  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return DLZMOD_keyRefused(key, "a file name from another device");
+  if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
+    return DLZMOD_keyRefused(key, "only from the mixer's own screen");
+  }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
   if (!local && /^[ip]\.[^.]+\.name$/.test(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
-    return false;
+    return DLZMOD_keyRefused(key, "a name that is not a plain file name");
   }
   return true;
+}
+
+// A refused key is dropped; one line says which and why, never its value. A phone can send many:
+// one line every 12 seconds, the refusals between only counted into the next line. Monotonic: a clock
+// set back (the Time tab, a first sync) must not silence it.
+function DLZMOD_keyRefused(key, why, now = DLZMOD_monoNow) {
+  const l = DLZMOD_keyRefused.log || (DLZMOD_keyRefused.log = { at: 0, held: 0 });
+  const t = now();
+  if (t - l.at < 12000) {
+    l.held++;
+    return false;
+  }
+  l.at = t;
+  console.log("dlzmod: key refused: " + String(key).slice(0, 60).replace(/[^ -~]/g, "?") + " (" + why + ")" +
+    (l.held ? ", " + l.held + " more since the last line" : ""));
+  l.held = 0;
+  return false;
 }
 
 // #23: which level each channel knob (XS) or fader (full-size), and each knob next to the screen on
@@ -2072,11 +2091,14 @@ function DLZMOD_relRunning(r) {
 }
 
 // online: whether the mixer has a way out (a default route, from the kernel's routing table: no
-// shell), so the Mod page can grey out Check for Updates without one; true when it cannot tell
+// shell), so the Mod page can grey out Check for Updates without one; true when it cannot tell.
+// run: this server's own mark, the same in every state it sends: a page whose check or download is
+// still open knows from a new mark that the server started again and that request is gone (#345)
 function DLZMOD_relPublic() {
   const r = DLZMOD_rel();
   return { state: r.state, installed: r.installed, version: r.version, size: r.size, summary: r.summary,
-    notes: r.notes, error: r.error, online: (DLZMOD_relPublic.online = DLZMOD_relOnline()) };
+    notes: r.notes, error: r.error, online: (DLZMOD_relPublic.online = DLZMOD_relOnline()),
+    run: DLZMOD_relPublic.run || (DLZMOD_relPublic.run = Date.now()) };
 }
 
 // a default route that is up (Destination 0 and the RTF_UP flag) in /proc/net/route
@@ -2401,7 +2423,10 @@ async function DLZMOD_release(args, send, opts = {}) {
   const a = args && typeof args === "object" ? args : {};
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
-  const msg = (data) => ({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: data });
+  // the page's request number comes back in every state this request causes, so the page knows which
+  // state answers its check and not one already on its way (#345)
+  const ref = typeof a.ref === "number" && isFinite(a.ref) ? a.ref : undefined;
+  const msg = (data) => ({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: ref === undefined ? data : Object.assign({}, data, { ref: ref }) });
   const tell = () => {
     const data = DLZMOD_relPublic();
     for (const to of new Set([local || paired ? send : null, DLZMOD_updateNoteSend.screen])) {
@@ -2765,6 +2790,131 @@ async function DLZMOD_bootlogWrite(src, dir, root, mounts) {
   });
 }
 
+// #57: the installer's backup of the internal memory on the card (notes/installer.md, "eMMC backup"):
+// DLZDATA/dlzmod-backup holds the image, its README and, only while an install runs or after one
+// that was cut, the image's .part. These exact names are all that is ever looked at or removed: no
+// name comes from a client, nothing outside that one folder, nothing recursive. The image is the internal
+// memory as it was at the install (never changed since), made again only by installing again.
+const DLZMOD_BACKUP_DIR = "dlzmod-backup";
+const DLZMOD_BACKUP_IMAGE = "emmc-user.img.zst";
+const DLZMOD_BACKUP_FILES = [DLZMOD_BACKUP_IMAGE, DLZMOD_BACKUP_IMAGE + ".part", "README.txt"];
+
+// what the Mod page shows: {card, busy, present, size, partial, local}. card: DLZDATA is seen; busy: the
+// mixer records, so the card is left alone; present/size: the finished image (a stat, the file is
+// never read); partial: size of a leftover .part, 0 when none. Links and folders under these names
+// do not count as the backup
+async function DLZMOD_backupState(root, local) {
+  const s = { card: false, busy: false, present: false, size: 0, partial: 0, local: !!local };
+  const r = root();
+  if (!r || r === "-") return s;
+  s.card = true;
+  if (DLZMOD_recNoRead()) {
+    s.busy = true;
+    return s;
+  }
+  const fsp = require("fs").promises;
+  const stat = async (name) => {
+    try {
+      const st = await fsp.lstat(r + "/" + DLZMOD_BACKUP_DIR + "/" + name);
+      return st.isFile() ? st.size : -1;
+    } catch (e) {
+      return -1;
+    }
+  };
+  const img = await stat(DLZMOD_BACKUP_IMAGE);
+  const part = await stat(DLZMOD_BACKUP_IMAGE + ".part");
+  s.present = img >= 0;
+  s.size = img >= 0 ? img : 0;
+  s.partial = part > 0 ? part : 0;
+  return s;
+}
+
+// the Mod page asks (DLZMOD_BACKUP): the state, to anyone who asks; the answer goes to the sender only
+async function DLZMOD_backup(args, send, root) {
+  try {
+    const local = !!(send && send.dlzmodLocal === true);
+    send({ cmd: "DLZMOD_BACKUP_STATE", id: 0, data: await DLZMOD_backupState(root, local) });
+  } catch (e) {
+    console.error("dlzmod: backup state:", e.message);
+  }
+}
+
+// Delete Backup (DLZMOD_BACKUP_DELETE, also in DLZMOD_SCREEN_ONLY): from the mixer's own screen only,
+// not while it records or an update is sent. DLZDATA is read-only: written through the queue of
+// remounts like the boot log copy, read-only again afterwards (DLZMOD_roLater)
+async function DLZMOD_backupDelete(args, send, root, mounts = "/proc/mounts") {
+  const reply = (cmd, data) => {
+    try {
+      send({ cmd: cmd, id: 0, data: data });
+    } catch (e) {}
+  };
+  const result = (ok, text) => reply("DLZMOD_BACKUP_RESULT", { ok: ok, text: text });
+  const local = !!(send && send.dlzmodLocal === true);
+  if (!local) return result(false, "The backup can only be deleted\non the mixer's own screen.");
+  const s = DLZMOD_backupDelete;
+  if (s.running) return result(false, "The backup is being deleted.\nTry again in a moment.");
+  if (DLZMOD_updateUpload.running) return result(false, "An update is being sent to the mixer.\nTry again when it has finished.");
+  if (DLZMOD_recNoRead()) return result(false, "The mixer is busy with a recording.\nDelete the backup when it has finished.");
+  const r = root();
+  if (!r || r === "-") return result(false, "The mixer does not see the DLZDATA\npartition of its SD card.");
+  s.running = true;
+  try {
+    const was = await DLZMOD_backupState(root, true);
+    if (!was.present && !was.partial) {
+      result(false, "There is no backup on the card.");
+    } else {
+      const n = await DLZMOD_backupRemove(r, mounts);
+      console.log("dlzmod: backup deleted on the screen (" + n + " files)");
+      result(true, "The backup is deleted.\nInstalling the mod again makes a new one.");
+    }
+  } catch (e) {
+    console.error("dlzmod: backup delete:", e.message);
+    result(false, e.refused || "The backup could not be deleted.\nTry again.");
+  } finally {
+    s.running = false;
+    DLZMOD_roLater();
+  }
+  await DLZMOD_backup(args, send, root);
+}
+
+// the remount and the removing in one turn of the queue (no read-only remount in between). Each of
+// the three names, inside <root>/dlzmod-backup only and only when it is a plain file; then the
+// folder, only if nothing else is in it (rmdir refuses otherwise), so something the owner put there
+// stays. Returns how many files went
+async function DLZMOD_backupRemove(root, mounts) {
+  const fsp = require("fs").promises;
+  const dir = root + "/" + DLZMOD_BACKUP_DIR;
+  let n = 0;
+  await DLZMOD_rw(async () => {
+    const x = await DLZMOD_run("/usr/bin/mount", ["-o", "remount,rw", root]);
+    if (!x.ok) throw new Error("remount: " + x.err.trim());
+    if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), root)) {
+      throw new Error(root + " is not a writable FAT medium");
+    }
+    // a recording that started while the remount waited its turn
+    if (DLZMOD_recNoRead()) {
+      throw Object.assign(new Error("recording"), { refused: "The mixer is busy with a recording.\nDelete the backup when it has finished." });
+    }
+    if (!(await DLZMOD_recReal(dir))) throw new Error(dir + " is not a folder");
+    for (const name of DLZMOD_BACKUP_FILES) {
+      const f = dir + "/" + name;
+      let st;
+      try {
+        st = await fsp.lstat(f);
+      } catch (e) {
+        if (e.code === "ENOENT") continue;
+        throw e;
+      }
+      if (!st.isFile()) continue;
+      await fsp.unlink(f);
+      n++;
+    }
+    await fsp.rmdir(dir).catch(() => {});
+    DLZMOD_syncDir(root);
+  });
+  return n;
+}
+
 // port 89 (the screen's connection) on loopback only, IPv4 and IPv6: app.js connects to
 // "localhost", which Node 18 resolves to ::1 first when the mixer has an IPv6 address. Stock
 // listened on every interface. Without IPv6 the ::1 listener only logs
@@ -2938,9 +3088,9 @@ function DLZMOD_wifiSaved(dir = DLZMOD_nmDir()) {
 // status for the Network panel: stick present, Wi-Fi state, network name, address, SSH on, and an SSH
 // change still running ("on"/"off", DLZMOD_net), so the card still says so when the screen lost its own
 // mark (a reload, another network change)
-async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile()) {
+async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile(), host = DLZMOD_hostPaths()) {
   const st = { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
-    sshBusy: DLZMOD_net.sshBusy || "", diag: require("fs").existsSync(diag) };
+    sshBusy: DLZMOD_net.sshBusy || "", diag: require("fs").existsSync(diag), name: host.get(), nameDefault: DLZMOD_hostDefault(host) };
   const dev = await run("/usr/bin/nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device", "status"]);
   let wdev = "";
   for (const line of dev.out.split("\n")) {
@@ -2971,16 +3121,17 @@ async function DLZMOD_net(args, send, opts = {}) {
   const dir = opts.dir || DLZMOD_nmDir();
   const paths = DLZMOD_sshPaths(opts);
   const diag = opts.diagFile || DLZMOD_diagFile();
+  const host = DLZMOD_hostPaths(opts);
   const reply = (cmd, data) => {
     try {
       send({ cmd: cmd, id: 0, data: data });
     } catch (e) {}
   };
   // Diagnostic Logging's answers under its own title (#302), its failures included
-  const title = (args || {}).op === "diag" ? "Diagnostic Logging" : undefined;
+  const title = (args || {}).op === "diag" ? "Diagnostic Logging" : (args || {}).op === "hostname" ? "Mixer Name" : undefined;
   const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title });
   // the screen's status, with the Remote Control panel's (PIN included: only ever to the screen)
-  const state = async () => Object.assign(await DLZMOD_netState(run, paths, diag), { pair: DLZMOD_pairStatus() });
+  const state = async () => Object.assign(await DLZMOD_netState(run, paths, diag, host), { pair: DLZMOD_pairStatus() });
   const a = args || {};
   try {
     // another device on the network: no network name, address or SSH state, and nothing run (its
@@ -3019,6 +3170,7 @@ async function DLZMOD_net(args, send, opts = {}) {
         await DLZMOD_sshSet(a, run, result, opts.sshdDir, paths);
       } else if (a.op === "sshKeep") await DLZMOD_sshKeep(a, run, result, paths);
       else if (a.op === "diag") await DLZMOD_diagSet(!!a.on, run, result, diag);
+      else if (a.op === "hostname") await DLZMOD_hostSet(a.name, run, result, host);
       else if (a.op === "pair" && a.on) {
         const r = DLZMOD_pairSet(true);
         result(!!r, r ? "Control from other devices is on" : "Could not save the setting");
@@ -3048,6 +3200,137 @@ async function DLZMOD_net(args, send, opts = {}) {
     console.error("dlzmod: network " + a.op + ":", e.message);
     result(false, a.op === "diag" ? "Diagnostic logging could not be changed\n(the card could not save it)." : "That did not work (" + a.op + ")");
   }
+}
+
+// Mixer Name (#17): the network name (hostname), so <name>.local and the router's device list show
+// it. Only from the mixer's own screen, like every DLZMOD_NET change (DLZMOD_net refuses the rest).
+// Stock's first start (faderlink) sets the hostname once and writes /root/.sethostname; the mod never
+// touches that marker, so the name is never set back. Files written: /etc/hosts (here) and
+// /etc/hostname (hostnamectl). The default is the stock name per model: /root/.dlzlite is what tells
+// an XS from the full-size (read only, never written).
+function DLZMOD_hostPaths(o = {}) {
+  return { hosts: o.hostsFile || "/etc/hosts", lite: o.liteFile || "/root/.dlzlite",
+    get: o.hostname || (() => require("os").hostname()) };
+}
+
+function DLZMOD_hostDefault(p = DLZMOD_hostPaths()) {
+  return require("fs").existsSync(p.lite) ? "mackie-dlz-creator-xs" : "mackie-dlz-creator";
+}
+
+// what the owner typed turned into a hostname label: lower case, spaces and underscores to hyphens,
+// everything else but letters, digits and hyphens dropped, no hyphen at either end, at most 63
+// characters. "" when nothing is left.
+function DLZMOD_hostClean(input) {
+  let n = String(input === undefined || input === null ? "" : input).slice(0, 256).toLowerCase()
+    .replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/-{2,}/g, "-").replace(/^-+/, "");
+  n = n.slice(0, 63).replace(/-+$/, "");
+  return n;
+}
+
+function DLZMOD_hostValid(n) {
+  return typeof n === "string" && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(n);
+}
+
+// /etc/hosts with the hostname changed: only the tokens that were the old name (Debian's
+// "127.0.1.1 <name>" line, and the ::1 line faderlink's own edit also renamed) and the 127.0.1.1 line
+// itself change; every other line stays byte for byte (the localhost lines matter: faderlink connects
+// to ws://localhost:80). No 127.0.1.1 line: one is added.
+function DLZMOD_hostsRewrite(text, oldName, name) {
+  const lines = String(text).split("\n");
+  let found = false;
+  for (let i = 0; i < lines.length; i++) {
+    const body = lines[i].replace(/\r$/, "");
+    if (/^\s*(#|$)/.test(body)) continue;
+    // leading space, the entry, and a trailing comment apart: names go into the entry only (as
+    // DLZMOD_hostsNames reads it), never after a "#"
+    const m = /^(\s*)([^#]*?)(\s*(#.*)?)$/.exec(body);
+    const parts = m[2].split(/(\s+)/);   // address, space, name, space, name ...
+    let changed = false;
+    const loop = /^127\.0\.1\.1$/.test(parts[0]);
+    for (let k = 2; k < parts.length; k += 2) {
+      if (oldName && DLZMOD_hostValid(oldName) && oldName !== "localhost" && parts[k].toLowerCase() === oldName) {
+        parts[k] = name;
+        changed = true;
+      }
+    }
+    if (loop) {
+      found = true;
+      if (!parts.slice(2).some((x, j) => j % 2 === 0 && x === name)) {
+        parts.push(" ", name);
+        changed = true;
+      }
+    }
+    if (changed) lines[i] = m[1] + parts.join("") + m[3] + lines[i].slice(body.length);
+  }
+  let out = lines.join("\n");
+  if (!found) out += (out === "" || out.endsWith("\n") ? "" : "\n") + "127.0.1.1   " + name + "\n";
+  return out;
+}
+
+// every name /etc/hosts gives an address, lower case (comments and the addresses left out)
+function DLZMOD_hostsNames(text) {
+  const out = [];
+  for (const line of String(text).split("\n")) {
+    const words = line.replace(/#.*/, "").trim().split(/\s+/);
+    for (const w of words.slice(1)) if (w) out.push(w.toLowerCase());
+  }
+  return out;
+}
+
+// name = what the owner typed; empty = back to the stock name. The new name is checked before any
+// file or program is touched, and only the checked label ever reaches a file or an argument list.
+// Order: /etc/hosts first (a failure there changes nothing), then hostnamectl (writes /etc/hostname
+// and sets the running name; when it fails and the running name did not change, /etc/hosts goes
+// back), then avahi: avahi-daemon takes its name at its start, so it is restarted if it runs
+// (try-restart: never started by a rename; mDNS only; the dump has no avahi-set-host-name).
+// NetworkManager needs nothing: its DHCP client sends the system's name when it asks for a lease.
+// A browser paired at the old .local name has its cookie for that name only: it pairs again.
+async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
+  const fs = require("fs");
+  if (typeof typed !== "string") return result(false, "Not a usable name.\nUse letters, digits and hyphens.");
+  const raw = typed;
+  const name = raw.trim() === "" ? DLZMOD_hostDefault(p) : DLZMOD_hostClean(raw);
+  if (!DLZMOD_hostValid(name)) return result(false, "Not a usable name.\nUse letters, digits and hyphens.");
+  if (name === "localhost") return result(false, "That name cannot be used.");
+  const old = String(p.get() || "").trim().toLowerCase();
+  const back = raw.trim() === "";
+  const said = (extra) => (back ? "Back to the original name:\n" : "The mixer is now called\n") + name + ".local" + (extra || "");
+  if (name === old) return result(true, said("\nThat is the name it already has."));
+  let before;
+  try {
+    before = fs.readFileSync(p.hosts, "utf8");
+  } catch (e) {
+    console.error("dlzmod: hostname, /etc/hosts:", e.message);
+    return result(false, "Could not change the name.");
+  }
+  // a name /etc/hosts already has for something else (ip6-localhost, a computer on the network): the
+  // next change would rename that entry along with it
+  if (DLZMOD_hostsNames(before).includes(name)) return result(false, "That name cannot be used.");
+  try {
+    DLZMOD_writeDurable(p.hosts, DLZMOD_hostsRewrite(before, old, name), fs.statSync(p.hosts).mode & 0o777);
+  } catch (e) {
+    console.error("dlzmod: hostname, /etc/hosts:", e.message);
+    return result(false, "Could not change the name.");
+  }
+  const set = await run("/usr/bin/hostnamectl", ["set-hostname", name]);
+  if (!set.ok) {
+    console.error("dlzmod: hostnamectl:", set.err.split("\n")[0]);
+    // it can fail after the name was set (a D-Bus timeout to hostnamed): /etc/hosts then stays new
+    let now = "";
+    try {
+      now = String(p.get() || "").trim().toLowerCase();
+    } catch (e) {}
+    if (now !== name) {
+      try {
+        DLZMOD_writeDurable(p.hosts, before, fs.statSync(p.hosts).mode & 0o777);
+      } catch (e) {}
+      return result(false, "Could not change the name.");
+    }
+  }
+  const paired = "\nBrowsers paired at the old name pair again.";
+  const mdns = await run("/bin/systemctl", ["try-restart", "avahi-daemon"]);
+  if (!mdns.ok) return result(true, said("\nOther devices may see it only after a restart." + paired));
+  result(true, said("\nThe router may show it after the next reconnect." + paired));
 }
 
 async function DLZMOD_wifiForgetQuiet(ssid, run, dir) {

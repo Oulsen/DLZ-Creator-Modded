@@ -507,7 +507,25 @@ function DLZMOD_preAlpha() {
 // fader the way Mackie's own aux meters do (modVuByDb with the fader in dB, 0 when muted); as Mackie
 // until the fader's position is known (VtoMix(undefined) is NaN).
 // Replaces m.setValue(post, pre) in parseVuData (patched), for vu and vu2; strip = parseVuData's e.
+// An error here (every VU message would repeat it) falls back to Mackie's own call, logged once.
 function DLZMOD_vuSet(m, gain, idx, post, pre, strip) {
+  try {
+    DLZMOD_vuSetMod(m, gain, idx, post, pre, strip);
+  } catch (e) {
+    DLZMOD_vuFailed("meter levels", e);
+    m.setValue(post, pre);
+  }
+}
+
+// one log line per kind of failure, not one per VU message
+function DLZMOD_vuFailed(what, e) {
+  const seen = DLZMOD_vuFailed.seen || (DLZMOD_vuFailed.seen = {});
+  if (seen[what]) return;
+  seen[what] = true;
+  console.log("dlzmod: " + what + ": " + e);
+}
+
+function DLZMOD_vuSetMod(m, gain, idx, post, pre, strip) {
   const mode = DLZMOD_meterModeNow();
   let g = gain && idx < gain.length ? deconvertVU(gain.charCodeAt(idx) || 0) : null;
   const mix = g === null && mode === 1 && strip && strip.type === E_CH_TYPE.MASTER ? strip.getValue("mix") : null;
@@ -543,7 +561,16 @@ function DLZMOD_dim(hex, a) {
 // at Mackie's own colour stops (on the device the gradient is off and the bar is plain green), and
 // dB notches. Values are dB-linear, 80 dB for the full length (modVuByDb: 1/80 per dB), top = 0 dB
 // [guess until measured with a test tone, #38].
+// An error leaves Mackie's bar as it was drawn (logged once).
 function DLZMOD_vuPaint(m, t, s, e) {
+  try {
+    DLZMOD_vuPaintMod(m, t, s, e);
+  } catch (err) {
+    DLZMOD_vuFailed("meter zones", err);
+  }
+}
+
+function DLZMOD_vuPaintMod(m, t, s, e) {
   if (m.gradArr !== Color.vuGrad || m.flipped || e < 40) return;
   // the device never draws Mackie's gradient (VU_GRADIENT); a browser would, under our zones
   // (createGradient puts it into fillStyle). From the next frame on both draw the strip's own solid
@@ -1227,6 +1254,54 @@ function DLZMOD_updateReverted(r) {
   });
 }
 
+// #57: the installer's backup of the internal memory on the card, DLZDATA/dlzmod-backup: {card, busy,
+// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Mod page opens
+// and after Delete Backup. {} until the first answer
+function DLZMOD_backupState() {
+  return DLZMOD_setBackupState.s || {};
+}
+
+function DLZMOD_setBackupState(s) {
+  DLZMOD_setBackupState.s = s && typeof s === "object" ? s : {};
+  const page = DLZMOD_page();
+  if (page) page.about.syncInstall();
+  if (page && page.visible) page.about.update();
+}
+
+// the Mod page's Backup row: [text, colour or null for grey]
+function DLZMOD_backupRow() {
+  const s = DLZMOD_backupState();
+  if (s.card === undefined) return ["…", null];
+  if (!s.card) return ["The mixer does not see the DLZDATA partition of its SD card", null];
+  if (s.busy) return ["Not looked at while the mixer records", null];
+  if (s.present) return [DLZMOD_size(s.size) + " in DLZDATA/dlzmod-backup", null];
+  if (s.partial) return ["An unfinished backup (" + DLZMOD_size(s.partial) + ") is on the card", null];
+  return ["None on the card: installing the mod again makes a new one", null];
+}
+
+// Delete Backup...: asked first, with the reminder to copy it to a computer
+function DLZMOD_askBackupDelete() {
+  const s = DLZMOD_backupState();
+  if (!s.local || !(s.present || s.partial)) return;
+  askConfirm(s.present
+    ? "Delete the backup of the internal memory?\nIt is the internal memory as it was at the\ninstall; only installing again makes a new one.\nCopy it to a computer first, and keep it\nprivate: it holds the mixer's settings."
+    : "Delete the unfinished backup?\nIt cannot be used. Installing the mod\nagain makes a new one.", {
+    title: "Backup", font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [
+      { text: "Delete", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
+      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },
+    ],
+  }, () => $NET.cmd("DLZMOD_BACKUP_DELETE", {}));
+}
+
+// Delete Backup's answer: done, or why not (the new state follows)
+function DLZMOD_backupResult(r) {
+  if (!r) return;
+  showMessage(r.text, {
+    title: "Backup", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
+  });
+}
+
 // The card's check before the FPGA loader failed (sd-system/dlzmod-cardcheck): no audio this start.
 // Shown at every start while it fails, red as Mackie's failure popups; text from the check itself.
 function DLZMOD_showCardNote(text) {
@@ -1281,12 +1356,20 @@ function DLZMOD_updateRow() {
 
 // #55: what the last check for a new release found (dlzmod-server.js, DLZMOD_relPublic: state,
 // installed, version, size, summary, notes, error), at every load of the screen and after each step.
-// A check or download this page asked for gets its answer here once it is over
+// A check or download this page asked for gets its answer here once it is over. Only a state that
+// answers the request ends it: one the server sent echoes the request's ref, or comes after the
+// state was seen running; a state that was already on its way ("Up to date" from before) is not it.
+// A state from a server that started again since (its run mark changed) ends it too: the request
+// went with the old server, and no answer to it will come
 function DLZMOD_setRelease(s) {
   DLZMOD_setRelease.s = s && typeof s === "object" ? s : {};
   const r = DLZMOD_setRelease.s;
   const asked = DLZMOD_setRelease.asked;
-  if (asked && r.state !== "checking" && r.state !== "downloading" && r.state !== "copying") {
+  const running = r.state === "checking" || r.state === "downloading" || r.state === "copying";
+  if (asked && running) DLZMOD_setRelease.seen = true;
+  const restarted = DLZMOD_setRelease.run !== undefined && r.run !== undefined && r.run !== DLZMOD_setRelease.run;
+  if (asked && !running && (DLZMOD_setRelease.seen || r.ref === DLZMOD_setRelease.ref || restarted)) {
+    DLZMOD_setRelease.seen = false;
     DLZMOD_setRelease.asked = "";
     DLZMOD_relIdle();
     DLZMOD_releaseAnswer(asked, r);
@@ -1321,8 +1404,12 @@ function DLZMOD_releasePress() {
 
 function DLZMOD_releaseSend(op) {
   DLZMOD_setRelease.asked = op;
+  DLZMOD_setRelease.seen = false;
+  DLZMOD_setRelease.run = DLZMOD_release().run;   // the server this request goes to
+  // from the clock, so a phone's first request (its own count) never carries the screen's number
+  DLZMOD_setRelease.ref = Math.max((DLZMOD_setRelease.ref || 0) + 1, Date.now());
   DLZMOD_relBusy(op);
-  $NET.cmd("DLZMOD_RELEASE", { op: op });
+  $NET.cmd("DLZMOD_RELEASE", { op: op, ref: DLZMOD_setRelease.ref });
 }
 
 // Mackie's spinner popup while a check or a download asked from this page runs; closed by its answer
@@ -1738,6 +1825,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (i === 5) {
         $NET.cmd("DLZMOD_RELEASE", { op: "status" });
         $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state (#302)
+        $NET.cmd("DLZMOD_BACKUP", {});   // the installer's backup (#57)
         DLZMOD_releaseSeen();
       }
       this.update();
@@ -1747,6 +1835,7 @@ function DLZMOD_settingsPage(parent, y) {
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
       $NET.cmd("DLZMOD_RELEASE", { op: "status" });
+      if (this.sub === 5) $NET.cmd("DLZMOD_BACKUP", {});
       if (this.sub === 5) setTimeout(DLZMOD_releaseSeen, 0);
     },
   });
@@ -2547,27 +2636,69 @@ function DLZMOD_metersPanel(parent, x, y, w) {
 // Mod: what is installed and how to update it; Install for an update waiting on the card (#65), on
 // the mixer's own screen only; Upload Update... in its place in a browser (#114)
 function DLZMOD_aboutPanel(parent, x, y, w) {
+  // two cards like the Network page: Updates (left), the installer's backup and the logs (right).
+  // The buttons stay on this container (page.about.check, .install ...), whichever card shows them
+  const cw = (w - 12) / 2 | 0;
   return new Widget(parent, {
     anchors: [x, y],
     size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
+    opaque: !1,
+    paint: function () {},
     _constructor: function () {
-      // #55: Check for Updates... (Download Update... once a new version is found) next to Install
-      // Update... (the mixer's own screen) or Upload Update... (a browser); the check by itself
-      this.check = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Check for Updates...",
+      const about = this;
+      this.left = new Widget(this, {
+        anchors: [0, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
+        paint: function (t) {
+          DLZMOD_paintPanel(this, t, "Updates", Color.white, Font.font(500, "20pt"));
+          const max = this.w - 48;
+          DLZMOD_paintRow(t, 24, 96, "Version", DLZMOD_installed(), max - (about.notes.visible ? 162 : 0));
+          t.drawText("Automatic Update Check", 24, about.auto.geomCenterY(),
+            { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
+          const [text, color] = DLZMOD_updateRow();
+          t.drawText(text, 24, 198, { color: color || "#888888", font: Font.font(500, "12pt"), align: "left",
+            valign: "middle", max: max });
+          if (about.usb.visible) {
+            t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, this.h - 24,
+              { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+          }
+        },
+      });
+      this.right = new Widget(this, {
+        anchors: [w - cw, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
+        paint: function (t) {
+          DLZMOD_paintPanel(this, t, "Backup and Logs", Color.white, Font.font(500, "20pt"));
+          const max = this.w - 48;
+          // #57: the installer's backup on the card
+          const [bkText, bkColor] = DLZMOD_backupRow();
+          DLZMOD_paintRow(t, 24, 96, "Backup of the internal memory", bkText, max, bkColor);
+          if (DLZMOD_backupState().present) {
+            t.drawText("Copy it to a computer and keep it private", 24, 136,
+              { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
+          }
+          DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
+            DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
+            max);
+          t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
+            { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+        },
+      });
+      const L = this.left, R = this.right, full = cw - 48;
+      // #55: Check for Updates... (Download Update... once a new version is found); below it Install
+      // Update... (the mixer's own screen) or Upload Update... (a browser), the check by itself
+      this.check = new E1Button(L, {
+        anchors: [24, 222], size: [full, 56], text: "Check for Updates...",
         onPress: () => DLZMOD_releasePress(),
         getState: function () {
           this.enabled = !DLZMOD_relOffline();
         },
       });
-      this.install = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Install Update...",
+      this.install = new E1Button(L, {
+        anchors: [24, 290], size: [full, 56], text: "Install Update...",
         onPress: () => DLZMOD_askUpdate(DLZMOD_updatePending()),
       });
       // #220: From USB Stick... (the mixer's own screen; not while an update waits for Install)
-      this.usb = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "From USB Stick...",
+      this.usb = new E1Button(L, {
+        anchors: [24, 290], size: [full, 56], text: "From USB Stick...",
         visible: !DLZMOD_external(), onPress: () => DLZMOD_usbPress(),
         getState: function () {
           this.enabled = DLZMOD_usbReady();
@@ -2575,35 +2706,46 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       });
       // a stick in or out: the button and the line under it
       Data.regWidget("usb", () => this.update());
-      this.upload = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Upload Update...",
+      this.upload = new E1Button(L, {
+        anchors: [24, 290], size: [full, 56], text: "Upload Update...",
         visible: DLZMOD_external(), onPress: () => DLZMOD_uploadPick(),
       });
-      // #302: Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
-      // only), its state on the button; in a browser the logs to download instead
-      this.diag = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: DLZMOD_diagLabel(),
-        visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
-      });
-      this.logs = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Download Logs...",
-        visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
-      });
-      this.auto = DLZMOD_switch(this, w, 112, "dlzmod.updateAuto", () => this.update());
+      this.auto = DLZMOD_switch(L, cw, 128, "dlzmod.updateAuto", () => this.update());
       // #224: the installed version's notes again, as after its update (none stamped in: no button)
-      this.notes = new E1Button(this, {
-        anchors: [240, 112], size: [170, 46], text: "What's New",
+      this.notes = new E1Button(L, {
+        anchors: [cw - 24 - 150, 73], size: [150, 46], text: "What's New",
         visible: !!DLZMOD_versionNotes(),
         onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
       });
-      // #56: back to the version before the last update (the mixer's own screen), after What's New
-      this.back = new E1Button(this, {
-        anchors: [240, 112], size: [150, 46], text: "Go Back...",
+      // #56: back to the version before the last update (the mixer's own screen), next to the button
+      // under Check for Updates
+      this.back = new E1Button(L, {
+        anchors: [24, 290], size: [full, 56], text: "Go Back...",
         onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
+      });
+      // #57: Delete Backup..., only on the mixer's own screen and while there is a backup to delete
+      this.bk = new E1Button(R, {
+        anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
+        onPress: () => DLZMOD_askBackupDelete(),
+        getState: function () {
+          this.enabled = !DLZMOD_backupState().busy;
+        },
+      });
+      // #302: Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
+      // only), its state on the button; in a browser the logs to download instead
+      this.diag = new E1Button(R, {
+        anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
+        visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
+      });
+      this.logs = new E1Button(R, {
+        anchors: [24, 280], size: [full, 56], text: "Download Logs...",
+        visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
       });
       this.syncInstall();
     },
     syncInstall: function () {
+      const bk = DLZMOD_backupState();
+      this.bk.setVisible(!!bk.local && !!bk.card && (!!bk.present || !!bk.partial));
       const p = DLZMOD_updatePending();
       this.install.setVisible(!!p && !p.approved && !!(DLZMOD_setUpdateStatus.s || {}).local);
       const back = DLZMOD_updateRevertable();
@@ -2613,7 +2755,6 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
         this.back.text = backText;
         this.back.update();
       }
-      this.back.setAnchors(this.notes.visible ? 426 : 240, 112);
       this.usb.setVisible(!DLZMOD_external() && !p);
       const r = DLZMOD_release();
       const text = r.state === "newer" && !p ? "Download Update..." : "Check for Updates...";
@@ -2626,35 +2767,18 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
         this.diag.text = diagText;
         this.diag.update();
       }
-      // the buttons shown, side by side in the middle: three of them (Diagnostics or Download Logs
-      // since #302) 280 wide, so they fit the panel (914)
-      const shown = [this.check, this.install, this.usb, this.upload, this.diag, this.logs].filter((b) => b.visible);
-      const gap = 16, bw = shown.length > 2 ? 280 : 300;
-      let x = (w - shown.length * bw - (shown.length - 1) * gap) / 2 | 0;   // (w: this.w may not be set yet)
+      // the row under Check for Updates: Install, From USB Stick or Upload Update, and Go Back next to
+      // it when there is a version to go back to; one alone takes the whole width
+      const full = cw - 48, gap = 12;
+      const shown = [this.install, this.usb, this.upload, this.back].filter((b) => b.visible);
+      const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
+      let bx = 24;
       // (anchors: Mackie's layout places a widget by them again later)
       for (const b of shown) {
         b.setSize(bw, 56);
-        b.setAnchors(x, 252);
-        x += bw + gap;
+        b.setAnchors(bx, 290);
+        bx += bw + gap;
       }
-    },
-    paint: function (t) {
-      DLZMOD_paintPanel(this, t, DLZMOD_tabLabel(), DLZMOD_accent(), Font.font(600, "24pt"));
-      t.drawText("Unofficial mod for the Mackie DLZ Creator", this.w / 2 | 0, 70,
-        { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
-      const max = this.w - 56;
-      DLZMOD_paintRow(t, 28, 136, "Version", DLZMOD_installed(), this.w / 2 - 40);
-      t.drawText("Automatic Update Check", this.w - 24 - 72 - 16, this.auto.geomCenterY(),
-        { color: Color.white, font: Font.font(500, "14pt"), align: "right", valign: "middle" });
-      const [text, color] = DLZMOD_updateRow();
-      DLZMOD_paintRow(t, 28, 206, "Updates", text, max, color);
-      // (between the buttons and the footer)
-      if (this.usb.visible) {
-        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, (308 + this.h - 24) / 2 | 0,
-          { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle", max: max });
-      }
-      t.drawText("by Oulsen · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
-        { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
     },
   });
 }
@@ -2860,11 +2984,13 @@ function DLZMOD_clockPicker() {
       t.fillPolygon(this.w / 2 | 0, this.h / 2 | 0, 14, 3, Math.PI / 2 * (dir > 0 ? 3 : 1));
     },
     onPress: () => popup.step(keys[i], dir),
+    // the repeat lives on the popup, so ending the popup (a tap outside it too) can stop it
     onhold: function () {
-      this.hh = setInterval(() => this.onPress(), 120);
+      clearInterval(popup.hh);
+      popup.hh = setInterval(() => this.onPress(), 120);
     },
     onUp: function () {
-      clearInterval(this.hh);
+      clearInterval(popup.hh);
     },
   });
   DLZMOD_clockPicker.popup = new PopupWindow(app, {
@@ -2892,6 +3018,7 @@ function DLZMOD_clockPicker() {
     },
     // every way out ends here, a tap outside the popup too (see DLZMOD_wifiList)
     onDestroy: function () {
+      clearInterval(this.hh);
       DLZMOD_clockPicker.popup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
@@ -3183,9 +3310,21 @@ function DLZMOD_wifiCard(parent, x, w) {
           this.enabled = s.stick && s.wifi !== "unavailable";
         },
       });
+      // the mixer's network name (#17), not Wi-Fi's own but on the same network: asks for a new one
+      this.rename = new E1Button(this, {
+        anchors: [w - 24 - 160, 252], size: [160, 56], text: "Change...",
+        onPress: () => DLZMOD_askMixerName(),
+        getState: function () {
+          const s = DLZMOD_netState();
+          this.enabled = !s.remote && !s.unknown;
+        },
+      });
     },
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Wi-Fi", Color.white, Font.font(500, "20pt"));
+      const s = DLZMOD_netState();
+      DLZMOD_paintRow(t, 24, this.rename.geomCenterY(), "Mixer Name",
+        s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…", this.w - 24 - 160 - 36);
       const max = this.w - 48;
       const [line1, line2, color] = DLZMOD_wifiStatusText(DLZMOD_netState());
       t.drawText(line1, 24, 92, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
@@ -3262,6 +3401,17 @@ function DLZMOD_sshCard(parent, x, w) {
   });
 }
 
+// Mixer Name (#17): Mackie's keyboard, then the server turns the text into a hostname label (lower
+// case, hyphens; DLZMOD_hostClean) and says which name it set. Empty = the original name.
+function DLZMOD_askMixerName() {
+  const s = DLZMOD_netState();
+  if (s.unknown || s.remote) return $NET.cmd("DLZMOD_NET", { op: "status" });
+  DLZMOD_askPassword("New mixer name (empty: the original name)", (v) => {
+    DLZMOD_netBusy("Changing the mixer name…", 45, $FA.wifi);
+    $NET.cmd("DLZMOD_NET", { op: "hostname", name: typeof v === "string" ? v.trim() : "" });
+  });
+}
+
 function DLZMOD_sshKeepSet(on) {
   DLZMOD_netBusy(on ? "Keeping SSH on…" : "SSH turns off at the next start…", 30, $FA.lock);
   $NET.cmd("DLZMOD_NET", { op: "sshKeep", on: on });
@@ -3270,14 +3420,29 @@ function DLZMOD_sshKeepSet(on) {
 // Mackie's full-screen keyboard (askInput) for a password; the title says what it is for. Its
 // keyboard takes 36 characters (maxInput, made for names): 64 here, Mackie's limit back after.
 function DLZMOD_askPassword(title, onValue) {
-  const kbd = app.pageKbd && app.pageKbd.kbd;
+  const pg = app.pageKbd;
+  const kbd = pg && pg.kbd;
   const max = kbd ? kbd.maxInput : 0;
   if (kbd) kbd.maxInput = 64;
+  let done = false;
+  const hide = pg && pg.onHide;
   const reset = () => {
+    if (done) return;
+    done = true;
     if (kbd) kbd.maxInput = max;
     setKbdTitle("");
+    if (pg) pg.onHide = hide;   // the page's own again
     DLZMOD_repaintSoon();   // once the page is back: a cancelled SSH switch shows the server's state again
   };
+  // askInput's callbacks cover accept, close and cancel; the keyboard page also ends by being hidden
+  // some other way (another page set over it): then the next rename must not show this title or take
+  // 64 characters, so its hiding restores them too
+  if (pg) {
+    pg.onHide = function () {
+      reset();
+      return hide && hide.apply(this, arguments);
+    };
+  }
   setKbdTitle(title);
   // the keyboard calls this before it closes its page (accept: onValue, then close → pageBack); a
   // popup opened right away went with the page [device]: run it once the page is back

@@ -255,6 +255,10 @@ Whether the `HAVE_*` flags unlock anything without native support is unknown [gu
   the update question after an upload, `DLZMOD_RELEASE_STATE` and the update dot depend on it. The
   connection gets the release state right away (the dot's online state then follows the network
   again); another local client on :89 (a tool over SSH, the sandbox's `pair.js`) is the screen only
-  while it is open, its close hands back to the newest connection still open
-  [static + unit tests; device: `systemctl restart evolve-node`, then an upload, still to check].
+  while it is open, its close hands back to the newest connection still open. Every
+  `DLZMOD_RELEASE_STATE` carries the server's run mark (`run`) and, for the request that caused it, the
+  page's `ref` (#345): a check or download the screen asked for ends on its own answer, or on the first
+  state of a server that started again since, not at its timeout
+  [device, XS: after `systemctl restart evolve-node` an upload from a paired browser got the Install
+  question on the screen; static + unit tests for the rest].
 - The `/app.js` route already prepends code: a natural injection point for flags.

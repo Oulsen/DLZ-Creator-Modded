@@ -628,13 +628,36 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
 - **Network** (#12, #44): Wi-Fi and SSH, below.
 - **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52).
-- **Mod**: version, "Automatic Update Check" (#55), update status (an update waiting on the card,
-  with "Install Update..." on the mixer's own screen, #65; a new release found, with Check for
-  Updates... / Download Update...: [updates.md](updates.md), "Check for Updates"), "Go Back..." next
-  to What's New on the mixer's own screen while the version before the last update can be put back
-  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"), Diagnostics on the
-  mixer's own screen and Download Logs in a browser (#302, "Diagnostic Logging" below), credits.
-  Three buttons in the row are 280 wide instead of 300, so they fit the panel.
+- **Mod**: two cards, as on Network. **Updates**: version with What's New, "Automatic Update Check"
+  (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
+  "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
+  own screen, #65), "From USB Stick..." (#220) or "Upload Update..." (a browser), with "Go Back..."
+  next to it on the mixer's own screen while the version before the last update can be put back
+  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
+  the card's width. **Backup and Logs**: the installer's backup (#57, below), Diagnostics on the
+  mixer's own screen or Download Logs in a browser (#302, "Diagnostic Logging" below), the credit.
+- **Backup row on the Mod tab** (#57) [device, XS: the row shows the card's real backup and its size;
+  Delete Backup itself static + unit tests]: "Backup of the internal
+  memory" on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
+  `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
+  (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
+  the mixer records". "Delete Backup..." sits under the row, on the mixer's own screen only
+  and only while there is something to delete; its question says it is the internal memory as it was at the
+  install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
+  settings). Phones and browsers see the row, not the button.
+  - Server (`dlzmod-server.js`, `DLZMOD_backup*`): `DLZMOD_BACKUP` answers `DLZMOD_BACKUP_STATE` to
+    anyone; `DLZMOD_BACKUP_DELETE` (in `DLZMOD_SCREEN_ONLY`, so not for paired devices either)
+    answers `DLZMOD_BACKUP_RESULT`, then the new state. Both are entries in patch.py's existing
+    handler table and callback list (no new anchor).
+  - What is deleted: exactly `emmc-user.img.zst`, `emmc-user.img.zst.part` and `README.txt`, each as
+    `<DLZDATA>/dlzmod-backup/<fixed name>` and only if a plain file (a link or folder under the name
+    stays); no client value goes into a path. Then `rmdir` of the folder, which only works when it is
+    empty, so anything else the owner put there stays with it. The README goes with the image: it
+    describes it. Refused: from anywhere but the screen, while recording (also re-checked after the
+    remount), while an update is sent or copied, with no DLZDATA seen, a second delete at once.
+  - Written like the boot log copy: through `DLZMOD_rw` (the remount queue), the mount checked in
+    `/proc/mounts`, `DLZMOD_roLater()` afterwards. Same code on the XS and the full-size (no
+    `LITE_MODE`).
 
 ## Themes and colours (#21)
 
@@ -831,7 +854,7 @@ that choice and the whole screen shows it at once: the screen is the preview, no
 
 ## Network panel: Wi-Fi and SSH
 
-- One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`); answers go
+- One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
 - **Changes only from the mixer itself**, also for paired devices (#45): a phone must not set the
   root password or pair more devices. server.js's socket.io and TCP
@@ -866,6 +889,25 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   Accepted: open sessions survive "off" (stock `KillMode=process`); the root password stays valid
   after SSH is off (console);  after the update that
   brings a changed drop-in, systemd uses the new one only from the next start (no `daemon-reload`).
+- **Mixer Name** (#17, a row on the Wi-Fi card: name + `.local`, "Change..." opens Mackie's keyboard):
+  `DLZMOD_NET {op: "hostname", name}`, only from the screen, one change at a time. The server turns the
+  text into a hostname label (lower case, spaces and `_` to `-`, other characters dropped, 1 to 63
+  characters, no hyphen at either end; `localhost` and any name `/etc/hosts` already has refused;
+  nothing left = refused) and shows the
+  result; an empty entry goes back to the stock name (`mackie-dlz-creator-xs` with `/root/.dlzlite`,
+  else `mackie-dlz-creator`: the only place the model is told apart). Writes: `/etc/hosts` (only
+  the old name's tokens and the `127.0.1.1` line change, a line's indent and trailing comment kept,
+  every other line byte for byte; temp file,
+  fsync, rename, folder fsync) and, through `hostnamectl set-hostname`, `/etc/hostname` plus the
+  running name; then `systemctl try-restart avahi-daemon` (it takes its name at start; the dump has no
+  `avahi-set-host-name`; try-restart never starts it when it was off). A failing `hostnamectl` puts the
+  old `/etc/hosts` back, unless the running name did change. A browser paired at the old `.local` name
+  pairs again (its cookie belongs to that name); the popup says so. faderlink's marker
+  `/root/.sethostname` is never touched, so the name is not set back. NetworkManager needs nothing:
+  dhclient's `send host-name = gethostname()` is read when it asks for a lease, so the router's list
+  follows at the next lease or reconnect. Stock only uses the name for `.local`; no page or text of
+  Mackie's shows it. [device, XS: a rename from the screen, then the mixer at `<name>.local` from a
+  computer; whether avahi needs the restart and how soon the router shows the name are open]
 - **USB Wi-Fi stick**: the mixer has no Wi-Fi of its own (no Wi-Fi node in the DTB, [system.md](system.md)).
   The stock kernel has many USB Wi-Fi drivers and blacklists none [static]. The TP-Link Archer T3U
   (AC1300, RTL8822BU, 2357:012e) is not in the stock `88x2bu` driver's id list, so

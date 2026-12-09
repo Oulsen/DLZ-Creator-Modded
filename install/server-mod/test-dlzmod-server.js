@@ -453,8 +453,15 @@ function fakeNet(o = {}) {
     return { ok: true, out: "", err: "" };
   };
   // Diagnostic Logging's marker (#302) in a folder of its own, never this PC's /var/lib
-  return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on") };
+  // the mixer's name (#17) from a fake, its hosts file and model marker in a folder of its own
+  const hd = tmpDir("host");
+  fs.writeFileSync(path.join(hd, "hosts"), o.hosts === undefined ? HOSTS_XS : o.hosts);
+  if (o.xs !== false) fs.writeFileSync(path.join(hd, "dlzlite"), "");
+  return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on"),
+    hostsFile: path.join(hd, "hosts"), liteFile: path.join(hd, "dlzlite"), hostname: o.hostname || (() => o.host || "mackie-dlz-creator-xs") };
 }
+// faderlink's /etc/hosts of the XS (the name on the 127.0.1.1 line and the ::1 line)
+const HOSTS_XS = "127.0.0.1   localhost\n127.0.1.1   mackie-dlz-creator-xs\n::1         localhost mackie-dlz-creator-xs ip6-localhost ip6-loopback\nfe00::0     ip6-localnet\n";
 const tmpDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), "dlznet-" + name + "-"));
 // the device's own screen (server.js stamps its connection's send, see patch.py); remote: a browser on the LAN
 const local = (fn) => Object.assign(fn, { dlzmodLocal: true });
@@ -509,7 +516,7 @@ test("net status: stick, network, address, SSH", async () => {
   delete sent[0].data.pair;
   assert.deepStrictEqual(sent, [{ cmd: "DLZMOD_NET_STATE", id: 0, data:
     { stick: true, wifi: "connected", ssid: "Home:Net", signal: 74, ip: "192.168.1.42", ssh: true, sshKeep: false,
-      sshBusy: "", diag: false } }]);
+      sshBusy: "", diag: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" } }]);
   assert.deepStrictEqual(Object.keys(pair).sort(), ["devices", "ips", "on", "own", "pin", "wait"], "the Remote Control panel's status");
   const s2 = plain(await netState(fakeNet({ nostick: true }).run));
   assert.strictEqual(s2.stick, false);
@@ -735,13 +742,15 @@ test("net: from another device on the network only the status, nothing changed o
   const dir = tmpDir("remote");
   for (const a of [{ op: "ssh", on: true, password: "takeover1" }, { op: "ssh", on: false }, { op: "sshKeep", on: true },
     { op: "connect", ssid: "Cafe", security: "open" }, { op: "forget", ssid: "Cafe" }, { op: "diag", on: true },
-    { op: "diag", on: false }]) {
+    { op: "diag", on: false }, { op: "hostname", name: "studio" }]) {
     const f = Object.assign(fakeNet(), { dir });
     const sent = [];
     await net(a, remoteTo(sent), f);
     assert.deepStrictEqual(result(sent).map((r) => ({ ok: r.ok, text: r.text })),
       [{ ok: false, text: "Network settings can only be changed\non the mixer's own screen." }], a.op);
-    assert.strictEqual(result(sent)[0].title, a.op === "diag" ? "Diagnostic Logging" : undefined, a.op + ": its own title");
+    assert.strictEqual(result(sent)[0].title, a.op === "diag" ? "Diagnostic Logging" : a.op === "hostname" ? "Mixer Name" : undefined,
+      a.op + ": its own title");
+    assert.strictEqual(fs.readFileSync(f.hostsFile, "utf8"), HOSTS_XS, a.op + ": the hosts file stays");
     assert.deepStrictEqual(f.calls, [], a.op + ": something ran");
   }
   const f = fakeNet();
@@ -761,6 +770,119 @@ test("net: from another device on the network only the status, nothing changed o
   assert.strictEqual(result(s3)[0].ok, false, "only a true stamp counts");
   assert.deepStrictEqual(fs.readdirSync(dir), []);
 });
+// Mixer Name (#17)
+const nameTest = async (typed, o = {}) => {
+  const f = fakeNet(o);
+  const sent = [];
+  await net({ op: "hostname", name: typed }, sendTo(sent), f);
+  return { f, sent, res: result(sent), hosts: fs.readFileSync(f.hostsFile, "utf8"),
+    prog: f.calls.filter((c) => /hostnamectl|systemctl/.test(c.file) && c.args[0] !== "is-active").map((c) => c.file + " " + c.args.join(" ")) };
+};
+test("mixer name: what the owner types becomes a hostname label", () => {
+  const c = ctx.DLZMOD_hostClean;
+  assert.strictEqual(c("Studio A"), "studio-a");
+  assert.strictEqual(c("  My_Mixer 2 "), "my-mixer-2");
+  assert.strictEqual(c("Caf\u00e9 #1!"), "caf-1");
+  assert.strictEqual(c("--a--b--"), "a-b");
+  assert.strictEqual(c("x".repeat(80)).length, 63);
+  assert.strictEqual(c("a".repeat(62) + "-b"), "a".repeat(62), "no hyphen left at the end after the cut");
+  assert.strictEqual(c("!!! ???"), "");
+  assert.strictEqual(c("a;rm -rf /"), "arm-rf");
+  assert.strictEqual(c(undefined), "");
+  for (const n of ["a", "studio-1", "x".repeat(63), "9"]) assert.ok(ctx.DLZMOD_hostValid(n), n);
+  for (const n of ["", "-a", "a-", "a b", "A", "x".repeat(64), "a.b", "ä", undefined]) assert.ok(!ctx.DLZMOD_hostValid(n), String(n));
+});
+test("mixer name: /etc/hosts changes the name only, every other line byte for byte", () => {
+  const w = ctx.DLZMOD_hostsRewrite;
+  assert.strictEqual(w(HOSTS_XS, "mackie-dlz-creator-xs", "studio"),
+    "127.0.0.1   localhost\n127.0.1.1   studio\n::1         localhost studio ip6-localhost ip6-loopback\nfe00::0     ip6-localnet\n");
+  const odd = "# my notes mackie-dlz-creator-xs\r\n127.0.0.1\tlocalhost\r\n\r\n10.0.0.5 nas mackie-dlz-creator-xs-old\r\n";
+  const r = w(odd, "mackie-dlz-creator-xs", "studio");
+  assert.ok(r.startsWith(odd), "comments, CRLF, tabs and other names untouched");
+  assert.ok(r.endsWith("127.0.1.1   studio\n"), "a missing 127.0.1.1 line is added");
+  assert.strictEqual(w("127.0.0.1 localhost\n127.0.1.1 old-stale\n", "mackie-dlz-creator-xs", "studio"),
+    "127.0.0.1 localhost\n127.0.1.1 old-stale studio\n", "a stale 127.0.1.1 line gets the name too");
+  assert.strictEqual(w("127.0.0.1 localhost", "x", "studio"), "127.0.0.1 localhost\n127.0.1.1   studio\n", "no final newline");
+  assert.strictEqual(w("", "x", "studio"), "127.0.1.1   studio\n");
+  const done = HOSTS_XS.replace(/mackie-dlz-creator-xs/g, "studio");
+  assert.strictEqual(w(done, "studio", "studio"), done, "already right: unchanged");
+  assert.strictEqual(w("127.0.0.1 localhost\n  127.0.1.1 stale # added by me\n", "x", "studio"),
+    "127.0.0.1 localhost\n  127.0.1.1 stale studio # added by me\n", "leading space and a comment: the name goes before the comment");
+  assert.strictEqual(w("\t127.0.1.1\tmackie-dlz-creator-xs\t# me\r\n", "mackie-dlz-creator-xs", "studio"),
+    "\t127.0.1.1\tstudio\t# me\r\n", "an indented line is still the 127.0.1.1 line, no second one");
+});
+test("mixer name: set from the screen: hosts file, hostnamectl, avahi, in that order", async () => {
+  const r = await nameTest("Studio A");
+  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio-a", "/bin/systemctl try-restart avahi-daemon"]);
+  assert.ok(r.hosts.includes("127.0.1.1   studio-a\n") && r.hosts.includes("127.0.0.1   localhost\n"));
+  assert.strictEqual(r.res.length, 1);
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(r.res[0].text.includes("studio-a.local"), "shows the cleaned name");
+  assert.strictEqual(r.res[0].title, "Mixer Name");
+  assert.strictEqual(r.sent.filter((m) => m.cmd === "DLZMOD_NET_STATE").length, 1, "the status follows");
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(r.f.hostsFile)).sort(), ["dlzlite", "hosts"], "no temp file left");
+});
+test("mixer name: empty goes back to the stock name of the model", async () => {
+  const xs = await nameTest("   ", { host: "studio", hosts: HOSTS_XS.replace(/mackie-dlz-creator-xs/g, "studio") });
+  assert.deepStrictEqual(xs.prog[0], "/usr/bin/hostnamectl set-hostname mackie-dlz-creator-xs");
+  assert.ok(xs.res[0].text.startsWith("Back to the original name") && xs.res[0].ok);
+  const full = await nameTest("", { xs: false, host: "studio" });
+  assert.deepStrictEqual(full.prog[0], "/usr/bin/hostnamectl set-hostname mackie-dlz-creator");
+  assert.strictEqual(ctx.DLZMOD_hostDefault({ lite: fakeNet({ xs: false }).liteFile }), "mackie-dlz-creator");
+});
+test("mixer name: unusable or odd input is refused before anything runs", async () => {
+  for (const typed of ["!!!", "---", "???", "localhost", 42, null, { x: 1 }]) {
+    const r = await nameTest(typed);
+    assert.strictEqual(r.res[0].ok, false, JSON.stringify(typed));
+    assert.deepStrictEqual(r.prog, [], JSON.stringify(typed));
+    assert.strictEqual(r.hosts, HOSTS_XS, JSON.stringify(typed));
+  }
+  assert.strictEqual((await nameTest("localhost")).res[0].text, "That name cannot be used.");
+  for (const typed of ["ip6-localhost", "IP6 Loopback", "ip6-localnet"]) {
+    const r = await nameTest(typed);
+    assert.strictEqual(r.res[0].text, "That name cannot be used.", typed);
+    assert.strictEqual(r.prog.length, 0, typed);
+    assert.strictEqual(r.hosts, HOSTS_XS, typed);
+  }
+  assert.ok(/Not a usable name/.test((await nameTest("!!!")).res[0].text));
+});
+test("mixer name: a shell-looking entry is only ever a plain label in the arguments", async () => {
+  const r = await nameTest("a; reboot $(id) `x`");
+  assert.deepStrictEqual(r.prog[0], "/usr/bin/hostnamectl set-hostname a-reboot-id-x");
+  assert.ok(!/[;$`]/.test(r.hosts));
+});
+test("mixer name: the name it already has changes nothing", async () => {
+  const r = await nameTest("Mackie-DLZ-Creator-XS");
+  assert.deepStrictEqual(r.prog, []);
+  assert.strictEqual(r.res[0].ok, true);
+  assert.strictEqual(r.hosts, HOSTS_XS);
+});
+test("mixer name: a failing hostnamectl puts /etc/hosts back and says so", async () => {
+  const r = await nameTest("studio", { fail: "hostnamectl" });
+  assert.strictEqual(r.res[0].ok, false);
+  assert.strictEqual(r.hosts, HOSTS_XS, "old file back");
+  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio"], "avahi not touched");
+});
+test("mixer name: hostnamectl failing after it set the name keeps the new /etc/hosts", async () => {
+  let calls = 0;
+  const r = await nameTest("studio", { fail: "hostnamectl", hostname: () => (calls++ === 0 ? "mackie-dlz-creator-xs" : "studio") });
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(r.hosts.includes("127.0.1.1   studio\n"), "hosts follows the running name");
+  assert.ok(/pair again/.test(r.res[0].text), "paired browsers are told");
+});
+test("mixer name: an avahi failure still counts, with a hint", async () => {
+  const r = await nameTest("studio", { fail: "systemctl" });
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(/after a restart/.test(r.res[0].text));
+});
+test("mixer name: no hosts file to write: nothing runs, refused", async () => {
+  const f = fakeNet();
+  f.hostsFile = path.join(tmpDir("nohosts"), "missing", "hosts");
+  const sent = [];
+  await net({ op: "hostname", name: "studio" }, sendTo(sent), f);
+  assert.strictEqual(result(sent)[0].ok, false);
+  assert.deepStrictEqual(f.calls.filter((c) => /hostnamectl/.test(c.file)), []);
+});
 // #47: stock's file commands, checked before they run
 const { DLZMOD_cmdAllowed: cmdOk, DLZMOD_keyAllowed: keyOk, DLZMOD_inMedia: inMedia, DLZMOD_noOrig: noOrig } = ctx;
 const HANDLERS = Object.fromEntries(["MEDIA_DELETE", "MEDIA_RENAME", "MEDIA_SWITCH_TRACK", "MEDIA_DIR", "PRESET_WRITE",
@@ -769,6 +891,29 @@ const HANDLERS = Object.fromEntries(["MEDIA_DELETE", "MEDIA_RENAME", "MEDIA_SWIT
   "DLZMOD_UPDATE_APPROVE"].map((c) => [c, () => {}]));
 const ROOTS = ["/media/sd", "-"];
 const SCREEN = local(() => {}), PHONE = () => {};
+test("files: a refused key is logged once in a while, with its name and reason, never its value (#345)", () => {
+  const lines = [];
+  const log = ctx.console.log;
+  ctx.console.log = (...a) => lines.push(a.join(" "));
+  try {
+    ctx.DLZMOD_keyRefused.log = null;
+    assert.strictEqual(keyOk("lock", "1234", PHONE), false);
+    assert.strictEqual(lines.length, 1);
+    assert.ok(/^dlzmod: key refused: lock \(/.test(lines[0]) && !lines[0].includes("1234"), lines[0]);
+    for (let i = 0; i < 50; i++) keyOk("recFile", "/etc/shadow" + i, PHONE);
+    assert.strictEqual(lines.length, 1, "a flood stays out of the log");
+    ctx.DLZMOD_keyRefused.log.at -= 13000;   // the next window
+    keyOk("sample.file", "x", PHONE);
+    assert.strictEqual(lines.length, 2);
+    assert.ok(/50 more/.test(lines[1]) && !lines[1].includes("shadow"), lines[1]);
+    ctx.DLZMOD_keyRefused.log.at -= 13000;
+    assert.strictEqual(keyOk("m.fader", 0.5, PHONE), true);
+    assert.strictEqual(lines.length, 2, "an allowed key says nothing");
+  } finally {
+    ctx.console.log = log;
+    ctx.DLZMOD_keyRefused.log = null;
+  }
+});
 test("files: the screen keeps every file command, with names as stock uses them", () => {
   for (const [cmd, args] of [["MEDIA_DELETE", { path: "sd:/DLZ_Creator_XS_Recordings/REC_0001_otter.wav" }],
     ["MEDIA_RENAME", { path: "/srv/bankPlayer/default/loaded/a.wav", newName: "Vocals....wav" }],
@@ -2299,8 +2444,9 @@ relTest("release: newer, current, a release without update files, none yet, GitH
   assert.deepStrictEqual(s.map((m) => m.data.state), ["checking", "newer"]);
   assert.deepStrictEqual(relLast(s), { state: "newer", installed: "v0.5.0 (dev-fa646fa)", version: "v0.5.1", size: REL_TAR.length,
     summary: "Recordings can now be merged.", notes: "Recordings can now be merged. More in the notes.\n\nNew\n\n• one\n• two",
-    error: "", online: true });
+    error: "", online: true, run: ctx.DLZMOD_relPublic.run });
   assert.ok(!("tarUrl" in relLast(s)), "the addresses stay on the mixer");
+  assert.ok(typeof relLast(s).run === "number" && relLast(s).run === ctx.DLZMOD_relPublic().run, "one run mark per server");
   relStub(relGitHub("v0.5.0"));
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "newer", "a dev build of v0.5.0 is offered release v0.5.0");
@@ -2331,6 +2477,19 @@ relTest("release: newer, current, a release without update files, none yet, GitH
   relStub({ [API]: () => relRes(200, relJson("main")) });
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "error", "a tag that is no version");
+});
+relTest("release: the page's request number comes back in every state the request causes (#345)", async () => {
+  const up = relMedia("v0.5.0");
+  relStub(relGitHub("v0.5.1"));
+  const s = [];
+  await relCall({ op: "check", ref: 7 }, sendTo(s), up);
+  assert.deepStrictEqual(s.map((m) => m.data.ref), [7, 7]);
+  const t = [];
+  await relCall({ op: "check", ref: "x" }, sendTo(t), up);
+  assert.ok(t.every((m) => !("ref" in m.data)), "only a number is echoed");
+  const u = [];
+  await relCall({ op: "check", ref: 8 }, (m) => u.push(m), up);   // not paired: refused, and says so with the ref
+  assert.deepStrictEqual(u.map((m) => [m.data.state, m.data.ref]), [["error", 8]]);
 });
 relTest("release: from the screen and paired devices; the state also goes to the mixer's screen", async () => {
   const up = relMedia();
@@ -2981,6 +3140,169 @@ test("boot log: a write that fails (a full card) leaves no temp file and keeps t
   assert.deepStrictEqual(ls(b.logs), ["syslog-last-boots.txt"]);
   assert.strictEqual(fs.readFileSync(path.join(b.logs, "syslog-last-boots.txt"), "utf8"), "last\n");
   assert.ok(!ctx.DLZMOD_bootlogCopy.running);
+});
+
+// #57: the installer's backup on the card (DLZMOD_backup, DLZMOD_backupDelete). Same rig as the boot log
+// copy: DLZDATA a temp folder, its remount stubbed
+const bkRig = (files) => {
+  const up = upMedia();
+  const dir = path.join(up.root, "dlzmod-backup");
+  if (files) {
+    fs.mkdirSync(dir);
+    for (const [n, size] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), Buffer.alloc(size, 1));
+  }
+  clearTimeout(ctx.DLZMOD_roLater.timer);
+  const sent = [];
+  const screen = Object.assign((m) => sent.push(plain(m)), { dlzmodLocal: true });
+  const phone = Object.assign((m) => sent.push(plain(m)), {});
+  const del = async (to) => {
+    sent.length = 0;
+    await ctx.DLZMOD_backupDelete({}, to || screen, () => up.root, up.mounts);
+    clearTimeout(ctx.DLZMOD_roLater.timer);
+    return sent.slice();
+  };
+  const state = async (to) => {
+    sent.length = 0;
+    await ctx.DLZMOD_backup({}, to || screen, () => up.root);
+    return sent[0];
+  };
+  return Object.assign(up, { dir, sent, screen, phone, del, state });
+};
+const BK = { "emmc-user.img.zst": 1000, "README.txt": 20 };
+test("backup: the state says whether the image is on the card and its size, to anyone who asks", async () => {
+  const b = bkRig(BK);
+  const s = await b.state();
+  assert.strictEqual(s.cmd, "DLZMOD_BACKUP_STATE");
+  assert.deepStrictEqual(s.data, { card: true, busy: false, present: true, size: 1000, partial: 0, local: true });
+  assert.strictEqual((await b.state(b.phone)).data.local, false, "a phone sees it, as not local");
+  assert.strictEqual((await b.state(b.phone)).data.size, 1000);
+  assert.deepStrictEqual(b.remounts, [], "looking remounts nothing");
+});
+test("backup: no image, a leftover .part, no folder, no card, a recording", async () => {
+  assert.deepStrictEqual((await bkRig().state()).data, { card: true, busy: false, present: false, size: 0, partial: 0, local: true });
+  assert.deepStrictEqual((await bkRig({ "README.txt": 5 }).state()).data.present, false, "a README alone is no backup");
+  const p = await bkRig({ "emmc-user.img.zst.part": 700 }).state();
+  assert.strictEqual(p.data.present, false);
+  assert.strictEqual(p.data.partial, 700);
+  const b = bkRig(BK);
+  const sentNoCard = [];
+  await ctx.DLZMOD_backup({}, (m) => sentNoCard.push(plain(m)), () => "-");
+  assert.deepStrictEqual(sentNoCard[0].data, { card: false, busy: false, present: false, size: 0, partial: 0, local: false });
+  ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+  const r = (await b.state()).data;
+  ctx.getDataKey = () => undefined;
+  assert.strictEqual(r.busy, true);
+  assert.strictEqual(r.present, false, "not looked at while recording");
+});
+test("backup: a folder or a link under the image's name is not the backup", async () => {
+  const b = bkRig();
+  fs.mkdirSync(path.join(b.dir, "emmc-user.img.zst"), { recursive: true });
+  assert.strictEqual((await b.state()).data.present, false);
+  const out = await b.del();
+  assert.strictEqual(out[0].data.ok, false);
+  assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")), "left alone");
+});
+test("backup: delete removes the image, its README and a .part, and the empty folder; nothing else", async () => {
+  const b = bkRig({ "emmc-user.img.zst": 1000, "emmc-user.img.zst.part": 50, "README.txt": 20 });
+  fs.writeFileSync(path.join(b.root, "keep.txt"), "x");
+  fs.mkdirSync(path.join(b.root, "dlzmod-update"));
+  fs.writeFileSync(path.join(b.root, "dlzmod-update", "u.tar"), "x");
+  const out = await b.del();
+  assert.deepStrictEqual(out.map((m) => m.cmd), ["DLZMOD_BACKUP_RESULT", "DLZMOD_BACKUP_STATE"]);
+  assert.strictEqual(out[0].data.ok, true);
+  assert.strictEqual(out[0].data.text, "The backup is deleted.\nInstalling the mod again makes a new one.");
+  assert.strictEqual(out[1].data.present, false);
+  assert.ok(!fs.existsSync(b.dir), "the folder went: it was empty");
+  assert.deepStrictEqual(ls(b.root), ["dlzmod-update", "keep.txt"], "the rest of the card untouched");
+  assert.deepStrictEqual(ls(path.join(b.root, "dlzmod-update")), ["u.tar"]);
+  assert.deepStrictEqual(b.remounts.map((x) => x.slice(1).join(" ")), ["-o remount,rw " + b.root]);
+});
+test("backup: other files in the folder stay, and so does the folder", async () => {
+  const b = bkRig({ "emmc-user.img.zst": 1000, "README.txt": 20, "notes-of-mine.txt": 3 });
+  fs.mkdirSync(path.join(b.dir, "sub"));
+  fs.writeFileSync(path.join(b.dir, "sub", "x"), "x");
+  const out = await b.del();
+  assert.strictEqual(out[0].data.ok, true);
+  assert.deepStrictEqual(ls(b.dir), ["notes-of-mine.txt", "sub"]);
+  assert.deepStrictEqual(ls(path.join(b.dir, "sub")), ["x"]);
+});
+test("backup: an unfinished .part alone can be deleted too", async () => {
+  const b = bkRig({ "emmc-user.img.zst.part": 50 });
+  assert.strictEqual((await b.del())[0].data.ok, true);
+  assert.deepStrictEqual(ls(b.root), []);
+});
+test("backup: nothing to delete is said, and nothing is remounted", async () => {
+  const b = bkRig();
+  const out = await b.del();
+  assert.deepStrictEqual([out[0].data.ok, out[0].data.text], [false, "There is no backup on the card."]);
+  assert.deepStrictEqual(b.remounts, []);
+});
+test("backup: delete only from the mixer's own screen", async () => {
+  const b = bkRig(BK);
+  for (const to of [b.phone, Object.assign(() => {}, { dlzmodLocal: "yes" }), Object.assign(() => {}, { dlzmodPaired: true })]) {
+    const out = [];
+    await ctx.DLZMOD_backupDelete({}, Object.assign((m) => out.push(plain(m)), { dlzmodPaired: to.dlzmodPaired, dlzmodLocal: to.dlzmodLocal }),
+      () => b.root, b.mounts);
+    assert.strictEqual(out[0].data.ok, false);
+    assert.match(out[0].data.text, /only be deleted\non the mixer's own screen/);
+  }
+  assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")));
+  assert.deepStrictEqual(b.remounts, []);
+  // the command table: the screen only, the state for everyone
+  const H = { DLZMOD_BACKUP: () => {}, DLZMOD_BACKUP_DELETE: () => {} };
+  assert.strictEqual(cmdOk(H, "DLZMOD_BACKUP_DELETE", {}, PHONE, ROOTS), "only on the mixer's own screen");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BACKUP_DELETE", {}, Object.assign(() => {}, { dlzmodPaired: true }), ROOTS), "only on the mixer's own screen");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BACKUP_DELETE", {}, SCREEN, ROOTS), "");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BACKUP", {}, PHONE, ROOTS), "");
+});
+test("backup: not while recording or an update is sent; not without DLZDATA; no client name is used", async () => {
+  const b = bkRig(BK);
+  ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+  let out = await b.del();
+  ctx.getDataKey = () => undefined;
+  assert.match(out[0].data.text, /busy with a recording\.\nDelete the backup when it has finished\./);
+  ctx.DLZMOD_updateUpload.running = true;
+  out = await b.del();
+  ctx.DLZMOD_updateUpload.running = false;
+  assert.match(out[0].data.text, /update is being sent to the mixer\./);
+  const none = [];
+  await ctx.DLZMOD_backupDelete({ name: "../../x", path: "/etc" }, Object.assign((m) => none.push(plain(m)), { dlzmodLocal: true }), () => "-", b.mounts);
+  clearTimeout(ctx.DLZMOD_roLater.timer);
+  assert.match(none[0].data.text, /does not see the DLZDATA\npartition/);
+  assert.deepStrictEqual(b.remounts, []);
+  assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")), "all kept");
+  assert.ok(!ctx.DLZMOD_backupDelete.running);
+});
+test("backup: a failed remount or a medium that stays read-only deletes nothing and says so", async () => {
+  const b = bkRig(BK);
+  ctx.DLZMOD_run = async () => ({ ok: false, out: "", err: "mount: busy" });
+  let out = await b.del();
+  assert.strictEqual(out[0].data.ok, false);
+  assert.match(out[0].data.text, /could not be deleted/);
+  ctx.DLZMOD_run = async () => ({ ok: true, out: "", err: "" });
+  fs.writeFileSync(b.mounts, "/dev/mmcblk0p2 " + b.root + " vfat ro,relatime 0 0\n");
+  out = await b.del();
+  assert.strictEqual(out[0].data.ok, false);
+  assert.deepStrictEqual(ls(b.dir), ["README.txt", "emmc-user.img.zst"]);
+  assert.ok(!ctx.DLZMOD_backupDelete.running);
+});
+test("backup: a second delete while one runs is refused", async () => {
+  const b = bkRig(BK);
+  ctx.DLZMOD_backupDelete.running = true;
+  const out = await b.del();
+  ctx.DLZMOD_backupDelete.running = false;
+  assert.match(out[0].data.text, /being deleted/);
+  assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")));
+});
+test("backup: patch.py registers the commands and answers, deleting in the screen-only list", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "patch.py"), "utf8");
+  for (const hook of ["DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,", "DLZMOD_BACKUP_DELETE(e,t,a,i){DLZMOD_backupDelete(e,i,",
+    "DLZMOD_setBackupState(t)", "DLZMOD_backupResult(t)"]) {
+    assert.ok(src.includes(hook), hook);
+  }
+  const only = vm.runInContext("DLZMOD_SCREEN_ONLY", ctx);
+  assert.ok(only.includes("DLZMOD_BACKUP_DELETE"));
+  assert.ok(!only.includes("DLZMOD_BACKUP"));
 });
 
 // Time zone (#9): a zoneinfo folder of its own, never this PC's /etc

@@ -103,6 +103,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   a phone the whole screen fits (best held sideways) and touch lands where you tap; the knob panel
   on the right shows on every page, as on the mixer, without taking over the mixer's knobs; every channel has a fader there,
   also those with a fader or knob on the mixer *(Remote)*
+- Give the mixer your own name on the network (`<name>.local`, the router's device list) *(Network)*
 - Remote login (SSH), for support and tinkering *(Network)*
 
 ### Updates and safety
@@ -118,6 +119,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Updates are signed; if a signing key ever leaks, an update withdraws it and the mixer refuses
   anything signed with it
 - The mixer's internal storage is never changed, and no firmware updates run from the card
+- See the installer's backup of the internal storage and its size, and delete it once it is copied
+  to a computer *(Mod)*
 - Logs of the install and the last starts on the card, for bug reports *(the `dlzmod-logs`
   folder, readable in any card reader, or Download Logs on a paired computer's Mod tab)*
 - Diagnostic Logging for finding a fault such as no sound after a start: while it is on, every
