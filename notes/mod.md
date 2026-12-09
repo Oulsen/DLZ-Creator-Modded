@@ -1227,8 +1227,8 @@ define `T_ROBOT` but only run the pitch shifter. So no UI or server patch: only 
 - **Why three blocks**: the excitation is a block parameter and whether the Vocoder reads `freq` from a
   binding while running is not known [guess], so the pitch is fixed per block.
 - Extra blocks: 3 `Vocoder` per mic, bypassed when not in use: XS 6 (2 mics), full-size 12 (4 mics);
-  one runs at a time, as the disguise's does. [measure on the mixer, `dev/dsp-headroom.sh`]
+  one runs at a time, as the disguise's does [static]. Their cost: to measure on the mixer (`dev/dsp-headroom.sh`).
 - Tests: `tests/graph-check.js` (three per disguise vocoder, same buffer and parameters, over the
   modes and sizes exactly one runs and only in robot mode on the fx mic), `tests/patches.sh`.
-- Open [guess]: that the sound is convincing, the excitation pitches, whether a bypassed Vocoder
-  costs nothing [device].
+- Open [guess]: that the sound is convincing, the excitation pitches and its level next to the
+  disguise (a square excitation at the disguise's gains), whether a bypassed Vocoder costs nothing.

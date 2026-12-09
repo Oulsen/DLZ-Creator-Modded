@@ -26,10 +26,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   its knobs (not tried on a full-size mixer yet) *(Channel, LR, Limiter)*
 - A noise gate on the main out, which keeps it quiet between takes: Mackie's own gate, which the
   mixer had but did not offer for the master (not tried on a full-size mixer yet) *(Channel, LR, Gate)*
-
-- A robot voice for the smart pad effects: the Robot choice (Small, Medium, Large) was in the menu
-  but only shifted the pitch; now the voice is spoken on a flat, buzzing pitch, like a robot *(Pads,
-  Smart pad effect, Voice FX, Robot; not tried on a full-size mixer yet)*
+- A robot voice on the pads: Mackie's Robot choice (Small, Medium, Large) only shifted the pitch; now
+  the voice is spoken on a flat, buzzing pitch, like a robot (not tried on a full-size mixer yet)
+  *(a pad set to Voice FX, Robot)*
 
 ### Recording
 
