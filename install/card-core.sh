@@ -448,6 +448,35 @@ set_rec_default_sd() {
 # install_sd_system, apply_patches, patch_glesgui, set_mod_defaults: shared with the drop-in update on the card
 . "$TOOLS/apply-mod.sh"
 
+# The patched files must still load, so a mistake in them stops the install here, on the installer's
+# failure screen, instead of giving a card whose mixer screen stays blank. By the mixer's own node
+# (/usr/bin/node by its path, in a clean environment; the installer runs this in the eMMC's chroot).
+# Only a parse error (exit 1 and a "SyntaxError: " line, as node 18 prints it) stops the install; when
+# the check itself cannot run (no node there, it cannot start, a signal) the install goes on without
+# it, with one line in the log, as before the check existed: the check must never be what leaves a
+# card unfinished. A PC build (build-sd.sh, no package.env) leaves it to tests/patches.sh, which uses
+# the dump's node: the PC's may be another version or none. The drop-in update runs the same check in
+# its sandbox (NODE_CHECK in sd-system/dlzmod-update)
+check_bundles() {
+  local f c e l
+  if [ ! -f "$TOOLS/../package.env" ]; then
+    echo "patched files: not checked by node here (a PC build: tests/patches.sh checks them)"
+    return 0
+  fi
+  for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
+      usr/local/share/evolve-a1/mixergraph.js; do
+    c=0; e=$(env -i PATH=/usr/bin:/bin /usr/bin/node --check "$MNT/$f" 2>&1 > /dev/null) || c=$?
+    if [ "$c" = 0 ]; then echo "patched file /$f: it loads (node --check)"; continue; fi
+    case $c:$e in
+      1:*$'\n'"SyntaxError: "*)
+        l=${e#*$'\n'SyntaxError: }; l=${l%%$'\n'*}
+        die "/$f: the patched file does not load (node --check: SyntaxError: ${l:0:160}), the card is not finished" ;;
+    esac
+    l=${e%%$'\n'*}
+    echo "patched file /$f: the load check could not run (exit $c: ${l:0:160}); going on without it"
+  done
+}
+
 # The keys the drop-in update accepts packages from (sd-system/dlzmod-update), fixed here for the
 # card's whole life: not in apply-mod.sh, so no update changes them. A release install trusts the
 # release key and its offline spare (release2) only; a dev-channel card (an installer built from a
@@ -506,6 +535,7 @@ sync
 echo "bound to: $([ "$DLZMOD_MIXER_ID" = any ] && echo "any mixer (developer card)" || echo "this mixer's eMMC")"
 step 7 "mixer software changes"
 apply_patches
+check_bundles
 patch_glesgui
 set_rec_default_sd
 set_mod_defaults

@@ -13,7 +13,8 @@ The first run keeps the original as <file>.orig; every run patches from that ori
 be re-run after changing the patches. The patches are applied in order, each to the text the ones
 before it left, so an anchor may chain onto an earlier patch's replacement (it is then counted in
 that text, not in the original). Each anchor must occur exactly once there (or the number of times
-the patch names), otherwise nothing is written (a different firmware build needs its anchors checked). Our own code
+the patch names), otherwise nothing is written (a different firmware build needs its anchors checked)
+and the exit code is 65 (ANCHOR_MISS; any other failure exits 1). Our own code
 is appended afterwards: app-mod/dlzmod.js (with the mod version and its CHANGELOG.md section stamped in),
 server-mod/dlzmod-server.js or graph-mod/dlzmod-graph.js, the latter on both models' graphs.
 
@@ -50,6 +51,9 @@ CHANGELOG_FILE = HERE.parent / "CHANGELOG.md"
 NOTES_GROUPS = (("DLZ FEATURE", "DLZ features"), ("DLZ BUG", "DLZ bugs fixed"),
                 ("MOD FEATURE", "Mod features"), ("MOD BUG", "Mod bugs fixed"))
 NOTES_MAX = 8000
+# the exit code for an anchor that is not there as often as its patch says (sysexits' EX_DATAERR): the
+# drop-in updater reports this one as "does not fit this firmware", any other failure as a failed check
+ANCHOR_MISS = 65
 
 
 def version_notes(version, path=CHANGELOG_FILE):
@@ -1753,7 +1757,8 @@ def main():
         want = times[0] if times else 1
         n = src.count(anchor)
         if n != want:
-            sys.exit(f"anchor for '{what}' found {n} times, expected {want}; nothing written")
+            print(f"anchor for '{what}' found {n} times, expected {want}; nothing written", file=sys.stderr)
+            sys.exit(ANCHOR_MISS)
         src = src.replace(anchor, repl)
         print(f"{'anchor ok' if check else 'patched'}: {what}")
 

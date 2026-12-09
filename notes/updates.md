@@ -131,7 +131,10 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    keeps the one from before the first try).
 5. **Stage and sandbox** (below): the package's own steps run on a copy, as an unused uid, and the updater
    compares the result with its allowlist before the card is touched. The patch anchors are checked
-   there too (`patch.py --check`, never as root).
+   there too (`patch.py --check`, never as root), and after the patches the four changed bundles
+   (`app.js`, `server.js`, both audio graphs) must still load: the **load check** (#346, below)
+   [static, PC rehearsal cases 85, 85b, 86]. The installer runs the same check after `apply_patches`
+   (`card-core.sh` `check_bundles`, only from a package: a PC build leaves it to `tests/patches.sh`).
 6. **Place**: the guards first (flushed), then the rest, the updater's own new copy and unit last,
    each file atomically and only when it differs. Then the installed updater's own checks: the guards'
    exact content, nothing else in the guard drop-in folders, the enable links, the stock units they
@@ -162,6 +165,69 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    (nothing placed behind it) is cleared by those put-backs; a start of that same file goes on by it
    with a fresh snapshot [static, PC
    rehearsal: `tests/update.sh` cases 13, 17, 19, 34-35, 62, 64-74].
+
+**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82, 82b, 82c, 83-85, 85b, 86,
+`tests/update-checks.sh`]:
+- **A finished install, then a power cut.** The success path writes, while the progress marker
+  still stands and each flushed with its folder: Go Back's `revertable` and `confirm`, then
+  `finished` (the file's record), then the marker and try count go, then the tar and `.sig`, and
+  once their deletion is flushed, `finished` goes too. So the record is there exactly while the
+  files of a finished install may still be on the card (accepted: a cut in the moment between the
+  deletion and the record going, then the same file copied again before the next start, deletes that
+  copy unasked). First thing at every start, a marker whose record is `finished` is cleared with the
+  try's count, `failed` and `laters`, as the success path would have, and nothing is put back: before
+  any path (another file there, broken guards, no file) could take it for a cut-off try and put back
+  the files and Go Back's notes. A start that finds `finished` for the file in the folder, without a
+  new Install for it, only deletes the file (no question, no report, no new try); another file or no
+  file: the record goes. A new Install for the same file installs it again. Going back (Go Back or by
+  itself) removes the record, so the same file copied again afterwards is asked about. Before: a
+  cut between the marker and the deletion asked the same question again, and a cut before Go Back's
+  notes lost Go Back for that update.
+- **Not the package's fault** (`later`, not `failed`): a sandbox exit above 128 (a signal: the
+  out-of-memory killer gives 137, node 18's own abort on a full heap 134 [static, the card's node
+  under qemu]; `patch.py --check` and the load check pass such codes on), and no room (under 1 MiB
+  free in `/tmp`, "No space left on device" in the steps' output, an unpack that failed with no
+  room). Accepted: a package step's own bug that exits above 128 is taken for a hiccup too, put off
+  up to the limit below before its report says so; exits 1-128 are the package's (refused).
+- **A `later` that keeps coming back** is counted per file in `laters` ("<record> <n>"; a damaged
+  count starts at 1, another file's record starts its own). At the 3rd start in a row (`LATER_MAX`)
+  the file is not marked failed (the cause may go: memory, room), but it is no longer tried on its
+  own: a report "NOT INSTALLED: put off at 3 starts in a row: <reason>; tap Install to try again",
+  its Install and the progress marker this start wrote are removed, and the next start asks for
+  Install again; that Install starts a new count. The row ends (the count goes) at a start that asks
+  for Install for it, one whose sandbox steps ran to an end, one without a file, and at success or
+  failure. Not counted: a `later` before the file's record is known (no eMMC seen, more than one
+  file), and one whose cause is another file's cut-off try that could not be put back
+  (`LATER_COUNT=no`). Accepted: a resumed try whose put-back failed (`RESTORE INCOMPLETE`) keeps its
+  marker, which carries its Install to the next start, as for any failed put-back.
+- **The load check** (`NODE_CHECK`; the installer's `check_bundles` does the same): the card's node
+  by its path, `/usr/bin/node --check`, in a clean environment. In the sandbox it runs after the
+  package's steps, in a shell of its own as 65533, once every process the steps left is killed, so
+  nothing the package's scripts set (PATH, a `node` function, an early exit) changes or skips it.
+  Only a parse error refuses: exit 1 and a `SyntaxError: ` line (node 18 prints the file and line,
+  the source line, then `SyntaxError: <what>` [static, under qemu]); the report gets the
+  `SyntaxError` line only (not the source line). A signal is `later` (above). Anything else means the
+  check itself could not run (no node, 127; it cannot start in the sandbox; a missing file is exit 1
+  without a `SyntaxError` line): one line in the report or the installer's log, "the load check
+  could not run (exit N: <first line>); going on without it", and the update or install goes on as
+  before the check existed, so the check is never what blocks an update or leaves a card unfinished.
+  Not yet seen on the mixer: node as 65533 in the sandbox, and in the installer's chroot [guess: both
+  run; if not, the line above shows it].
+- **Refusals told apart.** `patch.py` exits 65 (`ANCHOR_MISS`) when an anchor is not there as often
+  as its patch says: "does not fit this firmware" (sandbox exit 213). Any other `--check` failure is
+  "its patches could not be checked" (214); a bundle that does not load is 215. Updaters before
+  #346 map every `--check` failure to "does not fit this firmware", which still holds for 65.
+- **The put-back counts each removal**: a file the update added that cannot be removed (an immutable
+  file, a read-only folder) is `RESTORE INCOMPLETE` and the marker stays, as for a file that cannot be
+  put back (before, the removal loop ran in a pipeline and its failure was lost), and so is a list
+  of the card's files that could not be made (`snap_list` now has a status of its own). The removal
+  loops are fed through a pipe, not a here-string (a temp file in `/tmp`, which may be full), and a
+  feed that cannot be set up counts as incomplete too.
+- **Write order of the state files** (`put_state`): a temp file, synced, renamed, then the folder
+  synced (`sync -f`), so a cut leaves the old line or the new one. New in #346: `finished`, `laters`.
+- From an older updater: the package that brings #346 is installed by the old updater (no `node
+  --check` yet, its state files untouched); the new updater runs from the next start. An older
+  updater (a dev card going back) ignores `finished` and `laters`.
 
 Not covered by the drop-in (installer only): boot visuals, the installer itself, the card layout,
 the guards, the updater's own gates and allowlist, the trusted keys. Such a version is a **full
@@ -363,7 +429,10 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   uid/gid **65533**, which no account on the card has (not nobody, uid 65534: a process running as
   nobody could reach the stage through `/proc/<pid>/root`, where the same uid is enough for a
   freshly started program [static]; no file on the card belongs to 65533 or 65534 [static, dump]),
-  no capabilities, `--no-new-privs`, `env -i`.
+  no capabilities, `--no-new-privs`, `env -i`. Only `stage/` and `tmp/` in `/run/sb` belong to 65533;
+  `/run/sb` itself stays root's, because root writes its lists there after the steps (`after`,
+  `place-*`): a link the steps left there would have taken root's write elsewhere (#346) [static, PC
+  rehearsal case 83].
 - **User namespaces off** (`/proc/sys/user/max_user_namespaces` = 0) while it runs, restored right
   after and at the end. Without that, a capability-less process can make a user namespace, regain
   capabilities in it, mount a fresh sysfs and write `/sys/kernel/uevent_helper`, GPIO or sysrq (the
@@ -608,8 +677,9 @@ internal storage.
   new spare until a full install with new keys; an installer image from before the leak still
   trusts the leaked key; a card that does not take the withdrawal update keeps trusting it (whoever
   holds the key can reach it first, and can then replace the updater); the withdrawal package is
-  stopped like any other by a second update file in the folder, or by a failed unpack (no room in
-  `/tmp`: refused for good, so a new file is needed); nothing checks that `install/keys/withdrawn`
+  stopped like any other by a second update file in the folder (a failed unpack for lack of room
+  in `/tmp` is a `later` since #346: refused for good only at the 3rd start in a row);
+  nothing checks that `install/keys/withdrawn`
   never shrinks. Cards from v0.2.0 and older trust their keys for life.
 - `mkpackage.sh` signs dev builds with the dev key and `RELEASE=1` with the release key
   (`RELEASE_KEY=release2` for the spare), asks an encrypted key's passphrase once (or reads

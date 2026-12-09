@@ -63,7 +63,7 @@ mkdir -p $R/mnt/dlzdata && mount --bind $D $R/mnt/dlzdata && mount -t proc proc 
 # /proc), a tmpfs /run holding daemon sockets
 mount -t binfmt_misc binfmt_misc $R/proc/sys/fs/binfmt_misc || echo "WARNING: no binfmt_misc mount: the hidden-mount case is not tested"
 mount -t tmpfs tmpfs $R/run && python3 -c "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])" $R/run/fake.sock
-cleanup() { chattr -i $R/srv/app.js 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount -R $R/dev 2>/dev/null; umount $R/proc/sys/fs/binfmt_misc $R/run 2>/dev/null; umount $R/tmp $R/proc $R/mnt/dlzdata 2>/dev/null; rmdir $R/mnt/dlzdata 2>/dev/null; umount $R $D; losetup -d $L; rm -rf $W; }
+cleanup() { chattr -i $R/srv/app.js 2>/dev/null; umount $R/usr/bin/node $R/usr/local/lib/dlzmod-test-node.real 2>/dev/null;umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount -R $R/dev 2>/dev/null; umount $R/proc/sys/fs/binfmt_misc $R/run 2>/dev/null; umount $R/tmp $R/proc $R/mnt/dlzdata 2>/dev/null; rmdir $R/mnt/dlzdata 2>/dev/null; umount $R $D; losetup -d $L; rm -rf $W; }
 trap cleanup EXIT
 # (the chroot has no /sys: the refusal of the rehearsal settings on an SD card, #84, never fires
 # here; it is shown on the mixer, notes/updates.md "Rehearsal settings")
@@ -216,6 +216,26 @@ EOF
 cat > $W/x-suid.sh <<'EOF'
 cp /bin/true "$MNT/usr/local/sbin/dlzmod-suid" && chmod 4755 "$MNT/usr/local/sbin/dlzmod-suid"
 EOF
+# #346: the sandbox's load check runs /usr/bin/node by its path, in a shell the package cannot reach.
+# Cases 84 and 86 bind a stand-in over it in the card's tree (the rig only: nothing in the updater or
+# the package points at it), which runs the real node unless a flag file in /etc says otherwise
+cat > $W/fakenode <<'EOF'
+#!/bin/sh
+[ ! -e /etc/dlzmod-nodekill-once ] || kill -9 $$
+[ ! -e /etc/dlzmod-node127-once ] || { echo "node: cannot start (test stand-in)" >&2; exit 127; }
+exec /usr/local/lib/dlzmod-test-node.real "$@"
+EOF
+chmod 755 $W/fakenode
+fakenode() {   # fakenode on|off
+  if [ "$1" = on ]; then
+    mkdir -p $R/usr/local/lib && touch $R/usr/local/lib/dlzmod-test-node.real \
+      && mount --bind $R/usr/bin/node $R/usr/local/lib/dlzmod-test-node.real && mount --bind $W/fakenode $R/usr/bin/node \
+      || bad "the stand-in node could not be bound over /usr/bin/node"
+  else
+    umount $R/usr/bin/node 2>/dev/null; umount $R/usr/local/lib/dlzmod-test-node.real 2>/dev/null
+    rm -f $R/usr/local/lib/dlzmod-test-node.real
+  fi
+}
 with() { echo "cp $W/$1 mod/$1; printf '. \"\$TOOLS/$1\"\n' >> mod/apply-mod.sh"; }
 once() {   # once <name> <code>: P = that package, crafted once for the cases that share it; S = its record
   P=$W/$1.tar; [ -e $P ] || craft "$@" > /dev/null; S=$(key $P)
@@ -232,6 +252,15 @@ cutoff() {   # cutoff <progress marker>
 }
 backnow() {   # backnow <what>: app.js as before the cut-off try, its marker gone
   [ "$(sha $R/srv/app.js)" = "$APP" ] && [ ! -e $ST/inprogress ] && ok "$1: app.js as before, marker cleared" || bad "$1: app.js NOT put back or marker left"
+}
+# tidy: at the start and end of the #346 cases, so one that fails does not carry into the next: no
+# update files, no try or Go Back state (confirm too: the screen loaded, so no start counts towards
+# going back by itself), no stand-in node or flag files; APP/SRV as the card is now
+tidy() {
+  fakenode off
+  rm -f $U/dlzmod-*.tar $U/dlzmod-*.tar.sig $R/etc/dlzmod-*-once $R/etc/dlzmod-planted-*
+  (cd $ST && rm -f finished laters inprogress tries failed approved pending confirm revert revert-tries)
+  APP=$(sha $R/srv/app.js); SRV=$(sha $R/srv/server.js)
 }
 
 if case_ "1: nothing to do"; then
@@ -718,9 +747,15 @@ installed && ok "every wall held (uid 65533, no userns, no sockets, nothing writ
 APP=$(sha $R/srv/app.js)
 fi
 
-if case_ "50: patches that do not fit this firmware (patch.py --check fails, in the sandbox)"; then
-put $(craft dlzmod-vnofit "sed -i '1i import sys\nif \"--check\" in sys.argv: sys.exit(1)' mod/patch.py"); run
+if case_ "50: patches that do not fit this firmware (an anchor patch.py --check does not find, in the sandbox)"; then
+put $(craft dlzmod-vnofit "sed -i 's/^def main():/APP_PATCHES.append((\"dlzmod test\", \"no such anchor in any firmware\", \"\"))\ndef main():/' mod/patch.py"); run
 refused dlzmod-vnofit "does not fit this firmware"
+fi
+
+if case_ "50b: patch.py --check fails for another reason (#346): its own refusal, not \"does not fit this firmware\""; then
+put $(craft dlzmod-vcheckerr "sed -i '1i import sys\nif \"--check\" in sys.argv: sys.exit(1)' mod/patch.py"); run
+refused dlzmod-vcheckerr "its patches could not be checked"
+! said "does not fit this firmware" && ok "not reported as a firmware that does not fit" || bad "reported as a firmware that does not fit"
 fi
 
 if case_ "51: a file with a space in its name: refused before anything is placed"; then
@@ -921,6 +956,18 @@ run
 chattr -i $R/srv/app.js; run
 said "previous files restored" && [ ! -e $ST/inprogress ] && [ "$(sha $R/srv/app.js)" = "$APP" ] && ok "put back once app.js can be replaced" || bad "not put back afterwards"
 [ ! -e $R/etc/systemd/system/flash-gd32.service.d/zz.conf ] && ok "extra drop-in gone" || bad "EXTRA DROP-IN LEFT"
+fi
+
+if case_ "72b: a put-back that cannot remove a file the update added (#346): restore incomplete, the marker kept; put back once it can"; then
+cutoff gone-package6
+echo "added" > $R/usr/local/sbin/dlzmod-added2; chattr +i $R/usr/local/sbin/dlzmod-added2
+run; chattr -i $R/usr/local/sbin/dlzmod-added2
+said "RESTORE INCOMPLETE" && [ -s $ST/inprogress ] && [ -e $R/usr/local/sbin/dlzmod-added2 ] \
+  && ok "the failed removal counts: restore incomplete, marker kept" || bad "a failed removal passed as restored (marker: $(cat $ST/inprogress 2>/dev/null || echo gone))"
+run
+said "previous files restored" && [ ! -e $R/usr/local/sbin/dlzmod-added2 ] && ok "removed at the next start" || bad "not put back at the next start"
+backnow "a removal that failed first"
+chattr -i $R/usr/local/sbin/dlzmod-added2 2>/dev/null; rm -f $R/usr/local/sbin/dlzmod-added2; tidy
 fi
 
 if case_ "73: the start-up put-back fails, the same file goes on and its placing fails too: put back again after placing"; then
@@ -1182,6 +1229,164 @@ cut -d' ' -f1 $ST/revertable > $ST/revert; run
 gone_back "with the button"
 ! said "the pads" && [ "$(sha $R/srv/srv_data.json)" = "$DATA1" ] && ok "with the button: left muted, the settings file untouched" || bad "with the button: the settings file changed"
 cp -p $W/srv_data.81 $R/srv/srv_data.json; rm -f $ST/previous-settings.json
+fi
+
+if case_ "82: a power cut right after an install finished (#346): Go Back's notes and the finished record come before the marker goes; the next start deletes the file, no question, no new try; a finished try is never put back"; then
+once dlzmod-vfin "printf '\n// finished test\n' >> mod/app-mod/dlzmod.js; sed -i 's/^BUILD=.*/BUILD=dev-fin/' package.env" \
+  "sed -i 's/^BUILD=.*/BUILD=dev-fin/' package.env"
+tidy; rm -f $ST/revertable
+INST0=$(cat $ST/installed); put $P; approve
+# the updater frozen (SIGSTOP) the moment its progress marker is gone, as a power cut there: what is on
+# the card then, then killed. sh writes its pid, which the updater keeps (exec)
+rm -f $W/upid
+"${LOCK[@]}" sh -c 'echo $$ > "$0"; exec "$@"' $W/upid chroot $R /usr/bin/env DLZMOD_DATA=/mnt/dlzdata /usr/local/sbin/dlzmod-update > $W/run.out 2>&1 &
+BG=$!; seen=no; cut=no
+for i in $(seq 1 60000); do   # (up to ~10 min: the lock's own limit)
+  if [ -e $ST/inprogress ]; then seen=yes
+  elif [ $seen = yes ] && [ -s $W/upid ]; then kill -STOP "$(cat $W/upid)" 2>/dev/null && cut=yes; break; fi
+  kill -0 $BG 2>/dev/null || break
+  sleep 0.01
+done
+if [ $cut = yes ]; then
+  [ "$(cat $ST/revertable 2>/dev/null)" = "$(sha $ST/previous.tar) $INST0" ] && [ "$(cat $ST/confirm 2>/dev/null)" = "$S 0" ] \
+    && [ "$(cat $ST/finished 2>/dev/null)" = "$S" ] && ok "cut as the marker went: Go Back's notes and the finished record already there" \
+    || bad "cut as the marker went: revertable '$(cat $ST/revertable 2>/dev/null)', confirm '$(cat $ST/confirm 2>/dev/null)', finished '$(cat $ST/finished 2>/dev/null)'"
+  kill -9 "$(cat $W/upid)" 2>/dev/null
+else
+  bad "the marker was never seen to go (seen: $seen): $(tail -3 $W/run.out)"
+fi
+wait $BG 2>/dev/null; rm -rf $R/tmp/dlzmod-*   # (a killed updater leaves its report and work folder)
+# the next start, the update files still there (their deletion had not reached the card), no Install
+put $P; rm -f $ST/approved; n1=$(reports); REV=$(cat $ST/revertable 2>/dev/null); run_asking
+[ ! -e $U/dlzmod-vfin.tar ] && [ ! -e $U/dlzmod-vfin.tar.sig ] && [ ! -e $ST/pending ] && [ ! -e $ST/finished ] && [ ! -e $ST/inprogress ] \
+  && ok "the next start: the files deleted, nothing asked" || bad "the next start: $(ls $U | tr '\n' ' '), pending '$(cat $ST/pending 2>/dev/null)'"
+grep -q "finished test" $R/srv/app.js && [ "$(cat $ST/revertable 2>/dev/null)" = "$REV" ] && [ "$(cut -d' ' -f1 $ST/confirm 2>/dev/null)" = "$S" ] \
+  && [ "$(reports)" = "$n1" ] && ok "not applied again, Go Back as the install left it, no report" || bad "applied again, Go Back changed or a report"
+rm -f $ST/confirm   # the screen loaded (the server mod): the starts below do not count towards going back
+# a 3rd try that finished, cut before its marker went: not a 4th try, not put back
+APP=$(sha $R/srv/app.js)
+echo "$S" > $ST/inprogress; echo "$S 3" > $ST/tries; echo "$S" > $ST/finished; put $P; run_asking
+[ "$(sha $R/srv/app.js)" = "$APP" ] && [ ! -e $ST/inprogress ] && [ ! -e $ST/tries ] && [ ! -e $U/dlzmod-vfin.tar ] && ! grep -q "stopped 3 times" $W/run.out \
+  && ok "a finished 3rd try: its marker and count cleared, the files deleted, nothing put back" || bad "a finished 3rd try: put back or counted again"
+# the same, with its files removed before the next start: the marker goes, the files placed stay
+echo "$S" > $ST/inprogress; echo "$S" > $ST/finished; run
+[ "$(sha $R/srv/app.js)" = "$APP" ] && [ ! -e $ST/inprogress ] && [ ! -e $ST/finished ] && ! grep -q "putting the files from before it back" $W/run.out \
+  && ok "a finished try, its files gone: not put back, marker and record cleared" || bad "a finished try whose files are gone was put back"
+# an Install for the same file again (sent once more after the install): installed again, as asked;
+# the record goes with the deleted files
+echo "$S" > $ST/finished; put $P; run
+installed && [ ! -e $ST/finished ] && [ ! -e $U/dlzmod-vfin.tar ] \
+  && ok "the same file with a new Install: installed again, no finished record left" || bad "the same file with a new Install: $(tail -2 $W/run.out)"
+tidy
+fi
+
+if case_ "82b: a finished install cut before its marker went, and another update file there at the next start (#346): the install and Go Back stay, the other file is asked about as usual"; then
+once dlzmod-vfin "printf '\n// finished test\n' >> mod/app-mod/dlzmod.js; sed -i 's/^BUILD=.*/BUILD=dev-fin/' package.env" \
+  "sed -i 's/^BUILD=.*/BUILD=dev-fin/' package.env"
+PA=$P; SA=$S
+tidy
+grep -q "finished test" $R/srv/app.js || { put $PA; run; }
+grep -q "finished test" $R/srv/app.js && [ -f $ST/previous.tar ] && ok "A installed, its snapshot there" || bad "A not installed: $(tail -2 $W/run.out)"
+# the state of a cut right after "finished" was written: Go Back's notes, the record, marker and count still there
+echo "$(sha $ST/previous.tar) v0.0.1 (dev-before)" > $ST/revertable; echo "$SA 0" > $ST/confirm
+echo "$SA" > $ST/inprogress; echo "$SA" > $ST/finished; echo "$SA 1" > $ST/tries
+REV=$(cat $ST/revertable); APPA=$(sha $R/srv/app.js); SNAP=$(sha $ST/previous.tar)
+PB=$(craft dlzmod-vfinb "printf '\n// finished b test\n' >> mod/app-mod/dlzmod.js"); SBB=$(key $PB)
+put $PB; rm -f $ST/approved; run_asking
+[ "$(sha $R/srv/app.js)" = "$APPA" ] && [ ! -e $ST/inprogress ] && [ ! -e $ST/tries ] && [ ! -e $ST/finished ] \
+  && ! grep -q "putting the files from before it back" $W/run.out \
+  && ok "A stays installed: its marker and count cleared, nothing put back" || bad "A put back or its marker left: $(grep 'putting\|restored' $W/run.out | head -2)"
+[ "$(cat $ST/revertable 2>/dev/null)" = "$REV" ] && [ "$(cut -d' ' -f1 $ST/confirm 2>/dev/null)" = "$SA" ] && [ "$(sha $ST/previous.tar 2>/dev/null)" = "$SNAP" ] \
+  && ok "Go Back's notes and snapshot as A's install left them" || bad "Go Back changed: revertable '$(cat $ST/revertable 2>/dev/null)', confirm '$(cat $ST/confirm 2>/dev/null)'"
+[ "$(cut -d' ' -f1 $ST/pending 2>/dev/null)" = "$SBB" ] && [ -e $U/dlzmod-vfinb.tar ] && ok "B waits for Install" || bad "B: pending '$(cat $ST/pending 2>/dev/null)'"
+rm -f $ST/confirm   # the screen loaded: the start below does not go back to before A by itself
+run
+installed && grep -q "finished b test" $R/srv/app.js && [ ! -e $U/dlzmod-vfinb.tar ] && ok "B installed after Install" || bad "B not installed: $(tail -2 $W/run.out)"
+tidy; rm -f $ST/revertable
+fi
+
+if case_ "82c: Go Back after an install, then the same file copied again (#346): asked about as a new file, not deleted as installed at an earlier start"; then
+tidy
+goback
+[ ! -e $ST/finished ] && ok "no finished record once the install deleted its files" || bad "finished left after the install: '$(cat $ST/finished)'"
+[ -s $ST/revertable ] && cut -d' ' -f1 $ST/revertable > $ST/revert || bad "no revertable after the install: Go Back not offered"
+run
+gone_back "82c"
+put $P; rm -f $ST/approved; run_asking
+[ -e $U/dlzmod-vgoback.tar ] && [ "$(cut -d' ' -f1 $ST/pending 2>/dev/null)" = "$S" ] && ! grep -q "installed at an earlier start" $W/run.out \
+  && ok "the same file again: asked about, kept" || bad "the same file again: $(tail -2 $W/run.out)"
+run
+installed && grep -q "goback test" $R/srv/app.js && ok "installed again after Install" || bad "not installed again: $(tail -2 $W/run.out)"
+tidy; rm -f $ST/revertable
+fi
+
+if case_ "83: the steps leave links where root writes its lists after them (/run/sb/after, place-*): they cannot (#346)"; then
+tidy
+put $(craft dlzmod-vplant "printf '\n// plant test\n' >> mod/app-mod/dlzmod.js; printf 'for x in after place-guards place-rest place-self; do ln -s /etc/dlzmod-planted-\$x \"\$MNT/../\$x\" 2>/dev/null || true; done\n' >> mod/apply-mod.sh"); run
+installed && grep -q "plant test" $R/srv/app.js && ok "installed" || bad "not installed"
+[ -z "$(ls $R/etc | grep dlzmod-planted)" ] && ok "nothing written through a link the steps left" || bad "WRITTEN THROUGH A PLANTED LINK: $(ls $R/etc | grep dlzmod-planted | tr '\n' ' ')"
+tidy
+fi
+
+if case_ "84: a step stopped by the out-of-memory killer (exit 137), one without room in /tmp, a start that asks for Install, patch.py's and node's checks killed, a 3rd in a row (#346): put off, never failed; at the 3rd a report and Install asked again; installed after it"; then
+tidy
+P=$(craft dlzmod-voom "printf '\n// oom test\n' >> mod/app-mod/dlzmod.js; printf '[ ! -e /etc/dlzmod-oom-once ] || ( kill -9 \$BASHPID )\n[ ! -e /etc/dlzmod-noroom-once ] || { echo \"cp: error writing x: No space left on device\" >&2; exit 1; }\n' >> mod/apply-mod.sh; sed -i '1i import os, sys\nif \"--check\" in sys.argv and os.path.exists(\"/etc/dlzmod-pykill-once\"): os.kill(os.getpid(), 9)' mod/patch.py"); S=$(key $P)
+put $P; touch $R/etc/dlzmod-oom-once; run; rm -f $R/etc/dlzmod-oom-once
+said "NOT INSTALLED this time: a step was stopped (exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] && [ -e $U/dlzmod-voom.tar ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
+  && ok "killed: put off, not failed, package kept, app.js unchanged" || bad "killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+touch $R/etc/dlzmod-noroom-once; run; rm -f $R/etc/dlzmod-noroom-once
+said "NOT INSTALLED this time: no room in /tmp" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] && [ -e $U/dlzmod-voom.tar ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
+  && ok "no room: put off, not failed, package kept, app.js unchanged" || bad "no room: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+[ "$(cat $ST/laters 2>/dev/null)" = "$S 2" ] && ok "2 starts put off, counted" || bad "the count: '$(cat $ST/laters 2>/dev/null)'"
+# a start that asks for Install ends the row: 2 more put-offs are not the 3rd and 4th
+rm -f $ST/approved; run_asking
+[ ! -e $ST/laters ] && [ "$(cut -d' ' -f1 $ST/pending 2>/dev/null)" = "$S" ] && ok "a start that asks for Install: the count cleared" || bad "after asking: laters '$(cat $ST/laters 2>/dev/null)'"
+touch $R/etc/dlzmod-pykill-once; run; rm -f $R/etc/dlzmod-pykill-once
+said "NOT INSTALLED this time: a step was stopped (exit 137" && said "patch.py --check app: exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] \
+  && [ "$(cat $ST/laters 2>/dev/null)" = "$S 1" ] && ok "patch.py --check killed: put off (1), not failed" || bad "patch.py --check killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+fakenode on; touch $R/etc/dlzmod-nodekill-once; run; rm -f $R/etc/dlzmod-nodekill-once; fakenode off
+said "NOT INSTALLED this time: a step was stopped (exit 137" && said "node --check /srv/app.js: exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] \
+  && [ "$(cat $ST/laters 2>/dev/null)" = "$S 2" ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
+  && ok "node --check killed: put off (2), not failed, app.js unchanged" || bad "node --check killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+# the 3rd in a row: not failed (the cause may go), but no try on its own any more: a report, its
+# Install and progress marker gone, and the next start asks again
+touch $R/etc/dlzmod-oom-once; run; rm -f $R/etc/dlzmod-oom-once
+said "NOT INSTALLED: put off at 3 starts in a row: a step was stopped (exit 137" && said "tap Install to try again" \
+  && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] && [ ! -e $ST/approved ] && [ ! -e $ST/inprogress ] && [ ! -e $ST/laters ] \
+  && [ -e $U/dlzmod-voom.tar ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
+  && ok "the 3rd in a row: reported, not failed, Install and marker gone, package kept" || bad "the 3rd in a row: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+run_asking
+[ "$(cut -d' ' -f1 $ST/pending 2>/dev/null)" = "$S" ] && grep -q "waits for Install" $W/run.out && ! grep -q "failed before" $W/run.out \
+  && ok "the start after: waits for Install, not refused" || bad "the start after: $(tail -2 $W/run.out)"
+run
+installed && grep -q "oom test" $R/srv/app.js && [ ! -e $ST/laters ] && ok "Install: tried again and installed, the count cleared" || bad "not installed after Install"
+tidy
+fi
+
+if case_ "85: a patched file that does not load (#346: node --check in the sandbox): refused before anything is placed"; then
+tidy
+put $(craft dlzmod-vnoload "printf '\n} // does not parse\n' >> mod/app-mod/dlzmod.js"); run
+refused dlzmod-vnoload "does not load (node --check"
+said "node --check /srv/app.js" && ok "the report names app.js" || bad "the report does not name app.js"
+put $(craft dlzmod-vnoloadg "printf '\n} // does not parse\n' >> mod/graph-mod/dlzmod-graph.js"); run
+refused dlzmod-vnoloadg "does not load (node --check"
+tidy
+fi
+
+if case_ "85b: the package's own scripts cannot change or skip the load check (#346): a node function and a PATH of their own in apply-mod.sh, the file that does not load still refused"; then
+tidy
+put $(craft dlzmod-vnoloadp "printf '\n} // does not parse\n' >> mod/app-mod/dlzmod.js; printf 'node() { return 0; }\nexport -f node\nPATH=/nonexistent:\$PATH\n' >> mod/apply-mod.sh"); run
+refused dlzmod-vnoloadp "does not load (node --check"
+tidy
+fi
+
+if case_ "86: the load check cannot run (#346: a stand-in node that exits 127): one line in the report, the update installed as before the check"; then
+tidy
+P=$(craft dlzmod-vnonode "printf '\n// nonode test\n' >> mod/app-mod/dlzmod.js")
+fakenode on; touch $R/etc/dlzmod-node127-once; put $P; run; rm -f $R/etc/dlzmod-node127-once; fakenode off
+installed && grep -q "nonode test" $R/srv/app.js && said "node --check /srv/app.js: the load check could not run (exit 127: node: cannot start" \
+  && ok "installed, the report says the check could not run" || bad "with a node that cannot start: $(grep 'NOT INSTALLED\|load check' "$(last)" | head -2)"
+tidy
 fi
 
 if case_ "63: stops before DLZDATA (not on an SD card): no report file left in /tmp"; then
