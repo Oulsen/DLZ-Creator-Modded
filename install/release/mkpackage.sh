@@ -172,6 +172,10 @@ for u in dlzmod-update dlzmod-grow-data; do
   [ -n "$early" ] && [ "$early" = "$(cat "$INST/sd-system/$u.service.d/dlzmod.conf")" ] \
     || { echo "dlzmod-update: EARLY_CONF does not match sd-system/$u.service.d/dlzmod.conf" >&2; exit 1; }
 done
+# and of faderlink's drop-in (#17, the Bluetooth name)
+fl=$(sed -n "/^FADERLINK_CONF=\$(cat << 'FADERLINK_EOF'$/,/^FADERLINK_EOF$/p" "$INST/sd-system/dlzmod-update" | sed '1d;$d')
+[ -n "$fl" ] && [ "$fl" = "$(cat "$INST/sd-system/faderlink.service.d/dlzmod.conf")" ] \
+  || { echo "dlzmod-update: FADERLINK_CONF does not match sd-system/faderlink.service.d/dlzmod.conf" >&2; exit 1; }
 # and of the card's start-up script (#221): the text of sd-system/boot.cmd (none yet: empty), and
 # BOOT_SUM the sha256 of the image it makes of it
 bootchk=$(bash "$INST/release/bootscr-check.sh" "$INST/sd-system/dlzmod-update" "$INST/sd-system/boot.cmd") \

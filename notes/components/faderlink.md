@@ -198,9 +198,37 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
   (read-only, no mixer needed); or trace the UART on the mixer, which has no `strace`, `gdb` or
   `socat`, so a tool would have to be added to the dev card (device review first) or a logic
   analyser put on the UART3 lines.
-- Device name: the constant `#DLZ | Creator XS` (full-size: `#DLZ | Creator`), sent once and then
-  marker `/root/.bt-name-set-v2` is written [static]. Renaming = a different string plus removing
-  the marker; the name lives in the faderlink binary.
+- Device name (#17) [static unless tagged; build 1731, sha256 `8cdf299e…`, 856220 bytes; file
+  offset = address - 0x10000 for `.text` and `.rodata`]:
+  - One fixed frame per model in `.rodata`: `A5`, length, payload, checksum, `5A`. Payload = `#` + the
+    name (the `#` is a command marker: phones show `DLZ | Creator XS` [device, user]); length = the
+    payload's + 2; checksum = the low byte of NOT(length + sum of the payload bytes). XS: 21 bytes at
+    `0xc5e10`-`0xc5e24` (`#DLZ | Creator XS`, checksum `0x88`); full-size: 18 bytes at
+    `0xc5e28`-`0xc5e39` (`#DLZ | Creator`, checksum `0x56`). The formula reproduces both.
+  - The code builds a string of the bytes [end - n, end): end is a literal (XS at `0x3a704` =
+    `0xc5e25`, full-size at `0x3a72c` = `0xc5e3a`), n the immediate of one `sub r1, r2, #n` (XS at
+    `0x3a490`, n = 21; full-size at `0x3a688`, n = 18). Which of the two: the flag at `0xf0e25`, set
+    once at the start of `main` from `access("/root/.dlzlite")` (anchor "DLZ Lite detected"). So a
+    name of N characters fits as a frame of N + 5 bytes ending at the stock end, with n = N + 5 and
+    nothing else changed, up to the stock length (16 on the XS, 13 on the full-size; whether the
+    module takes more is not known).
+  - The XS frame's last byte (`0xc5e24`, the `5A`) is shared: a pointer in `.data` at `0xf0910`
+    (file `0xd0910`) points at it, a tail-merged one-letter string `Z`. Nothing points into the rest
+    of either frame or at the full-size frame's last byte (each address searched as 4 bytes;
+    `movw`/`movt` pairs not). A frame that ends at the stock end keeps that byte; `dlzmod-btname`
+    refuses a copy where it would change.
+  - When it goes out: the hub key handler (`0x395b0`), on `settings.bt.enabled` = 1 (anything else
+    is off: command 2), the first time per run (a flag at `0xf0e0a`, cleared again when Bluetooth is turned off): if
+    `/root/.bt-name-set-v2` is absent (`access` at `0x39874`), it queues command 3 (the name) and 5,
+    and creates the marker right away (`fopen`, before the writer thread sends); then 8, 11 and 13
+    and its `{"btStatus":%d, "bt":%d}`. So no name while Bluetooth is off, and with the marker absent
+    every turn-on of Bluetooth sends the running program's own name again. The dump's marker dates
+    from the factory (2023-11-16 [static: debugfs]) and phones still show the name [device, user]:
+    the module keeps it over power cycles (where, and how often it may be written, Q37).
+  - Command numbers seen: 2 (Bluetooth off), 3 (the name), 5 (right after the name), 8, 11, 13 (each
+    turn-on), and `0x39058` / `0x38f84` before them; what 5, 8, 11 and 13 do is not known (Q37).
+  - The mod (#17, [../mod.md](../mod.md), "Bluetooth Name") gives faderlink a copy with the owner's
+    frame for one start; the card's `/usr/local/bin/faderlink` is never written.
 - Reports `{"btStatus":%d, "bt":%d}` and `btPairedName`; obeys `settings.bt.enabled`.
 
 ## GD32 MCU: `flash-gd32.service` → `flash-gd32.sh`

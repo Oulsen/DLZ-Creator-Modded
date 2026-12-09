@@ -104,6 +104,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   on the right shows on every page, as on the mixer, without taking over the mixer's knobs; every channel has a fader there,
   also those with a fader or knob on the mixer *(Remote)*
 - Give the mixer your own name on the network (`<name>.local`, the router's device list) *(Network)*
+- Give the mixer your own Bluetooth name, the one phones list, up to as long as the original
+  (16 characters on the XS, 13 on the full-size; not tried on a full-size mixer yet); phones see it
+  from the next start, once Bluetooth is on; right after an update from v0.7.x or older, one start
+  later (the panel says so) *(Settings → Bluetooth / Disk, Rename...)*
 - Remote login (SSH), for support and tinkering *(Network)*
 
 ### Updates and safety

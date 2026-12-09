@@ -4817,6 +4817,238 @@ test("sleep: Sleep Now and touches only from the mixer's own screen; dlzmod.slee
   }
 });
 
+// Bluetooth Name (#17): its files in a folder of their own, never this PC's /root, /var/lib or /run
+const btRig = (o = {}) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dlzbt-"));
+  const p = { btName: path.join(d, "lib", "bt-name"), btAsk: path.join(d, "lib", "bt-name-new"),
+    btMarker: path.join(d, ".bt-name-set-v2"), liteFile: path.join(d, ".dlzlite"), btStatus: path.join(d, "run", "status"),
+    btRan: path.join(d, "run", "ran") };
+  if (o.xs !== false) fs.writeFileSync(p.liteFile, "");
+  if (o.sent !== false) fs.writeFileSync(p.btMarker, "");   // stock: the module had its name
+  if (o.ran !== false) {   // dlzmod-faderlink ran in this boot
+    fs.mkdirSync(path.dirname(p.btRan), { recursive: true });
+    fs.writeFileSync(p.btRan, "");
+  }
+  if (o.name !== undefined) {
+    fs.mkdirSync(path.dirname(p.btName), { recursive: true });
+    fs.writeFileSync(p.btName, o.name);
+  }
+  if (o.last !== undefined) {
+    fs.mkdirSync(path.dirname(p.btStatus), { recursive: true });
+    fs.writeFileSync(p.btStatus, o.last + "\n");
+  }
+  const paths = ctx.DLZMOD_btPaths(p);
+  const set = (name, to = SCREEN) => {
+    const out = [];
+    ctx.DLZMOD_btNameSet({ name: name }, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal, dlzmodPaired: to.dlzmodPaired }), paths);
+    return out;
+  };
+  const state = (to = SCREEN) => {
+    const out = [];
+    ctx.DLZMOD_btName({}, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal }), paths);
+    return out[0];
+  };
+  const has = (f) => fs.existsSync(p[f]);
+  const read = (f) => fs.readFileSync(p[f], "utf8");
+  return { p, paths, set, state, has, read, dir: d };
+};
+test("bluetooth name: the stock name and the longest name by model (/root/.dlzlite, only read)", () => {
+  const xs = btRig(), full = btRig({ xs: false });
+  assert.strictEqual(ctx.DLZMOD_btStock(xs.paths), "DLZ | Creator XS");
+  assert.strictEqual(ctx.DLZMOD_btStock(full.paths), "DLZ | Creator");
+  assert.deepStrictEqual([xs.state().data.max, full.state().data.max], [16, 13]);
+  assert.ok(xs.has("liteFile") && !full.has("liteFile"), "the model marker as it was");
+});
+test("bluetooth name: printable ASCII, no space at either end, 1 to the model's longest", () => {
+  const v = ctx.DLZMOD_btValid;
+  for (const n of ["A", "Studio Mixer", "x".repeat(16), "DLZ | Creator XS", "#1 ~{}!"]) assert.ok(v(n, 16), n);
+  for (const n of ["", " a", "a ", "x".repeat(17), "Café", "a\tb", "a\nb", "\u0000", undefined, 5]) assert.ok(!v(n, 16), String(n));
+  assert.ok(v("x".repeat(13), 13) && !v("x".repeat(14), 13), "full-size: 13");
+});
+test("bluetooth name: only from the mixer's own screen (also not paired devices)", () => {
+  const b = btRig();
+  for (const to of [PHONE, Object.assign(() => {}, { dlzmodPaired: true }), Object.assign(() => {}, { dlzmodLocal: "yes" })]) {
+    const out = b.set("Studio", to);
+    assert.strictEqual(out[0].cmd, "DLZMOD_BT_NAME_RESULT");
+    assert.strictEqual(out[0].data.ok, false);
+    assert.match(out[0].data.text, /only be changed\non the mixer's own screen/);
+  }
+  assert.ok(!b.has("btName") && !b.has("btAsk") && b.has("btMarker"), "nothing written, the marker kept");
+  const H = { DLZMOD_BT_NAME: () => {}, DLZMOD_BT_NAME_SET: () => {} };
+  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, PHONE, ROOTS), "only on the mixer's own screen");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, Object.assign(() => {}, { dlzmodPaired: true }), ROOTS),
+    "only on the mixer's own screen");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, SCREEN, ROOTS), "");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME", {}, PHONE, ROOTS), "");
+  // another device sees the name, marked remote
+  const s = b.state(PHONE);
+  assert.strictEqual(s.cmd, "DLZMOD_BT_NAME_STATE");
+  assert.deepStrictEqual(s.data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: true });
+});
+test("bluetooth name: a new name is the request and the name, trimmed; the marker stays for faderlink's start", () => {
+  const b = btRig();
+  const out = b.set("  Studio Mixer ");
+  assert.strictEqual(out[0].data.ok, true);
+  assert.match(out[0].data.text, /^New Bluetooth name:\nStudio Mixer\nPhones show it from the next start of the mixer,\nonce Bluetooth is on\./);
+  assert.match(out[0].data.text, /paired before\nmay show the old name until it pairs again\.$/);
+  assert.strictEqual(b.read("btName"), "Studio Mixer", "no newline, no spaces at the ends");
+  assert.strictEqual(b.read("btAsk"), "");
+  assert.ok(b.has("btMarker"), "never removed here: a running faderlink would send its own name");
+  assert.deepStrictEqual(b.state().data, { name: "Studio Mixer", stock: "DLZ | Creator XS", max: 16, pending: true, asked: true, again: false, last: "", remote: false });
+  assert.ok(!fs.readdirSync(path.dirname(b.p.btName)).some((f) => f.endsWith(".dlzmod-new")), "no temp file left");
+  // the same name again: nothing written, it says so
+  fs.unlinkSync(b.p.btAsk);
+  fs.unlinkSync(b.p.btMarker);   // faderlink took the request, the name not sent yet (Bluetooth off)
+  assert.strictEqual(b.set("Studio Mixer")[0].data.text, "That name is already set:\nStudio Mixer\nPhones see it once Bluetooth is on.");
+  assert.ok(!b.has("btAsk"));
+  assert.deepStrictEqual([b.state().data.pending, b.state().data.asked], [true, false]);
+  fs.writeFileSync(b.p.btAsk, "");   // put back by faderlink's start (refused): from the next start
+  assert.match(b.set("Studio Mixer")[0].data.text, /^That name is already set:\nStudio Mixer\nPhones show it from the next start/);
+  fs.unlinkSync(b.p.btAsk);
+  fs.writeFileSync(b.p.btMarker, "");   // sent
+  assert.strictEqual(b.set("Studio Mixer")[0].data.text, "That is the name it already has:\nStudio Mixer");
+  assert.strictEqual(b.state().data.pending, false);
+});
+test("bluetooth name: lengths 1, 13 and 16 by model; longer, accents and control characters refused", () => {
+  const xs = btRig(), full = btRig({ xs: false });
+  for (const [b, n] of [[xs, "A"], [xs, "x".repeat(16)], [full, "A"], [full, "y".repeat(13)]]) {
+    assert.strictEqual(b.set(n)[0].data.ok, true, n);
+    assert.strictEqual(b.read("btName"), n);
+  }
+  for (const [b, n, why] of [[xs, "x".repeat(17), /^At most 16 characters/], [full, "y".repeat(14), /^At most 13 characters/],
+    [xs, "Café", /without accents/], [xs, "a\tb", /without accents/], [xs, "a\u0000b", /without accents/]]) {
+    const out = b.set(n);
+    assert.strictEqual(out[0].data.ok, false, n);
+    assert.match(out[0].data.text, why, n);
+  }
+  assert.strictEqual(xs.read("btName"), "x".repeat(16), "the last good name kept");
+  assert.strictEqual(full.read("btName"), "y".repeat(13));
+  for (const bad of [undefined, 5, null, {}]) {
+    const out = [];
+    ctx.DLZMOD_btNameSet({ name: bad }, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: true }), xs.paths);
+    assert.strictEqual(out[0].data.ok, false, String(bad));
+  }
+});
+test("bluetooth name: empty or the stock name goes back to the original; nothing to do says so", () => {
+  const b = btRig();
+  assert.strictEqual(b.set("")[0].data.text, "Bluetooth already has its original name:\nDLZ | Creator XS");
+  assert.ok(!b.has("btAsk") && !b.has("btName"), "nothing written");
+  b.set("Studio");
+  for (const back of ["", "   ", "DLZ | Creator XS"]) {
+    b.set("Studio");
+    const out = b.set(back);
+    assert.strictEqual(out[0].data.ok, true, JSON.stringify(back));
+    assert.match(out[0].data.text, /^Back to the original name:\nDLZ \| Creator XS\nPhones show it/);
+    assert.ok(!b.has("btName") && b.has("btAsk") && b.has("btMarker"), "the name gone, the request there");
+    assert.deepStrictEqual(b.state().data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: true, asked: true, again: false, last: "", remote: false });
+  }
+  // full-size: its own stock name is the original
+  const f = btRig({ xs: false });
+  f.set("Studio");
+  assert.match(f.set("DLZ | Creator")[0].data.text, /^Back to the original name:\nDLZ \| Creator\n/);
+});
+test("bluetooth name: the panel's state (pending, this start's faderlink, a name file it would not write)", () => {
+  // [rig options, request there, {name, pending, last}]
+  for (const [o, ask, want] of [
+    [{}, false, { name: "", pending: false, last: "" }],
+    [{ name: "Studio" }, false, { name: "Studio", pending: false, last: "" }],
+    [{ name: "Studio", sent: false }, false, { name: "Studio", pending: true, last: "" }],   // Bluetooth was off
+    [{ name: "Studio" }, true, { name: "Studio", pending: true, last: "" }],
+    [{}, true, { name: "", pending: true, last: "" }],   // back to the original, not done yet
+    [{ sent: false }, false, { name: "", pending: false, last: "" }],   // no own name and nothing asked (Bluetooth never on, or after Back once the start took the request): no note
+    [{ name: "Studio\n", last: "patched" }, false, { name: "Studio", pending: false, last: "patched" }],
+    [{ name: "Studio", last: "refused" }, false, { name: "Studio", pending: false, last: "refused" }],
+    [{ name: "Studio", last: "something" }, false, { name: "Studio", pending: false, last: "" }],
+    [{ name: "x".repeat(17) }, false, { name: "", pending: false, last: "" }],
+    [{ name: "Café" }, false, { name: "", pending: false, last: "" }],
+    [{ name: " Studio" }, false, { name: "", pending: false, last: "" }],
+  ]) {
+    const b = btRig(o);
+    if (ask) {
+      fs.mkdirSync(path.dirname(b.p.btAsk), { recursive: true });
+      fs.writeFileSync(b.p.btAsk, "");
+    }
+    const s = b.state().data;
+    assert.deepStrictEqual({ name: s.name, pending: s.pending, last: s.last }, want, JSON.stringify([o, ask]));
+  }
+});
+test("bluetooth name: a request newer than this start's faderlink is asked; one it put back before its status is not", () => {
+  const T0 = new Date("2026-01-01T10:00:00Z"), T1 = new Date("2026-01-01T10:05:00Z");
+  const rig = (o, askAt, statusAt) => {
+    const b = btRig(o);
+    fs.mkdirSync(path.dirname(b.p.btAsk), { recursive: true });
+    fs.writeFileSync(b.p.btAsk, "");
+    fs.utimesSync(b.p.btAsk, askAt, askAt);
+    if (statusAt) fs.utimesSync(b.p.btStatus, statusAt, statusAt);
+    return b.state().data;
+  };
+  // refused at this start, request and marker put back before the status: red, not "next start"
+  let s = rig({ name: "Studio", last: "refused" }, T0, T1);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, false, "refused"]);
+  // the same time: not asked (only a later rename is)
+  s = rig({ name: "Studio", last: "refused" }, T0, T0);
+  assert.strictEqual(s.asked, false);
+  // a rename after that start: asked
+  s = rig({ name: "Other", last: "refused" }, T1, T0);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, true, "refused"]);
+  s = rig({ name: "Studio", last: "patched" }, T1, T0);
+  assert.deepStrictEqual([s.pending, s.asked], [true, true]);
+  // no start of the copy in this boot (no status): any request is for the next start
+  s = rig({ name: "Studio" }, T0);
+  assert.deepStrictEqual([s.pending, s.asked, s.last], [true, true, ""]);
+});
+test("bluetooth name: a rename that waits while faderlink's start script did not run in this boot: one more start", () => {
+  // the script ran: the usual notes
+  let b = btRig({ name: "Studio", sent: false });
+  assert.deepStrictEqual([b.state().data.pending, b.state().data.again], [true, false]);
+  // it did not run (its drop-in placed at this start, after systemd had loaded the units)
+  for (const o of [{ name: "Studio", ran: false, sent: false }, { name: "Studio", ran: false }, { ran: false, sent: false }]) {
+    b = btRig(o);
+    if (o.sent !== false) {
+      fs.mkdirSync(path.dirname(b.p.btAsk), { recursive: true });
+      fs.writeFileSync(b.p.btAsk, "");   // a rename's request, not taken
+    }
+    const s = b.state().data;
+    assert.deepStrictEqual([s.pending, s.again], [o.name !== undefined, o.name !== undefined], JSON.stringify(o));
+  }
+  b = btRig({ ran: false });
+  b.set("Studio");
+  assert.deepStrictEqual([b.state().data.pending, b.state().data.again], [true, true], "a rename in such a boot");
+  // nothing waits: no note, whether it ran or not
+  for (const o of [{ ran: false }, { name: "Studio", ran: false }, {}]) {
+    const s = btRig(o).state().data;
+    assert.deepStrictEqual([s.pending, s.again], [false, false], JSON.stringify(o));
+  }
+});
+test("bluetooth name: a write that fails says so", () => {
+  const b = btRig();
+  fs.mkdirSync(path.dirname(b.p.btName), { recursive: true });
+  fs.mkdirSync(b.p.btAsk);   // a folder where the request goes: the write fails
+  const out = b.set("Studio");
+  assert.strictEqual(out[0].data.ok, false);
+  assert.match(out[0].data.text, /^Could not save the name\./);
+  assert.ok(!b.has("btName") || b.read("btName") !== "Studio", "no name without its request");
+});
+test("bluetooth name: patch.py registers the commands and answers, the rename in the screen-only list", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "patch.py"), "utf8");
+  for (const hook of ["DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)}", "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)}",
+    "DLZMOD_setBtName(t)", "DLZMOD_btNameResult(t)", "DLZMOD_btNameRow(this,i)", "DLZMOD_btNamePaint(t,this)", "DLZMOD_btNameAsk()"]) {
+    assert.ok(src.includes(hook), hook);
+  }
+  const only = vm.runInContext("DLZMOD_SCREEN_ONLY", ctx);
+  assert.ok(only.includes("DLZMOD_BT_NAME_SET"));
+  assert.ok(!only.includes("DLZMOD_BT_NAME"));
+  // the paths the card's scripts use (sd-system/dlzmod-faderlink, dlzmod-btname)
+  const p = ctx.DLZMOD_btPaths();
+  const wrapper = fs.readFileSync(path.join(__dirname, "..", "sd-system", "dlzmod-faderlink"), "utf8");
+  const patcher = fs.readFileSync(path.join(__dirname, "..", "sd-system", "dlzmod-btname"), "utf8");
+  for (const f of [p.name, p.ask, p.marker, path.dirname(p.status)]) assert.ok(wrapper.includes(f), "wrapper: " + f);
+  assert.strictEqual(path.dirname(p.ran), path.dirname(p.status));
+  assert.ok(wrapper.includes('/usr/bin/touch "$DIR/' + path.basename(p.ran) + '"'), "wrapper: " + p.ran);
+  assert.ok(patcher.includes(p.name) && patcher.includes(p.lite), "patcher: the name and the model marker");
+  assert.ok(patcher.includes('"' + "DLZ | Creator XS" + '"') && patcher.includes('"' + "DLZ | Creator" + '"'), "patcher: the stock names");
+});
+
 // the state save (#355): a rig with fake streams (finish when the test says so) and a fake exec
 const saveRig = (opts = {}) => {
   const r = { dirty: true, streams: [], cmds: [], moved: [], failMv: 0, failStream: false };

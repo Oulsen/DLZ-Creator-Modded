@@ -56,7 +56,7 @@ for t in $tags current; do
     || bad "the $t updater refuses: $(echo $no)"
   # and their shape (modes, link targets, no early start but its own drop-ins): `shape_ok`, with the
   # drop-in text it compares against
-  fn=$(sed -n -e '/^EARLY_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' <<< "$old")
+  fn=$(sed -n -e '/^EARLY_CONF=\$(cat/,/^)$/p' -e '/^FADERLINK_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' <<< "$old")
   no=$(S=$tree bash -c "$fn"'
     while IFS= read -r p; do shape_ok "$p" || echo "$p"; done' <<< "$paths")
   [ -z "$no" ] && ok "the $t updater takes their shape" || bad "the $t updater refuses the shape of: $(echo $no)"
@@ -134,6 +134,30 @@ for u in dlzmod-update dlzmod-grow-data; do
     && ok "EARLY_CONF matches sd-system/$u.service.d/dlzmod.conf" || bad "EARLY_CONF differs from sd-system/$u.service.d/dlzmod.conf"
   grep -qF "$u.service.d:dlzmod.conf" "$NEW" && ok "allowlist takes $u.service.d/dlzmod.conf" || bad "allowlist lacks $u.service.d/dlzmod.conf"
 done
+# the same for faderlink's drop-in (#17, the Bluetooth name), which has no DefaultDependencies line
+# (the gate refuses a drop-in that sets it to no)
+fl=$(sed -n "/^FADERLINK_CONF=\$(cat << 'FADERLINK_EOF'$/,/^FADERLINK_EOF$/p" "$NEW" | sed '1d;$d')
+[ -n "$fl" ] && [ "$fl" = "$(cat install/sd-system/faderlink.service.d/dlzmod.conf)" ] \
+  && ok "FADERLINK_CONF matches sd-system/faderlink.service.d/dlzmod.conf" || bad "FADERLINK_CONF differs from sd-system/faderlink.service.d/dlzmod.conf"
+grep -qF "faderlink.service.d:dlzmod.conf" <<< "$(sed -n '/^allowed() {/,/^}/p' "$NEW")" \
+  && ok "allowlist takes faderlink.service.d/dlzmod.conf" || bad "allowlist lacks faderlink.service.d/dlzmod.conf"
+! grep -qi "DefaultDependencies" <<< "$fl" && ok "faderlink's drop-in keeps its unit's dependencies" || bad "faderlink's drop-in touches DefaultDependencies"
+# its text pinned (shape_ok): the shipped one taken, any other refused (a wrong ExecStart stops
+# faderlink and dspserver with it)
+mkdir -p "$TMP/tree-fl/etc/systemd/system/faderlink.service.d"
+flcheck() {   # flcheck <text>: what the shape check says about a package's faderlink drop-in
+  printf '%s\n' "$1" > "$TMP/tree-fl/etc/systemd/system/faderlink.service.d/dlzmod.conf"
+  S=$TMP/tree-fl bash -c "$(sed -n -e '/^EARLY_CONF=\$(cat/,/^)$/p' -e '/^FADERLINK_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' "$NEW")"'
+    shape_ok etc/systemd/system/faderlink.service.d/dlzmod.conf && echo taken || echo refused'
+}
+[ "$(flcheck "$fl")" = taken ] && ok "the shape check takes faderlink's drop-in as shipped" || bad "the shape check refuses faderlink's shipped drop-in"
+for other in "$(sed 's#exec /usr/local/bin/faderlink#exec /bin/true#' <<< "$fl")" "$fl"$'\n# one line more' "[Service]"; do
+  [ "$(flcheck "$other")" = refused ] && ok "and refuses it with another text ($(wc -l <<< "$other") lines)" \
+    || bad "the shape check takes faderlink's drop-in with another text"
+done
+# a broken but executable wrapper: stock's faderlink, not a failed start (dspserver Requires= faderlink)
+grep -qF "if [ -x /usr/local/sbin/dlzmod-faderlink ] && /bin/sh -n /usr/local/sbin/dlzmod-faderlink; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink" <<< "$fl" \
+  && ok "faderlink's drop-in starts the script only when dash can read it" || bad "faderlink's drop-in: no syntax check before the script"
 # its copy of the card's start-up script (#221): the text that ships (none yet), its image's sum, and
 # the check itself catches each kind of mismatch (on copies)
 out=$(bash install/release/bootscr-check.sh "$NEW" install/sd-system/boot.cmd) && ok "start-up script: ${out#ok }" || bad "start-up script: $out"
