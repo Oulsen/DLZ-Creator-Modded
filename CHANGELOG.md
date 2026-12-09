@@ -4,6 +4,7 @@
 
 - (DLZ FEATURE) See the mixer's knob levels on every page when controlling it from a phone or laptop, like on the mixer's own screen
 - (DLZ FEATURE) Move every fader from a phone or laptop, also of the channels that have a fader or knob on the mixer
+- (DLZ FEATURE) Robot voice on the pads
 - (DLZ BUG) Controlling the mixer from a phone does not work: touch does nothing and the screen does not fit
 - (MOD FEATURE) See and delete the internal-memory backup from the screen
 - (MOD BUG) The mixer can stay dark after going to sleep if its buttons and knobs stopped responding
