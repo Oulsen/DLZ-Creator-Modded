@@ -1,0 +1,38 @@
+# Ruff for the repo's Python (docs/CODING-STANDARDS.md, "Python"): lint only, no formatter.
+# Run: ruff check .   (the scripts without .py are named in extend-include)
+target-version = "py310"   # the mixer's python3 (Ubuntu 22.04); CI runs 3.10 too
+line-length = 120
+extend-include = [
+  "install/sd-system/dlzmod-pinlog",
+  "install/sd-system/dlzmod-glesgui",
+  "install/sd-system/dlzmod-zerocd-eject",
+]
+
+[lint]
+select = [
+  "E", "W",      # pycodestyle
+  "F",           # pyflakes: undefined names, unused imports
+  "B",           # bugbear: likely bugs
+  "UP",          # pyupgrade, to py310
+  "SIM",         # simpler forms; SIM115 catches open() without a with block
+  "I",           # import order
+  "C90",         # mccabe complexity
+  "PLR0915",     # too many statements in one function
+  "BLE",         # blind except
+  "S602", "S604", "S605",   # a shell in subprocess / os.system
+]
+ignore = [
+  "UP031",       # %-formatting: style only, kept where the code has it
+]
+
+[lint.mccabe]
+max-complexity = 15
+
+[lint.pylint]
+max-statements = 60
+
+[lint.per-file-ignores]
+# PC tools: a one-shot script may print and exit as it likes
+"dev/**" = ["C90", "PLR0915"]
+# the anchors are exact strings in Mackie's code and frozen (docs/CODING-STANDARDS.md, section 0)
+"install/patch.py" = ["E501"]
