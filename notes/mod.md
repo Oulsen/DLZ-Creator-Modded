@@ -510,7 +510,12 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   timer counts hands on the mixer (control-surface input, touches reported by the screen at most
   every 10 s, a change from the screen or a paired device), not audio, and never runs out while
   `DLZMOD_recBusy` (recording, the sample recorder) [static, tests]. No sleep while faderlink is not
-  connected (`DLZMOD_ctlFader`): only the control surface wakes it.
+  connected (`DLZMOD_ctlFader`): only the control surface wakes it. That also holds when the
+  connection ends after the start (#342): `DLZMOD_ctlWatch` (called from the socket.io connection
+  patch) clears `DLZMOD_ctlFader` on that socket's `disconnect`, only if it is still the current
+  one (a restarted faderlink has taken the old one's place), and a mixer asleep then wakes at once
+  (`DLZMOD_ctlGone`), so no touch wake is needed [static, tests]. A faderlink that hangs with its
+  socket open is not noticed.
 - **Screen**: `bl_power` 4 / 0 written by the server (`DLZMOD_sleepBacklight`); fully black on the
   XS [device]. The server writes 0 at its start, so a crash while asleep cannot leave it dark.
 - **LEDs**: sent to faderlink alone (`DLZMOD_ctlFaderSend`), never into the state, so a switch-off

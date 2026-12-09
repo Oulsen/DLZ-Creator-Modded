@@ -4333,6 +4333,57 @@ const sleepDone = () => {
   ctx.DLZMOD_sleepBacklight = sleepBacklight0;
 };
 
+test("sleep: faderlink's connection ended before sleep: no sleep (#342)", () => {
+  const r = sleepRig();
+  const sock = { h: {}, on(ev, f) { this.h[ev] = f; } };
+  try {
+    ctx.DLZMOD_ctlWatch(sock, r.conn);
+    sock.h.disconnect();
+    assert.strictEqual(ctx.DLZMOD_ctlFader, null);
+    ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
+    assert.strictEqual(ctx.DLZMOD_sleepState().on, false, "staying awake");
+    assert.strictEqual(r.state["dlzmod.sleep"], 0);
+    assert.deepStrictEqual(r.bl, []);
+  } finally {
+    sleepDone();
+  }
+});
+
+test("sleep: faderlink's connection ends while asleep: the mixer wakes (#342)", () => {
+  const r = sleepRig();
+  try {
+    ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
+    assert.strictEqual(r.state["dlzmod.sleep"], 1);
+    ctx.DLZMOD_ctlGone(r.conn, r.get, r.set, 1);
+    assert.strictEqual(ctx.DLZMOD_ctlFader, null);
+    assert.strictEqual(ctx.DLZMOD_sleepState().on, false);
+    assert.strictEqual(r.state["dlzmod.sleep"], 0, "the screen takes touches again");
+    assert.deepStrictEqual(r.bl, [4, 0], "the backlight back on");
+  } finally {
+    sleepDone();
+  }
+});
+
+test("sleep: an old connection ending after faderlink reconnected changes nothing (#342)", () => {
+  const r = sleepRig();
+  try {
+    const sio = () => {};
+    sio.dlzmodLocal = true;
+    sio.dlzmodSio = true;
+    const fresh = { send: sio };
+    ctx.DLZMOD_ctlFader = fresh;
+    ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
+    ctx.DLZMOD_ctlGone(r.conn, r.get, r.set, 1);
+    assert.strictEqual(ctx.DLZMOD_ctlFader, fresh, "the new connection stays");
+    assert.strictEqual(ctx.DLZMOD_sleepState().on, true, "still asleep");
+    ctx.DLZMOD_ctlGone(fresh, r.get, r.set, 1);
+    assert.strictEqual(ctx.DLZMOD_sleepState().on, false);
+    ctx.DLZMOD_ctlGone(null);
+  } finally {
+    sleepDone();
+  }
+});
+
 test("sleep: the LEDs dark, the sleep pad keeps its colour and glows, the backlight off", async () => {
   const r = sleepRig();
   try {

@@ -6,6 +6,7 @@
 - (DLZ FEATURE) Move every fader from a phone or laptop, also of the channels that have a fader or knob on the mixer
 - (DLZ BUG) Controlling the mixer from a phone does not work: touch does nothing and the screen does not fit
 - (MOD FEATURE) See and delete the internal-memory backup from the screen
+- (MOD BUG) The mixer can stay dark after going to sleep if its buttons and knobs stopped responding
 - (MOD BUG) After the mixer's software restarts on its own, an update sent from a phone is never asked about on the mixer's screen
 - (MOD BUG) Small fixes from a code review: the update check, the clock picker, the SSH password keyboard, refused changes from phones
 

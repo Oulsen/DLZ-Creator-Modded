@@ -657,6 +657,30 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
 // (notes/components/faderlink.md). The LED keys go to it alone: to dspserver a mute is the sound.
 var DLZMOD_ctlFader = null;
 
+// #342: faderlink's connection ending (it crashed, or was stopped) clears DLZMOD_ctlFader, or the
+// mixer could go to sleep with nothing left to wake it. Only when it is still the current one: a
+// restarted faderlink has taken the old one's place already. Asleep, the mixer wakes (a touch does
+// not wake it). Called for every socket.io connection (patch.py); only the current one matters.
+function DLZMOD_ctlWatch(socket, conn) {
+  try {
+    if (!socket || typeof socket.on !== "function") return;
+    socket.on("disconnect", () => DLZMOD_ctlGone(conn));
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
+function DLZMOD_ctlGone(conn, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite) {
+  try {
+    if (!conn || conn !== DLZMOD_ctlFader) return;
+    DLZMOD_ctlFader = null;
+    console.log("dlzmod: controls: faderlink disconnected");
+    if (DLZMOD_sleepState().on) DLZMOD_sleepSet(false, get, set, lite);
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
 // after what stock sends, so the LED keys win over the stock channel's own
 function DLZMOD_ctlFaderSend(msg, fader = DLZMOD_ctlFader) {
   if (!fader || !Object.keys(msg).length) return;
@@ -901,7 +925,8 @@ function DLZMOD_sleepBacklight(off, write = require("fs").writeFileSync) {
 }
 
 // on: true to sleep, false to wake. Nothing when it already is so. No sleep without faderlink
-// connected: only the control surface wakes the mixer (touch does not), so it would stay dark
+// connected: only the control surface wakes the mixer (touch does not), so it would stay dark. A
+// faderlink that disconnects later clears DLZMOD_ctlFader (DLZMOD_ctlGone) and wakes the mixer
 function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite,
   write) {
   const s = DLZMOD_sleepState();

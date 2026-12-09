@@ -1047,11 +1047,11 @@ SERVER_PATCHES = [
         # socket.io ones also say so (dlzmodSio): from the mixer itself only faderlink and dspserver
         # come that way, the screen over TCP :89, so a level there is a knob or fader (#23). #45:
         # another device only when paired (stamped dlzmodPaired), else it is dropped before anything
-        # of it runs
+        # of it runs. #342: DLZMOD_ctlWatch notes when faderlink's connection ends
         "network: socket.io connections marked local or paired, others dropped",
         '};Xt(),e.on("message",(async e=>await la(e,t)))}',
         '};t.send.dlzmodLocal=DLZMOD_isLocal(e.handshake&&e.handshake.address);t.send.dlzmodSio=!0;'
-        'if(!DLZMOD_remoteAdmit(e,t.send))return;'
+        'if(!DLZMOD_remoteAdmit(e,t.send))return;DLZMOD_ctlWatch(e,t);'
         'Xt(),e.on("message",(async e=>await la(e,t)))}',
     ),
     (
