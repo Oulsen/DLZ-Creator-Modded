@@ -136,6 +136,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The SD card or USB stick no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting, held up by its screen and control software
+- The mixer's software no longer restarts by itself while it is very busy, and its settings are never left half-saved
 - The clock no longer jumps back to November 2023 after every power-off: it goes on from where it
   was, so new recordings sort after older ones. The mixer has no clock battery, so after a
   power-off its clock is behind by the time it was off: online it corrects itself, without internet

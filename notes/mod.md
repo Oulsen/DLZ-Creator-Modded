@@ -1130,6 +1130,24 @@ power cuts); the mixer still to come]:
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
 
+## State save, one at a time (#355)
+
+Stock's save of `srv_data.json` (every 3 s when dirty) can overlap itself and crash `evolve-node`
+([components/node-backend.md](components/node-backend.md), "State persistence"). The patch "state save"
+in `patch.py` makes the save function call `DLZMOD_save` (`dlzmod-server.js`); stock's body stays as
+dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models, the same code. [static]
+
+- One save at a time: while one is in flight a due save is skipped and the dirty flag stays set, so
+  the next tick saves. The `.tmp` is only opened again after the previous `mv` is done.
+- The write's `finish`, `mv` and `sync -d` are awaited. A failure (also the write stream's `error`) is
+  logged once per run of failures (`dlzmod: [SAVE JSON DATA] failed`), never thrown, and sets the
+  dirty flag again, so the next tick retries. The flag is cleared when the save starts, so a change
+  during a slow write is saved by the next one.
+- The forced save at the start (data created) is skipped if one is in flight, with the flag set.
+- The guard's state lives on `globalThis`, not in a top-level `const` (the start's save can run before
+  the mod's part of the script has).
+- Tests: `install/server-mod/test-dlzmod-server.js`, "save: ...".
+
 ## Diagnostic Logging (#302)
 
 For an owner with a fault (no sound after a start, dropouts) to send us everything one card can

@@ -1013,6 +1013,16 @@ SERVER_PATCHES = [
         "async function dlzmod_ca_orig(e,t){",
     ),
     (
+        # the save (the 3 s timer and the start's forced one): stock runs mv and sync -d unawaited and
+        # lets a slow save overlap the next (#355); DLZMOD_save runs one at a time, awaited, and logs a
+        # failure. The stock body stays as dead code
+        "state save: one at a time, mv and sync awaited, failures logged (DLZMOD_save)",
+        'async function Et(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
+        'async function Et(e=!1){return DLZMOD_save(e,{dirty:()=>mt,setDirty:e=>{mt=e},'
+        'json:()=>JSON.stringify(dt,null,2),path:Pe,exec:Ce,create:e=>l.createWriteStream(e)})}'
+        'async function dlzmod_Et_orig(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
+    ),
+    (
         "firmware: refuse FIRMWARE_UPDATE",
         "async FIRMWARE_UPDATE(){",
         'async FIRMWARE_UPDATE(){return{rootResponse:{cmd:"FIRMWARE_UPDATE_FAILED",id:0,data:""}};',
