@@ -4798,6 +4798,15 @@ test("sleep: Sleep Now and touches only from the mixer's own screen; dlzmod.slee
     assert.ok(ctx.DLZMOD_sleepState().last > 0, "a touch counts");
     ctx.DLZMOD_sleepCommand({ sleep: 1 }, screen, r.get, r.set);
     assert.strictEqual(r.state["dlzmod.sleep"], 1);
+    // #342: a press on the screen wakes it (faderlink may hang with its connection up), from no other device
+    ctx.DLZMOD_sleepCommand({ wake: 1 }, () => {}, r.get, r.set);
+    assert.strictEqual(r.state["dlzmod.sleep"], 1, "another device cannot wake it");
+    ctx.DLZMOD_sleepCommand({ wake: 1 }, screen, r.get, r.set);
+    assert.strictEqual(r.state["dlzmod.sleep"], 0, "a press on the screen wakes it");
+    ctx.DLZMOD_sleepCommand({ wake: 1 }, screen, r.get, r.set);
+    assert.strictEqual(r.state["dlzmod.sleep"], 0, "awake: nothing changes");
+    ctx.DLZMOD_sleepCommand({ sleep: 1 }, screen, r.get, r.set);
+    assert.strictEqual(r.state["dlzmod.sleep"], 1);
     assert.strictEqual(ctx.DLZMOD_keyAllowed("dlzmod.sleep", 0, screen), false);
     const src = fs.readFileSync(path.join(__dirname, "..", "patch.py"), "utf8");
     for (const hook of ["DLZMOD_sleepCmd(e,t)", "DLZMOD_sleepKeys(e,t)", "DLZMOD_sleepStart()", "DLZMOD_sleepCommand(e,i)"]) {

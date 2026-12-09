@@ -167,8 +167,8 @@ APP_PATCHES = [
         "canvasWebsocket.onopen=()=>{DLZMOD_fgEmpty=!1,canvasWebsocketOpen=!0,",
     ),
     (
-        # #20: asleep, a touch on the dark screen does nothing (DLZMOD_sleepTouch); awake, the
-        # server hears of touches for the idle timer
+        # #20: asleep, a touch on the dark screen does nothing but wake the mixer (DLZMOD_sleepTouch,
+        # #342); awake, the server hears of touches for the idle timer
         "sleep: touches dropped while asleep",
         "canvasWebsocket.onmessage=t=>{let e=t.data;if(!e)return;",
         "canvasWebsocket.onmessage=t=>{let e=t.data;if(!e)return;if(DLZMOD_sleepTouch(e))return;",
