@@ -4809,9 +4809,8 @@ test("save: a slow write opens no second stream; the skipped save leaves the fla
   assert.strictEqual(r.cmds.length, 0, "no mv before the write finished");
   r.streams[0].emit("finish");
   assert.strictEqual(await first, true);
-  const { io: io2 } = { io };
-  io2.create = ((orig) => (p) => { const s = orig(p); setImmediate(() => s.emit("finish")); return s; })(io.create);
-  assert.strictEqual(await ctx.DLZMOD_save(false, io2), true, "the next tick saves");
+  io.create = ((orig) => (p) => { const s = orig(p); setImmediate(() => s.emit("finish")); return s; })(io.create);
+  assert.strictEqual(await ctx.DLZMOD_save(false, io), true, "the next tick saves");
   assert.strictEqual(r.streams.length, 2);
   assert.strictEqual(r.dirty, false);
 });
@@ -4831,6 +4830,44 @@ test("save: overlapping saves never run mv twice on one .tmp (the second waits f
   release();
   assert.strictEqual(await first, true);
   assert.strictEqual(r.cmds.filter((c) => c.startsWith("mv ")).length, 1);
+});
+test("save: a save that never settles is reported once after 30 s, saves still wait, and again after it recovers and hangs again", async () => {
+  saveCtx();
+  const logs = [];
+  const real = ctx.console;
+  ctx.console = { log() {}, error: (...a) => logs.push(a.join(" ")) };
+  try {
+    const { r, io } = saveRig();
+    let t = 1000;
+    io.now = () => t;
+    let release;
+    const exec = io.exec;
+    io.exec = async (c) => { if (c.startsWith("sync")) await new Promise((res) => { release = res; }); return exec(c); };
+    const first = ctx.DLZMOD_save(false, io);
+    await new Promise((res) => setTimeout(res, 20));
+    r.dirty = true;
+    t += 29000;
+    assert.strictEqual(await ctx.DLZMOD_save(false, io), false);
+    assert.strictEqual(logs.length, 0, "not yet");
+    t += 2000;
+    assert.strictEqual(await ctx.DLZMOD_save(false, io), false);
+    assert.strictEqual(await ctx.DLZMOD_save(false, io), false);
+    assert.strictEqual(logs.length, 1, "once");
+    assert.ok(/has not finished for 31 s, later saves wait/.test(logs[0]), logs[0]);
+    assert.strictEqual(r.streams.length, 1, "no second write while it hangs");
+    release();
+    assert.strictEqual(await first, true);
+    r.dirty = true;
+    const second = ctx.DLZMOD_save(false, io);
+    await new Promise((res) => setTimeout(res, 20));
+    t += 40000;
+    await ctx.DLZMOD_save(false, io);
+    assert.strictEqual(logs.length, 2, "again after it recovered and hung again");
+    release();
+    await second;
+  } finally {
+    ctx.console = real;
+  }
 });
 test("save: a failing mv is logged once, does not throw, leaves the flag set; the next save works", async () => {
   saveCtx();
