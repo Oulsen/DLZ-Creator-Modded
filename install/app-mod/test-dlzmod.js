@@ -1064,7 +1064,7 @@ test("backup (#57): the row says what is on the card; Delete Backup... only on t
     assert.strictEqual(pg.about.bk.visible, false);
     const full = { card: true, busy: false, present: true, size: 978 * 1048576, partial: 0, local: true };
     for (const [s, text, visible] of [
-      [full, /^1\.0 GB in DLZDATA\/dlzmod-backup: copy it to a computer and keep it private$/, true],
+      [full, /^1\.0 GB in DLZDATA\/dlzmod-backup$/, true],
       [Object.assign({}, full, { local: false }), /^1\.0 GB in DLZDATA/, false],   // a phone: shown, not deleted
       [{ card: true, present: false, size: 0, partial: 0, local: true }, /^None on the card: installing the mod again/, false],
       [{ card: true, present: false, size: 0, partial: 5e8, local: true }, /^An unfinished backup \(500 MB\)/, true],
@@ -1156,13 +1156,11 @@ test("release: the Updates row and the left button follow what the check found",
     ctx.DLZMOD_setUpdateStatus({ pending: { sum: "abc", version: "v0.5.1" }, local: true });
     assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Update v0.5.1 is on the card", "#FFD600"]);
     assert.strictEqual(pg.about.check.text, "Check for Updates...");
-    // the buttons shown side by side in the middle: Check, Install and Diagnostics (#302) here, 280 wide
-    assert.deepStrictEqual([pg.about.check.x, pg.about.install.x, pg.about.diag.x], [21, 21 + 296, 21 + 592]);
-    assert.deepStrictEqual([pg.about.check.w, pg.about.install.w, pg.about.diag.w], [280, 280, 280]);
+    // the row under Check for Updates: Install alone takes the Updates card's width (451 - 48)
+    assert.deepStrictEqual([pg.about.install.x, pg.about.install.w, pg.about.usb.visible], [24, 403, false]);
     ctx.DLZMOD_setUpdateStatus({});
-    // no update waiting: Check and From USB Stick (#220)
-    assert.deepStrictEqual([pg.about.check.x, pg.about.usb.x, pg.about.diag.x, pg.about.install.visible],
-      [21, 21 + 296, 21 + 592, false]);
+    // no update waiting: From USB Stick (#220) in its place
+    assert.deepStrictEqual([pg.about.usb.x, pg.about.usb.w, pg.about.install.visible], [24, 403, false]);
     assert.ok(pg.about.auto, "the switch for the check by itself");
     assert.strictEqual(pg.about.auto.key, "dlzmod.updateAuto");
   } finally {

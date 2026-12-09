@@ -628,18 +628,19 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
 - **Network** (#12, #44): Wi-Fi and SSH, below.
 - **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52).
-- **Mod**: version, "Automatic Update Check" (#55), update status (an update waiting on the card,
-  with "Install Update..." on the mixer's own screen, #65; a new release found, with Check for
-  Updates... / Download Update...: [updates.md](updates.md), "Check for Updates"), "Go Back..." next
-  to What's New on the mixer's own screen while the version before the last update can be put back
-  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"), Diagnostics on the
-  mixer's own screen and Download Logs in a browser (#302, "Diagnostic Logging" below), credits.
-  Three buttons in the row are 280 wide instead of 300, so they fit the panel.
+- **Mod**: two cards, as on Network. **Updates**: version with What's New, "Automatic Update Check"
+  (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
+  "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
+  own screen, #65), "From USB Stick..." (#220) or "Upload Update..." (a browser), with "Go Back..."
+  next to it on the mixer's own screen while the version before the last update can be put back
+  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
+  the card's width. **Backup and Logs**: the installer's backup (#57, below), Diagnostics on the
+  mixer's own screen or Download Logs in a browser (#302, "Diagnostic Logging" below), the credit.
 - **Backup row on the Mod tab** (#57) [static: not seen on a mixer yet]: "Backup of the internal
-  memory" under Updates shows whether the installer's backup is on the card and its size (a stat of
+  memory" on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
-  the mixer records". "Delete Backup..." sits at the right of the row, on the mixer's own screen only
+  the mixer records". "Delete Backup..." sits under the row, on the mixer's own screen only
   and only while there is something to delete; its question says it is the internal memory as it was at the
   install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
   settings). Phones and browsers see the row, not the button.
