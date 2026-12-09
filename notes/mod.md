@@ -636,7 +636,8 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
   the card's width. **Backup and Logs**: the installer's backup (#57, below), Diagnostics on the
   mixer's own screen or Download Logs in a browser (#302, "Diagnostic Logging" below), the credit.
-- **Backup row on the Mod tab** (#57) [static: not seen on a mixer yet]: "Backup of the internal
+- **Backup row on the Mod tab** (#57) [device, XS: the row shows the card's real backup and its size;
+  Delete Backup itself static + unit tests]: "Backup of the internal
   memory" on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
@@ -905,8 +906,8 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   `/root/.sethostname` is never touched, so the name is not set back. NetworkManager needs nothing:
   dhclient's `send host-name = gethostname()` is read when it asks for a lease, so the router's list
   follows at the next lease or reconnect. Stock only uses the name for `.local`; no page or text of
-  Mackie's shows it. [static: not seen on a mixer yet; whether avahi needs the restart and how soon the
-  router shows the name are open]
+  Mackie's shows it. [device, XS: a rename from the screen, then the mixer at `<name>.local` from a
+  computer; whether avahi needs the restart and how soon the router shows the name are open]
 - **USB Wi-Fi stick**: the mixer has no Wi-Fi of its own (no Wi-Fi node in the DTB, [system.md](system.md)).
   The stock kernel has many USB Wi-Fi drivers and blacklists none [static]. The TP-Link Archer T3U
   (AC1300, RTL8822BU, 2357:012e) is not in the stock `88x2bu` driver's id list, so

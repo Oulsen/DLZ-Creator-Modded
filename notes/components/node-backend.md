@@ -259,5 +259,6 @@ Whether the `HAVE_*` flags unlock anything without native support is unknown [gu
   `DLZMOD_RELEASE_STATE` carries the server's run mark (`run`) and, for the request that caused it, the
   page's `ref` (#345): a check or download the screen asked for ends on its own answer, or on the first
   state of a server that started again since, not at its timeout
-  [static + unit tests; device: `systemctl restart evolve-node`, then an upload, still to check].
+  [device, XS: after `systemctl restart evolve-node` an upload from a paired browser got the Install
+  question on the screen; static + unit tests for the rest].
 - The `/app.js` route already prepends code: a natural injection point for flags.
