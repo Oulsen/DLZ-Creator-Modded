@@ -92,8 +92,11 @@ etc/systemd/system/*.service.d/dlzmod.conf etc/systemd/system/*.wants/dlzmod-*.s
 var/lib/dlzmod-update/version var/lib/dlzmod-update/installed boot/boot.scr usr/local/share/dlzmod-keys/*
 usr/local/share/evolve-a1/mixergraph.js usr/local/share/evolve-a1/mixergraph-dlzlite.js usr/local/share/evolve-a1/mixergraph*.js.orig"
 
-snap_list() {   # the paths matching SNAP_GLOBS that exist now, one per line
-  (cd "$ROOT/" && shopt -s nullglob && for g in $SNAP_GLOBS; do for f in $g; do [ -e "$f" ] || [ -L "$f" ] && echo "$f"; done; done) | sort -u
+snap_list() {   # the paths matching SNAP_GLOBS that exist now, one per line; not 0 when it cannot list them
+  local l
+  l=$(cd "$ROOT/" && shopt -s nullglob && for g in $SNAP_GLOBS; do for f in $g; do
+    if [ -e "$f" ] || [ -L "$f" ]; then echo "$f"; fi; done; done) || return 1
+  [ -z "$l" ] || sort -u <<< "$l"
 }
 stock_sums() {   # the stock units the guards act on, and everything in their drop-in folders
   local u
@@ -179,6 +182,7 @@ COUNTED=no    # this start counted one of the file's 3 tries (step 0)
 REPAIRED=""   # a cut-off try was put back (or tried) this start: its report is kept
 REPAIR_FAILED=""   # a put-back failed this start: not tried again until the next start (or placing)
 PLACED=no    # files of this file may be on the card: a try of it was cut off, or placing began
+LATER_COUNT=yes   # a later counts against this file (no: its cause is another file)
 
 WORK=""
 CHECK_STATE=""
@@ -282,8 +286,10 @@ restore() {
   # what the update added goes before this script's own files: an older copy may not know to finish it.
   # The lists first, the loops in this shell (not at the end of a pipeline), so a removal that fails
   # counts
-  local added extra
-  added=$(snap_list | comm -13 "$STATE/previous.list" -) || ok=no
+  # (snap_list's own status: a list that could not be made is not an empty one)
+  local now added extra
+  now=$(snap_list) || ok=no
+  added=$(comm -13 "$STATE/previous.list" - <<< "$now") || ok=no
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ "${1:-}" = keep-settings ] && [ "$f" = srv/srv_data.json ] && continue
@@ -314,13 +320,6 @@ repair() {
   inp=$(cat "$STATE/inprogress" 2>/dev/null)
   [ -z "$CHECK_ONLY" ] && [ -n "$inp" ] || return 0
   [ -z "$REPAIR_FAILED" ] || return 1
-  if [ "$(cat "$STATE/finished" 2>/dev/null)" = "$inp" ]; then
-    # that try had placed everything and passed its checks (finished is written after that, before
-    # the marker goes): it stays, only its marker goes
-    [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$inp" ] || rm -f "$STATE/tries"
-    rm -f "$STATE/inprogress"; sync
-    return 0
-  fi
   if [ ! -f "$STATE/previous.tar" ] || [ ! -f "$STATE/previous.list" ]; then
     # a marker without its snapshot: nothing was placed behind it (the marker is written after the
     # snapshot), so there is nothing to put back; cleared here, on the paths that call repair (a
@@ -368,11 +367,13 @@ fail() {
 # resumed cut-off try of this file is not left half-placed until the cause goes away: what it placed
 # goes back, and its Install is kept for this same file, so the next start begins a fresh try (with
 # a fresh count of 3: the repair clears that try's count, accepted, as the cause is not the package).
-# Once the file is known (its record), the starts it is put off are counted ("laters"): the
-# LATER_MAX-th ends as a failure, so a cause that stays is reported once, not at every start
+# Once the file is known (its record), the starts in a row it is put off are counted ("laters"): the
+# LATER_MAX-th ends as a failure, so a cause that stays is reported once, not at every start. A start
+# that gets further with it (asks for Install, or its steps run to an end) or has no file ends the
+# row; a put-off whose cause is another file (LATER_COUNT=no) is not counted
 later() {
   local n=1 l c
-  if [ -n "$SUM" ] && [ -z "$CHECK_ONLY" ]; then
+  if [ -n "$SUM" ] && [ -z "$CHECK_ONLY" ] && [ "$LATER_COUNT" != no ]; then
     l=$(cat "$STATE/laters" 2>/dev/null)
     if [ "${l%% *}" = "$SUM" ]; then
       c=${l##* }
@@ -428,6 +429,15 @@ if [ -n "$CHECK_ONLY" ]; then
 fi
 mkdir -p "$STATE"
 [ -n "$CHECK_ONLY" ] || clean_new
+# a try that finished, cut before its progress marker went ("finished" is written before the marker
+# goes): it stays installed. What the success path does next is done here, first thing, so no path
+# below (another file there, broken guards, no file) takes the marker for a cut-off try and puts back
+# the files from before it, or Go Back's notes
+inp=$(cat "$STATE/inprogress" 2>/dev/null)
+if [ -z "$CHECK_ONLY" ] && [ -n "$inp" ] && [ "$(cat "$STATE/finished" 2>/dev/null)" = "$inp" ]; then
+  rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries" "$STATE/laters"
+  sync -f "$STATE"
+fi
 if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/inprogress" ] && ! guards_ok > /dev/null; then
   repair "the guards are not as installed after a try that was cut off" keep
 fi
@@ -710,7 +720,7 @@ go_back() {
   # (no retry could change it: the files are the snapshot's, byte for byte)
   if restore keep-settings; then
     rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries" "$STATE/revertable" "$STATE/approved" \
-      "$STATE/previous.tar" "$STATE/previous.list"
+      "$STATE/previous.tar" "$STATE/previous.list" "$STATE/finished"
     [ -z "$rec" ] || echo "$rec" > "$STATE/failed"
     sync
     pads_unmute "${kept:+$STATE/previous-settings.json}"
@@ -734,7 +744,8 @@ go_back
 pkgs=("$U"/dlzmod-*.tar)
 if [ ${#pkgs[@]} = 0 ]; then   # nothing to do (every normal start)
   # an Install for a file that is gone does not wait for that file to come back (#65)
-  rm -f "$STATE/unsigned" "$STATE/multiple" "$STATE/approved"
+  # (and a file put off at earlier starts is gone: its count with it)
+  rm -f "$STATE/unsigned" "$STATE/multiple" "$STATE/approved" "$STATE/laters"
   # a try cut off while placing, and its file removed since (the guards may be fine, so the repair
   # above did not run): the files from before it go back, or the card keeps a half-placed update
   repair "an update was cut off while placing its files and is no longer there"
@@ -776,18 +787,16 @@ head -c $((MAX_PKG + 1)) "$SRC" > "$PKG" && head -c 65 "$SRC.sig" > "$SIGF" || l
 SUM=$(cat "$PKG" "$SIGF" | sha256sum | cut -d' ' -f1)
 log "update file ${SRC##*/} (sha256 $(sha256sum < "$PKG" | cut -d' ' -f1))"
 # the file of the last install, when a power cut stopped that install after it had finished (step 3
-# writes "finished" before the progress marker goes and before the files are deleted): not asked about
-# or applied again, only deleted, and Go Back stays as that install left it. Unless the screen said
-# Install for it again (a copy sent after the install, as a reinstall)
+# writes "finished" before the progress marker goes and removes it once the files are deleted): not
+# asked about or applied again, only deleted, and Go Back stays as that install left it. Unless the
+# screen said Install for it again (a copy sent after the install, as a reinstall). Another file: the
+# record goes (a marker of that install was cleared at the start)
 if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/finished" ]; then
   if [ "$(cat "$STATE/finished")" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ]; then
-    [ "$(cat "$STATE/inprogress" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/inprogress"
-    [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/tries"
-    sync -f "$STATE"
     if writable && rm -f "$SRC" "$SRC.sig"; then
       echo "dlzmod-update: ${SRC##*/} was installed at an earlier start (a power cut came before it was deleted):" \
         "deleted now"
-      rm -f "$STATE/finished"
+      sync; rm -f "$STATE/finished"; sync -f "$STATE"   # (the files' deletion on the card first)
     else
       echo "dlzmod-update: ${SRC##*/} was installed at an earlier start, but could not be deleted (DLZDATA" \
         "read-only?): remove it on a computer"
@@ -805,8 +814,9 @@ fi
 # off goes on (step 3)
 inp=$(cat "$STATE/inprogress" 2>/dev/null)
 if [ -n "$inp" ] && [ "$inp" != "$SUM" ]; then
+  # (not counted against this file: the cause is the other one's put-back)
   repair "an earlier update file was cut off while applying" \
-    || later "the files from before an earlier cut-off update could not be put back"
+    || { LATER_COUNT=no; later "the files from before an earlier cut-off update could not be put back"; }
 elif [ -n "$inp" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
   repair "this file failed earlier and the files from before it could not all be put back then"
 elif [ -n "$inp" ]; then
@@ -995,8 +1005,9 @@ wait_for_approval() {
   # says so; otherwise there is none)
   if [ -n "$REPAIRED" ]; then log "NOT INSTALLED yet: ${SRC##*/} waits for Install on the mixer's screen"
   else : > "$REPORT"; fi
-  # an Install for another file (one replaced since) does not carry over to a later one
-  rm -f "$STATE/approved"
+  # an Install for another file (one replaced since) does not carry over to a later one; a start that
+  # got this far was not put off (the count of starts in a row that were ends)
+  rm -f "$STATE/approved" "$STATE/laters"
   label=$(pkg_label)
   { echo "$SUM $label" > "$STATE/pending.dlzmod-new" && mv -f "$STATE/pending.dlzmod-new" "$STATE/pending"; } \
     || { rm -f "$STATE/pending.dlzmod-new"; echo "dlzmod-update: the question for the screen could not be written"; }
@@ -1107,7 +1118,9 @@ done < "$SB/seeds"
 #   the steps (after, place-*), so the steps cannot leave a link in their place
 # - what they run: patch.py --check (65, its code for an anchor that does not fit, becomes 213; any
 #   other failure 214), the package's steps, and after apply_patches node --check of each patched file
-#   (215), so a file that does not load is refused before anything is placed (the mixer's own node)
+#   (215), so a file that does not load is refused before anything is placed (the mixer's own node).
+#   A check stopped by a signal passes its code on (above 128: later, not the package's fault): the
+#   out-of-memory killer's 137, and node's own abort on a full heap, 134 (node 18 on the card [static])
 SANDBOX=$(cat << 'SANDBOX_EOF'
 set -euo pipefail
 SB=$1 P=$2
@@ -1144,11 +1157,14 @@ exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --in
       graph-full:usr/local/share/evolve-a1/mixergraph.js"
     for t in $JS; do
       c=0; python3 -B -E -s "$TOOLS/patch.py" --check "${t%%:*}" "$MNT/${t#*:}" || c=$?
-      [ "$c" = 0 ] || { echo "patch.py --check ${t%%:*}: exit $c"; [ "$c" != 65 ] || exit 213; exit 214; }
+      [ "$c" = 0 ] || { echo "patch.py --check ${t%%:*}: exit $c"; [ "$c" -le 128 ] || exit "$c"
+        [ "$c" != 65 ] || exit 213; exit 214; }
     done
     . "$TOOLS/apply-mod.sh"; install_sd_system; apply_patches
     for t in $JS; do
-      node --check "$MNT/${t#*:}" || { echo "node --check /${t#*:}: the patched file does not load"; exit 215; }
+      c=0; node --check "$MNT/${t#*:}" || c=$?
+      [ "$c" = 0 ] || { echo "node --check /${t#*:}: exit $c"; [ "$c" -le 128 ] || exit "$c"
+        echo "node --check /${t#*:}: the patched file does not load"; exit 215; }
     done
     set_mod_defaults; record_version'
 SANDBOX_EOF
@@ -1166,7 +1182,7 @@ rc=$?
 [ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"
 # 213-215: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
 case $rc in
-  0) ;;
+  0) rm -f "$STATE/laters" ;;   # the steps ran to an end: a row of starts that put it off ends
   213) refuse "does not fit this firmware (patch.py --check)" ;;
   214) refuse "its patches could not be checked (patch.py --check failed, not on an anchor: see above)" ;;
   215) refuse "the mixer software it changed does not load (node --check, see above); nothing on the card changed" ;;
@@ -1355,7 +1371,12 @@ if [ "$rc" = 0 ]; then
   put_state finished "$SUM" || echo "dlzmod-update: the record of the finished install could not be written"
   rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries" "$STATE/laters"
   sync
-  if writable && rm -f "$SRC" "$SRC.sig"; then del="the update files were deleted"
+  if writable && rm -f "$SRC" "$SRC.sig"; then
+    del="the update files were deleted"
+    # the record guards only the files of a finished install that may still be on the card: it goes
+    # with them (their deletion flushed first), so the same file copied again later (after Go Back) is
+    # asked about as a new one
+    sync; rm -f "$STATE/finished"; sync -f "$STATE"
   else del="the update files could not be deleted (DLZDATA read-only?): remove them on a computer"; fi
   SHOW_HOLD=yes   # #96: the screen's minimum time (finish)
   log "INSTALLED: $NEWV ($(penv BUILD)); $del. The app, the server, the audio engine and udev rules use it now;"

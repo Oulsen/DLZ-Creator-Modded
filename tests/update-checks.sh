@@ -519,6 +519,21 @@ echo "0000 7" > "$R/var/lib/dlzmod-update/laters"; run
 [ "$(cat "$R/var/lib/dlzmod-update/laters")" = "$gsum 1" ] && ok "another file's count: this one starts at 1" || bad "after another file's count: '$(cat "$R/var/lib/dlzmod-update/laters")'"
 echo "$gsum x9" > "$R/var/lib/dlzmod-update/laters"; run
 [ "$(cat "$R/var/lib/dlzmod-update/laters")" = "$gsum 1" ] && ok "a damaged count starts again at 1" || bad "a damaged count: '$(cat "$R/var/lib/dlzmod-update/laters")'"
+# only starts in a row count: one that asks for Install (the guard as installed again) ends the row,
+# and so does one without a file
+fresh; G=$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf; cp "$G" "$TMP/guard.kept"; put good
+echo "# x" >> "$G"; run
+cp "$TMP/guard.kept" "$G"; run
+grep -q "waits for Install" "$OUT" && [ ! -e "$R/var/lib/dlzmod-update/laters" ] && ok "put off, then a start that asks for Install: the count cleared" \
+  || { bad "after asking: laters '$(cat "$R/var/lib/dlzmod-update/laters" 2>&1)'"; sed 's/^/    | /' "$OUT"; }
+echo "# x" >> "$G"; run; run
+grep -q "NOT INSTALLED this time: the guards" "$OUT" && [ ! -e "$R/var/lib/dlzmod-update/failed" ] \
+  && [ "$(cat "$R/var/lib/dlzmod-update/laters" 2>/dev/null)" = "$gsum 2" ] \
+  && ok "later, asked, later, later: 2 in a row, not failed" || { bad "later, asked, later, later: laters '$(cat "$R/var/lib/dlzmod-update/laters" 2>&1)'"; sed 's/^/    | /' "$OUT"; }
+rm -f "$U"/dlzmod-good.tar*; run
+[ ! -e "$R/var/lib/dlzmod-update/laters" ] && ok "a start without a file: the count cleared" || bad "a start without a file: laters '$(cat "$R/var/lib/dlzmod-update/laters")'"
+put good; run
+[ "$(cat "$R/var/lib/dlzmod-update/laters" 2>/dev/null)" = "$gsum 1" ] && ok "the file back: its count starts at 1" || bad "the file back: laters '$(cat "$R/var/lib/dlzmod-update/laters" 2>&1)'"
 
 echo "-- checks only: the card's side"
 fresh; echo "v9.9.9" > "$R/var/lib/dlzmod-update/version"; put rel; check "older ($VER) than this card's v9.9.9" "a card on a newer version: a release package refused"

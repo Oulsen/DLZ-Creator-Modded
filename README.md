@@ -120,6 +120,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   screen says so; afterwards What's New shows what changed in it
 - Go back to the version before the last update with Go Back, your settings kept; if the mixer does
   not reach its screen twice after an update, it goes back by itself *(Mod)*
+- An update is tried on a copy first: if the mixer software it changes would not load, it is
+  refused before anything changes; a power cut or a one-off hiccup during an update no longer loses
+  the update or Go Back *(Mod)*
 - Updates are signed; if a signing key ever leaks, an update withdraws it and the mixer refuses
   anything signed with it
 - The mixer's internal storage is never changed, and no firmware updates run from the card

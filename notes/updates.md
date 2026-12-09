@@ -166,31 +166,43 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    with a fresh snapshot [static, PC
    rehearsal: `tests/update.sh` cases 13, 17, 19, 34-35, 62, 64-74].
 
-**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82-85, `tests/update-checks.sh`]:
+**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82, 82b, 82c, 83-85,
+`tests/update-checks.sh`]:
 - **A finished install, then a power cut.** The success path writes, while the progress marker
   still stands and each flushed with its folder: Go Back's `revertable` and `confirm`, then
-  `finished` (the file's record), then the marker and try count go, then the tar and `.sig`. A
-  start that finds `finished` for the file in the folder, without a new Install for it, only deletes
-  the file (no question, no report, no new try); a marker whose record is `finished` is cleared
-  without a put-back (the try had finished; before #346 it was put back, or counted as a 4th try).
-  `finished` goes at the next start without a file, or when another file is there. A new Install
-  for the same file installs it again. Before: a cut between the marker and the deletion asked the
-  same question again, and a cut before Go Back's notes lost Go Back for that update.
+  `finished` (the file's record), then the marker and try count go, then the tar and `.sig`, and
+  once their deletion is flushed, `finished` goes too. So the record is there exactly while the
+  files of a finished install may still be on the card (accepted: a cut in the moment between the
+  deletion and the record going, then the same file copied again before the next start, deletes that
+  copy unasked). First thing at every start, a marker whose record is `finished` is cleared with the
+  try's count, `failed` and `laters`, as the success path would have, and nothing is put back: before
+  any path (another file there, broken guards, no file) could take it for a cut-off try and put back
+  the files and Go Back's notes. A start that finds `finished` for the file in the folder, without a
+  new Install for it, only deletes the file (no question, no report, no new try); another file or no
+  file: the record goes. A new Install for the same file installs it again. Going back (Go Back or by
+  itself) removes the record, so the same file copied again afterwards is asked about. Before: a
+  cut between the marker and the deletion asked the same question again, and a cut before Go Back's
+  notes lost Go Back for that update.
 - **Not the package's fault.** A sandbox step stopped by a signal (exit above 128: the out-of-memory
   killer gives 137) and a lack of room (under 1 MiB free in `/tmp`, or "No space left on device" in
-  the steps' output, or an unpack that failed with no room) are `later`, not `failed`.
+  the steps' output, or an unpack that failed with no room) are `later`, not `failed`. So is a
+  `patch.py --check` or `node --check` stopped by a signal: the sandbox passes codes above 128 on
+  (node 18 on the card ends a full heap with an abort, 134 [static, its binary under qemu]).
 - **A `later` that keeps coming back** is counted per file in `laters` ("<record> <n>"; a damaged
-  count starts at 1, another file's record starts its own). The 3rd for the same file in a row is a
-  failure with its reason and "the same at 3 starts", so the screen shows it and the file is not
-  tried again (`LATER_MAX`). A `later` before the file's record is known (no eMMC seen, more than one
-  file) is not counted. Success and a failure clear the count.
+  count starts at 1, another file's record starts its own). The 3rd start in a row for the same file
+  is a failure with its reason and "the same at 3 starts", so the screen shows it and the file is
+  not tried again (`LATER_MAX`). The row ends (the count goes) at a start that asks for Install for
+  it, one whose sandbox steps ran to an end, one without a file, and at success or failure. Not
+  counted: a `later` before the file's record is known (no eMMC seen, more than one file), and one
+  whose cause is another file's cut-off try that could not be put back (`LATER_COUNT=no`).
 - **Refusals told apart.** `patch.py` exits 65 (`ANCHOR_MISS`) when an anchor is not there as often
   as its patch says: "does not fit this firmware" (sandbox exit 213). Any other `--check` failure is
   "its patches could not be checked" (214); a bundle that does not load is 215. Updaters before
   #346 map every `--check` failure to "does not fit this firmware", which still holds for 65.
 - **The put-back counts each removal**: a file the update added that cannot be removed (an immutable
   file, a read-only folder) is `RESTORE INCOMPLETE` and the marker stays, as for a file that cannot be
-  put back (before, the removal loop ran in a pipeline and its failure was lost).
+  put back (before, the removal loop ran in a pipeline and its failure was lost), and so is a list
+  of the card's files that could not be made (`snap_list` now has a status of its own).
 - **Write order of the state files** (`put_state`): a temp file, synced, renamed, then the folder
   synced (`sync -f`), so a cut leaves the old line or the new one. New in #346: `finished`, `laters`.
 - From an older updater: the package that brings #346 is installed by the old updater (no `node
