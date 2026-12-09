@@ -1,5 +1,6 @@
 # Whitespace and line endings for every editor (https://editorconfig.org). The layout the code already
-# has; docs/CODING-STANDARDS.md has the rest.
+# has; docs/CODING-STANDARDS.md has the rest. Line endings agree with .gitattributes (later sections
+# win, as there).
 root = true
 
 [*]
@@ -9,6 +10,7 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
+max_line_length = 120
 
 [*.py]
 indent_size = 4
@@ -20,22 +22,42 @@ indent_size = 4
 indent_size = 4
 
 [*.md]
-# two trailing spaces are a line break in Markdown
+# two trailing spaces are a line break in Markdown; prose lines are wrapped by hand
 trim_trailing_whitespace = false
+max_line_length = off
 
-# Byte-frozen: the drop-in updater checks these by sha256 or exact text (GUARDS and EARLY_CONF in
-# install/sd-system/dlzmod-update). An editor must not touch a byte of them on save.
-[install/sd-system/{dlzmod-emmc-ro,dlzmod-emmc-ro.service,60-dlzmod-emmc-ro.rules,dlzmod-cardcheck}]
+# .gitattributes: Windows batch files need CRLF (cmd.exe's labels and goto misbehave with LF only),
+# except the U-Boot scripts in install/sd-system, which are LF
+[*.cmd]
+end_of_line = crlf
+[install/sd-system/*.cmd]
+end_of_line = lf
+
+# anchors (exact strings in Mackie's code) and expected strings run long
+[{install/patch.py,install/app-mod/test-dlzmod.js,install/server-mod/test-dlzmod-server.js}]
+max_line_length = off
+
+# Frozen (docs/CODING-STANDARDS.md, section 0): the drop-in updater checks these by sha256 or exact
+# text (GUARDS, EARLY_CONF and the gate lines in install/sd-system/dlzmod-update), and the public keys
+# are compared byte for byte. An editor must not touch a byte of them on save.
+[install/sd-system/{dlzmod-update,dlzmod-emmc-ro,dlzmod-emmc-ro.service,60-dlzmod-emmc-ro.rules,dlzmod-cardcheck}]
 insert_final_newline = unset
 trim_trailing_whitespace = unset
+max_line_length = off
 [install/sd-system/{flash-gd32,upgradedaemon,upgraderun,flash-fpga,dlzmod-update,dlzmod-grow-data}.service.d/dlzmod.conf]
 insert_final_newline = unset
 trim_trailing_whitespace = unset
+max_line_length = off
+[install/keys/**]
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+max_line_length = off
 
-[*.{png,gif,pub}]
+[*.{png,gif}]
 charset = unset
 end_of_line = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
 indent_style = unset
 indent_size = unset
+max_line_length = off

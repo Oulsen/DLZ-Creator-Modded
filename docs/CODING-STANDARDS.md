@@ -27,6 +27,10 @@ installs or updates on cards that are already out there.
 
 `.editorconfig` switches whitespace fixes off for the frozen files. No formatter may run over them.
 
+**The frozen text is exempt from every rule below.** No rule is a reason to edit it: not its
+comments, quoting, unit settings, line length or ShellCheck directives. A file that holds frozen text
+(`dlzmod-update`, `patch.py`) follows the rules only outside it.
+
 ## 1. Cross-cutting
 
 **C1. Comments say why, not what and not when.** A comment carries what the code cannot show: the
@@ -71,8 +75,9 @@ socket may already be closed"). *Reason: a swallowed error shows up later as a r
 Enforced by: ESLint `no-empty`, Ruff `BLE`, review.
 
 **C6. State on the card is written atomically.** Write a temp file, flush it to disk, rename it,
-then flush the folder. Use the existing helpers: `write_atomic` (`patch.py`), `put_state`
-(`dlzmod-update`) and the server mod's pattern in `DLZMOD_updateNoteSeen`. *Reason: the mixer is
+then flush the folder. Follow the server mod's `DLZMOD_updateNoteSeen` or, in shell, `sync <file>`
+before `mv` and then `sync`. `patch.py`'s `write_atomic` flushes the file but not the folder after
+the rename, and #354 adds that. *Reason: the mixer is
 switched off by cutting the power, with ext4 `commit=10`.* Enforced by: review, the rehearsals'
 power-cut cases.
 
@@ -105,7 +110,10 @@ the unit tests (both `lite` values), the device review's "Both models" point.
 (JS, shell, YAML) or 4 (Python, PowerShell). Code lines are at most 120 characters. Exceptions are
 anchor strings in `patch.py` and expected strings in tests. No formatter is run over the existing
 code. *Reason: the layout is already consistent, and a mass reformat would break `git blame`, every
-open branch and the frozen texts.* Enforced by: `.editorconfig`, Ruff `E501`, review.
+open branch and the frozen texts.* Enforced by:
+- `.editorconfig`, which sets `max_line_length = 120` for editors that honour it (it checks nothing).
+- Ruff `E501` for Python.
+- Review for JS and shell: no linter checks their line length.
 
 ## 2. JavaScript (the app, server and graph mods, the tests, the dev tools)
 
@@ -151,14 +159,18 @@ call today are listed in the refactor plan. Do not add to that list.
 
 **S1. Dialect by shebang, and declared to ShellCheck.**
 - `#!/bin/sh` on the mixer is dash 0.5.11: no `[[ ]]`, arrays, `<( )`, `${v//}` or
-  `set -o pipefail` (dash in Ubuntu 22.04 has no pipefail). These scripts say
-  `# shellcheck shell=dash`.
-- The installer runs under busybox sh and says `# shellcheck shell=busybox`.
+  `set -o pipefail` (dash in Ubuntu 22.04 has no pipefail).
+- The installer runs under busybox sh.
 - Use bash where arrays or pipefail are needed.
 - `local` is allowed in all three. Declare and assign on separate lines (`local v; v=$(cmd)`) so
   the status is not hidden.
-- *Reason: a global `_x` in one helper overwrites the caller's `_x`.* Enforced by: ShellCheck, the
-  CI step that parses the installer with busybox.
+- *Reason: a global `_x` in one helper overwrites the caller's `_x`.*
+- Target state, which #354 PR 4 brings: the dash scripts say `# shellcheck shell=dash` and the
+  installer's say `# shellcheck shell=busybox`. That needs ShellCheck 0.10 or later, so the same PR
+  pins it in `checks.yml` (the runner's apt has 0.9). The frozen `dlzmod-emmc-ro` and
+  `dlzmod-cardcheck` get no directive: CI passes `-s dash` for them by path. Today ShellCheck reads
+  `#!/bin/sh` as strict POSIX, and the two sourced installer scripts say `shell=sh`.
+- Enforced by: ShellCheck, the CI step that parses the installer with busybox.
 
 **S2. Errors are checked explicitly on the mixer.** Use `set -u` everywhere and
 `cmd || fail "what failed"` on every step that writes or decides. Use `set -e` only in PC build
@@ -177,10 +189,12 @@ outgrows about 300 lines or needs data structures belongs in Python (stdlib), un
 where python is missing (the installer's busybox, before the chroot). *Reason: Google's shell
 guide; 100-plus-line chains are where `||` binds wrongly.* Enforced by: review.
 
-**S5. systemd units.**
-- Every `Type=oneshot` states `TimeoutStartSec=` and the reason for it. `infinity` is a valid
-  choice where killing the unit is worse, as for the eMMC lock. systemd's default for oneshot is no
-  timeout at all.
+**S5. systemd units.** The frozen units in section 0 are exempt. `dlzmod-emmc-ro.service` and the
+guard drop-ins stay byte for byte as they are.
+- Every other `Type=oneshot` states `TimeoutStartSec=` and the reason for it. systemd's default for
+  oneshot is no timeout at all.
+- `infinity` is a valid choice where killing the unit halfway is worse than waiting. An example is
+  `dlzmod-grow-data`, if a resize cut off midway can leave DLZDATA damaged; #354 decides.
 - Long-running units use `Type=exec`, `Restart=on-failure` and a `RestartSec=`.
 - Optional units use `Wants=` + `After=`, never `Requires=` on Mackie's units.
 - `DefaultDependencies=no` only through the updater's known `EARLY_CONF`.
@@ -189,9 +203,12 @@ guide; 100-plus-line chains are where `||` binds wrongly.* Enforced by: review.
 - *Reason: a hung start step stalls the whole boot, and the updater refuses unknown early units.*
   Enforced by: `shape_ok` in `dlzmod-update`, review, the device review.
 
-**S6. Lint.** `.shellcheckrc`. Today CI fails on errors. After #354, PR 4, it fails on warnings for
-`install/**` and `.claude/**`. Tests keep the error level until they are cleaned. Formatter (shfmt):
-**no**, because it would rewrite the frozen gate lines in `dlzmod-update`.
+**S6. Lint.** `.shellcheckrc` sets everything except the severity, which is CI's `-S` flag.
+- Today CI fails on errors for every script.
+- From #354 PR 4: it fails on warnings for `install/**` (the mixer's and the build's scripts).
+- Everything else (`tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
+- Line length is not a ShellCheck check (C10).
+- Formatter (shfmt): **no**, because it would rewrite the frozen gate lines in `dlzmod-update`.
 
 ## 4. Python (`patch.py`, the installer's `ui.py`, the card's diagnostics, the PC tools)
 

@@ -34,3 +34,5 @@ max-statements = 60
 [lint.per-file-ignores]
 # PC tools: a one-shot script may print and exit as it likes
 "dev/**" = ["C90", "PLR0915"]
+# the anchors are exact strings in Mackie's code and frozen (docs/CODING-STANDARDS.md, section 0)
+"install/patch.py" = ["E501"]

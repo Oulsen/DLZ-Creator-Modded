@@ -23,11 +23,14 @@ const mackieGraph = [
   "mediaPlayerR", "ndiL", "ndiR", "playerInSource", "stringRange", "usbIn", "virtualInSource", "workBuf",
   "workBufR", "zero",
 ];
-const node = ["require", "module", "exports", "__dirname", "__filename", "process", "Buffer", "console",
-  "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
-  "queueMicrotask", "globalThis", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController",
-  "structuredClone", "fetch", "performance", "atob", "btoa"];
-const browser = ["window", "document", "navigator", "location", "localStorage", "fetch", "getComputedStyle",
+// in both node 18 and the browsers
+const common = ["console", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "queueMicrotask",
+  "globalThis", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController", "structuredClone",
+  "fetch", "performance", "atob", "btoa"];
+// node only: never in the app mod, which also runs in phone and laptop browsers
+const node = [...common, "require", "module", "exports", "__dirname", "__filename", "process", "Buffer",
+  "setImmediate", "clearImmediate"];
+const browser = [...common, "window", "document", "navigator", "location", "localStorage", "getComputedStyle",
   "requestAnimationFrame", "cancelAnimationFrame", "MutationObserver", "Blob", "FormData", "XMLHttpRequest",
   "HTMLElement", "Event", "CustomEvent", "alert", "atob", "btoa", "WebSocket",
   "CanvasRenderingContext2D"];
@@ -37,7 +40,8 @@ const correctness = {
   "no-undef": "error",                 // a misspelt Mackie global passes node --check and throws on the mixer
   "no-unused-vars": ["error", { vars: "local", args: "none", caughtErrors: "none" }],
   "no-empty": "error",                 // an empty catch says why in a comment inside it
-  "no-redeclare": "error",
+  // a script may declare a name the environment also has (dev/ui-sandbox/shot.js: const URL)
+  "no-redeclare": ["error", { builtinGlobals: false }],
   "no-dupe-keys": "error",
   "no-dupe-else-if": "error",
   "no-duplicate-case": "error",
@@ -65,8 +69,9 @@ module.exports = [
   {
     files: ["install/app-mod/dlzmod.js"],
     languageOptions: { ecmaVersion: 2022, sourceType: "script",
-      globals: { ...g(node, "readonly"), ...g(browser, "readonly"), ...g(mackieApp, "readonly") } },
-    rules: correctness,
+      globals: { ...g(browser, "readonly"), ...g(mackieApp, "readonly") } },
+    // Mackie's widget anchors leave holes for defaults: [x, y, , , !0, !0]
+    rules: { ...correctness, "no-sparse-arrays": "off" },
   },
   {
     files: ["install/server-mod/dlzmod-server.js"],

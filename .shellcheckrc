@@ -1,10 +1,12 @@
-# ShellCheck settings for the repo (docs/CODING-STANDARDS.md, "Shell"). The severity is not a file
-# setting: CI passes -S (error today; warning for the scripts that run on the mixer once #354 is done).
+# ShellCheck settings for the repo (docs/CODING-STANDARDS.md, S1 and S6). The severity is not a file
+# setting: CI passes -S. Today: error for every script. From #354 PR 4: warning for install/**, error
+# for the rest (tests/, dev/, .claude/) until they are cleaned.
 #
-# Dialect: from each script's shebang, which reads #!/bin/sh as strict POSIX. The scripts with
-# #!/bin/sh run under dash on the mixer and get `# shellcheck shell=dash` on their second line, the
-# installer's (busybox) `# shellcheck shell=busybox` (ShellCheck 0.10 or later): #354, PR 4. Both
-# shells have `local`. Not set here: a shell= line would apply to the bash scripts too.
+# Dialect: from each script's shebang, which reads #!/bin/sh as strict POSIX. Target state (#354 PR 4,
+# which also pins ShellCheck 0.10 or later in checks.yml; the runner's apt has 0.9): the dash scripts
+# say `# shellcheck shell=dash` on their second line, the installer's `# shellcheck shell=busybox`,
+# and the frozen dlzmod-emmc-ro and dlzmod-cardcheck get `-s dash` from CI by path instead. Not set
+# here: a shell= line would apply to the bash scripts too.
 
 # follow `. file` to the sourced script, looked up next to the script that sources it
 external-sources=true
