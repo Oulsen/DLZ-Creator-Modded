@@ -343,6 +343,30 @@ fi
 APP=$(sha $R/srv/app.js)
 fi
 
+if case_ "3e: a card on an updater without faderlink's drop-in (#17): the update leaves it out, the next start places it as pinned"; then
+FL=$R/etc/systemd/system/faderlink.service.d/dlzmod.conf
+fl_as_shipped() { cmp -s $FL $REPO/install/sd-system/faderlink.service.d/dlzmod.conf && [ "$(stat -c %a $FL)" = 644 ]; }
+if [ -z "$NEWU" ]; then bad "no updater in the package"
+else
+  grep -vF 'faderlink.service.d:dlzmod.conf) return 0' <<< "$NEWU" > $R/usr/local/sbin/dlzmod-update
+  rm -rf $R/etc/systemd/system/faderlink.service.d
+  put $(craft dlzmod-vfrom17 "printf '\n// from an updater before #17\n' >> mod/app-mod/dlzmod.js"); run
+  installed && grep -q "from an updater before #17" $R/srv/app.js && ok "installed by the updater before #17" || bad "the updater before #17 did not install it"
+  [ ! -e $R/etc/systemd/system/faderlink.service.d ] && [ -x $R/usr/local/sbin/dlzmod-faderlink ] \
+    && ok "faderlink's drop-in left out, its script there" || bad "faderlink's drop-in placed by the old updater, or no script"
+  [ "$(cat $R/usr/local/sbin/dlzmod-update)" = "$NEWU" ] && ok "the card's updater is now the package's" \
+    || { bad "the card kept another updater"; printf '%s\n' "$NEWU" > $R/usr/local/sbin/dlzmod-update; chmod 755 $R/usr/local/sbin/dlzmod-update; }
+  n1=$(reports); run   # the next start, no update file
+  fl_as_shipped && said "placed the Bluetooth name drop-ins of: faderlink (#17)" && [ "$(reports)" = "$((n1 + 1))" ] \
+    && ok "the next start placed it (the pinned text, 644), one report" || bad "faderlink's drop-in not placed at the next start"
+  n1=$(reports); run; [ "$(reports)" = "$n1" ] && ok "the start after: nothing to place, no report" || bad "a report with nothing to place"
+  echo "# changed here" >> $FL; run
+  grep -q "changed here" $FL && [ "$(reports)" = "$n1" ] && ok "a changed one left as it is" || bad "a changed faderlink drop-in replaced"
+  cp $REPO/install/sd-system/faderlink.service.d/dlzmod.conf $FL
+fi
+APP=$(sha $R/srv/app.js)
+fi
+
 if case_ "4: damaged package (one byte), then the next start"; then
 cp "$PKG" $U/dlzmod-vbad.tar
 python3 -c "import sys; f=open(sys.argv[1],'r+b'); f.seek(4000); b=f.read(1); f.seek(4000); f.write(bytes([b[0]^1]))" $U/dlzmod-vbad.tar
@@ -747,6 +771,11 @@ fi
 if case_ "57c: the updater's early-start drop-in with another text: refused (#141)"; then
 put $(craft dlzmod-vearlyedit "sed -i '/^After=sysinit.target\$/d' mod/sd-system/dlzmod-update.service.d/dlzmod.conf"); run
 refused dlzmod-vearlyedit "puts something unexpected at /etc/systemd/system/dlzmod-update.service.d/dlzmod.conf"
+fi
+
+if case_ "57d: faderlink's drop-in with another text: refused (#17; dspserver needs faderlink)"; then
+put $(craft dlzmod-vfaderedit "sed -i 's#exec /usr/local/bin/faderlink#exec /bin/true#' mod/sd-system/faderlink.service.d/dlzmod.conf"); run
+refused dlzmod-vfaderedit "puts something unexpected at /etc/systemd/system/faderlink.service.d/dlzmod.conf"
 fi
 
 if case_ "58: a udev rule that makes the eMMC writable again: refused"; then

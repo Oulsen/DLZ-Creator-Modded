@@ -208,6 +208,11 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
     name of N characters fits as a frame of N + 5 bytes ending at the stock end, with n = N + 5 and
     nothing else changed, up to the stock length (16 on the XS, 13 on the full-size; whether the
     module takes more is not known).
+  - The XS frame's last byte (`0xc5e24`, the `5A`) is shared: a pointer in `.data` at `0xf0910`
+    (file `0xd0910`) points at it, a tail-merged one-letter string `Z`. Nothing points into the rest
+    of either frame or at the full-size frame's last byte (each address searched as 4 bytes;
+    `movw`/`movt` pairs not). A frame that ends at the stock end keeps that byte; `dlzmod-btname`
+    refuses a copy where it would change.
   - When it goes out: the hub key handler (`0x395b0`), on `settings.bt.enabled` = 1 (anything else
     is off: command 2), the first time per run (a flag at `0xf0e0a`, cleared again when Bluetooth is turned off): if
     `/root/.bt-name-set-v2` is absent (`access` at `0x39874`), it queues command 3 (the name) and 5,

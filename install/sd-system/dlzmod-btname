@@ -74,6 +74,10 @@ def patched(data, model, name):
     out = bytearray(data)
     out[start:end] = new
     out[sub] = len(new)
+    # the frame's last byte (0x5A) is also a one-letter string "Z" elsewhere in faderlink (a pointer
+    # in .data to it, on the XS): it stays as it was
+    if out[end - 1] != 0x5A or data[end - 1] != 0x5A:
+        raise Refuse("the frame's last byte would change")
     # nothing else differs from stock: only the immediate (before the frame) and the frame's bytes
     if not (sub < start and len(out) == len(data) and out[:sub] == data[:sub]
             and out[sub + 1:start] == data[sub + 1:start] and out[end:] == data[end:]):

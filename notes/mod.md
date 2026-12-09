@@ -33,7 +33,7 @@ hold the mod's own code that the patches call, `install/sd-system/` the units an
 | `dlzmod-update`, `dlzmod-grow-data` drop-ins | `DefaultDependencies=no` with `After=sysinit.target` and the shutdown ordering, so these two no longer wait for `basic.target` (the FPGA load) and Mackie's node processes, ordered after them, start when stock starts them: the mixer view ~7-9 s sooner [device] ([system.md](system.md), "Boot and services") (#141). Brought and placed like the scheduling drop-ins; the updater takes them only with its own text |
 | `90-dlzmod-usb-wifi.rules`, `70-dlzmod-wifi-zerocd.rules` + `dlzmod-zerocd-eject` | USB Wi-Fi stick support (below) |
 | `ssh.service.d/dlzmod.conf` | SSH only when turned on from the screen (below) |
-| `faderlink.service.d/dlzmod.conf` + `dlzmod-faderlink`, `dlzmod-btname` | The Bluetooth name (#17, "Bluetooth Name" below): faderlink starts through `dlzmod-faderlink`, which runs stock's faderlink, or once a copy with the owner's name. The drop-in's own line falls back to stock's faderlink when the script is missing. Delivered like the #140/#141 drop-ins: an update checked by an updater from before v0.8.0 leaves the drop-in out, the new updater places it from its own text (`FADERLINK_CONF`) at the next start without an update file, effective the start after |
+| `faderlink.service.d/dlzmod.conf` + `dlzmod-faderlink`, `dlzmod-btname` | The Bluetooth name (#17, "Bluetooth Name" below): faderlink starts through `dlzmod-faderlink`, which runs stock's faderlink, or once a copy with the owner's name. The drop-in's own line falls back to stock's faderlink when the script is missing or dash cannot read it (`sh -n`: a broken script would fail every start, into faderlink's start limit, and dspserver with it). Delivered like the #140/#141 drop-ins, and pinned like #141's (`shape_ok`: a package's copy only with exactly `FADERLINK_CONF`'s text): an update checked by an updater from before v0.8.0 leaves the drop-in out, the new updater places it from its own text (`FADERLINK_CONF`) at the next start without an update file, effective the start after |
 
 The 8 guards are hash-pinned in the updater: a package that changes one needs a full install.
 
@@ -950,25 +950,32 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   models; only the stock name and the length differ (by `/root/.dlzlite`).
 - **The start** (`dlzmod-faderlink`, dash, from faderlink's drop-in; everything else stays stock's
   unit: real-time 20, nice -20, `Restart=always`, before `basic.target`):
-  1. `/run/dlzmod-faderlink/tried` there (a start earlier in this boot): stock (after step 5).
+  1. `/run/dlzmod-faderlink/tried` there (a start earlier in this boot): the old copy removed, stock
+     (after step 5).
   2. The request there: the marker, then the request removed, both folders synced.
   3. A name and no marker: `tried` written (touch: a failed redirection of `:` would end the shell),
-     then `dlzmod-btname` at normal scheduling (`chrt -o 0`, `nice -n 20`, `timeout 30`); on success
-     status `patched` and `exec` of the copy `/run/dlzmod-faderlink/faderlink` (tmpfs, folder 700);
-     else step 5, status `refused` and stock.
+     the copy's folder `/dev/shm/dlzmod-faderlink` made new (whatever was there removed, a link
+     never followed; `mkdir -m 700`, then a real folder of root's), then `dlzmod-btname` at normal
+     scheduling (`chrt -o 0`, `nice -n 20`, `timeout 10`: faderlink is `Before=basic.target`); on
+     success status `patched` and `exec` of the copy there; else the folder removed, step 5, status
+     `refused` and stock. The copy is in `/dev/shm`, not `/run`: `/run` is `noexec` on the mixer
+     [device], `/dev/shm` is `nosuid,nodev` with exec (a glesgui copy ran from there,
+     [components/glesgui.md](components/glesgui.md)); `tried` and `status` stay in `/run`.
   4. Otherwise step 5 and stock's `exec /usr/local/bin/faderlink`.
-  5. Before any stock: a name and no marker (the owner's name not given yet) puts the marker back
-     (stock then sends nothing; else it would send Mackie's name at the next turn-on and write the
-     marker, and the owner's name would be lost) and the request (the next start tries again), both
-     with `touch`, synced.
+  5. Before any stock: a name and no marker (the owner's name not given yet) puts the request back
+     (the next start tries again) and then the marker (stock then sends nothing; else it would send
+     Mackie's name at the next turn-on and write the marker, and the owner's name would be lost),
+     both with `touch`, synced; a power cut between the two leaves a retry, never a marker without a
+     request.
   So the copy runs at most once per boot: a copy that stops is followed by stock at systemd's
   restart, never a loop into the start limit (dspserver `Requires=` faderlink). With Bluetooth off,
   no name goes out and the marker stays away: the copy runs again at the next start until Bluetooth
   is on once (a second start in that boot is stock with marker and request put back). Then faderlink writes the marker and later starts are stock (two file tests).
 - **The copy** (`dlzmod-btname`, python3, `-I -B`): only from a faderlink of the stock size and hash;
   checks the model's stock frame, end pointer and `sub` at their offsets; writes the new frame so it
-  ends at the stock end and the immediate = N + 5; checks that the copy differs from stock only
-  there; writes `<out>.new` (O_EXCL, no link followed), reads it back, 755, renames. Any doubt: a
+  ends at the stock end and the immediate = N + 5; checks that the frame's last byte is still `5A`
+  (the XS's is also a string `Z`: [components/faderlink.md](components/faderlink.md)) and that the
+  copy differs from stock only there; writes `<out>.new` (O_EXCL, no link followed), reads it back, 755, renames. Any doubt: a
   line in the journal, exit 1, stock runs. `/usr/local/bin/faderlink` is never written.
 - **Accepted**: a rename asked for in the same boot as a copy already ran waits for the next start
   (the one try per boot); a refused name is tried again at each start (the request put back; a
@@ -979,8 +986,11 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   runs; nothing tells a phone to drop its old pairing name.
 - Tests: `tests/btname.sh` (the frame formula against both stock frames, names of 1, 13 and 16
   characters on the XS and 1 and 13 on the full-size against the dump's faderlink, refusals, the start's paths through dash
-  with every `exec` replaced, the marker and request put back before stock), unit tests in both test files, `update-checks.sh` (the updater's
-  `FADERLINK_CONF` is the shipped drop-in, its allowlist takes it).
+  with every `exec` replaced, the marker and request put back before stock, the copy in `/dev/shm`
+  and a link there not followed; WSL cannot show `noexec`), unit tests in both test files,
+  `update-checks.sh` (the updater's `FADERLINK_CONF` is the shipped drop-in, its allowlist takes it,
+  its shape check takes only that text, the drop-in checks the script with `sh -n`), `update.sh` 3e
+  and 57d (placed at the next start after an older updater; another text refused).
 
 ## Remote Control: control from other devices (#45, #48)
 

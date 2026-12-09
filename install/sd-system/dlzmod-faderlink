@@ -3,8 +3,8 @@
 # faderlink.service.d/dlzmod.conf). Normally Mackie's faderlink, as stock. Only when the owner gave
 # the mixer a Bluetooth name (Settings, Bluetooth / Disk: /var/lib/dlzmod/bt-name, written by the
 # server mod) and the module has not had it yet: a copy of faderlink with that name (dlzmod-btname,
-# in /run, RAM) for this one start. faderlink sends the name the first time Bluetooth is on and then
-# writes its marker /root/.bt-name-set-v2, so the next start is stock again.
+# in /dev/shm, RAM: /run is noexec) for this one start. faderlink sends the name the first time
+# Bluetooth is on and then writes its marker /root/.bt-name-set-v2, so the next start is stock again.
 #
 # /var/lib/dlzmod/bt-name-new (a rename or Back to the original name, from the server mod): the marker
 # goes here, before faderlink starts, not when the owner renames: a running faderlink reads the marker
@@ -14,35 +14,45 @@
 # stopped would otherwise run again and again, until systemd gives up on faderlink and dspserver).
 # Stock with the owner's name not given yet (no marker) would send Mackie's name at the next turn-on
 # of Bluetooth and write the marker, and the owner's name would be lost: so before stock runs then,
-# the marker goes back (stock sends nothing) and so does the request (the next start tries again).
+# the request goes back (the next start tries again) and then the marker (stock sends nothing).
 # What happened this start: /run/dlzmod-faderlink/status (patched / refused), read by the server mod;
 # written after the request, so a request newer than it is a rename made after this start.
 STOCK=/usr/local/bin/faderlink
 DIR=/run/dlzmod-faderlink
+SHM=/dev/shm/dlzmod-faderlink
 NAME=/var/lib/dlzmod/bt-name
 ASK=/var/lib/dlzmod/bt-name-new
 MARK=/root/.bt-name-set-v2
 
-# (touch, not a redirection: a failed redirection of a special builtin ends a non-interactive shell)
+# (touch, not a redirection: a failed redirection of a special builtin ends a non-interactive shell;
+# the request first: a power cut between the two leaves a retry, never a marker without a request)
 keep() {
   if [ -f "$NAME" ] && [ ! -e "$MARK" ]; then
-    /usr/bin/touch "$MARK" && /usr/bin/touch "$ASK" && sync /root /var/lib/dlzmod
+    /usr/bin/touch "$ASK" && /usr/bin/touch "$MARK" && sync /root /var/lib/dlzmod
   fi
 }
 
+# the copy's folder: made new each try, root's own and 700; whatever was there (an old copy, a link,
+# anything else) removed first, never followed (rm removes a link, not what it points to)
+shm() {
+  rm -rf "$SHM" && mkdir -m 700 "$SHM" && [ -d "$SHM" ] && [ ! -L "$SHM" ] && [ -O "$SHM" ]
+}
+
 # one try per boot, before anything else (also before a rename asked for meanwhile: that one waits
-# for the next start)
-if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then keep; exec "$STOCK" "$@"; fi
+# for the next start); a copy that ran in this boot is not running any more: its file goes
+if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then rm -rf "$SHM"; keep; exec "$STOCK" "$@"; fi
 if [ -e "$ASK" ]; then
   rm -f "$MARK" && rm -f "$ASK" && sync /root /var/lib/dlzmod
 fi
 if [ -f "$NAME" ] && [ ! -e "$MARK" ] && mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/tried"; then
-  # at normal scheduling (the unit runs faderlink at real-time priority, which this would inherit)
-  if /usr/bin/timeout 30 /usr/bin/chrt -o 0 /usr/bin/nice -n 20 /usr/bin/python3 -I -B \
-       /usr/local/sbin/dlzmod-btname "$DIR/faderlink" && [ -f "$DIR/faderlink" ] && [ -x "$DIR/faderlink" ]; then
+  # at normal scheduling (the unit runs faderlink at real-time priority, which this would inherit);
+  # at most 10 s: faderlink starts before basic.target, and this holds it back
+  if shm && /usr/bin/timeout 10 /usr/bin/chrt -o 0 /usr/bin/nice -n 20 /usr/bin/python3 -I -B \
+       /usr/local/sbin/dlzmod-btname "$SHM/faderlink" && [ -f "$SHM/faderlink" ] && [ -x "$SHM/faderlink" ]; then
     echo patched > "$DIR/status"
-    exec "$DIR/faderlink" "$@"
+    exec "$SHM/faderlink" "$@"
   fi
+  rm -rf "$SHM"
   keep
   echo refused > "$DIR/status"
   exec "$STOCK" "$@"

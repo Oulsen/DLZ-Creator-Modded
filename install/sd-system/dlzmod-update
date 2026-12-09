@@ -434,15 +434,17 @@ Before=shutdown.target
 EARLY_EOF
 )
 # #17: the same way, faderlink's drop-in (the Bluetooth name): faderlink through the mod's script,
-# which starts Mackie's faderlink as stock, or once a copy with the owner's Bluetooth name
+# which starts Mackie's faderlink as stock, or once a copy with the owner's Bluetooth name. An update
+# may bring it only with exactly this text (shape_ok: a wrong ExecStart would stop faderlink, and
+# dspserver with it)
 FADERLINK_UNITS="faderlink"
 FADERLINK_CONF=$(cat << 'FADERLINK_EOF'
 # dlzmod (#17): faderlink through /usr/local/sbin/dlzmod-faderlink, which starts Mackie's faderlink
 # as stock, or once a copy that gives the Bluetooth module the owner's name. Without that script
-# (a card it has not reached yet), stock's faderlink, as before.
+# (a card it has not reached yet) or with one dash cannot read, stock's faderlink, as before.
 [Service]
 ExecStart=
-ExecStart=/bin/sh -c 'if [ -x /usr/local/sbin/dlzmod-faderlink ]; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink'
+ExecStart=/bin/sh -c 'if [ -x /usr/local/sbin/dlzmod-faderlink ] && /bin/sh -n /usr/local/sbin/dlzmod-faderlink; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink'
 FADERLINK_EOF
 )
 # #221: the card's start-up script (boot/boot.scr). U-Boot runs it before any guard, so no package may
@@ -1152,6 +1154,8 @@ shape_ok() {
       # #141: the early-start drop-ins only as this script knows them; no other drop-in may start early
       etc/systemd/system/dlzmod-update.service.d/dlzmod.conf|etc/systemd/system/dlzmod-grow-data.service.d/dlzmod.conf)
         [ "$(cat "$S/$p")" = "$EARLY_CONF" ] ;;
+      # #17: faderlink's drop-in only as this script knows it (dspserver needs faderlink)
+      etc/systemd/system/faderlink.service.d/dlzmod.conf) [ "$(cat "$S/$p")" = "$FADERLINK_CONF" ] ;;
       etc/systemd/system/*.service.d/*) ! grep -qiE '^[[:space:]]*DefaultDependencies[[:space:]]*=[[:space:]]*(no|n|false|f|off|0)' "$S/$p" ;;
       etc/udev/rules.d/60-dlzmod-emmc-ro.rules) return 0 ;;   # a guard: its hash is checked
       etc/udev/rules.d/*) ! grep -qiE 'setrw|force_ro[^=]*=[[:space:]]*"?0' "$S/$p" ;;

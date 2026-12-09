@@ -16,7 +16,7 @@
 #   immediate differ from stock, the frame is the formula's, the end pointer and the code around it
 #   unchanged; 17 on the XS and 14 on the full-size refused
 # - a leftover temp file and a link at the temp path are replaced, never followed
-# - the start with a name: the copy in /run is started, status "patched"
+# - the start with a name: the copy in /dev/shm is started (/run is noexec), status "patched" in /run
 # Usage: bash tests/btname.sh (from anywhere; WSL or Linux: dash, python3)
 set -uo pipefail
 
@@ -55,7 +55,7 @@ is "the longest names: the stock ones" "True 16 13" "$4 $5 $6"
 # a rootfs: rig <dir> [xs|full] [name]: the model marker, the name file; faderlink is put by the case
 rig() {
   local r=$1
-  mkdir -p "$r/usr/local/bin" "$r/var/lib/dlzmod" "$r/root" "$r/run"
+  mkdir -p "$r/usr/local/bin" "$r/var/lib/dlzmod" "$r/root" "$r/run" "$r/dev/shm"
   [ "${2:-xs}" = xs ] && : > "$r/root/.dlzlite"
   [ -z "${3+x}" ] || printf '%s' "$3" > "$r/var/lib/dlzmod/bt-name"
 }
@@ -81,20 +81,26 @@ refused "a link" "$r"
 # naming what it would start; run as the unit runs it (dash)
 start() {
   local r=$1
-  sed -e "s#/usr/local/bin/faderlink#$r/usr/local/bin/faderlink#; s#^DIR=/run/#DIR=$r/run/#" \
+  sed -e "s#/usr/local/bin/faderlink#$r/usr/local/bin/faderlink#; s#^DIR=/run/#DIR=$r/run/#; s#^SHM=/dev/shm/#SHM=$r/dev/shm/#" \
       -e "s#^NAME=/var/lib/dlzmod/#NAME=$r/var/lib/dlzmod/#; s#^ASK=/var/lib/dlzmod/#ASK=$r/var/lib/dlzmod/#" \
       -e "s#^MARK=/root/#MARK=$r/root/#; s#sync /root /var/lib/dlzmod#sync $r/root $r/var/lib/dlzmod#" \
-      -e "s#/usr/local/sbin/dlzmod-btname \"\$DIR/faderlink\"#$FIX \"\$DIR/faderlink\" $r#" \
+      -e "s#/usr/local/sbin/dlzmod-btname \"\$SHM/faderlink\"#$FIX \"\$SHM/faderlink\" $r#" \
       -e 's#exec "\([^"]*\)" "\$@"#echo "START \1"; exit 0#' "$WRAP" > "$r/wrapper"
   grep -v '^[[:space:]]*#' "$r/wrapper" | grep -qw exec && { bad "the test's copy still execs"; return; }
-  # (never this machine's own /root, /var/lib or /run)
-  grep -qE '^(STOCK|DIR|NAME|ASK|MARK)=/(usr|run|var|root)/|sync /root|sbin/dlzmod-btname' "$r/wrapper" \
+  # (never this machine's own /root, /var/lib, /run or /dev/shm)
+  grep -qE '^(STOCK|DIR|SHM|NAME|ASK|MARK)=/(usr|run|var|root|dev)/|sync /root|sbin/dlzmod-btname' "$r/wrapper" \
     && { bad "the test's copy still has a path of the system it runs on"; return; }
   dash "$r/wrapper" > "$T/start" 2>&1
 }
 started() { grep '^START ' "$T/start" | sed 's/^START //'; }
 st() { cat "$1/run/dlzmod-faderlink/status" 2>/dev/null; }
 echo "== the start, without the dump"
+# /run is noexec on the mixer (a copy there could never run; WSL cannot show it): the copy is made
+# and started in /dev/shm, only tried and status stay in /run
+grep -q '^SHM=/dev/shm/dlzmod-faderlink$' "$WRAP" && grep -q 'exec "$SHM/faderlink" "$@"' "$WRAP" \
+  && ! grep -qE 'dlzmod-btname "\$DIR|exec "\$DIR' "$WRAP" \
+  && ok "the copy made and started in /dev/shm, not in /run (noexec)" || bad "the copy's path: not /dev/shm"
+grep -q 'timeout 10 ' "$WRAP" && ok "the patcher at most 10 s" || bad "the patcher's timeout: not 10 s"
 r=$T/s-stock; rig "$r" xs; : > "$r/root/.bt-name-set-v2"
 start "$r"; is "no name: stock" "$r/usr/local/bin/faderlink" "$(started)"
 is "no name: no status, nothing in /run" "" "$(ls "$r/run")"
@@ -139,6 +145,16 @@ r=$T/s-offback; rig "$r" xs; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlz
 start "$r"; is "a second start after Back (no name, no marker): stock" "$r/usr/local/bin/faderlink" "$(started)"
 [ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
   && ok "  nothing put back (stock sends its own name)" || bad "  marker or request written"
+r=$T/s-shmlink; rig "$r" xs Studio; head -c 1000 /dev/zero > "$r/usr/local/bin/faderlink"
+mkdir -p "$r/elsewhere"; echo keep > "$r/elsewhere/faderlink"; ln -s "$r/elsewhere" "$r/dev/shm/dlzmod-faderlink"
+start "$r"; is "a link at the copy's folder (copy refused): stock" "$r/usr/local/bin/faderlink" "$(started)"
+grep -qF "dlzmod-btname: not the faderlink this knows" "$T/start" && ok "  the patcher ran (in a new folder)" || bad "  no try: $(cat "$T/start")"
+is "  the link's target untouched" "keep" "$(cat "$r/elsewhere/faderlink" 2>&1)"
+[ -e "$r/dev/shm/dlzmod-faderlink" ] || [ -L "$r/dev/shm/dlzmod-faderlink" ] \
+  && bad "  something left at the copy's folder" || ok "  nothing left in /dev/shm"
+r=$T/s-shmold; rig "$r" xs Studio; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlzmod-faderlink/tried"
+mkdir -p "$r/dev/shm/dlzmod-faderlink"; : > "$r/dev/shm/dlzmod-faderlink/faderlink"
+start "$r"; [ -e "$r/dev/shm/dlzmod-faderlink" ] && bad "a second start: the old copy left" || ok "a second start: the old copy removed"
 r=$T/s-norun; rig "$r" xs Studio; rmdir "$r/run"; : > "$r/run"
 start "$r"; is "/run not writable: stock" "$r/usr/local/bin/faderlink" "$(started)"
 [ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
@@ -191,20 +207,29 @@ print((bytes([0xA5, l]) + p + bytes([~(l + sum(p)) & 0xFF, 0x5A])).hex())' "$n")
   is "  no temp file" "" "$(ls "$r" | grep -F out.new)"
 
   r=$T/s-real; rig "$r" xs Studio; cp "$DUMP" "$r/usr/local/bin/faderlink"
-  start "$r"; is "the start with a name: the copy in /run" "$r/run/dlzmod-faderlink/faderlink" "$(started)"
-  is "  status patched" "patched" "$(st "$r")"
-  is "  mode of the copy's folder 700" "700" "$(stat -c %a "$r/run/dlzmod-faderlink")"
+  start "$r"; is "the start with a name: the copy in /dev/shm" "$r/dev/shm/dlzmod-faderlink/faderlink" "$(started)"
+  is "  status patched (in /run)" "patched" "$(st "$r")"
+  is "  mode of the copy's folder 700" "700" "$(stat -c %a "$r/dev/shm/dlzmod-faderlink")"
+  # (the XS frame's last byte is also a string "Z" a pointer in .data points at: it stays 5a)
+  is "  the frame's last byte, shared with a string, unchanged" "5a" "$(od -An -tx1 -j $((0xb5e24)) -N1 "$r/dev/shm/dlzmod-faderlink/faderlink" | tr -d ' ')"
+  is "  nothing executable in /run" "" "$(find "$r/run" -type f -perm -u+x)"
   start "$r"; is "  a second start in this boot (faderlink stopped): stock" "$r/usr/local/bin/faderlink" "$(started)"
+  [ -e "$r/dev/shm/dlzmod-faderlink" ] && bad "  the stopped copy left in /dev/shm" || ok "  the stopped copy removed"
   [ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \
     && ok "  marker and request put back (the copy sent nothing: Bluetooth off)" || bad "  marker or request missing"
   rm -r "$r/run/dlzmod-faderlink"   # the next boot
-  start "$r"; is "  the next boot: the copy again" "$r/run/dlzmod-faderlink/faderlink" "$(started)"
+  start "$r"; is "  the next boot: the copy again" "$r/dev/shm/dlzmod-faderlink/faderlink" "$(started)"
+  r=$T/s-reallink; rig "$r" xs Studio; cp "$DUMP" "$r/usr/local/bin/faderlink"
+  mkdir -p "$r/elsewhere"; ln -s "$r/elsewhere" "$r/dev/shm/dlzmod-faderlink"
+  start "$r"; is "a link at the copy's folder: the copy in a new folder" "$r/dev/shm/dlzmod-faderlink/faderlink" "$(started)"
+  [ -d "$r/dev/shm/dlzmod-faderlink" ] && [ ! -L "$r/dev/shm/dlzmod-faderlink" ] && [ -z "$(ls "$r/elsewhere")" ] \
+    && ok "  a real folder, the link's target untouched" || bad "  the link followed"
   [ ! -e "$r/root/.bt-name-set-v2" ] && [ ! -e "$r/var/lib/dlzmod/bt-name-new" ] \
     && ok "  the marker and the request taken away before it" || bad "  marker or request left"
   r=$T/s-full; rig "$r" full "Studio"; cp "$DUMP" "$r/usr/local/bin/faderlink"
-  start "$r"; is "full-size: the copy in /run" "$r/run/dlzmod-faderlink/faderlink" "$(started)"
+  start "$r"; is "full-size: the copy in /dev/shm" "$r/dev/shm/dlzmod-faderlink/faderlink" "$(started)"
   # (cmp -l counts from 1: the XS frame is bytes 0xb5e11..0xb5e25, the full-size one 0xb5e29..0xb5e3a)
-  d=$(cmp -l "$DUMP" "$r/run/dlzmod-faderlink/faderlink" | awk '{print $1}')
+  d=$(cmp -l "$DUMP" "$r/dev/shm/dlzmod-faderlink/faderlink" | awk '{print $1}')
   [ -z "$(awk -v lo=$((0xb5e11)) -v hi=$((0xb5e25)) '$1 >= lo && $1 <= hi' <<< "$d")" ] \
     && [ -n "$(awk -v lo=$((0xb5e29)) -v hi=$((0xb5e3a)) '$1 >= lo && $1 <= hi' <<< "$d")" ] \
     && ok "  the full-size frame changed, the XS frame not" || bad "  the wrong frame changed"

@@ -276,7 +276,7 @@ Implication: keep the mixer on a trusted LAN, and never port-forward it.
 | `/root/.use-gowin-fpga`, `/root/.no-fpga-reflash` | flash-fpga.sh | Latter = skip one FPGA load |
 | `/root/.sethostname`, `/root/.bt-name-set-v2` | faderlink | First-boot markers (the Bluetooth name's: [components/faderlink.md](components/faderlink.md), "Device name"; on the mod card also removed by `dlzmod-faderlink` after a rename, #17) |
 | `/var/lib/dlzmod/bt-name`, `bt-name-new` | server.js (mod) | Mod card only: the owner's Bluetooth name and a rename's request for faderlink's next start (#17, [mod.md](mod.md), "Bluetooth Name") |
-| `/run/dlzmod-faderlink/` | `dlzmod-faderlink` (mod) | Mod card only, tmpfs: this boot's copy of faderlink with the owner's Bluetooth name, `tried`, `status` |
+| `/run/dlzmod-faderlink/`, `/dev/shm/dlzmod-faderlink/` | `dlzmod-faderlink` (mod) | Mod card only, tmpfs: `tried` and `status` in `/run`; this boot's copy of faderlink with the owner's Bluetooth name in `/dev/shm` (`/run` is `noexec` [device]) |
 | `/root/.upgrade{success,fail,failcorrupt}` | upgradedaemon | Update result, read by server.js |
 | `/root/.ndi/ndi-config.v1.json` | dspserver package / NDI_SAVE | NDI settings |
 | `/etc/udev/rules.d/touchscreen.rules` | save-calibration.sh | Touch calibration |
