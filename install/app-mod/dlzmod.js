@@ -1159,6 +1159,78 @@ function DLZMOD_paintSdNote(t, panel) {
     { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
 }
 
+// #17 the Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the
+// name phones see, between the status and the buttons, and Rename... on the left half of the
+// buttons' row (Unpair... keeps the right half). The state is the server's (dlzmod-server.js,
+// DLZMOD_btState: {name, stock, max, pending, last, remote}), asked whenever the page shows; {} until
+// it answers. The name goes to Bluetooth at the next start, once Bluetooth is on.
+function DLZMOD_btNameState() {
+  return DLZMOD_setBtName.s || {};
+}
+
+function DLZMOD_setBtName(s) {
+  DLZMOD_setBtName.s = s && typeof s === "object" ? s : {};
+  const p = DLZMOD_btNameRow.panel;
+  if (p && p.globalVisible()) p.update();
+}
+
+function DLZMOD_btNameAsk() {
+  $NET.cmd("DLZMOD_BT_NAME", {});
+}
+
+// in the panel's constructor; bottom: the buttons' distance from the panel's bottom (Unpair's)
+function DLZMOD_btNameRow(panel, bottom) {
+  DLZMOD_btNameRow.panel = panel;
+  panel.dlzmodRename = new E1Button(panel, {
+    anchors: [30, null, null, bottom], size: [105, 50], text: "Rename...",
+    onPress: () => DLZMOD_askBtName(),
+    getState: function () {
+      const s = DLZMOD_btNameState();
+      this.enabled = !!s.stock && !s.remote;
+    },
+  });
+}
+
+// the row: "Name" where Mackie writes "Enabled", the name on the right, a note under it while the
+// name waits for the next start (or this start's faderlink could not take it), the mod's mark
+function DLZMOD_btNamePaint(t, panel) {
+  const s = DLZMOD_btNameState(), b = panel.dlzmodRename;
+  if (!b) return;
+  const x = (panel.w / 2 | 0) - 111, y = b.geomTop() - 32, font = Font.font(500, "14pt");
+  DLZMOD_stockMark(t, { geomCenterY: () => y });
+  t.drawText("Name", x, y, { color: Color.white, font: font, align: "left", valign: "middle" });
+  t.drawText(s.stock ? s.name || s.stock : "…", panel.w - x, y,
+    { color: "#999999", font: font, align: "right", valign: "middle", max: panel.w - 2 * x - 60 });
+  const [note, color] = DLZMOD_btNameNote(s);
+  if (note) t.drawText(note, panel.w / 2 | 0, y + 19, { color: color, font: Font.font(500, "11pt"), align: "center",
+    valign: "middle", max: panel.w - 8 });
+}
+
+// [text, colour] under the name, or ["", null]
+function DLZMOD_btNameNote(s) {
+  if (s.last === "refused") return ["Not given to Bluetooth at this start", Color.red2];
+  if (s.pending) return [s.name ? "Phones see it from the next start" : "Original name from the next start", DLZMOD_yellow()];
+  return ["", null];
+}
+
+// Rename...: Mackie's keyboard with the name in it, as long as the stock name at most (the frame
+// in faderlink has no room for more); empty = the original name. The server checks it again
+function DLZMOD_askBtName() {
+  const s = DLZMOD_btNameState();
+  if (!s.stock || s.remote) return DLZMOD_btNameAsk();
+  DLZMOD_askPassword("Bluetooth name (empty: the original name)", (v) => {
+    $NET.cmd("DLZMOD_BT_NAME_SET", { name: typeof v === "string" ? v.trim() : "" });
+  }, s.max, s.name || s.stock);
+}
+
+// a rename's answer, in the style of Mackie's popups; the server's state follows
+function DLZMOD_btNameResult(r) {
+  if (!r) return;
+  showMessage(r.text, { title: "Bluetooth Name", textColor: r.ok ? Color.green : Color.red2,
+    font: Font.font(500, "17pt"), textDY: 32 });
+  DLZMOD_btNameAsk();
+}
+
 // The drop-in update's result, once after the start that installed it (or refused it), in the style
 // of Mackie's firmware popups (green / red text, showMessage); OK tells the server it was seen
 // (dlzmod-server.js, DLZMOD_updateNoteSend). n: {ok, version} or {ok: false, report}. After an
@@ -3418,12 +3490,13 @@ function DLZMOD_sshKeepSet(on) {
 }
 
 // Mackie's full-screen keyboard (askInput) for a password; the title says what it is for. Its
-// keyboard takes 36 characters (maxInput, made for names): 64 here, Mackie's limit back after.
-function DLZMOD_askPassword(title, onValue) {
+// keyboard takes 36 characters (maxInput, made for names): 64 here (or longest), Mackie's limit back
+// after. text: what the field starts with (empty for a password)
+function DLZMOD_askPassword(title, onValue, longest = 64, text = "") {
   const pg = app.pageKbd;
   const kbd = pg && pg.kbd;
   const max = kbd ? kbd.maxInput : 0;
-  if (kbd) kbd.maxInput = 64;
+  if (kbd) kbd.maxInput = longest;
   let done = false;
   const hide = pg && pg.onHide;
   const reset = () => {
@@ -3446,7 +3519,7 @@ function DLZMOD_askPassword(title, onValue) {
   setKbdTitle(title);
   // the keyboard calls this before it closes its page (accept: onValue, then close → pageBack); a
   // popup opened right away went with the page [device]: run it once the page is back
-  askInput("", (v) => {
+  askInput(text, (v) => {
     reset();
     setTimeout(() => onValue(v), 0);
   }, reset, reset);

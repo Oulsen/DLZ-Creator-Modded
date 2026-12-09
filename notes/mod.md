@@ -33,6 +33,7 @@ hold the mod's own code that the patches call, `install/sd-system/` the units an
 | `dlzmod-update`, `dlzmod-grow-data` drop-ins | `DefaultDependencies=no` with `After=sysinit.target` and the shutdown ordering, so these two no longer wait for `basic.target` (the FPGA load) and Mackie's node processes, ordered after them, start when stock starts them: the mixer view ~7-9 s sooner [device] ([system.md](system.md), "Boot and services") (#141). Brought and placed like the scheduling drop-ins; the updater takes them only with its own text |
 | `90-dlzmod-usb-wifi.rules`, `70-dlzmod-wifi-zerocd.rules` + `dlzmod-zerocd-eject` | USB Wi-Fi stick support (below) |
 | `ssh.service.d/dlzmod.conf` | SSH only when turned on from the screen (below) |
+| `faderlink.service.d/dlzmod.conf` + `dlzmod-faderlink`, `dlzmod-btname` | The Bluetooth name (#17, "Bluetooth Name" below): faderlink starts through `dlzmod-faderlink`, which runs stock's faderlink, or once a copy with the owner's name. The drop-in's own line falls back to stock's faderlink when the script is missing. Delivered like the #140/#141 drop-ins: an update checked by an updater from before v0.8.0 leaves the drop-in out, the new updater places it from its own text (`FADERLINK_CONF`) at the next start without an update file, effective the start after |
 
 The 8 guards are hash-pinned in the updater: a package that changes one needs a full install.
 
@@ -917,6 +918,60 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   `70-dlzmod-wifi-zerocd.rules` → `dlzmod-zerocd-eject`, started through `systemd-run --no-block`
   because udevd holds the device open during its event and the kernel refuses the eject until then;
   it retries for 10 s [static: no such stick tried yet]. Ethernet works as on stock.
+
+## Bluetooth Name (#17)
+
+The name phones see, on Mackie's own Bluetooth panel (Settings, Bluetooth / Disk) [static + unit
+tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderlink.md](components/faderlink.md),
+"Device name".
+
+- **The panel**: a row "Name" (the mod's yellow mark) between the status and the buttons, with the
+  owner's name or the stock one (`DLZ | Creator XS` with `/root/.dlzlite`, else `DLZ | Creator`);
+  under it "Phones see it from the next start" (or "Original name from the next start") while it
+  waits, "Not given to Bluetooth at this start" in red when this start's faderlink could not take
+  it. **Rename...** takes the left half of the buttons' row, Unpair... the right half (patch.py,
+  "bluetooth name:"). Rename opens Mackie's keyboard with the name in it, at most the stock name's
+  length (16 XS, 13 full-size: faderlink's frame has no room for more); empty = back to the original.
+  The popup says it comes at the next start once Bluetooth is on, and that a phone paired before may
+  show the old name until it pairs again. The panel asks for the state whenever the page shows.
+- **Server** (`dlzmod-server.js`, `DLZMOD_bt*`): `DLZMOD_BT_NAME` answers `DLZMOD_BT_NAME_STATE` to
+  anyone (`{name, stock, max, pending, last, remote}`; another device's Rename stays grey);
+  `DLZMOD_BT_NAME_SET {name}` is in `DLZMOD_SCREEN_ONLY` (not paired devices either). Trimmed,
+  printable ASCII 0x20-0x7E, 1 to max; the stock name = back. Writes, each temp file + fsync + rename
+  + folder fsync: first the request `/var/lib/dlzmod/bt-name-new` (empty), then the name
+  `/var/lib/dlzmod/bt-name` (no newline), or for back the name removed. A power cut in between leaves
+  the old name asked for again, never a new name on the panel that Bluetooth does not get. The
+  marker `/root/.bt-name-set-v2` is never touched here: a running faderlink looks at it at each
+  turn-on of Bluetooth and would send its own name. `/root/.dlzlite` is only read. Same code on both
+  models; only the stock name and the length differ (by `/root/.dlzlite`).
+- **The start** (`dlzmod-faderlink`, dash, from faderlink's drop-in; everything else stays stock's
+  unit: real-time 20, nice -20, `Restart=always`, before `basic.target`):
+  1. `/run/dlzmod-faderlink/tried` there (a start earlier in this boot): stock, nothing else.
+  2. The request there: the marker, then the request removed, both folders synced.
+  3. A name and no marker: `tried` written (touch: a failed redirection of `:` would end the shell),
+     then `dlzmod-btname` at normal scheduling (`chrt -o 0`, `nice -n 20`, `timeout 30`); on success
+     status `patched` and `exec` of the copy `/run/dlzmod-faderlink/faderlink` (tmpfs, folder 700);
+     else status `refused` and stock.
+  4. Otherwise stock's `exec /usr/local/bin/faderlink`.
+  So the copy runs at most once per boot: a copy that stops is followed by stock at systemd's
+  restart, never a loop into the start limit (dspserver `Requires=` faderlink). With Bluetooth off,
+  no name goes out and the marker stays away: the copy runs again at the next start until Bluetooth
+  is on once. Then faderlink writes the marker and later starts are stock (two file tests).
+- **The copy** (`dlzmod-btname`, python3, `-I -B`): only from a faderlink of the stock size and hash;
+  checks the model's stock frame, end pointer and `sub` at their offsets; writes the new frame so it
+  ends at the stock end and the immediate = N + 5; checks that the copy differs from stock only
+  there; writes `<out>.new` (O_EXCL, no link followed), reads it back, 755, renames. Any doubt: a
+  line in the journal, exit 1, stock runs. `/usr/local/bin/faderlink` is never written.
+- **Accepted**: a rename asked for in the same boot as a copy already ran waits for the next start
+  (the one try per boot); a name refused at one start is not tried again with the same name
+  (refusal = another faderlink, which on the card does not change); on a card updated from v0.7.x the
+  drop-in is placed at the first start without an update file, so a rename made before that start
+  comes one start later; after Go Back (#56) to a version without it, the name file stays and stock
+  runs; nothing tells a phone to drop its old pairing name.
+- Tests: `tests/btname.sh` (the frame formula against both stock frames, names of 1, 13 and 16
+  characters on the XS and 1 and 13 on the full-size against the dump's faderlink, refusals, the start's paths through dash
+  with every `exec` replaced), unit tests in both test files, `update-checks.sh` (the updater's
+  `FADERLINK_CONF` is the shipped drop-in, its allowlist takes it).
 
 ## Remote Control: control from other devices (#45, #48)
 

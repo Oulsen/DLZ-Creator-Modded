@@ -442,13 +442,13 @@ function DLZMOD_isLocal(address) {
 // - loading samples from a path, formatting the USB stick, a factory reset and restarting the screen
 //   (RESTART_GUI: a few in a row run evolve-app into systemd's start limit, the screen stays dark
 //   until a power cycle): only from the mixer's own screen
-// - installing a mod update (#65), going back (#56) or deleting the installer's backup (#57): only
-//   from the mixer's own screen, always (also not paired devices)
+// - installing a mod update (#65), going back (#56), deleting the installer's backup (#57) or a new
+//   Bluetooth name (#17): only from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
   "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE"];
+  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];
@@ -3331,6 +3331,111 @@ async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
   const mdns = await run("/bin/systemctl", ["try-restart", "avahi-daemon"]);
   if (!mdns.ok) return result(true, said("\nOther devices may see it only after a restart." + paired));
   result(true, said("\nThe router may show it after the next reconnect." + paired));
+}
+
+// Bluetooth Name (#17): the name phones see, set on Mackie's Bluetooth panel. Stock's faderlink gives
+// the Bluetooth module its name once (a fixed one per model: "DLZ | Creator XS" with /root/.dlzlite,
+// else "DLZ | Creator"), the first time Bluetooth is on, then writes /root/.bt-name-set-v2; the
+// module keeps it. The owner's name goes to /var/lib/dlzmod/bt-name; bt-name-new asks the card's
+// faderlink start (sd-system/dlzmod-faderlink) to take the marker away and start once a copy of
+// faderlink with that name (sd-system/dlzmod-btname), so the name changes at the next start. The
+// marker is never removed here: a running faderlink reads it each time Bluetooth is turned on and
+// would send its own name. /root/.dlzlite is only read. At most as long as the stock name (16
+// characters on the XS, 13 on the full-size: the frame in faderlink has no room for more).
+function DLZMOD_btPaths(o = {}) {
+  return {
+    name: o.btName || "/var/lib/dlzmod/bt-name",
+    ask: o.btAsk || "/var/lib/dlzmod/bt-name-new",
+    marker: o.btMarker || "/root/.bt-name-set-v2",
+    lite: o.liteFile || "/root/.dlzlite",
+    status: o.btStatus || "/run/dlzmod-faderlink/status",
+  };
+}
+
+function DLZMOD_btStock(p = DLZMOD_btPaths()) {
+  return require("fs").existsSync(p.lite) ? "DLZ | Creator XS" : "DLZ | Creator";
+}
+
+// printable ASCII (the module's own character set is unknown: nothing it might not show), no space
+// at either end, 1 to max characters
+function DLZMOD_btValid(n, max) {
+  return typeof n === "string" && n.length >= 1 && n.length <= max && /^[\x20-\x7e]+$/.test(n) && n.trim() === n;
+}
+
+// the owner's name on the card, "" without one (or one this would not have written)
+function DLZMOD_btSaved(p = DLZMOD_btPaths()) {
+  let n = "";
+  try {
+    n = require("fs").readFileSync(p.name, "latin1").replace(/\n$/, "");
+  } catch (e) {}
+  return DLZMOD_btValid(n, DLZMOD_btStock(p).length) ? n : "";
+}
+
+// the panel's state: name ("" = the stock name), stock, max, pending (the name the panel shows goes
+// to Bluetooth at the next start), last (this start's faderlink: "patched", "refused" or ""), remote
+function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
+  const fs = require("fs");
+  const stock = DLZMOD_btStock(p), name = DLZMOD_btSaved(p);
+  let last = "";
+  try {
+    last = fs.readFileSync(p.status, "utf8").trim();
+  } catch (e) {}
+  return { name: name, stock: stock, max: stock.length,
+    pending: fs.existsSync(p.ask) || (name !== "" && !fs.existsSync(p.marker)),
+    last: last === "patched" || last === "refused" ? last : "", remote: !local };
+}
+
+// the panel asks (DLZMOD_BT_NAME): to anyone (the name is what every phone nearby sees anyway); the
+// answer goes to the sender only
+function DLZMOD_btName(args, send, p = DLZMOD_btPaths()) {
+  try {
+    send({ cmd: "DLZMOD_BT_NAME_STATE", id: 0, data: DLZMOD_btState(p, !!(send && send.dlzmodLocal === true)) });
+  } catch (e) {
+    console.error("dlzmod: Bluetooth name state:", e.message);
+  }
+}
+
+// Rename (DLZMOD_BT_NAME_SET {name}, in DLZMOD_SCREEN_ONLY): from the mixer's own screen only. Empty
+// (or the stock name) = back to the stock name. The request file is written first, then the name (or
+// the name removed): a power cut in between leaves the old name asked for again, never a new name
+// on the panel that Bluetooth never gets
+function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
+  const fs = require("fs"), path = require("path");
+  const result = (ok, text) => {
+    try {
+      send({ cmd: "DLZMOD_BT_NAME_RESULT", id: 0, data: { ok: ok, text: text } });
+    } catch (e) {}
+  };
+  const local = !!(send && send.dlzmodLocal === true);
+  if (!local) return result(false, "The Bluetooth name can only be changed\non the mixer's own screen.");
+  const typed = (args || {}).name;
+  if (typeof typed !== "string") return result(false, "Not a usable name.");
+  const stock = DLZMOD_btStock(p), max = stock.length, n = typed.trim();
+  const later = "\nPhones show it from the next start of the mixer,\nonce Bluetooth is on. A phone paired before\nmay show the old name until it pairs again.";
+  const back = n === "" || n === stock;
+  if (!back && !/^[\x20-\x7e]+$/.test(n)) return result(false, "Not a usable name.\nUse letters, digits, spaces and symbols,\nwithout accents.");
+  if (!back && n.length > max) return result(false, "At most " + max + " characters\n(as long as the original name).");
+  const saved = DLZMOD_btSaved(p);
+  const askOpen = fs.existsSync(p.ask), sent = fs.existsSync(p.marker);
+  if (back && saved === "" && !askOpen && sent) return result(true, "Bluetooth already has its original name:\n" + stock);
+  if (!back && saved === n) {
+    return result(true, askOpen || !sent ? "That name is already set:\n" + n + later : "That is the name it already has:\n" + n);
+  }
+  try {
+    const dir = path.dirname(p.ask);
+    const made = !fs.existsSync(dir);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    if (made) DLZMOD_syncDir(path.dirname(dir));
+    DLZMOD_writeDurable(p.ask, "", 0o644);
+    if (back) {
+      if (DLZMOD_unlinkQuiet(p.name)) DLZMOD_syncDir(path.dirname(p.name));
+    } else DLZMOD_writeDurable(p.name, n, 0o644);
+  } catch (e) {
+    console.error("dlzmod: Bluetooth name:", e.message);
+    return result(false, "Could not save the name.\nTry again.");
+  }
+  console.log("dlzmod: Bluetooth name " + (back ? "back to the original" : "set") + " on the screen, from the next start");
+  result(true, (back ? "Back to the original name:\n" + stock : "New Bluetooth name:\n" + n) + later);
 }
 
 async function DLZMOD_wifiForgetQuiet(ssid, run, dir) {

@@ -373,7 +373,9 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   `usr/local/sbin/dlzmod-*`, `etc/udev/rules.d/*dlzmod*.rules`, `etc/systemd/system/dlzmod-*.service`,
   `ssh.socket`, the `dlzmod.conf` drop-ins of flash-gd32, flash-fpga, upgradedaemon, upgraderun,
   dspserver and ssh, and since v0.3.0 those of glesgui, evolve-node and evolve-app (#140) and of
-  dlzmod-update and dlzmod-grow-data (#141), and of weston-mackie (#96, since v0.5.0),
+  dlzmod-update and dlzmod-grow-data (#141), of weston-mackie (#96, since v0.5.0), and of faderlink
+  (#17, since v0.8.0: an update checked by an older updater leaves it out, the new one places it from
+  its own text, `FADERLINK_CONF`, at the next start without an update file),
   `dlzmod-*.service` links in `multi-user.target.wants`, and only
   `dlzmod-emmc-ro.service` in `sysinit.target.wants`. Not `boot/boot.scr` (below). Also refused: names
   with a space, newline, quote or glob character; special files; wrongly shaped links; units with

@@ -65,6 +65,13 @@ journalctl -b -u dspserver | grep -i i2c    # Q6: does it look for the i2c scrip
     Software and chip both say sink only, no connect-out to speakers or headsets. If it ever
     matters: list the module's commands by disassembling faderlink's BT message builder.
 26. How does dspserver name the parts of a recording split at 2 GB?
+37. Bluetooth name (#17, `components/faderlink.md`, "Device name"): where does the module keep the
+    name (its own flash?) and how often may it be written; does it take a name longer than Mackie's
+    (the mod allows at most the stock length: 16 XS, 13 full-size); which characters does it show
+    (the mod allows printable ASCII); what do commands 5, 8, 11 and 13 do? [guess for all]. Also on
+    the mixer: `findmnt /run` (the copy of faderlink runs from there; systemd mounts it without
+    `noexec`, fstab has no line for it [static]), the journal's `dlzmod-btname` line and the phone's
+    list after the start that follows a rename, and how soon a paired phone shows the new name.
 
 ## Misc
 

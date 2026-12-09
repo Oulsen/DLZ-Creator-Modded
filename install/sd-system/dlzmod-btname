@@ -1,0 +1,131 @@
+#!/usr/bin/python3
+# DLZ Creator Modded (#17): the mixer's Bluetooth name. Mackie's faderlink (/usr/local/bin/faderlink)
+# gives the Bluetooth module its name once, as one fixed frame in the program (the XS's and the
+# full-size's, picked by /root/.dlzlite), and then writes /root/.bt-name-set-v2; the module keeps the
+# name. This makes a copy of faderlink whose frame for this model carries the owner's name
+# (/var/lib/dlzmod/bt-name, set on Mackie's Bluetooth panel), for dlzmod-faderlink to start once.
+# Only from the faderlink with the stock hash (build 1731, XS and full-size), only the frame and the
+# one instruction that gives its length change, and the copy is checked to differ from stock in
+# nothing else. The card's faderlink itself is never written.
+#
+# dlzmod-btname <out> [<rootfs>]   (rootfs "" or none: the running system). Writes <out> (next to
+# it, then renamed) and exits 0; anything it does not know: says why, exits 1, writes nothing.
+#
+# The frame [static, notes/components/faderlink.md, "Bluetooth module"]: A5, length, '#' + name,
+# checksum, 5A; length = the payload's + 2, checksum = the low byte of ~(length + sum of the payload).
+# The code takes it as the bytes [end - n, end) of .rodata: n is the immediate of one `sub` (its
+# low byte), end a literal. A shorter name keeps end, so only the frame's bytes and n change.
+import hashlib, os, sys
+
+ROOT = sys.argv[2] if len(sys.argv) > 2 else ""
+STOCK_PATH = ROOT + "/usr/local/bin/faderlink"
+NAME_FILE = ROOT + "/var/lib/dlzmod/bt-name"
+LITE = ROOT + "/root/.dlzlite"
+SIZE = 856220
+STOCK = "8cdf299e8af19cbd92034e49ad5b0e3cd242532eea20e607668ebb094ac43f9b"
+# file offsets (vaddr - 0x10000 for .text and .rodata): the frame's end, the literal that holds the
+# end's address, the `sub r1, r2, #n` that gives the frame's start; the stock name is also the
+# longest one (the user's choice: no name longer than Mackie's own)
+MODELS = {
+    "XS": {"name": "DLZ | Creator XS", "end": 0xb5e25, "lit": 0x2a704, "sub": 0x2a490},
+    "full-size": {"name": "DLZ | Creator", "end": 0xb5e3a, "lit": 0x2a72c, "sub": 0x2a688},
+}
+SUB = bytes.fromhex("1042e2")   # sub r1, r2, #imm8 without its immediate byte (little-endian)
+
+
+def say(text):
+    print("dlzmod-btname: " + text)
+
+
+def frame(name):
+    payload = b"#" + name
+    n = len(payload) + 2
+    return bytes([0xA5, n]) + payload + bytes([~(n + sum(payload)) & 0xFF, 0x5A])
+
+
+def ok_name(raw, longest):
+    """The name as bytes, or None: printable ASCII, no space at either end, 1 to longest characters
+    (one newline at the end allowed: a file written with echo)."""
+    if raw.endswith(b"\n"):
+        raw = raw[:-1]
+    if not 1 <= len(raw) <= longest or any(c < 0x20 or c > 0x7E for c in raw) or raw != raw.strip(b" "):
+        return None
+    return raw
+
+
+class Refuse(Exception):
+    pass
+
+
+def patched(data, model, name):
+    m = MODELS[model]
+    old = frame(m["name"].encode())
+    end, lit, sub = m["end"], m["lit"], m["sub"]
+    if data[end - len(old):end] != old:
+        raise Refuse("the " + model + " frame is not where it should be")
+    if data[lit:lit + 4] != (end + 0x10000).to_bytes(4, "little"):
+        raise Refuse("the frame's end pointer is not the stock one")
+    if data[sub:sub + 4] != bytes([len(old)]) + SUB:
+        raise Refuse("the frame's length is not given where it should be")
+    new = frame(name)
+    if len(new) > len(old):
+        raise Refuse("the name is longer than the stock one")
+    start = end - len(new)
+    out = bytearray(data)
+    out[start:end] = new
+    out[sub] = len(new)
+    # nothing else differs from stock: only the immediate (before the frame) and the frame's bytes
+    if not (sub < start and len(out) == len(data) and out[:sub] == data[:sub]
+            and out[sub + 1:start] == data[sub + 1:start] and out[end:] == data[end:]):
+        raise Refuse("the copy differs from stock outside the name")
+    return bytes(out)
+
+
+def main():
+    if len(sys.argv) < 2 or not sys.argv[1]:
+        say("usage: dlzmod-btname <out> [<rootfs>]")
+        return 1
+    out = sys.argv[1]
+    try:
+        model = "XS" if os.path.lexists(LITE) else "full-size"
+        longest = len(MODELS[model]["name"])
+        with open(NAME_FILE, "rb") as f:
+            name = ok_name(f.read(256), longest)
+        if name is None:
+            raise Refuse("the name in " + NAME_FILE + " is not a usable " + model + " name (1 to "
+                         + str(longest) + " plain characters)")
+        st = os.stat(STOCK_PATH)
+        if os.path.islink(STOCK_PATH) or not os.path.isfile(STOCK_PATH) or st.st_size != SIZE:
+            raise Refuse("not the faderlink this knows (size)")
+        with open(STOCK_PATH, "rb") as f:
+            data = f.read(SIZE + 1)
+        if len(data) != SIZE or hashlib.sha256(data).hexdigest() != STOCK:
+            raise Refuse("not the faderlink this knows (hash)")
+        new = patched(data, model, name)
+        tmp = out + ".new"
+        try:
+            os.unlink(tmp)   # a leftover; a link there is removed, never followed
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o700)
+        with os.fdopen(fd, "wb") as f:
+            f.write(new)
+            f.flush()
+            os.fsync(f.fileno())
+        with open(tmp, "rb") as f:
+            if f.read(SIZE + 1) != new:
+                raise Refuse("the copy did not read back as written")
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, out)
+    except Refuse as e:
+        say(str(e) + "; faderlink starts as stock")
+        return 1
+    except OSError as e:
+        say("could not make the copy (" + str(e) + "); faderlink starts as stock")
+        return 1
+    say("the " + model + " Bluetooth name is \"" + name.decode() + "\" for this start")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

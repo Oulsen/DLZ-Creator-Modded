@@ -4,6 +4,7 @@
 
 - (DLZ FEATURE) See the mixer's knob levels on every page when controlling it from a phone or laptop, like on the mixer's own screen
 - (DLZ FEATURE) Move every fader from a phone or laptop, also of the channels that have a fader or knob on the mixer
+- (DLZ FEATURE) Rename the mixer for network and Bluetooth
 - (DLZ BUG) Controlling the mixer from a phone does not work: touch does nothing and the screen does not fit
 - (MOD FEATURE) See and delete the internal-memory backup from the screen
 - (MOD BUG) After the mixer's software restarts on its own, an update sent from a phone is never asked about on the mixer's screen

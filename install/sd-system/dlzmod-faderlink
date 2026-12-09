@@ -1,0 +1,38 @@
+#!/bin/sh
+# DLZ Creator Modded (#17): how faderlink.service starts faderlink on the card (its drop-in,
+# faderlink.service.d/dlzmod.conf). Normally Mackie's faderlink, as stock. Only when the owner gave
+# the mixer a Bluetooth name (Settings, Bluetooth / Disk: /var/lib/dlzmod/bt-name, written by the
+# server mod) and the module has not had it yet: a copy of faderlink with that name (dlzmod-btname,
+# in /run, RAM) for this one start. faderlink sends the name the first time Bluetooth is on and then
+# writes its marker /root/.bt-name-set-v2, so the next start is stock again.
+#
+# /var/lib/dlzmod/bt-name-new (a rename or Back to the original name, from the server mod): the marker
+# goes here, before faderlink starts, not when the owner renames: a running faderlink reads the marker
+# each time Bluetooth is turned on, and would send its own name.
+#
+# Any doubt is stock: no copy, a copy refused, or a second start in the same boot (a copy that
+# stopped would otherwise run again and again, until systemd gives up on faderlink and dspserver).
+# What happened this start: /run/dlzmod-faderlink/status (patched / refused), read by the server mod.
+STOCK=/usr/local/bin/faderlink
+DIR=/run/dlzmod-faderlink
+NAME=/var/lib/dlzmod/bt-name
+ASK=/var/lib/dlzmod/bt-name-new
+MARK=/root/.bt-name-set-v2
+
+# one try per boot, before anything else (also before a rename asked for meanwhile: that one waits
+# for the next start)
+if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then exec "$STOCK" "$@"; fi
+if [ -e "$ASK" ]; then
+  rm -f "$MARK" && rm -f "$ASK" && sync /root /var/lib/dlzmod
+fi
+# (touch, not a redirection: a failed redirection of a special builtin ends a non-interactive shell)
+if [ -f "$NAME" ] && [ ! -e "$MARK" ] && mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/tried"; then
+  # at normal scheduling (the unit runs faderlink at real-time priority, which this would inherit)
+  if /usr/bin/timeout 30 /usr/bin/chrt -o 0 /usr/bin/nice -n 20 /usr/bin/python3 -I -B \
+       /usr/local/sbin/dlzmod-btname "$DIR/faderlink" && [ -f "$DIR/faderlink" ] && [ -x "$DIR/faderlink" ]; then
+    echo patched > "$DIR/status"
+    exec "$DIR/faderlink" "$@"
+  fi
+  echo refused > "$DIR/status"
+fi
+exec "$STOCK" "$@"

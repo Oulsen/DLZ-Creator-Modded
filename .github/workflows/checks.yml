@@ -60,6 +60,9 @@ jobs:
       - name: Touch fix for glesgui (without the dump)
         run: bash tests/glesgui.sh
 
+      - name: Bluetooth name (without the dump)
+        run: bash tests/btname.sh
+
       - name: Report of each start
         run: bash tests/bootreport.sh
 

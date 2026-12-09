@@ -73,6 +73,18 @@ install_sd_system() {
   else
     echo "Weston drop-in: this card's updater does not allow it yet, it comes with the next update"
   fi
+  # #17: faderlink through dlzmod-faderlink (the Bluetooth name); left out, like the drop-ins above,
+  # when the card's updater does not allow it yet (the ones from before v0.8.0): the new copy places
+  # it at the next start (FADERLINK_CONF). Its scripts come first, so the drop-in never points at a
+  # missing one (it starts stock's faderlink then anyway)
+  put_file 755 "$s/dlzmod-btname" "$MNT/usr/local/sbin/dlzmod-btname"
+  put_file 755 "$s/dlzmod-faderlink" "$MNT/usr/local/sbin/dlzmod-faderlink"
+  sync
+  if [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'faderlink.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update"; then
+    put_file 644 "$s/faderlink.service.d/dlzmod.conf" "$MNT/etc/systemd/system/faderlink.service.d/dlzmod.conf"
+  else
+    echo "faderlink drop-in (Bluetooth name): this card's updater does not know it yet, its new copy places it at the next start"
+  fi
   # dspserver waits for server.js before starting (dlzmod-wait-hub, its drop-in above)
   for f in dlzmod-grow-data dlzmod-bootlog dlzmod-bootreport dlzmod-clock dlzmod-wait-hub dlzmod-netlog dlzmod-glesgui dlzmod-pinlog dlzmod-diagsnap; do
     put_file 755 "$s/$f" "$MNT/usr/local/sbin/$f"

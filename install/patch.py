@@ -467,6 +467,31 @@ APP_PATCHES = [
         'onPress:()=>{let t=Data.get("sd");!1&&t!==E_SD_STATUS.REMOVED&&new PopupConfirm',
     ),
     (
+        # #17: the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
+        # which gives it half its width (DLZMOD_btNameRow); the name between the status and the
+        # buttons (DLZMOD_btNamePaint); asked for whenever the page shows (DLZMOD_btNameAsk)
+        "bluetooth name: Unpair on the right half",
+        'this.unpair=new E1Button(this,{anchors:[0,null,null,i,!0,!1],text:lang.UNPAIR+"...",size:[230,50],',
+        'this.unpair=new E1Button(this,{anchors:[null,null,30,i],text:lang.UNPAIR+"...",size:[105,50],',
+    ),
+    (
+        "bluetooth name: the Rename button",
+        'this.regKey("settings.bt.enabled"),this.regKey("btStatus")},paint:function(t){PAINT_WINDOW_BG.call(this,t);',
+        'this.regKey("settings.bt.enabled"),this.regKey("btStatus"),DLZMOD_btNameRow(this,i)},'
+        'paint:function(t){PAINT_WINDOW_BG.call(this,t);',
+    ),
+    (
+        "bluetooth name: the name on the panel",
+        't.drawText(r,i,a-20+64+8,{max:this.w-4,font:Font.font(500,"16pt"),align:"center"})}}),this.sd=new Widget',
+        't.drawText(r,i,a-20+64+8,{max:this.w-4,font:Font.font(500,"16pt"),align:"center"}),DLZMOD_btNamePaint(t,this)}}),'
+        'this.sd=new Widget',
+    ),
+    (
+        "bluetooth name: the state when the page shows",
+        "case 1:this.bt.show(),this.sd.show(),this.usb.show();break;",
+        "case 1:this.bt.show(),this.sd.show(),this.usb.show(),DLZMOD_btNameAsk();break;",
+    ),
+    (
         "settings: hide Format SD Card",
         "text:lang.FORMAT_SD_CARD,size:[230,50]",
         "text:lang.FORMAT_SD_CARD,visible:!1,size:[230,50]",
@@ -692,6 +717,9 @@ APP_PATCHES = [
         # #57: the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
+        # #17: the Bluetooth name's state, and a rename's answer
+        '$NET.addCallback("DLZMOD_BT_NAME_STATE",(t=>DLZMOD_setBtName(t))),'
+        '$NET.addCallback("DLZMOD_BT_NAME_RESULT",(t=>DLZMOD_btNameResult(t))),'
         # the card is not in the mixer it was made for (sd-system/dlzmod-cardcheck): every start
         '$NET.addCallback("DLZMOD_CARD_NOTE",(t=>DLZMOD_showCardNote(t))),'
         # Network panel on the Mod page: status, Wi-Fi scan list, outcome of a change
@@ -1212,7 +1240,7 @@ SERVER_PATCHES = [
         """Ce("{ ip addr show eth0; ip addr show wlan0; } 2>/dev/null | grep -Pom 1 '[0-9.]{7,15}/'")""",
     ),
     (
-        "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); Network panel (DLZMOD_NET)",
+        "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); Network panel (DLZMOD_NET); Bluetooth name (DLZMOD_BT_NAME)",
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
         "DLZMOD_UPDATE_NOTE_OK(){DLZMOD_updateNoteSeen()},"
         # #65: Install for the update waiting on the card, from the mixer's own screen only (i = its send)
@@ -1226,6 +1254,10 @@ SERVER_PATCHES = [
         # Network panel (Wi-Fi, SSH): answers go to this screen only (i = its send); not awaited,
         # so a 45 s Wi-Fi connect does not hold up the screen's other commands
         "DLZMOD_NET(e,t,a,i){DLZMOD_net(e,i)},"
+        # #17: the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
+        # mixer's own screen only, DLZMOD_SCREEN_ONLY); answers to the sender only (i)
+        "DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)},"
+        "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)},"
         # Time tab (#9): the time zone; answers to the sender only (i), changes from the screen and
         # paired devices (DLZMOD_time)
         "DLZMOD_TIME(e,t,a,i){DLZMOD_time(e,i)},"

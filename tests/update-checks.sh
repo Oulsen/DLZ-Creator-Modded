@@ -134,6 +134,14 @@ for u in dlzmod-update dlzmod-grow-data; do
     && ok "EARLY_CONF matches sd-system/$u.service.d/dlzmod.conf" || bad "EARLY_CONF differs from sd-system/$u.service.d/dlzmod.conf"
   grep -qF "$u.service.d:dlzmod.conf" "$NEW" && ok "allowlist takes $u.service.d/dlzmod.conf" || bad "allowlist lacks $u.service.d/dlzmod.conf"
 done
+# the same for faderlink's drop-in (#17, the Bluetooth name), which has no DefaultDependencies line
+# (the gate refuses a drop-in that sets it to no)
+fl=$(sed -n "/^FADERLINK_CONF=\$(cat << 'FADERLINK_EOF'$/,/^FADERLINK_EOF$/p" "$NEW" | sed '1d;$d')
+[ -n "$fl" ] && [ "$fl" = "$(cat install/sd-system/faderlink.service.d/dlzmod.conf)" ] \
+  && ok "FADERLINK_CONF matches sd-system/faderlink.service.d/dlzmod.conf" || bad "FADERLINK_CONF differs from sd-system/faderlink.service.d/dlzmod.conf"
+grep -qF "faderlink.service.d:dlzmod.conf" <<< "$(sed -n '/^allowed() {/,/^}/p' "$NEW")" \
+  && ok "allowlist takes faderlink.service.d/dlzmod.conf" || bad "allowlist lacks faderlink.service.d/dlzmod.conf"
+! grep -qi "DefaultDependencies" <<< "$fl" && ok "faderlink's drop-in keeps its unit's dependencies" || bad "faderlink's drop-in touches DefaultDependencies"
 # its copy of the card's start-up script (#221): the text that ships (none yet), its image's sum, and
 # the check itself catches each kind of mismatch (on copies)
 out=$(bash install/release/bootscr-check.sh "$NEW" install/sd-system/boot.cmd) && ok "start-up script: ${out#ok }" || bad "start-up script: $out"
