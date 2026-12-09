@@ -131,7 +131,10 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    keeps the one from before the first try).
 5. **Stage and sandbox** (below): the package's own steps run on a copy, as an unused uid, and the updater
    compares the result with its allowlist before the card is touched. The patch anchors are checked
-   there too (`patch.py --check`, never as root).
+   there too (`patch.py --check`, never as root), and after the patches the four changed bundles
+   (`app.js`, `server.js`, both audio graphs) must still load (`node --check`, the card's own node,
+   #346) [static, PC rehearsal case 85]. The installer runs the same check after `apply_patches`
+   (`card-core.sh` `check_bundles`, only from a package: a PC build leaves it to `tests/patches.sh`).
 6. **Place**: the guards first (flushed), then the rest, the updater's own new copy and unit last,
    each file atomically and only when it differs. Then the installed updater's own checks: the guards'
    exact content, nothing else in the guard drop-in folders, the enable links, the stock units they
@@ -162,6 +165,37 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    (nothing placed behind it) is cleared by those put-backs; a start of that same file goes on by it
    with a fresh snapshot [static, PC
    rehearsal: `tests/update.sh` cases 13, 17, 19, 34-35, 62, 64-74].
+
+**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82-85, `tests/update-checks.sh`]:
+- **A finished install, then a power cut.** The success path writes, while the progress marker
+  still stands and each flushed with its folder: Go Back's `revertable` and `confirm`, then
+  `finished` (the file's record), then the marker and try count go, then the tar and `.sig`. A
+  start that finds `finished` for the file in the folder, without a new Install for it, only deletes
+  the file (no question, no report, no new try); a marker whose record is `finished` is cleared
+  without a put-back (the try had finished; before #346 it was put back, or counted as a 4th try).
+  `finished` goes at the next start without a file, or when another file is there. A new Install
+  for the same file installs it again. Before: a cut between the marker and the deletion asked the
+  same question again, and a cut before Go Back's notes lost Go Back for that update.
+- **Not the package's fault.** A sandbox step stopped by a signal (exit above 128: the out-of-memory
+  killer gives 137) and a lack of room (under 1 MiB free in `/tmp`, or "No space left on device" in
+  the steps' output, or an unpack that failed with no room) are `later`, not `failed`.
+- **A `later` that keeps coming back** is counted per file in `laters` ("<record> <n>"; a damaged
+  count starts at 1, another file's record starts its own). The 3rd for the same file in a row is a
+  failure with its reason and "the same at 3 starts", so the screen shows it and the file is not
+  tried again (`LATER_MAX`). A `later` before the file's record is known (no eMMC seen, more than one
+  file) is not counted. Success and a failure clear the count.
+- **Refusals told apart.** `patch.py` exits 65 (`ANCHOR_MISS`) when an anchor is not there as often
+  as its patch says: "does not fit this firmware" (sandbox exit 213). Any other `--check` failure is
+  "its patches could not be checked" (214); a bundle that does not load is 215. Updaters before
+  #346 map every `--check` failure to "does not fit this firmware", which still holds for 65.
+- **The put-back counts each removal**: a file the update added that cannot be removed (an immutable
+  file, a read-only folder) is `RESTORE INCOMPLETE` and the marker stays, as for a file that cannot be
+  put back (before, the removal loop ran in a pipeline and its failure was lost).
+- **Write order of the state files** (`put_state`): a temp file, synced, renamed, then the folder
+  synced (`sync -f`), so a cut leaves the old line or the new one. New in #346: `finished`, `laters`.
+- From an older updater: the package that brings #346 is installed by the old updater (no `node
+  --check` yet, its state files untouched); the new updater runs from the next start. An older
+  updater (a dev card going back) ignores `finished` and `laters`.
 
 Not covered by the drop-in (installer only): boot visuals, the installer itself, the card layout,
 the guards, the updater's own gates and allowlist, the trusted keys. Such a version is a **full
@@ -363,7 +397,10 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   uid/gid **65533**, which no account on the card has (not nobody, uid 65534: a process running as
   nobody could reach the stage through `/proc/<pid>/root`, where the same uid is enough for a
   freshly started program [static]; no file on the card belongs to 65533 or 65534 [static, dump]),
-  no capabilities, `--no-new-privs`, `env -i`.
+  no capabilities, `--no-new-privs`, `env -i`. Only `stage/` and `tmp/` in `/run/sb` belong to 65533;
+  `/run/sb` itself stays root's, because root writes its lists there after the steps (`after`,
+  `place-*`): a link the steps left there would have taken root's write elsewhere (#346) [static, PC
+  rehearsal case 83].
 - **User namespaces off** (`/proc/sys/user/max_user_namespaces` = 0) while it runs, restored right
   after and at the end. Without that, a capability-less process can make a user namespace, regain
   capabilities in it, mount a fresh sysfs and write `/sys/kernel/uevent_helper`, GPIO or sysrq (the
@@ -608,8 +645,9 @@ internal storage.
   new spare until a full install with new keys; an installer image from before the leak still
   trusts the leaked key; a card that does not take the withdrawal update keeps trusting it (whoever
   holds the key can reach it first, and can then replace the updater); the withdrawal package is
-  stopped like any other by a second update file in the folder, or by a failed unpack (no room in
-  `/tmp`: refused for good, so a new file is needed); nothing checks that `install/keys/withdrawn`
+  stopped like any other by a second update file in the folder (a failed unpack for lack of room
+  in `/tmp` is a `later` since #346: refused for good only at the 3rd start in a row);
+  nothing checks that `install/keys/withdrawn`
   never shrinks. Cards from v0.2.0 and older trust their keys for life.
 - `mkpackage.sh` signs dev builds with the dev key and `RELEASE=1` with the release key
   (`RELEASE_KEY=release2` for the spare), asks an encrypted key's passphrase once (or reads

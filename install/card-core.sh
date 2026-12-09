@@ -101,6 +101,9 @@ preflight() {
       rm rmdir mkdir chmod stat sleep cat sh openssl unshare setpriv; do
     command -v "$c" >/dev/null || missing="$missing $c"
   done
+  # the mixer's own node checks the patched files (check_bundles): there for an install from a package
+  # (the installer, in the eMMC's chroot), not needed for a PC build (build-sd.sh)
+  if [ -f "$TOOLS/../package.env" ]; then command -v node > /dev/null || missing="$missing node"; fi
   for f in check-rootfs.sh mkvisuals.sh logobbox.py bootsplash.py patch.py modversion.py \
       cpio-replace.py apply-mod.sh app-mod/dlzmod.js server-mod/dlzmod-server.js graph-mod/dlzmod-graph.js \
       sd-system/dlzmod-emmc-ro sd-system/dlzmod-grow-data sd-system/dlzmod-bootlog \
@@ -448,6 +451,24 @@ set_rec_default_sd() {
 # install_sd_system, apply_patches, patch_glesgui, set_mod_defaults: shared with the drop-in update on the card
 . "$TOOLS/apply-mod.sh"
 
+# The patched files must still load, so a mistake in them stops the install here, on the installer's
+# failure screen, instead of giving a card whose mixer screen stays blank. By the mixer's own node (the
+# installer runs this in the eMMC's chroot; preflight made sure it is there). A PC build (build-sd.sh,
+# no package.env) leaves it to tests/patches.sh, which uses the dump's node: the PC's may be another
+# version or none. The drop-in update runs the same check in its sandbox (sd-system/dlzmod-update)
+check_bundles() {
+  local f
+  if [ ! -f "$TOOLS/../package.env" ]; then
+    echo "patched files: not checked by node here (a PC build: tests/patches.sh checks them)"
+    return 0
+  fi
+  for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
+      usr/local/share/evolve-a1/mixergraph.js; do
+    node --check "$MNT/$f" || die "/$f: the patched file does not load (node --check), the card is not finished"
+  done
+  echo "patched files: they load (node --check)"
+}
+
 # The keys the drop-in update accepts packages from (sd-system/dlzmod-update), fixed here for the
 # card's whole life: not in apply-mod.sh, so no update changes them. A release install trusts the
 # release key and its offline spare (release2) only; a dev-channel card (an installer built from a
@@ -506,6 +527,7 @@ sync
 echo "bound to: $([ "$DLZMOD_MIXER_ID" = any ] && echo "any mixer (developer card)" || echo "this mixer's eMMC")"
 step 7 "mixer software changes"
 apply_patches
+check_bundles
 patch_glesgui
 set_rec_default_sd
 set_mod_defaults

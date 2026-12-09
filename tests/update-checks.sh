@@ -205,6 +205,51 @@ for e in 'weston-mackie.service.d:dlzmod.conf' 'mixergraph.js|mixergraph-dlzlite
 done
 grep -qF 'usr/local/share/evolve-a1/mixergraph-dlzlite.js' <<< "$(sed -n '/^SNAP_GLOBS=/,/"$/p' "$NEW")" \
   && ok "the snapshot holds the audio graph" || bad "the audio graph is not in SNAP_GLOBS"
+# #346: every path the allowlist lets an update place is one the snapshot holds (SNAP_GLOBS), so a
+# put-back can bring the old file back or remove a new one. The paths come from allowed()'s own
+# patterns (a * as "x"), each made as a file in an empty tree that snap_list (the updater's own) must list
+allow_paths() {   # the allowlist's patterns as paths, from the updater text on stdin
+  python3 -c '
+import re, sys
+al = sys.stdin.read()
+out = []
+for d, names in re.findall(r"^\s*([A-Za-z0-9_./-]+)\) case \$b in ([^)]+)\) return 0", al, re.M):
+    out += [d + "/" + n for n in names.split("|")]
+m = re.search(r"case \$rest:\$b in\n(.*?)\n\s*esac", al, re.S)
+for alts in re.findall(r"^\s*([A-Za-z0-9_.*:|-]+)\) return 0", m.group(1) if m else "", re.M):
+    for a in alts.split("|"):
+        rest, b = a.split(":")
+        out.append("etc/systemd/system/" + rest + "/" + b)
+print("\n".join(p.replace("*", "x") for p in out))'
+}
+snap_misses() {   # snap_misses <SNAP_GLOBS and snap_list text>: the allowed paths snap_list does not list
+  local t=$TMP/tree-snap p
+  rm -rf "$t"
+  while IFS= read -r p; do mkdir -p "$(dirname "$t/$p")" && : > "$t/$p"; done <<< "$ap"
+  comm -23 <(LC_ALL=C sort <<< "$ap") <(ROOT=$t bash -c "$1"'
+    snap_list')
+}
+ap=$(sed -n '/^allowed() {$/,/^}$/p' "$NEW" | allow_paths)
+na=$(grep -c . <<< "$ap")
+no=$(bash -c "$(sed -n '/^allowed() {$/,/^}$/p' "$NEW")"'
+  while IFS= read -r p; do allowed "$p" || echo "$p"; done' <<< "$ap")
+[ "$na" -ge 20 ] && [ -z "$no" ] && ok "the allowlist read as $na paths, each one it takes" \
+  || bad "the allowlist read as $na paths (want 20 or more), refused by it: $(echo $no)"
+snapfn=$(sed -n '/^SNAP_GLOBS=/,/"$/p;/^snap_list() {/,/^}/p' "$NEW")
+miss=$(snap_misses "$snapfn")
+[ -z "$miss" ] && ok "every path an update may place is in the snapshot ($na paths)" || bad "placed but not in the snapshot: $(echo $miss)"
+# the check can fail: SNAP_GLOBS without the udev rules
+miss=$(snap_misses "$(sed 's# etc/udev/rules.d/\*dlzmod\*##' <<< "$snapfn")")
+[ "$miss" = etc/udev/rules.d/xdlzmodx.rules ] && ok "and finds a path the snapshot lacks ($miss)" || bad "a snapshot without the udev rules: '$miss'"
+# #346: patch.py's own exit code for an anchor that does not fit (ANCHOR_MISS), which the sandbox turns
+# into "does not fit this firmware" (213); any other failure of its check is another code
+am=$(sed -n 's/^ANCHOR_MISS = \([0-9]*\)$/\1/p' install/patch.py)
+printf 'nothing of the firmware\n' > "$TMP/nofit.js"
+python3 install/patch.py --check app "$TMP/nofit.js" > /dev/null 2>&1; rc=$?
+[ -n "$am" ] && [ "$rc" = "$am" ] && ok "patch.py: an anchor that does not fit exits $am" || bad "patch.py: an anchor that does not fit exits $rc (ANCHOR_MISS '$am')"
+python3 install/patch.py --check nothing "$TMP/nofit.js" > /dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && [ "$rc" != "$am" ] && ok "patch.py: another failure exits $rc, not $am" || bad "patch.py: a usage error exits $rc"
+grep -qF "[ \"\$c\" != $am ] || exit 213" "$NEW" && ok "the sandbox turns $am (and only it) into 213" || bad "the sandbox does not map patch.py's $am to 213"
 
 # 2. Checks only (DLZMOD_CHECK_ONLY=1): this updater's checks of steps 1 and 2 (signature, package
 # shape, model, firmware, version, guards) on a fixture tree, against packages made here the way
@@ -451,6 +496,29 @@ grep -q "older (v0.0.9)" "$OUT" && [ "$(cat "$R/var/lib/dlzmod-update/withdrawn"
 RELCARD; mkdir "$R/var/lib/dlzmod-update/withdrawn"; put rel; run
 grep -q "signed with the release key, which was withdrawn on this card" "$OUT" && ok "a list that cannot be read withdraws every key" || bad "unreadable list: $(grep -v "^rc=" "$OUT" | tail -1)"
 rmdir "$R/var/lib/dlzmod-update/withdrawn"
+
+echo "-- a cause that keeps putting a file off ends after 3 starts, with a report (#346; real runs on the fixture)"
+fresh; echo "# x" >> "$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf"; put good
+gsum=$(cat "$TMP/good.tar" "$TMP/good.tar.sig" | sha256sum | cut -d' ' -f1)
+for n in 1 2; do
+  run
+  grep -q "NOT INSTALLED this time: the guards on this card are not as installed" "$OUT" && [ ! -e "$R/var/lib/dlzmod-update/failed" ] \
+    && [ "$(cat "$R/var/lib/dlzmod-update/laters" 2>/dev/null)" = "$gsum $n" ] \
+    && ok "start $n: put off, counted ($n), not failed" || { bad "start $n: laters '$(cat "$R/var/lib/dlzmod-update/laters" 2>&1)'"; sed 's/^/    | /' "$OUT"; }
+done
+run
+grep -q "NOT INSTALLED: the guards on this card are not as installed.*(the same at 3 starts: not tried again" "$OUT" \
+  && [ "$(cat "$R/var/lib/dlzmod-update/failed" 2>/dev/null)" = "$gsum" ] && [ ! -e "$R/var/lib/dlzmod-update/laters" ] \
+  && ok "start 3: failed, with the reason and the count, the count cleared" || { bad "start 3: $(grep -v '^rc=' "$OUT" | tail -1)"; sed 's/^/    | /' "$OUT"; }
+n1=$(ls "$D/dlzmod-logs" | grep -c '^update-'); run
+grep -q "failed before, not tried again" "$OUT" && [ "$(ls "$D/dlzmod-logs" | grep -c '^update-')" = "$n1" ] \
+  && ok "start 4: not tried again, no new report" || bad "start 4: $(grep -v '^rc=' "$OUT" | tail -1)"
+# another file's put-off starts its own count; a damaged count starts again
+fresh; echo "# x" >> "$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf"; put good
+echo "0000 7" > "$R/var/lib/dlzmod-update/laters"; run
+[ "$(cat "$R/var/lib/dlzmod-update/laters")" = "$gsum 1" ] && ok "another file's count: this one starts at 1" || bad "after another file's count: '$(cat "$R/var/lib/dlzmod-update/laters")'"
+echo "$gsum x9" > "$R/var/lib/dlzmod-update/laters"; run
+[ "$(cat "$R/var/lib/dlzmod-update/laters")" = "$gsum 1" ] && ok "a damaged count starts again at 1" || bad "a damaged count: '$(cat "$R/var/lib/dlzmod-update/laters")'"
 
 echo "-- checks only: the card's side"
 fresh; echo "v9.9.9" > "$R/var/lib/dlzmod-update/version"; put rel; check "older ($VER) than this card's v9.9.9" "a card on a newer version: a release package refused"

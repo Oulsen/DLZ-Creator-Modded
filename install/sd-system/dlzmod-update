@@ -52,10 +52,15 @@ esac
 STATE=$ROOT/var/lib/dlzmod-update
 KEYS=$ROOT/usr/local/share/dlzmod-keys   # release.pub, release2.pub, dev.pub: fixed at install
 MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 1 MB
+LATER_MAX=3   # starts one file may be put off ("later") before it counts as failed
 REPORT=$(mktemp /tmp/dlzmod-update-report.XXXXXX)
 trap 'rm -f "$REPORT"' EXIT   # until finish takes over (below)
 WROTE=no
 log() { echo "dlzmod-update: $*"; echo "$*" >> "$REPORT"; }
+put_state() {   # put_state <name> <line>: atomically, flushed with its folder
+  echo "$2" > "$STATE/$1.dlzmod-new" && sync "$STATE/$1.dlzmod-new" \
+    && mv -f "$STATE/$1.dlzmod-new" "$STATE/$1" && sync -f "$STATE"
+}
 
 # The safety guards: exact content (sha256) of what the installer puts there. A package that changes
 # them is refused (full install). Update these with the files (mkpackage.sh checks they match).
@@ -274,12 +279,21 @@ restore() {
     done
   }
   put_back "${1:-}" < <(grep -Ev "$SELF_FILES" "$STATE/previous.list")
-  # what the update added goes before this script's own files: an older copy may not know to finish it
-  snap_list | comm -13 "$STATE/previous.list" - | while IFS= read -r f; do
+  # what the update added goes before this script's own files: an older copy may not know to finish it.
+  # The lists first, the loops in this shell (not at the end of a pipeline), so a removal that fails
+  # counts
+  local added extra
+  added=$(snap_list | comm -13 "$STATE/previous.list" -) || ok=no
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
     [ "${1:-}" = keep-settings ] && [ "$f" = srv/srv_data.json ] && continue
-    rm -f "$ROOT/$f" && echo "removed /$f (added by the update)" >> "$REPORT"
-  done
-  extra_dropins | while IFS= read -r f; do rm -rf "$ROOT$f" && echo "removed $f (could override a guard)" >> "$REPORT"; done
+    if rm -f "$ROOT/$f"; then echo "removed /$f (added by the update)" >> "$REPORT"; else ok=no; fi
+  done <<< "$added"
+  extra=$(extra_dropins)
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if rm -rf "$ROOT$f"; then echo "removed $f (could override a guard)" >> "$REPORT"; else ok=no; fi
+  done <<< "$extra"
   sync
   [ "$ok" != yes ] || put_back "${1:-}" < <(grep -E "$SELF_FILES" "$STATE/previous.list")
   rm -rf "$r"
@@ -300,6 +314,13 @@ repair() {
   inp=$(cat "$STATE/inprogress" 2>/dev/null)
   [ -z "$CHECK_ONLY" ] && [ -n "$inp" ] || return 0
   [ -z "$REPAIR_FAILED" ] || return 1
+  if [ "$(cat "$STATE/finished" 2>/dev/null)" = "$inp" ]; then
+    # that try had placed everything and passed its checks (finished is written after that, before
+    # the marker goes): it stays, only its marker goes
+    [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$inp" ] || rm -f "$STATE/tries"
+    rm -f "$STATE/inprogress"; sync
+    return 0
+  fi
   if [ ! -f "$STATE/previous.tar" ] || [ ! -f "$STATE/previous.list" ]; then
     # a marker without its snapshot: nothing was placed behind it (the marker is written after the
     # snapshot), so there is nothing to put back; cleared here, on the paths that call repair (a
@@ -311,6 +332,9 @@ repair() {
   log "$1: putting the files from before it back"
   if restore && guards_ok; then
     [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$inp" ] || rm -f "$STATE/tries"
+    # Go Back's notes next to a marker are that try's own (a new try removes the older ones before
+    # its marker): with its files put back there is nothing to go back to
+    rm -f "$STATE/revertable" "$STATE/confirm"
     rm -f "$STATE/inprogress"; sync
     log "previous files restored"
     if [ "${2:-}" = keep ] && [ ! -s "$STATE/approved" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" != "$inp" ]; then
@@ -327,6 +351,7 @@ repair() {
 # file's checks). What a try of this file placed (cut off earlier, or this one) goes back first; if
 # that fails, its progress marker stays, so the next start tries to put it back again
 fail() {
+  [ "$(cut -d' ' -f1 "$STATE/laters" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/laters"
   if [ "$PLACED" = yes ] && [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ] && ! repair "a try of this file placed files"; then
     log "NOT INSTALLED: $* (the next start tries to put the files back again)"
     echo "$SUM" > "$STATE/failed"
@@ -342,9 +367,22 @@ fail() {
 # not the package's fault: tried again next start, and the try this start counted is given back. A
 # resumed cut-off try of this file is not left half-placed until the cause goes away: what it placed
 # goes back, and its Install is kept for this same file, so the next start begins a fresh try (with
-# a fresh count of 3: the repair clears that try's count, accepted, as the cause is not the package)
+# a fresh count of 3: the repair clears that try's count, accepted, as the cause is not the package).
+# Once the file is known (its record), the starts it is put off are counted ("laters"): the
+# LATER_MAX-th ends as a failure, so a cause that stays is reported once, not at every start
 later() {
-  local n
+  local n=1 l c
+  if [ -n "$SUM" ] && [ -z "$CHECK_ONLY" ]; then
+    l=$(cat "$STATE/laters" 2>/dev/null)
+    if [ "${l%% *}" = "$SUM" ]; then
+      c=${l##* }
+      case $c in ''|*[!0-9]*) ;; *) n=$(( 10#${c:0:3} + 1 )) ;; esac   # a damaged count starts again
+    fi
+    if [ "$n" -ge "$LATER_MAX" ]; then
+      fail "$* (the same at $n starts: not tried again until a different update file is there)"
+    fi
+    put_state laters "$SUM $n" || echo "dlzmod-update: the count of starts that put it off could not be written"
+  fi
   log "NOT INSTALLED this time: $*"
   [ "$PLACED" = yes ] && [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ] && repair "a try of this file placed files" keep
   if [ "$COUNTED" = yes ] && [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" = "$SUM" ]; then
@@ -354,6 +392,14 @@ later() {
     else rm -f "$STATE/tries"; fi
   fi
   exit 0
+}
+# no_room [<output>]: /tmp, which holds the copy, its unpacked files and the stage, has less than
+# 1 MiB left, or the output says a write found no room. Not the package's fault (a package is at
+# most 64 MiB, /tmp ~500 MiB): later, not failed
+no_room() {
+  local avail
+  avail=$(df -Pk "${WORK:-/tmp}" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  { [ -n "$avail" ] && [ "$avail" -lt 1024 ]; } || grep -q 'No space left on device' <<< "${1:-}"
 }
 # systemd's timeout (or a stop) during the apply: put things back first
 on_term() { SHOW_FROM=""; [ -z "$SHOW_PID" ] || kill "$SHOW_PID" 2>/dev/null; if [ "$APPLYING" = yes ]; then log "stopped while applying: putting the previous files back"; restore; fi; exit 1; }
@@ -467,9 +513,6 @@ s = sys.stdin.buffer.read()
 d = struct.pack(">II", len(s), 0) + s
 h = struct.pack(">7I4B32s", 0x27051956, 0, 0, len(d), 0, 0, zlib.crc32(d), 5, 2, 6, 0, b"")
 sys.stdout.buffer.write(h[:4] + struct.pack(">I", zlib.crc32(h)) + h[8:] + d)' > "$1"
-}
-put_state() {   # put_state <name> <line>: atomically, flushed
-  echo "$2" > "$STATE/$1.dlzmod-new" && sync "$STATE/$1.dlzmod-new" && mv -f "$STATE/$1.dlzmod-new" "$STATE/$1" && sync -f "$STATE"
 }
 boot_fail() {   # boot_fail <text>: in an update report once; the same text at a later start in the journal only
   if [ "$(cat "$STATE/boot-fail" 2>/dev/null)" = "$1" ]; then echo "dlzmod-update: $1"; return 0; fi
@@ -695,6 +738,7 @@ if [ ${#pkgs[@]} = 0 ]; then   # nothing to do (every normal start)
   # a try cut off while placing, and its file removed since (the guards may be fine, so the repair
   # above did not run): the files from before it go back, or the card keeps a half-placed update
   repair "an update was cut off while placing its files and is no longer there"
+  [ -n "$CHECK_ONLY" ] || rm -f "$STATE/finished"   # its files were deleted: nothing left to finish
   missing_dropins
   exit 0
 fi
@@ -731,6 +775,30 @@ head -c $((MAX_PKG + 1)) "$SRC" > "$PKG" && head -c 65 "$SRC.sig" > "$SIGF" || l
 # another signature counts as a different try
 SUM=$(cat "$PKG" "$SIGF" | sha256sum | cut -d' ' -f1)
 log "update file ${SRC##*/} (sha256 $(sha256sum < "$PKG" | cut -d' ' -f1))"
+# the file of the last install, when a power cut stopped that install after it had finished (step 3
+# writes "finished" before the progress marker goes and before the files are deleted): not asked about
+# or applied again, only deleted, and Go Back stays as that install left it. Unless the screen said
+# Install for it again (a copy sent after the install, as a reinstall)
+if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/finished" ]; then
+  if [ "$(cat "$STATE/finished")" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ]; then
+    [ "$(cat "$STATE/inprogress" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/inprogress"
+    [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/tries"
+    sync -f "$STATE"
+    if writable && rm -f "$SRC" "$SRC.sig"; then
+      echo "dlzmod-update: ${SRC##*/} was installed at an earlier start (a power cut came before it was deleted):" \
+        "deleted now"
+      rm -f "$STATE/finished"
+    else
+      echo "dlzmod-update: ${SRC##*/} was installed at an earlier start, but could not be deleted (DLZDATA" \
+        "read-only?): remove it on a computer"
+    fi
+    # no report: the "Updated to" popup comes from "installed" (accepted: the cut may have lost that
+    # install's own report)
+    : > "$REPORT"
+    exit 0
+  fi
+  rm -f "$STATE/finished"
+fi
 # a cut-off try of another file goes back before this one is looked at (whatever happens to this one
 # below: refused, waiting for Install or tried); one of this file whose put-back failed earlier
 # (failed, with its progress marker kept) is put back again now. Only a try of this file that was cut
@@ -796,7 +864,9 @@ names=$(tar -tf "$PKG")
 top=${names%%/*}
 case $top in dlzmod-v*) ;; *) fail "unexpected contents ($top)" ;; esac
 if grep -v "^$top/" <<< "$names" | grep -q . || grep -qE '(^|/)\.\.(/|$)' <<< "$names"; then fail "unexpected paths in the file"; fi
-tar -xmf "$PKG" -C "$WORK" --no-same-owner --no-same-permissions || fail "could not be unpacked"
+# (a /tmp without room is not the package's fault: no_room)
+tar -xmf "$PKG" -C "$WORK" --no-same-owner --no-same-permissions \
+  || { no_room && later "no room to unpack the update file"; fail "could not be unpacked"; }
 P=$WORK/$top
 (cd "$P" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (outer manifest)"
 usize=$(zcat "$P/initrd.cpio.gz" 2>/dev/null | head -c $((MAX_PKG + 1)) | wc -c)
@@ -811,7 +881,8 @@ if [ "$special" -gt 1 ] || { [ "$special" = 1 ] && ! grep -qx 'dev/console' <<< 
 fi
 if grep -qE '^/|(^|/)\.\.(/|$)' <<< "$cnames"; then fail "unexpected paths in the initramfs"; fi
 mkdir "$WORK/root"
-(cd "$WORK/root" && zcat "$P/initrd.cpio.gz" | cpio -idm --quiet --no-absolute-filenames 'pkg/*') 2>> "$REPORT" || fail "damaged (initramfs)"
+(cd "$WORK/root" && zcat "$P/initrd.cpio.gz" | cpio -idm --quiet --no-absolute-filenames 'pkg/*') 2>> "$REPORT" \
+  || { no_room && later "no room to unpack the update file"; fail "damaged (initramfs)"; }
 (cd "$WORK/root/pkg" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (inner manifest)"
 [ "$(cd "$WORK/root/pkg" && find . -type f ! -name manifest | sed 's#^\./##' | LC_ALL=C sort)" = "$(cut -c67- "$WORK/root/pkg/manifest" | LC_ALL=C sort)" ] \
   || fail "files that the manifest does not list"
@@ -1008,6 +1079,7 @@ SB=$WORK/sandbox
 S=$SB/stage
 mkdir -p "$S" "$SB/tmp" || later "no room for the update's stage"
 command -v unshare > /dev/null && command -v setpriv > /dev/null || refuse "unshare or setpriv is missing on this card"
+command -v node > /dev/null || refuse "node is missing on this card: install again with the installer image"
 # seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers)
 { snap_list
   (cd "$ROOT/" && shopt -s nullglob && for f in srv/app.js.orig srv/server.js.orig srv/srv_data.json.orig \
@@ -1031,6 +1103,11 @@ done < "$SB/seeds"
 # - mounts hidden under the fresh /proc, /run or /tmp (binfmt_misc under /proc/sys/fs, the DLZDATA
 #   mount under /tmp) cannot be reached any more and are skipped; every other one is made read-only
 #   or the setup stops
+# - only stage/ and tmp/ are theirs: /run/sb itself stays root's, as root writes its lists there after
+#   the steps (after, place-*), so the steps cannot leave a link in their place
+# - what they run: patch.py --check (65, its code for an anchor that does not fit, becomes 213; any
+#   other failure 214), the package's steps, and after apply_patches node --check of each patched file
+#   (215), so a file that does not load is refused before anything is placed (the mixer's own node)
 SANDBOX=$(cat << 'SANDBOX_EOF'
 set -euo pipefail
 SB=$1 P=$2
@@ -1056,17 +1133,24 @@ mount -o remount,bind,nosuid,nodev /run/sb
 mount -t tmpfs -o mode=755,size=64k,nosuid,noexec tmpfs /dev
 for n in "null 3" "zero 5" "random 8" "urandom 9"; do mknod -m 666 "/dev/${n% *}" c 1 "${n#* }"; done
 mount -o remount,ro,nosuid,noexec /dev
-chown -R 65533:65533 /run/sb
+chown -R 65533:65533 /run/sb/stage /run/sb/tmp
 cd /
 echo ready >&3
 exec 3>&-
 exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
   /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/ TMPDIR=/run/sb/tmp PYTHONDONTWRITEBYTECODE=1 \
   /bin/bash -c 'set -Eeuo pipefail; MNT=/run/sb/stage; TOOLS=/run/pkg/mod
-    for t in app:srv/app.js server:srv/server.js graph:usr/local/share/evolve-a1/mixergraph-dlzlite.js graph-full:usr/local/share/evolve-a1/mixergraph.js; do
-      python3 -B -E -s "$TOOLS/patch.py" --check "${t%%:*}" "$MNT/${t#*:}" || exit 213
+    JS="app:srv/app.js server:srv/server.js graph:usr/local/share/evolve-a1/mixergraph-dlzlite.js
+      graph-full:usr/local/share/evolve-a1/mixergraph.js"
+    for t in $JS; do
+      c=0; python3 -B -E -s "$TOOLS/patch.py" --check "${t%%:*}" "$MNT/${t#*:}" || c=$?
+      [ "$c" = 0 ] || { echo "patch.py --check ${t%%:*}: exit $c"; [ "$c" != 65 ] || exit 213; exit 214; }
     done
-    . "$TOOLS/apply-mod.sh"; install_sd_system; apply_patches; set_mod_defaults; record_version'
+    . "$TOOLS/apply-mod.sh"; install_sd_system; apply_patches
+    for t in $JS; do
+      node --check "$MNT/${t#*:}" || { echo "node --check /${t#*:}: the patched file does not load"; exit 215; }
+    done
+    set_mod_defaults; record_version'
 SANDBOX_EOF
 )
 # user namespaces off while the sandbox runs (a global count, back at once after it and in finish;
@@ -1074,14 +1158,25 @@ SANDBOX_EOF
 if [ -e "$UNS" ]; then
   UNS_OLD=$(cat "$UNS") && echo 0 > "$UNS" || later "user namespaces could not be switched off for the update sandbox"
 fi
+rl=$(wc -l < "$REPORT")   # (the sandbox's own lines follow this one)
 ready=$(unshare -m -p -n -f --kill-child --mount-proc --propagation private /bin/bash -c "$SANDBOX" _ "$SB" "$T/.." \
   3>&1 >> "$REPORT" 2>&1)
 rc=$?
 [ -z "$UNS_OLD" ] || { echo "$UNS_OLD" > "$UNS"; UNS_OLD=""; }
 [ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"
-# 213: the firmware check's own code, which no tool or signal (128+n) gives on its own
-[ "$rc" != 213 ] || refuse "does not fit this firmware (patch.py --check)"
-[ "$rc" = 0 ] || refuse "a step failed (exit $rc); nothing on the card was changed"
+# 213-215: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
+case $rc in
+  0) ;;
+  213) refuse "does not fit this firmware (patch.py --check)" ;;
+  214) refuse "its patches could not be checked (patch.py --check failed, not on an anchor: see above)" ;;
+  215) refuse "the mixer software it changed does not load (node --check, see above); nothing on the card changed" ;;
+  *)
+    # stopped by a signal (the out-of-memory killer: 137) or no room in /tmp: not the package's fault
+    [ "$rc" -le 128 ] || later "a step was stopped (exit $rc: out of memory?); nothing on the card was changed"
+    no_room "$(tail -n +"$((rl + 1))" "$REPORT")" \
+      && later "no room in /tmp for the update's steps; nothing on the card was changed"
+    refuse "a step failed (exit $rc); nothing on the card was changed" ;;
+esac
 
 # what the steps changed: "<path>" per file or link that differs, is new, or is gone; nothing else
 # (fifos, devices) may be in the stage
@@ -1244,8 +1339,10 @@ fi
 APPLYING=no
 if [ "$rc" = 0 ]; then
   sync
-  rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries"
-  sync
+  # Written while the progress marker still stands, each flushed before the next step, so a power
+  # cut anywhere from here on leaves a card that knows this try finished: Go Back's notes, then the
+  # file's record as "finished" (a later start deletes the file instead of asking about it again, and
+  # a start that finds the marker lets the placed files stay), then the marker goes, then the files.
   # #56: the snapshot from before it can be put back (Go Back), and is, by itself, when the next 2
   # starts do not reach the mixer's screen (go_back); not for the same version again
   rlabel=$(revert_label)
@@ -1255,6 +1352,9 @@ if [ "$rc" = 0 ]; then
   else
     put_state revertable "$(sha256sum < "$STATE/previous.tar" | cut -d' ' -f1) -" || true
   fi
+  put_state finished "$SUM" || echo "dlzmod-update: the record of the finished install could not be written"
+  rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries" "$STATE/laters"
+  sync
   if writable && rm -f "$SRC" "$SRC.sig"; then del="the update files were deleted"
   else del="the update files could not be deleted (DLZDATA read-only?): remove them on a computer"; fi
   SHOW_HOLD=yes   # #96: the screen's minimum time (finish)

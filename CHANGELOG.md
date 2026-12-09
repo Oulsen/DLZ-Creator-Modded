@@ -8,6 +8,7 @@
 - (DLZ BUG) Controlling the mixer from a phone does not work: touch does nothing and the screen does not fit
 - (DLZ BUG) The mixer's software can restart by itself while it is very busy, and could lose its settings
 - (MOD FEATURE) See and delete the internal-memory backup from the screen
+- (MOD FEATURE) Safer updates: check the changed mixer software before using it, and no stuck or lost updates after a hiccup
 - (MOD BUG) The mixer can stay dark after going to sleep if its buttons and knobs stopped responding
 - (MOD BUG) After the mixer's software restarts on its own, an update sent from a phone is never asked about on the mixer's screen
 - (MOD BUG) Small fixes from a code review: the update check, the clock picker, the SSH password keyboard, refused changes from phones
