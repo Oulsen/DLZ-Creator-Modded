@@ -99,7 +99,7 @@ SwitchBox.prototype.setItems = function (items) {
   this.items = items;
 };
 const ctx = vm.createContext({
-  setTimeout, clearTimeout, setInterval: () => 0, console: { log() {}, error() {} }, atob,
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {}, console: { log() {}, error() {} }, atob,
   EXTERNAL: false, app: undefined,
   Widget, PopupWindow, SwitchBox, TopBar,
   E1Button: kind((b) => ui.buttons.push(b)),
@@ -342,6 +342,34 @@ const meter = (o = {}) => Object.assign({ vals: null, clips: 0, autoClip: true, 
   } }, o);
 const GAIN = String.fromCharCode(0, 40, 95);   // gain pickups: 0.4 at 1, 0.95 at 2 (deconvertVU stand-in: / 100)
 
+test("meters: an error in the mod's meter code falls back to Mackie's own and is logged once (#345)", () => {
+  settings();
+  const lines = [];
+  const log = ctx.console.log;
+  ctx.console.log = (...a) => lines.push(a.join(" "));
+  ctx.DLZMOD_vuFailed.seen = {};
+  try {
+    const bad = meter();
+    ctx.DLZMOD_meterModeNow = () => {
+      throw new Error("boom");
+    };
+    ctx.DLZMOD_vuSet(bad, GAIN, 1, 0.3, 0.6);
+    ctx.DLZMOD_vuSet(bad, GAIN, 1, 0.5, 0.7);
+    assert.deepStrictEqual(bad.vals, [0.5, 0.7], "Mackie's own setValue(post, pre)");
+    assert.strictEqual(lines.length, 1, "logged once");
+    const m = meter({ gradArr: ctx.Color.vuGrad, h: 100, w: 6 });
+    ctx.DLZMOD_meterMarks = () => {
+      throw new Error("boom");
+    };
+    ctx.DLZMOD_vuPaint(m, {}, 50, 100);   // no throw into Mackie's paint
+    assert.strictEqual(lines.length, 2);
+  } finally {
+    ctx.console.log = log;
+    ctx.DLZMOD_vuFailed.seen = {};
+    delete ctx.DLZMOD_meterModeNow;
+    delete ctx.DLZMOD_meterMarks;
+  }
+});
 test("meters: Mackie (the default) shows after the fader and leaves Mackie's own second bar alone", () => {
   settings();
   const m = meter();
@@ -1037,6 +1065,8 @@ const relPage = (o = {}) => {
   ctx.app = { pageSettings: { dlzmod: pg } };
   return pg;
 };
+// a state the server sends as the answer to the request just made (it echoes the request's ref)
+const relAnswer = (s) => Object.assign({}, s, { ref: ctx.DLZMOD_setRelease.ref });
 const relDone = () => {
   ctx.app = undefined;
   ctx.EXTERNAL = false;
@@ -1086,7 +1116,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
   const pg = relPage();
   try {
     pg.about.check.onPress();
-    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "check" }]);
+    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "check", ref: ctx.DLZMOD_setRelease.ref }]);
     ctx.DLZMOD_setRelease({ state: "checking" });
     assert.strictEqual(ui.popups.length, 0, "nothing while it checks");
     ctx.DLZMOD_setRelease(REL);
@@ -1100,7 +1130,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     } } };
     q.opts.buttons[0].onPress.call(fake);
     assert.ok(fake.parent.gone);
-    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "download" }]);
+    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "download", ref: ctx.DLZMOD_setRelease.ref }]);
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "downloading" }));
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "done" }));
     assert.strictEqual(ui.popups.length, 1, "on the mixer's screen the server asks Install itself");
@@ -1124,7 +1154,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
       ui.toasts.length = 0;
       ctx.DLZMOD_setRelease({});
       ctx.DLZMOD_releaseSend("check");
-      ctx.DLZMOD_setRelease(s);
+      ctx.DLZMOD_setRelease(relAnswer(s));
       if (kind === "toast") assert.deepStrictEqual(ui.toasts, [text], JSON.stringify(s));
       else assert.deepStrictEqual(ui.popups.map((p) => p.text), [text], JSON.stringify(s));
     }
@@ -1152,8 +1182,35 @@ test("release: a spinner while this page's check or download runs, closed by its
     assert.strictEqual(ui.popups.length, 1, "the answer: the question");
     ctx.DLZMOD_releaseSend("download");
     assert.strictEqual(ui.progress[1].text, "Downloading v0.5.1…");
-    ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "done" }));
+    ctx.DLZMOD_setRelease(relAnswer(Object.assign({}, REL, { state: "done" })));
     assert.ok(ui.progress[1].closed);
+  } finally {
+    ctx.DLZMOD_relIdle();
+    relDone();
+  }
+});
+test("release: only the answer to this page's check ends it, not a state already on its way (#345)", () => {
+  relPage();
+  try {
+    ui.popups.length = 0;
+    ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0" });
+    ctx.DLZMOD_releaseSend("check");
+    // an old "Up to date" arrives (e.g. after the page's reconnect): the check goes on
+    ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0", ref: ctx.DLZMOD_setRelease.ref - 1 });
+    ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0" });
+    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "check");
+    assert.ok(!ui.progress.at(-1).closed, "the spinner stays");
+    assert.strictEqual(ui.popups.length, 0);
+    // the answer that echoes the ref ends it, and the download is offered
+    ctx.DLZMOD_setRelease(relAnswer(REL));
+    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "");
+    assert.ok(ui.progress.at(-1).closed);
+    assert.strictEqual(ui.popups.length, 1, "Download's question");
+    // a state after it was seen running (a check someone else started) ends it too
+    ctx.DLZMOD_releaseSend("check");
+    ctx.DLZMOD_setRelease({ state: "checking" });
+    ctx.DLZMOD_setRelease({ state: "none" });
+    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "");
   } finally {
     ctx.DLZMOD_relIdle();
     relDone();
@@ -1167,16 +1224,16 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
     ui.progress.length = 0;
     ui.popups.length = 0;
     ctx.DLZMOD_usbPress();
-    assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "usb" }]]);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "usb", ref: ctx.DLZMOD_setRelease.ref }]]);
     assert.strictEqual(ui.progress[0].text, "Copying the update from the USB stick…");
     ctx.DLZMOD_setRelease({ state: "copying", version: "v0.5.1" });
     assert.ok(!ui.progress[0].closed, "still copying: the spinner stays");
     assert.strictEqual(ctx.DLZMOD_updateRow()[0], "Copying v0.5.1 from the USB stick...");
-    ctx.DLZMOD_setRelease({ state: "done", version: "v0.5.1", error: "" });
+    ctx.DLZMOD_setRelease(relAnswer({ state: "done", version: "v0.5.1", error: "" }));
     assert.ok(ui.progress[0].closed);
     assert.strictEqual(ui.popups.length, 0, "the Install question comes from the server");
     ctx.DLZMOD_usbPress();
-    ctx.DLZMOD_setRelease({ state: "error", error: "More than one mod update on the USB stick." });
+    ctx.DLZMOD_setRelease(relAnswer({ state: "error", error: "More than one mod update on the USB stick." }));
     assert.deepStrictEqual(ui.popups.map((p) => p.text), ["More than one mod update on the USB stick."]);
     // an update waiting for Install: Install in its place
     ctx.DLZMOD_setUpdateStatus({ local: true, pending: { sum: "a".repeat(64), version: "v0.5.1" } });
@@ -1242,12 +1299,12 @@ test("release: in a browser the download's end says where Install is", () => {
   relPage({ external: true });
   try {
     ctx.DLZMOD_releaseSend("download");
-    ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "done" }));
+    ctx.DLZMOD_setRelease(relAnswer(Object.assign({}, REL, { state: "done" })));
     assert.deepStrictEqual(ui.popups.map((p) => p.text),
       ["v0.5.1 is on the mixer's card.\nTap Install on the mixer's screen, then switch the mixer off and on."]);
     ui.popups.length = 0;
     ctx.DLZMOD_releaseSend("download");
-    ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "done", error: "This same update failed on this mixer before" }));
+    ctx.DLZMOD_setRelease(relAnswer(Object.assign({}, REL, { state: "done", error: "This same update failed on this mixer before" })));
     assert.deepStrictEqual(ui.popups.map((p) => p.text), ["This same update failed on this mixer before"]);
   } finally {
     relDone();
@@ -1537,6 +1594,29 @@ test("Network: a spinner without an outcome gives up with No answer; an outcome 
   ctx.DLZMOD_netResult({ ok: true, text: "Forgotten" });
   await tick(60);
   assert.deepStrictEqual(ui.popups.map((p) => p.text), ["No answer from the mixer.\nTry again.", "Forgotten"]);
+});
+test("Network: the keyboard left some other way still gets Mackie's limit and title back (#345)", () => {
+  reset();
+  const own = () => {
+    pg.hidden = true;
+  };
+  const pg = { kbd: { maxInput: 36 }, onHide: own };
+  ctx.app = { pageKbd: pg };
+  try {
+    ctx.DLZMOD_askPassword("Wi-Fi password", () => {});
+    assert.strictEqual(pg.kbd.maxInput, 64);
+    pg.onHide();   // the page is hidden without accept, close or cancel
+    assert.strictEqual(pg.hidden, true, "the page's own onHide still runs");
+    assert.deepStrictEqual([pg.kbd.maxInput, ui.titles.at(-1)], [36, ""]);
+    assert.strictEqual(pg.onHide, own, "no leftover hook");
+    // accept first, the hide after it: restored once, no harm twice
+    ctx.DLZMOD_askPassword("x", () => {});
+    ui.inputs.at(-1).accept("12345678");
+    pg.onHide();
+    assert.strictEqual(pg.kbd.maxInput, 36);
+  } finally {
+    ctx.app = undefined;
+  }
 });
 test("Network: SSH on asks first, then a password of 8 or more on Mackie's keyboard (64 allowed, Mackie's limit back after)", async () => {
   reset();
@@ -2023,6 +2103,26 @@ test("Clock picker: steps go round, the year stops at the server's limits, a day
   assert.strictEqual(step("y", -1, Object.assign({}, f, { y: 2025 })).y, 2025);
   assert.strictEqual(step("y", 1, Object.assign({}, f, { y: 2099 })).y, 2099);
   assert.strictEqual(ctx.DLZMOD_dateText(2026, 10, 28), "Wed 28 Oct 2026");
+});
+test("Clock picker: a held arrow's repeat stops with the popup, whichever way it ends (#345)", () => {
+  reset();
+  const fs = ctx.setInterval, fc = ctx.clearInterval, started = [], cleared = [];
+  ctx.setInterval = (fn) => started.push(fn) && started.length;
+  ctx.clearInterval = (h) => cleared.push(h);
+  try {
+    ctx.DLZMOD_setTimeState(CLOCK);
+    ctx.DLZMOD_clockPicker();
+    const w = ui.windows.at(-1);
+    const arrow = ui.widgets.find((x) => x.parent === w && x.onhold);
+    arrow.onhold();
+    assert.strictEqual(started.length, 1);
+    cleared.length = 0;
+    w.onDestroy();   // a tap outside the popup while the arrow is held
+    assert.deepStrictEqual(cleared, [1], "the interval is cleared");
+  } finally {
+    ctx.setInterval = fs;
+    ctx.clearInterval = fc;
+  }
 });
 test("Clock picker: opens at the mixer's time, arrows change it, Set sends it; every way out lets it open again", () => {
   reset();

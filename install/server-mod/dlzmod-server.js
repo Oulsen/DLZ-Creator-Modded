@@ -517,17 +517,35 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
 // (#131, dlzmod.rta: the screen's EQ page) only from the screen; track names (multitrack file names)
 // from other devices plain
 function DLZMOD_keyAllowed(key, value, send) {
-  if (key === "__proto__" || key === "constructor" || key === "prototype") return false;
-  // #20: whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
-  if (key === "dlzmod.sleep") return false;
   const local = !!(send && send.dlzmodLocal === true);
-  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return false;
-  if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) return false;
+  if (key === "__proto__" || key === "constructor" || key === "prototype") return DLZMOD_keyRefused(key, "reserved name");
+  // #20: whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
+  if (key === "dlzmod.sleep") return DLZMOD_keyRefused(key, "the server's own");
+  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return DLZMOD_keyRefused(key, "a file name from another device");
+  if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
+    return DLZMOD_keyRefused(key, "only from the mixer's own screen");
+  }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
   if (!local && /^[ip]\.[^.]+\.name$/.test(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
-    return false;
+    return DLZMOD_keyRefused(key, "a name that is not a plain file name");
   }
   return true;
+}
+
+// A refused key is dropped; one line says which and why, never its value. A phone can send many:
+// one line every 12 seconds, the refusals between only counted into the next line.
+function DLZMOD_keyRefused(key, why, now = Date.now) {
+  const l = DLZMOD_keyRefused.log || (DLZMOD_keyRefused.log = { at: 0, held: 0 });
+  const t = now();
+  if (t - l.at < 12000) {
+    l.held++;
+    return false;
+  }
+  l.at = t;
+  console.log("dlzmod: key refused: " + String(key).slice(0, 60).replace(/[^ -~]/g, "?") + " (" + why + ")" +
+    (l.held ? ", " + l.held + " more since the last line" : ""));
+  l.held = 0;
+  return false;
 }
 
 // #23: which level each channel knob (XS) or fader (full-size), and each knob next to the screen on
@@ -2401,7 +2419,10 @@ async function DLZMOD_release(args, send, opts = {}) {
   const a = args && typeof args === "object" ? args : {};
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
-  const msg = (data) => ({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: data });
+  // the page's request number comes back in every state this request causes, so the page knows which
+  // state answers its check and not one already on its way (#345)
+  const ref = typeof a.ref === "number" && isFinite(a.ref) ? a.ref : undefined;
+  const msg = (data) => ({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: ref === undefined ? data : Object.assign({}, data, { ref: ref }) });
   const tell = () => {
     const data = DLZMOD_relPublic();
     for (const to of new Set([local || paired ? send : null, DLZMOD_updateNoteSend.screen])) {

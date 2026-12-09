@@ -507,7 +507,25 @@ function DLZMOD_preAlpha() {
 // fader the way Mackie's own aux meters do (modVuByDb with the fader in dB, 0 when muted); as Mackie
 // until the fader's position is known (VtoMix(undefined) is NaN).
 // Replaces m.setValue(post, pre) in parseVuData (patched), for vu and vu2; strip = parseVuData's e.
+// An error here (every VU message would repeat it) falls back to Mackie's own call, logged once.
 function DLZMOD_vuSet(m, gain, idx, post, pre, strip) {
+  try {
+    DLZMOD_vuSetMod(m, gain, idx, post, pre, strip);
+  } catch (e) {
+    DLZMOD_vuFailed("meter levels", e);
+    m.setValue(post, pre);
+  }
+}
+
+// one log line per kind of failure, not one per VU message
+function DLZMOD_vuFailed(what, e) {
+  const seen = DLZMOD_vuFailed.seen || (DLZMOD_vuFailed.seen = {});
+  if (seen[what]) return;
+  seen[what] = true;
+  console.log("dlzmod: " + what + ": " + e);
+}
+
+function DLZMOD_vuSetMod(m, gain, idx, post, pre, strip) {
   const mode = DLZMOD_meterModeNow();
   let g = gain && idx < gain.length ? deconvertVU(gain.charCodeAt(idx) || 0) : null;
   const mix = g === null && mode === 1 && strip && strip.type === E_CH_TYPE.MASTER ? strip.getValue("mix") : null;
@@ -543,7 +561,16 @@ function DLZMOD_dim(hex, a) {
 // at Mackie's own colour stops (on the device the gradient is off and the bar is plain green), and
 // dB notches. Values are dB-linear, 80 dB for the full length (modVuByDb: 1/80 per dB), top = 0 dB
 // [guess until measured with a test tone, #38].
+// An error leaves Mackie's bar as it was drawn (logged once).
 function DLZMOD_vuPaint(m, t, s, e) {
+  try {
+    DLZMOD_vuPaintMod(m, t, s, e);
+  } catch (err) {
+    DLZMOD_vuFailed("meter zones", err);
+  }
+}
+
+function DLZMOD_vuPaintMod(m, t, s, e) {
   if (m.gradArr !== Color.vuGrad || m.flipped || e < 40) return;
   // the device never draws Mackie's gradient (VU_GRADIENT); a browser would, under our zones
   // (createGradient puts it into fillStyle). From the next frame on both draw the strip's own solid
@@ -1281,12 +1308,17 @@ function DLZMOD_updateRow() {
 
 // #55: what the last check for a new release found (dlzmod-server.js, DLZMOD_relPublic: state,
 // installed, version, size, summary, notes, error), at every load of the screen and after each step.
-// A check or download this page asked for gets its answer here once it is over
+// A check or download this page asked for gets its answer here once it is over. Only a state that
+// answers the request ends it: one the server sent echoes the request's ref, or comes after the
+// state was seen running; a state that was already on its way ("Up to date" from before) is not it
 function DLZMOD_setRelease(s) {
   DLZMOD_setRelease.s = s && typeof s === "object" ? s : {};
   const r = DLZMOD_setRelease.s;
   const asked = DLZMOD_setRelease.asked;
-  if (asked && r.state !== "checking" && r.state !== "downloading" && r.state !== "copying") {
+  const running = r.state === "checking" || r.state === "downloading" || r.state === "copying";
+  if (asked && running) DLZMOD_setRelease.seen = true;
+  if (asked && !running && (DLZMOD_setRelease.seen || r.ref === DLZMOD_setRelease.ref)) {
+    DLZMOD_setRelease.seen = false;
     DLZMOD_setRelease.asked = "";
     DLZMOD_relIdle();
     DLZMOD_releaseAnswer(asked, r);
@@ -1321,8 +1353,11 @@ function DLZMOD_releasePress() {
 
 function DLZMOD_releaseSend(op) {
   DLZMOD_setRelease.asked = op;
+  DLZMOD_setRelease.seen = false;
+  // from the clock, so a phone's first request (its own count) never carries the screen's number
+  DLZMOD_setRelease.ref = Math.max((DLZMOD_setRelease.ref || 0) + 1, Date.now());
   DLZMOD_relBusy(op);
-  $NET.cmd("DLZMOD_RELEASE", { op: op });
+  $NET.cmd("DLZMOD_RELEASE", { op: op, ref: DLZMOD_setRelease.ref });
 }
 
 // Mackie's spinner popup while a check or a download asked from this page runs; closed by its answer
@@ -2860,11 +2895,13 @@ function DLZMOD_clockPicker() {
       t.fillPolygon(this.w / 2 | 0, this.h / 2 | 0, 14, 3, Math.PI / 2 * (dir > 0 ? 3 : 1));
     },
     onPress: () => popup.step(keys[i], dir),
+    // the repeat lives on the popup, so ending the popup (a tap outside it too) can stop it
     onhold: function () {
-      this.hh = setInterval(() => this.onPress(), 120);
+      clearInterval(popup.hh);
+      popup.hh = setInterval(() => this.onPress(), 120);
     },
     onUp: function () {
-      clearInterval(this.hh);
+      clearInterval(popup.hh);
     },
   });
   DLZMOD_clockPicker.popup = new PopupWindow(app, {
@@ -2892,6 +2929,7 @@ function DLZMOD_clockPicker() {
     },
     // every way out ends here, a tap outside the popup too (see DLZMOD_wifiList)
     onDestroy: function () {
+      clearInterval(this.hh);
       DLZMOD_clockPicker.popup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
@@ -3270,14 +3308,29 @@ function DLZMOD_sshKeepSet(on) {
 // Mackie's full-screen keyboard (askInput) for a password; the title says what it is for. Its
 // keyboard takes 36 characters (maxInput, made for names): 64 here, Mackie's limit back after.
 function DLZMOD_askPassword(title, onValue) {
-  const kbd = app.pageKbd && app.pageKbd.kbd;
+  const pg = app.pageKbd;
+  const kbd = pg && pg.kbd;
   const max = kbd ? kbd.maxInput : 0;
   if (kbd) kbd.maxInput = 64;
+  let done = false;
+  const hide = pg && pg.onHide;
   const reset = () => {
+    if (done) return;
+    done = true;
     if (kbd) kbd.maxInput = max;
     setKbdTitle("");
+    if (pg) pg.onHide = hide;   // the page's own again
     DLZMOD_repaintSoon();   // once the page is back: a cancelled SSH switch shows the server's state again
   };
+  // askInput's callbacks cover accept, close and cancel; the keyboard page also ends by being hidden
+  // some other way (another page set over it): then the next rename must not show this title or take
+  // 64 characters, so its hiding restores them too
+  if (pg) {
+    pg.onHide = function () {
+      reset();
+      return hide && hide.apply(this, arguments);
+    };
+  }
   setKbdTitle(title);
   // the keyboard calls this before it closes its page (accept: onValue, then close → pageBack); a
   // popup opened right away went with the page [device]: run it once the page is back

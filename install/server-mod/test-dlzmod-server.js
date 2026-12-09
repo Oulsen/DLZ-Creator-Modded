@@ -769,6 +769,29 @@ const HANDLERS = Object.fromEntries(["MEDIA_DELETE", "MEDIA_RENAME", "MEDIA_SWIT
   "DLZMOD_UPDATE_APPROVE"].map((c) => [c, () => {}]));
 const ROOTS = ["/media/sd", "-"];
 const SCREEN = local(() => {}), PHONE = () => {};
+test("files: a refused key is logged once in a while, with its name and reason, never its value (#345)", () => {
+  const lines = [];
+  const log = ctx.console.log;
+  ctx.console.log = (...a) => lines.push(a.join(" "));
+  try {
+    ctx.DLZMOD_keyRefused.log = null;
+    assert.strictEqual(keyOk("lock", "1234", PHONE), false);
+    assert.strictEqual(lines.length, 1);
+    assert.ok(/^dlzmod: key refused: lock \(/.test(lines[0]) && !lines[0].includes("1234"), lines[0]);
+    for (let i = 0; i < 50; i++) keyOk("recFile", "/etc/shadow" + i, PHONE);
+    assert.strictEqual(lines.length, 1, "a flood stays out of the log");
+    ctx.DLZMOD_keyRefused.log.at -= 13000;   // the next window
+    keyOk("sample.file", "x", PHONE);
+    assert.strictEqual(lines.length, 2);
+    assert.ok(/50 more/.test(lines[1]) && !lines[1].includes("shadow"), lines[1]);
+    ctx.DLZMOD_keyRefused.log.at -= 13000;
+    assert.strictEqual(keyOk("m.fader", 0.5, PHONE), true);
+    assert.strictEqual(lines.length, 2, "an allowed key says nothing");
+  } finally {
+    ctx.console.log = log;
+    ctx.DLZMOD_keyRefused.log = null;
+  }
+});
 test("files: the screen keeps every file command, with names as stock uses them", () => {
   for (const [cmd, args] of [["MEDIA_DELETE", { path: "sd:/DLZ_Creator_XS_Recordings/REC_0001_otter.wav" }],
     ["MEDIA_RENAME", { path: "/srv/bankPlayer/default/loaded/a.wav", newName: "Vocals....wav" }],
@@ -2331,6 +2354,19 @@ relTest("release: newer, current, a release without update files, none yet, GitH
   relStub({ [API]: () => relRes(200, relJson("main")) });
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "error", "a tag that is no version");
+});
+relTest("release: the page's request number comes back in every state the request causes (#345)", async () => {
+  const up = relMedia("v0.5.0");
+  relStub(relGitHub("v0.5.1"));
+  const s = [];
+  await relCall({ op: "check", ref: 7 }, sendTo(s), up);
+  assert.deepStrictEqual(s.map((m) => m.data.ref), [7, 7]);
+  const t = [];
+  await relCall({ op: "check", ref: "x" }, sendTo(t), up);
+  assert.ok(t.every((m) => !("ref" in m.data)), "only a number is echoed");
+  const u = [];
+  await relCall({ op: "check", ref: 8 }, (m) => u.push(m), up);   // not paired: refused, and says so with the ref
+  assert.deepStrictEqual(u.map((m) => [m.data.state, m.data.ref]), [["error", 8]]);
 });
 relTest("release: from the screen and paired devices; the state also goes to the mixer's screen", async () => {
   const up = relMedia();
