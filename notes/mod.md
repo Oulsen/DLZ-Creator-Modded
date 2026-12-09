@@ -1344,14 +1344,18 @@ All four keys the graph binds have server defaults from the start (`fx.ch` -1, p
   right on the ring at most ~+7 dB over it (before the trim: +16.3 / +13.7 / +11.4 dB).
 - **Off** (another mic, the effect off, another mode): the delay gets silence (`zero`) and feedback 0,
   the echo is added at -200 dB, the trim is 0 dB, as Mackie's own delay effect switches off. Never
-  bypassed, so the line empties itself and no old echo plays at the next robot. The delay's time
-  follows the pitch in every mode; a change mutes the (silent) echo for ~88 ms, so a robot pad whose
-  size differs from the last robot starts with ~88 ms of dry voice [static].
+  bypassed, so the line empties itself and no old echo plays at the next robot. Outside robot mode
+  the delay holds Medium's 8 ms; a new time silences the echo for ~88 ms [static]. So a Small or
+  Large robot pad starts with ~88 ms of the voice trimmed 7-9 dB and no echo; a Medium one does
+  not, unless the server's mode 2 reaches the graph before the new pitch while the last pad's pitch
+  says another size (a disguise pad: -9, Large; a pitch-shift pad above +4 or below -2) [guess on
+  the timing]. The trim cannot wait out the gap: the graph's bindings hold no state.
 - Extra blocks: 4 per mic (one `FeedbackDelay` each, 2^17-sample ring ≈ 512 KB): XS 8 (2 mics),
   full-size 16 (4 mics); the delay runs on silence while off, as Mackie's delay effect does.
   [measure on the mixer, `dev/dsp-headroom.sh`]
-- Tests: `tests/graph-check.js` (the four blocks per mic between the voice effect and the telephone,
-  over fx mic, on, mode and pitch only robot mode on the fx mic feeds the delay, gives feedback and
-  trims; the sizes' delay, feedback, ring time and level bounds), `tests/patches.sh`.
+- Tests: `tests/graph-check.js` (the four blocks per mic between the voice effect and the telephone;
+  run over fx mic, on, mode and pitch: only robot mode on the fx mic feeds the delay, gives it
+  feedback, sets its time by size and trims the voice, otherwise the time stays at Medium's; the
+  sizes' delay, feedback, ring time and level bounds), `tests/patches.sh`.
 - Open: that it sounds like a robot and stays intelligible, the sizes' values and the level
   [device, listening test].

@@ -103,9 +103,10 @@ function DLZMOD_robotBuf() {
 
 // mic i's robot, right after Mackie's voice effect has put the shifted voice into workBuf: the echo
 // alone (FeedbackDelay outputs only the delayed signal [static]) is made on the mod's buffer and
-// added to the trimmed voice. Off, the delay is fed silence with no feedback and the echo added at
-// -200 dB, as Mackie's own delay effect does; never bypassed, so no old echo is left in the line. A
-// nested list: flattenGraph keeps the current buffer of the list around it
+// added to the trimmed voice. Off, the delay is fed silence with no feedback and holds Medium's time
+// (a new time silences its echo for ~88 ms [static]); the echo is added at -200 dB, as in Mackie's
+// own delay effect. Never bypassed, so no old echo is left in the line. A nested list: flattenGraph
+// keeps the current buffer of the list around it
 function DLZMOD_robotVoice(i) {
   let on = `@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == ${T_ROBOT}`
   let sizes = DLZMOD_robotSizes()
@@ -115,7 +116,7 @@ function DLZMOD_robotVoice(i) {
     {type: 'DCFilter', src: `(${on}) ? workBuf : zero`},
     {
       type: 'FeedbackDelay',
-      time: DLZMOD_robotBySize(sizes.map(s => s.ms)),
+      time: `!(${on}) ? ${sizes[1].ms} : ${DLZMOD_robotBySize(sizes.map(s => s.ms))}`,
       feedback: `!(${on}) ? 0.0 : ${DLZMOD_robotBySize(sizes.map(s => s.feedback))}`,
     },
     workBuf,
