@@ -1207,9 +1207,12 @@ function DLZMOD_btNamePaint(t, panel) {
     valign: "middle", max: panel.w - 8 });
 }
 
-// [text, colour] under the name, or ["", null]: a rename made after this start first (also after a
-// refusal), then this start's refusal, then a name the module gets once Bluetooth is on
+// [text, colour] under the name, or ["", null]: a rename that waits while faderlink's start script
+// did not run in this boot first (its drop-in came with this start's update step: one more start),
+// then a rename made after this start (also after a refusal), then this start's refusal, then a name
+// the module gets once Bluetooth is on
 function DLZMOD_btNameNote(s) {
+  if (s.again) return ["Restart once more to set the name", DLZMOD_yellow()];
   if (s.asked) return [s.name ? "Phones see it from the next start" : "Original name from the next start", DLZMOD_yellow()];
   if (s.last === "refused") return ["Not given to Bluetooth at this start", Color.red2];
   if (s.pending) return [s.name ? "Phones see it once Bluetooth is on" : "Original name once Bluetooth is on", DLZMOD_yellow()];

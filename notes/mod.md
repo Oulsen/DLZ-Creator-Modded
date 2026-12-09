@@ -927,7 +927,8 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
 
 - **The panel**: a row "Name" (the mod's yellow mark) between the status and the buttons, with the
   owner's name or the stock one (`DLZ | Creator XS` with `/root/.dlzlite`, else `DLZ | Creator`);
-  under it, in yellow, "Phones see it from the next start" (or "Original name from the next start")
+  under it, in yellow, "Restart once more to set the name" while a rename waits and the start
+  script did not run in this boot (`again`, below), else "Phones see it from the next start" (or "Original name from the next start")
   for a rename made after this start, else "Phones see it once Bluetooth is on" (or "Original name
   once Bluetooth is on", only while the start has not taken the Back request yet) while the module does
   not have it yet (an own name and no marker; with no own name and nothing asked, no note); "Not given to Bluetooth
@@ -938,8 +939,9 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   show the old name until it pairs again. The panel asks for the state when its tab is picked and
   when Settings shows on that tab (`onShow`, no `setPage` then).
 - **Server** (`dlzmod-server.js`, `DLZMOD_bt*`): `DLZMOD_BT_NAME` answers `DLZMOD_BT_NAME_STATE` to
-  anyone (`{name, stock, max, pending, asked, last, remote}`: pending = a request or no marker,
-  asked = a request newer than this start's status file; another device's Rename stays grey);
+  anyone (`{name, stock, max, pending, asked, again, last, remote}`: pending = a request or no marker,
+  asked = a request newer than this start's status file, again = pending and no
+  `/run/dlzmod-faderlink/ran`, which `dlzmod-faderlink` writes at every start; another device's Rename stays grey);
   `DLZMOD_BT_NAME_SET {name}` is in `DLZMOD_SCREEN_ONLY` (not paired devices either). Trimmed,
   printable ASCII 0x20-0x7E, 1 to max; the stock name = back. Writes, each temp file + fsync + rename
   + folder fsync: first the request `/var/lib/dlzmod/bt-name-new` (empty), then the name
@@ -981,8 +983,10 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   (the one try per boot); a refused name is tried again at each start (the request put back; a
   refusal = another faderlink, which on the card does not change, so it costs one python run per
   start until the owner goes back to the original name); on a card updated from v0.7.x the
-  drop-in is placed at the first start without an update file, so a rename made before that start
-  comes one start later; after Go Back (#56) to a version without it, the name file stays and stock
+  drop-in is placed at the first start without an update file, after systemd has loaded the units
+  (faderlink runs stock then: no `DropInPaths`, `NeedDaemonReload=yes`, no `/run/dlzmod-faderlink`
+  [device]), so a rename made before that start comes one start later, and the panel says "Restart
+  once more to set the name" in that start; a fresh install has the drop-in from the first start; after Go Back (#56) to a version without it, the name file stays and stock
   runs; nothing tells a phone to drop its old pairing name.
 - Tests: `tests/btname.sh` (the frame formula against both stock frames, names of 1, 13 and 16
   characters on the XS and 1 and 13 on the full-size against the dump's faderlink, refusals, the start's paths through dash

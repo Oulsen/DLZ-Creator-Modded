@@ -103,7 +103,8 @@ grep -q '^SHM=/dev/shm/dlzmod-faderlink$' "$WRAP" && grep -q 'exec "$SHM/faderli
 grep -q 'timeout 10 ' "$WRAP" && ok "the patcher at most 10 s" || bad "the patcher's timeout: not 10 s"
 r=$T/s-stock; rig "$r" xs; : > "$r/root/.bt-name-set-v2"
 start "$r"; is "no name: stock" "$r/usr/local/bin/faderlink" "$(started)"
-is "no name: no status, nothing in /run" "" "$(ls "$r/run")"
+is "no name: no status, only the sign that the script ran" "ran" "$(ls "$r/run/dlzmod-faderlink")"
+is "  its folder 700" "700" "$(stat -c %a "$r/run/dlzmod-faderlink")"
 r=$T/s-sent; rig "$r" xs Studio; : > "$r/root/.bt-name-set-v2"
 start "$r"; is "a name, already sent (marker): stock" "$r/usr/local/bin/faderlink" "$(started)"
 r=$T/s-ref; rig "$r" xs Studio; head -c 1000 /dev/zero > "$r/usr/local/bin/faderlink"
@@ -155,6 +156,11 @@ is "  the link's target untouched" "keep" "$(cat "$r/elsewhere/faderlink" 2>&1)"
 r=$T/s-shmold; rig "$r" xs Studio; mkdir -p "$r/run/dlzmod-faderlink"; : > "$r/run/dlzmod-faderlink/tried"
 mkdir -p "$r/dev/shm/dlzmod-faderlink"; : > "$r/dev/shm/dlzmod-faderlink/faderlink"
 start "$r"; [ -e "$r/dev/shm/dlzmod-faderlink" ] && bad "a second start: the old copy left" || ok "a second start: the old copy removed"
+miss=""
+for c in s-stock s-sent s-ref s-ask s-ask2 s-tried s-off s-offback s-shmlink s-shmold; do
+  [ -f "$T/$c/run/dlzmod-faderlink/ran" ] || miss="$miss $c"
+done
+[ -z "$miss" ] && ok "every start leaves /run/dlzmod-faderlink/ran (else the panel asks for one more start)" || bad "no ran after:$miss"
 r=$T/s-norun; rig "$r" xs Studio; rmdir "$r/run"; : > "$r/run"
 start "$r"; is "/run not writable: stock" "$r/usr/local/bin/faderlink" "$(started)"
 [ -e "$r/root/.bt-name-set-v2" ] && [ -e "$r/var/lib/dlzmod/bt-name-new" ] \

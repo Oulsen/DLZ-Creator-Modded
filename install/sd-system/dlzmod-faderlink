@@ -16,7 +16,10 @@
 # of Bluetooth and write the marker, and the owner's name would be lost: so before stock runs then,
 # the request goes back (the next start tries again) and then the marker (stock sends nothing).
 # What happened this start: /run/dlzmod-faderlink/status (patched / refused), read by the server mod;
-# written after the request, so a request newer than it is a rename made after this start.
+# written after the request, so a request newer than it is a rename made after this start. And
+# /run/dlzmod-faderlink/ran at every start: without it, this script did not run in this boot (a card
+# whose updater placed faderlink's drop-in at this start, after systemd had loaded the units), and a
+# waiting rename needs one more start.
 STOCK=/usr/local/bin/faderlink
 DIR=/run/dlzmod-faderlink
 SHM=/dev/shm/dlzmod-faderlink
@@ -37,6 +40,8 @@ keep() {
 shm() {
   rm -rf "$SHM" && mkdir -m 700 "$SHM" && [ -d "$SHM" ] && [ ! -L "$SHM" ] && [ -O "$SHM" ]
 }
+
+mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/ran"
 
 # one try per boot, before anything else (also before a rename asked for meanwhile: that one waits
 # for the next start); a copy that ran in this boot is not running any more: its file goes

@@ -3349,6 +3349,7 @@ function DLZMOD_btPaths(o = {}) {
     marker: o.btMarker || "/root/.bt-name-set-v2",
     lite: o.liteFile || "/root/.dlzlite",
     status: o.btStatus || "/run/dlzmod-faderlink/status",
+    ran: o.btRan || "/run/dlzmod-faderlink/ran",
   };
 }
 
@@ -3376,7 +3377,9 @@ function DLZMOD_btSaved(p = DLZMOD_btPaths()) {
 // Bluetooth is on; with no own name and nothing asked, no note, also on a mixer whose Bluetooth was
 // never on, where Mackie's name simply comes at the first turn-on), asked (a request newer than this start's faderlink:
 // a rename made after it, which only the next start takes), last (this start's faderlink:
-// "patched", "refused" or ""), remote. dlzmod-faderlink puts the request back when it could not give
+// "patched", "refused" or ""), again (pending, and dlzmod-faderlink did not run in this boot: its
+// drop-in came with this start's update step, after systemd had loaded faderlink's unit; the next
+// start runs it), remote. dlzmod-faderlink puts the request back when it could not give
 // the name (a refused copy, a second start in one boot) and writes its status after that, so such a
 // request is not "asked"
 function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
@@ -3394,9 +3397,10 @@ function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
     last = fs.readFileSync(p.status, "utf8").trim();
   } catch (e) {}
   const ask = mtime(p.ask), status = mtime(p.status);
-  return { name: name, stock: stock, max: stock.length,
-    pending: ask >= 0 || (name !== "" && !fs.existsSync(p.marker)), asked: ask >= 0 && ask > status,
-    last: last === "patched" || last === "refused" ? last : "", remote: !local };
+  const pending = ask >= 0 || (name !== "" && !fs.existsSync(p.marker));
+  return { name: name, stock: stock, max: stock.length, pending: pending, asked: ask >= 0 && ask > status,
+    again: pending && !fs.existsSync(p.ran), last: last === "patched" || last === "refused" ? last : "",
+    remote: !local };
 }
 
 // the panel asks (DLZMOD_BT_NAME): to anyone (the name is what every phone nearby sees anyway); the

@@ -1634,7 +1634,7 @@ const btPanel = () => {
   ctx.DLZMOD_btNameRow(panel, 30);
   return panel;
 };
-const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, last: "", remote: false };
+const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: false };
 test("Bluetooth name: Rename... on the left half of the buttons' row, only on the mixer's own screen", () => {
   reset();
   const panel = btPanel(), b = panel.dlzmodRename;
@@ -1707,6 +1707,14 @@ test("Bluetooth name: the note under the name, the answer's popup, the state ask
   assert.strictEqual(note({ ...XS_STATE, name: "Other", pending: true, asked: true, last: "refused" })[0],
     "Phones see it from the next start");
   assert.strictEqual(note({ ...XS_STATE, pending: true, asked: true, last: "refused" })[0], "Original name from the next start");
+  // the start script did not run in this boot (its drop-in came with this start's update): one more
+  // start, before every other note; the script ran: the usual note; nothing waits: none
+  for (const s of [{ name: "Studio", pending: true, again: true }, { name: "Studio", pending: true, asked: true, again: true },
+    { pending: true, asked: true, again: true }]) {
+    assert.deepStrictEqual(plain(note({ ...XS_STATE, ...s })), ["Restart once more to set the name", "#FFD600"], JSON.stringify(s));
+  }
+  assert.strictEqual(note({ ...XS_STATE, name: "Studio", pending: true, asked: true, again: false })[0], "Phones see it from the next start");
+  assert.deepStrictEqual(plain(note({ ...XS_STATE, name: "Studio", again: false })), ["", null]);
   ctx.DLZMOD_btNameResult({ ok: true, text: "New Bluetooth name:\nStudio" });
   assert.strictEqual(ui.popups.at(-1).opts.title, "Bluetooth Name");
   assert.strictEqual(ui.popups.at(-1).opts.textColor, "green");
