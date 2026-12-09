@@ -285,21 +285,22 @@ restore() {
   put_back "${1:-}" < <(grep -Ev "$SELF_FILES" "$STATE/previous.list")
   # what the update added goes before this script's own files: an older copy may not know to finish it.
   # The lists first, the loops in this shell (not at the end of a pipeline), so a removal that fails
-  # counts
-  # (snap_list's own status: a list that could not be made is not an empty one)
+  # counts; snap_list's own status (a list that could not be made is not an empty one); the loops fed
+  # through a pipe, not a here-string (a temp file in /tmp, which may be full), and a feed that could
+  # not be set up counts too
   local now added extra
   now=$(snap_list) || ok=no
-  added=$(comm -13 "$STATE/previous.list" - <<< "$now") || ok=no
+  added=$(printf '%s\n' "$now" | comm -13 "$STATE/previous.list" -) || ok=no
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ "${1:-}" = keep-settings ] && [ "$f" = srv/srv_data.json ] && continue
     if rm -f "$ROOT/$f"; then echo "removed /$f (added by the update)" >> "$REPORT"; else ok=no; fi
-  done <<< "$added"
+  done < <(printf '%s\n' "$added") || ok=no
   extra=$(extra_dropins)
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     if rm -rf "$ROOT$f"; then echo "removed $f (could override a guard)" >> "$REPORT"; else ok=no; fi
-  done <<< "$extra"
+  done < <(printf '%s\n' "$extra") || ok=no
   sync
   [ "$ok" != yes ] || put_back "${1:-}" < <(grep -E "$SELF_FILES" "$STATE/previous.list")
   rm -rf "$r"
@@ -367,12 +368,14 @@ fail() {
 # resumed cut-off try of this file is not left half-placed until the cause goes away: what it placed
 # goes back, and its Install is kept for this same file, so the next start begins a fresh try (with
 # a fresh count of 3: the repair clears that try's count, accepted, as the cause is not the package).
-# Once the file is known (its record), the starts in a row it is put off are counted ("laters"): the
-# LATER_MAX-th ends as a failure, so a cause that stays is reported once, not at every start. A start
-# that gets further with it (asks for Install, or its steps run to an end) or has no file ends the
-# row; a put-off whose cause is another file (LATER_COUNT=no) is not counted
+# Once the file is known (its record), the starts in a row it is put off are counted ("laters"). At
+# the LATER_MAX-th the file is not marked failed (the cause may go: memory, room), but its tries on
+# their own stop: the report says so, its Install goes, and the next start asks for Install again,
+# which starts a new count. A start that gets further with it (asks for Install, or its steps run to
+# an end) or has no file ends the row; a put-off whose cause is another file (LATER_COUNT=no) is not
+# counted
 later() {
-  local n=1 l c
+  local n=1 l c lim=""
   if [ -n "$SUM" ] && [ -z "$CHECK_ONLY" ] && [ "$LATER_COUNT" != no ]; then
     l=$(cat "$STATE/laters" 2>/dev/null)
     if [ "${l%% *}" = "$SUM" ]; then
@@ -380,12 +383,22 @@ later() {
       case $c in ''|*[!0-9]*) ;; *) n=$(( 10#${c:0:3} + 1 )) ;; esac   # a damaged count starts again
     fi
     if [ "$n" -ge "$LATER_MAX" ]; then
-      fail "$* (the same at $n starts: not tried again until a different update file is there)"
+      lim=$n; rm -f "$STATE/laters"
+    else
+      put_state laters "$SUM $n" || echo "dlzmod-update: the count of starts that put it off could not be written"
     fi
-    put_state laters "$SUM $n" || echo "dlzmod-update: the count of starts that put it off could not be written"
   fi
-  log "NOT INSTALLED this time: $*"
+  if [ -n "$lim" ]; then log "NOT INSTALLED: put off at $lim starts in a row: $*; tap Install to try again"
+  else log "NOT INSTALLED this time: $*"; fi
   [ "$PLACED" = yes ] && [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ] && repair "a try of this file placed files" keep
+  # at the limit, after the repair (which may keep the Install): no try without a new tap. Its
+  # progress marker carries an Install too: one this start wrote before the sandbox, with nothing
+  # placed behind it (PLACED=no), goes (the repair cleared one with files behind it)
+  if [ -n "$lim" ]; then
+    [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/approved"
+    [ "$PLACED" = yes ] || [ "$(cat "$STATE/inprogress" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/inprogress"
+    sync -f "$STATE"
+  fi
   if [ "$COUNTED" = yes ] && [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" = "$SUM" ]; then
     n=$(( $(cut -d' ' -f2 "$STATE/tries") - 1 ))
     if [ "$n" -gt 0 ]; then
@@ -1090,7 +1103,6 @@ SB=$WORK/sandbox
 S=$SB/stage
 mkdir -p "$S" "$SB/tmp" || later "no room for the update's stage"
 command -v unshare > /dev/null && command -v setpriv > /dev/null || refuse "unshare or setpriv is missing on this card"
-command -v node > /dev/null || refuse "node is missing on this card: install again with the installer image"
 # seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers)
 { snap_list
   (cd "$ROOT/" && shopt -s nullglob && for f in srv/app.js.orig srv/server.js.orig srv/srv_data.json.orig \
@@ -1117,13 +1129,38 @@ done < "$SB/seeds"
 # - only stage/ and tmp/ are theirs: /run/sb itself stays root's, as root writes its lists there after
 #   the steps (after, place-*), so the steps cannot leave a link in their place
 # - what they run: patch.py --check (65, its code for an anchor that does not fit, becomes 213; any
-#   other failure 214), the package's steps, and after apply_patches node --check of each patched file
-#   (215), so a file that does not load is refused before anything is placed (the mixer's own node).
-#   A check stopped by a signal passes its code on (above 128: later, not the package's fault): the
-#   out-of-memory killer's 137, and node's own abort on a full heap, 134 (node 18 on the card [static])
+#   other failure 214) and the package's steps; then, once their shell and every process they left
+#   are gone, the load check (NODE_CHECK, below) in a shell of its own, so nothing the package's
+#   scripts set (PATH, a function, an early exit) changes or skips it. A check stopped by a signal
+#   passes its code on (above 128: later, not the package's fault)
+# The load check: the mixer's own node (/usr/bin/node, by its path, in a clean environment) parses
+# each patched file. Only a parse error (exit 1 and a "SyntaxError: " line, as node 18 prints it
+# [static, the card's node under qemu]) refuses the update (215): the screen would stay blank. Stopped
+# by a signal (the out-of-memory killer's 137, node's own abort on a full heap: 134) it is later. Any
+# other failure means the check itself could not run (no node, it cannot start in the sandbox): one
+# line in the report, and the update goes on without it, as before the check existed. $1: the stage
+NODE_CHECK=$(cat << 'NODE_CHECK_EOF'
+set -u
+for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
+    usr/local/share/evolve-a1/mixergraph.js; do
+  c=0; e=$(/usr/bin/node --check "$1/$f" 2>&1 > /dev/null) || c=$?
+  [ "$c" != 0 ] || continue
+  [ "$c" -le 128 ] || { echo "node --check /$f: exit $c"; exit "$c"; }
+  case $c:$e in
+    1:*$'\n'"SyntaxError: "*)
+      l=${e#*$'\n'SyntaxError: }; l=${l%%$'\n'*}
+      echo "node --check /$f: the patched file does not load: SyntaxError: ${l:0:160}"
+      exit 215 ;;
+  esac
+  l=${e%%$'\n'*}
+  echo "node --check /$f: the load check could not run (exit $c: ${l:0:160}); going on without it"
+done
+exit 0
+NODE_CHECK_EOF
+)
 SANDBOX=$(cat << 'SANDBOX_EOF'
 set -euo pipefail
-SB=$1 P=$2
+SB=$1 P=$2 NODE_CHECK=$3
 mount -t tmpfs -o mode=755,size=64k,nosuid,nodev tmpfs /run
 mkdir /run/sb /run/pkg
 mount --bind "$SB" /run/sb
@@ -1150,23 +1187,23 @@ chown -R 65533:65533 /run/sb/stage /run/sb/tmp
 cd /
 echo ready >&3
 exec 3>&-
-exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
+c=0
+setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
   /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/ TMPDIR=/run/sb/tmp PYTHONDONTWRITEBYTECODE=1 \
   /bin/bash -c 'set -Eeuo pipefail; MNT=/run/sb/stage; TOOLS=/run/pkg/mod
-    JS="app:srv/app.js server:srv/server.js graph:usr/local/share/evolve-a1/mixergraph-dlzlite.js
-      graph-full:usr/local/share/evolve-a1/mixergraph.js"
-    for t in $JS; do
+    for t in app:srv/app.js server:srv/server.js graph:usr/local/share/evolve-a1/mixergraph-dlzlite.js \
+        graph-full:usr/local/share/evolve-a1/mixergraph.js; do
       c=0; python3 -B -E -s "$TOOLS/patch.py" --check "${t%%:*}" "$MNT/${t#*:}" || c=$?
       [ "$c" = 0 ] || { echo "patch.py --check ${t%%:*}: exit $c"; [ "$c" -le 128 ] || exit "$c"
         [ "$c" != 65 ] || exit 213; exit 214; }
     done
-    . "$TOOLS/apply-mod.sh"; install_sd_system; apply_patches
-    for t in $JS; do
-      c=0; node --check "$MNT/${t#*:}" || c=$?
-      [ "$c" = 0 ] || { echo "node --check /${t#*:}: exit $c"; [ "$c" -le 128 ] || exit "$c"
-        echo "node --check /${t#*:}: the patched file does not load"; exit 215; }
-    done
-    set_mod_defaults; record_version'
+    . "$TOOLS/apply-mod.sh"; install_sd_system; apply_patches; set_mod_defaults; record_version' || c=$?
+# (this shell is pid 1 here: -1 reaches every process the steps left, so none changes the stage
+# while it is checked)
+kill -9 -1 2> /dev/null || true
+[ "$c" = 0 ] || exit "$c"
+exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
+  /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c "$NODE_CHECK" _ /run/sb/stage
 SANDBOX_EOF
 )
 # user namespaces off while the sandbox runs (a global count, back at once after it and in finish;
@@ -1176,7 +1213,7 @@ if [ -e "$UNS" ]; then
 fi
 rl=$(wc -l < "$REPORT")   # (the sandbox's own lines follow this one)
 ready=$(unshare -m -p -n -f --kill-child --mount-proc --propagation private /bin/bash -c "$SANDBOX" _ "$SB" "$T/.." \
-  3>&1 >> "$REPORT" 2>&1)
+  "$NODE_CHECK" 3>&1 >> "$REPORT" 2>&1)
 rc=$?
 [ -z "$UNS_OLD" ] || { echo "$UNS_OLD" > "$UNS"; UNS_OLD=""; }
 [ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"

@@ -250,6 +250,47 @@ python3 install/patch.py --check app "$TMP/nofit.js" > /dev/null 2>&1; rc=$?
 python3 install/patch.py --check nothing "$TMP/nofit.js" > /dev/null 2>&1; rc=$?
 [ "$rc" != 0 ] && [ "$rc" != "$am" ] && ok "patch.py: another failure exits $rc, not $am" || bad "patch.py: a usage error exits $rc"
 grep -qF "[ \"\$c\" != $am ] || exit 213" "$NEW" && ok "the sandbox turns $am (and only it) into 213" || bad "the sandbox does not map patch.py's $am to 213"
+# #346: the load check of the patched files (the updater's NODE_CHECK in its sandbox, the installer's
+# check_bundles), with a stand-in for /usr/bin/node: only a parse error refuses; a check that cannot
+# run (exit 127, node's own error without a SyntaxError line) goes on with one line; a signal passes on
+# (the updater: later). And the sandbox runs it by its path in a clean shell of its own
+NT=$TMP/nodecheck; mkdir -p "$NT/stage/srv" "$NT/stage/usr/local/share/evolve-a1" "$NT/pkg/mod"
+for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js usr/local/share/evolve-a1/mixergraph.js; do
+  : > "$NT/stage/$f"
+done
+: > "$NT/pkg/package.env"
+cat > "$NT/node" << EOF
+#!/bin/bash
+case \$(cat "$NT/mode") in
+  ok) exit 0 ;;
+  syntax) printf '%s:2\n} x\n^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n' "\$2" >&2; exit 1 ;;
+  notfound) printf 'node:internal/modules/cjs/loader:1080\n  throw err;\n\nError: Cannot find module\n' >&2; exit 1 ;;
+  nostart) echo "node: cannot start" >&2; exit 127 ;;
+  killed) kill -9 \$\$ ;;
+esac
+EOF
+chmod 755 "$NT/node"
+nc=$(sed -n "/^NODE_CHECK=\$(cat << 'NODE_CHECK_EOF'\$/,/^NODE_CHECK_EOF\$/p" "$NEW" | sed '1d;$d' | sed "s#/usr/bin/node#$NT/node#g")
+cb=$(sed -n '/^check_bundles() {$/,/^}$/p' install/card-core.sh | sed "s#/usr/bin/node#$NT/node#g")
+[ -n "$nc" ] && [ -n "$cb" ] && ! grep -qw node <<< "$(sed "s#$NT/node##g" <<< "$nc" | grep -v '^ *#' | grep -v 'echo')" \
+  && ok "the load check found in both, node only by its path" || bad "the load check: NODE_CHECK or check_bundles not found, or node called by name"
+for m in ok syntax notfound nostart killed; do
+  echo "$m" > "$NT/mode"
+  o=$(env -i PATH=/usr/bin:/bin bash -c "$nc" _ "$NT/stage" 2>&1); rc=$?
+  oi=$(MNT=$NT/stage TOOLS=$NT/pkg/mod bash -c 'die() { echo "$*"; exit 1; }; '"$cb"'; check_bundles' 2>&1); ri=$?
+  case $m in
+    ok) [ "$rc" = 0 ] && [ -z "$o" ] && [ "$ri" = 0 ] ;;
+    syntax) [ "$rc" = 215 ] && grep -q "does not load: SyntaxError: Unexpected token x" <<< "$o" && [ "$ri" = 1 ] \
+              && grep -q "SyntaxError: Unexpected token x), the card is not finished" <<< "$oi" ;;
+    notfound|nostart) [ "$rc" = 0 ] && [ "$(grep -c "the load check could not run" <<< "$o")" = 4 ] && [ "$ri" = 0 ] \
+              && [ "$(grep -c "the load check could not run" <<< "$oi")" = 4 ] ;;
+    killed) [ "$rc" = 137 ] && grep -q "exit 137" <<< "$o" && [ "$ri" = 0 ] ;;
+  esac && ok "load check, node $m: updater exit $rc, installer exit $ri" || bad "load check, node $m: updater exit $rc ($o), installer exit $ri ($oi)"
+done
+grep -qF '/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c "$NODE_CHECK" _ /run/sb/stage' "$NEW" \
+  && [ "$(grep -c 'kill -9 -1' "$NEW")" = 1 ] && ! grep -q 'apply-mod.sh.*node --check\|^ *node --check' "$NEW" \
+  && ok "the sandbox runs the load check in a clean shell of its own, after the steps' processes are gone" \
+  || bad "the sandbox does not run NODE_CHECK in a clean shell of its own"
 
 # 2. Checks only (DLZMOD_CHECK_ONLY=1): this updater's checks of steps 1 and 2 (signature, package
 # shape, model, firmware, version, guards) on a fixture tree, against packages made here the way
@@ -497,8 +538,8 @@ RELCARD; mkdir "$R/var/lib/dlzmod-update/withdrawn"; put rel; run
 grep -q "signed with the release key, which was withdrawn on this card" "$OUT" && ok "a list that cannot be read withdraws every key" || bad "unreadable list: $(grep -v "^rc=" "$OUT" | tail -1)"
 rmdir "$R/var/lib/dlzmod-update/withdrawn"
 
-echo "-- a cause that keeps putting a file off ends after 3 starts, with a report (#346; real runs on the fixture)"
-fresh; echo "# x" >> "$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf"; put good
+echo "-- a cause that keeps putting a file off: at the 3rd start in a row a report, its Install gone, then asked again; never failed (#346; real runs on the fixture)"
+fresh; G=$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf; cp "$G" "$TMP/guard.kept"; echo "# x" >> "$G"; put good
 gsum=$(cat "$TMP/good.tar" "$TMP/good.tar.sig" | sha256sum | cut -d' ' -f1)
 for n in 1 2; do
   run
@@ -506,13 +547,17 @@ for n in 1 2; do
     && [ "$(cat "$R/var/lib/dlzmod-update/laters" 2>/dev/null)" = "$gsum $n" ] \
     && ok "start $n: put off, counted ($n), not failed" || { bad "start $n: laters '$(cat "$R/var/lib/dlzmod-update/laters" 2>&1)'"; sed 's/^/    | /' "$OUT"; }
 done
+echo "$gsum" > "$R/var/lib/dlzmod-update/approved"; run
+grep -q "NOT INSTALLED: put off at 3 starts in a row: the guards on this card are not as installed.*; tap Install to try again" "$OUT" \
+  && [ ! -e "$R/var/lib/dlzmod-update/failed" ] && [ ! -e "$R/var/lib/dlzmod-update/laters" ] && [ ! -e "$R/var/lib/dlzmod-update/approved" ] \
+  && [ -e "$U/dlzmod-good.tar" ] && ok "start 3: the report, not failed, its Install and the count gone, the file kept" \
+  || { bad "start 3: $(grep -v '^rc=' "$OUT" | tail -1)"; sed 's/^/    | /' "$OUT"; }
 run
-grep -q "NOT INSTALLED: the guards on this card are not as installed.*(the same at 3 starts: not tried again" "$OUT" \
-  && [ "$(cat "$R/var/lib/dlzmod-update/failed" 2>/dev/null)" = "$gsum" ] && [ ! -e "$R/var/lib/dlzmod-update/laters" ] \
-  && ok "start 3: failed, with the reason and the count, the count cleared" || { bad "start 3: $(grep -v '^rc=' "$OUT" | tail -1)"; sed 's/^/    | /' "$OUT"; }
-n1=$(ls "$D/dlzmod-logs" | grep -c '^update-'); run
-grep -q "failed before, not tried again" "$OUT" && [ "$(ls "$D/dlzmod-logs" | grep -c '^update-')" = "$n1" ] \
-  && ok "start 4: not tried again, no new report" || bad "start 4: $(grep -v '^rc=' "$OUT" | tail -1)"
+grep -q "NOT INSTALLED this time: the guards" "$OUT" && ! grep -q "failed before" "$OUT" && [ "$(cat "$R/var/lib/dlzmod-update/laters" 2>/dev/null)" = "$gsum 1" ] \
+  && ok "start 4, the cause still there: put off again, a new count (1), not refused" || bad "start 4: $(grep -v '^rc=' "$OUT" | tail -1)"
+cp "$TMP/guard.kept" "$G"; run
+grep -q "waits for Install" "$OUT" && [ "$(cut -d' ' -f1 "$R/var/lib/dlzmod-update/pending" 2>/dev/null)" = "$gsum" ] && [ ! -e "$R/var/lib/dlzmod-update/failed" ] \
+  && ok "the cause gone: the same file waits for Install, not refused" || { bad "the cause gone: $(grep -v '^rc=' "$OUT" | tail -1)"; sed 's/^/    | /' "$OUT"; }
 # another file's put-off starts its own count; a damaged count starts again
 fresh; echo "# x" >> "$R/etc/systemd/system/flash-gd32.service.d/dlzmod.conf"; put good
 echo "0000 7" > "$R/var/lib/dlzmod-update/laters"; run

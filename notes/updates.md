@@ -132,8 +132,8 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 5. **Stage and sandbox** (below): the package's own steps run on a copy, as an unused uid, and the updater
    compares the result with its allowlist before the card is touched. The patch anchors are checked
    there too (`patch.py --check`, never as root), and after the patches the four changed bundles
-   (`app.js`, `server.js`, both audio graphs) must still load (`node --check`, the card's own node,
-   #346) [static, PC rehearsal case 85]. The installer runs the same check after `apply_patches`
+   (`app.js`, `server.js`, both audio graphs) must still load: the **load check** (#346, below)
+   [static, PC rehearsal cases 85, 85b, 86]. The installer runs the same check after `apply_patches`
    (`card-core.sh` `check_bundles`, only from a package: a PC build leaves it to `tests/patches.sh`).
 6. **Place**: the guards first (flushed), then the rest, the updater's own new copy and unit last,
    each file atomically and only when it differs. Then the installed updater's own checks: the guards'
@@ -166,7 +166,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    with a fresh snapshot [static, PC
    rehearsal: `tests/update.sh` cases 13, 17, 19, 34-35, 62, 64-74].
 
-**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82, 82b, 82c, 83-85,
+**After a hiccup** (#346) [static; PC rehearsal cases 50, 50b, 72b, 82, 82b, 82c, 83-85, 85b, 86,
 `tests/update-checks.sh`]:
 - **A finished install, then a power cut.** The success path writes, while the progress marker
   still stands and each flushed with its folder: Go Back's `revertable` and `confirm`, then
@@ -183,18 +183,36 @@ The card applies those in place at startup, without a rebuild from the eMMC.
   itself) removes the record, so the same file copied again afterwards is asked about. Before: a
   cut between the marker and the deletion asked the same question again, and a cut before Go Back's
   notes lost Go Back for that update.
-- **Not the package's fault.** A sandbox step stopped by a signal (exit above 128: the out-of-memory
-  killer gives 137) and a lack of room (under 1 MiB free in `/tmp`, or "No space left on device" in
-  the steps' output, or an unpack that failed with no room) are `later`, not `failed`. So is a
-  `patch.py --check` or `node --check` stopped by a signal: the sandbox passes codes above 128 on
-  (node 18 on the card ends a full heap with an abort, 134 [static, its binary under qemu]).
+- **Not the package's fault** (`later`, not `failed`): a sandbox exit above 128 (a signal: the
+  out-of-memory killer gives 137, node 18's own abort on a full heap 134 [static, the card's node
+  under qemu]; `patch.py --check` and the load check pass such codes on), and no room (under 1 MiB
+  free in `/tmp`, "No space left on device" in the steps' output, an unpack that failed with no
+  room). Accepted: a package step's own bug that exits above 128 is taken for a hiccup too, put off
+  up to the limit below before its report says so; exits 1-128 are the package's (refused).
 - **A `later` that keeps coming back** is counted per file in `laters` ("<record> <n>"; a damaged
-  count starts at 1, another file's record starts its own). The 3rd start in a row for the same file
-  is a failure with its reason and "the same at 3 starts", so the screen shows it and the file is
-  not tried again (`LATER_MAX`). The row ends (the count goes) at a start that asks for Install for
-  it, one whose sandbox steps ran to an end, one without a file, and at success or failure. Not
-  counted: a `later` before the file's record is known (no eMMC seen, more than one file), and one
-  whose cause is another file's cut-off try that could not be put back (`LATER_COUNT=no`).
+  count starts at 1, another file's record starts its own). At the 3rd start in a row (`LATER_MAX`)
+  the file is not marked failed (the cause may go: memory, room), but it is no longer tried on its
+  own: a report "NOT INSTALLED: put off at 3 starts in a row: <reason>; tap Install to try again",
+  its Install and the progress marker this start wrote are removed, and the next start asks for
+  Install again; that Install starts a new count. The row ends (the count goes) at a start that asks
+  for Install for it, one whose sandbox steps ran to an end, one without a file, and at success or
+  failure. Not counted: a `later` before the file's record is known (no eMMC seen, more than one
+  file), and one whose cause is another file's cut-off try that could not be put back
+  (`LATER_COUNT=no`). Accepted: a resumed try whose put-back failed (`RESTORE INCOMPLETE`) keeps its
+  marker, which carries its Install to the next start, as for any failed put-back.
+- **The load check** (`NODE_CHECK`; the installer's `check_bundles` does the same): the card's node
+  by its path, `/usr/bin/node --check`, in a clean environment. In the sandbox it runs after the
+  package's steps, in a shell of its own as 65533, once every process the steps left is killed, so
+  nothing the package's scripts set (PATH, a `node` function, an early exit) changes or skips it.
+  Only a parse error refuses: exit 1 and a `SyntaxError: ` line (node 18 prints the file and line,
+  the source line, then `SyntaxError: <what>` [static, under qemu]); the report gets the
+  `SyntaxError` line only (not the source line). A signal is `later` (above). Anything else means the
+  check itself could not run (no node, 127; it cannot start in the sandbox; a missing file is exit 1
+  without a `SyntaxError` line): one line in the report or the installer's log, "the load check
+  could not run (exit N: <first line>); going on without it", and the update or install goes on as
+  before the check existed, so the check is never what blocks an update or leaves a card unfinished.
+  Not yet seen on the mixer: node as 65533 in the sandbox, and in the installer's chroot [guess: both
+  run; if not, the line above shows it].
 - **Refusals told apart.** `patch.py` exits 65 (`ANCHOR_MISS`) when an anchor is not there as often
   as its patch says: "does not fit this firmware" (sandbox exit 213). Any other `--check` failure is
   "its patches could not be checked" (214); a bundle that does not load is 215. Updaters before
@@ -202,7 +220,9 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 - **The put-back counts each removal**: a file the update added that cannot be removed (an immutable
   file, a read-only folder) is `RESTORE INCOMPLETE` and the marker stays, as for a file that cannot be
   put back (before, the removal loop ran in a pipeline and its failure was lost), and so is a list
-  of the card's files that could not be made (`snap_list` now has a status of its own).
+  of the card's files that could not be made (`snap_list` now has a status of its own). The removal
+  loops are fed through a pipe, not a here-string (a temp file in `/tmp`, which may be full), and a
+  feed that cannot be set up counts as incomplete too.
 - **Write order of the state files** (`put_state`): a temp file, synced, renamed, then the folder
   synced (`sync -f`), so a cut leaves the old line or the new one. New in #346: `finished`, `laters`.
 - From an older updater: the package that brings #346 is installed by the old updater (no `node

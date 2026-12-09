@@ -63,7 +63,7 @@ mkdir -p $R/mnt/dlzdata && mount --bind $D $R/mnt/dlzdata && mount -t proc proc 
 # /proc), a tmpfs /run holding daemon sockets
 mount -t binfmt_misc binfmt_misc $R/proc/sys/fs/binfmt_misc || echo "WARNING: no binfmt_misc mount: the hidden-mount case is not tested"
 mount -t tmpfs tmpfs $R/run && python3 -c "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])" $R/run/fake.sock
-cleanup() { chattr -i $R/srv/app.js 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount -R $R/dev 2>/dev/null; umount $R/proc/sys/fs/binfmt_misc $R/run 2>/dev/null; umount $R/tmp $R/proc $R/mnt/dlzdata 2>/dev/null; rmdir $R/mnt/dlzdata 2>/dev/null; umount $R $D; losetup -d $L; rm -rf $W; }
+cleanup() { chattr -i $R/srv/app.js 2>/dev/null; umount $R/usr/bin/node $R/usr/local/lib/dlzmod-test-node.real 2>/dev/null;umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount $R/proc/sys/user/max_user_namespaces 2>/dev/null; umount -R $R/dev 2>/dev/null; umount $R/proc/sys/fs/binfmt_misc $R/run 2>/dev/null; umount $R/tmp $R/proc $R/mnt/dlzdata 2>/dev/null; rmdir $R/mnt/dlzdata 2>/dev/null; umount $R $D; losetup -d $L; rm -rf $W; }
 trap cleanup EXIT
 # (the chroot has no /sys: the refusal of the rehearsal settings on an SD card, #84, never fires
 # here; it is shown on the mixer, notes/updates.md "Rehearsal settings")
@@ -216,13 +216,26 @@ EOF
 cat > $W/x-suid.sh <<'EOF'
 cp /bin/true "$MNT/usr/local/sbin/dlzmod-suid" && chmod 4755 "$MNT/usr/local/sbin/dlzmod-suid"
 EOF
-# (case 84: the sandbox's node --check killed as by the out-of-memory killer, with the flag file there)
-cat > $W/x-nodekill.sh <<'EOF'
-if [ -e /etc/dlzmod-nodekill-once ]; then
-  mkdir -p /run/sb/tmp/nodekill && printf '#!/bin/sh\nkill -9 $$\n' > /run/sb/tmp/nodekill/node && chmod 755 /run/sb/tmp/nodekill/node
-  PATH=/run/sb/tmp/nodekill:$PATH
-fi
+# #346: the sandbox's load check runs /usr/bin/node by its path, in a shell the package cannot reach.
+# Cases 84 and 86 bind a stand-in over it in the card's tree (the rig only: nothing in the updater or
+# the package points at it), which runs the real node unless a flag file in /etc says otherwise
+cat > $W/fakenode <<'EOF'
+#!/bin/sh
+[ ! -e /etc/dlzmod-nodekill-once ] || kill -9 $$
+[ ! -e /etc/dlzmod-node127-once ] || { echo "node: cannot start (test stand-in)" >&2; exit 127; }
+exec /usr/local/lib/dlzmod-test-node.real "$@"
 EOF
+chmod 755 $W/fakenode
+fakenode() {   # fakenode on|off
+  if [ "$1" = on ]; then
+    mkdir -p $R/usr/local/lib && touch $R/usr/local/lib/dlzmod-test-node.real \
+      && mount --bind $R/usr/bin/node $R/usr/local/lib/dlzmod-test-node.real && mount --bind $W/fakenode $R/usr/bin/node \
+      || bad "the stand-in node could not be bound over /usr/bin/node"
+  else
+    umount $R/usr/bin/node 2>/dev/null; umount $R/usr/local/lib/dlzmod-test-node.real 2>/dev/null
+    rm -f $R/usr/local/lib/dlzmod-test-node.real
+  fi
+}
 with() { echo "cp $W/$1 mod/$1; printf '. \"\$TOOLS/$1\"\n' >> mod/apply-mod.sh"; }
 once() {   # once <name> <code>: P = that package, crafted once for the cases that share it; S = its record
   P=$W/$1.tar; [ -e $P ] || craft "$@" > /dev/null; S=$(key $P)
@@ -1304,8 +1317,8 @@ rm -f $R/etc/dlzmod-planted-*
 APP=$(sha $R/srv/app.js)
 fi
 
-if case_ "84: a step stopped by the out-of-memory killer (exit 137), one without room in /tmp, a start that asks for Install, patch.py's and node's checks killed (#346): put off, not failed, counted only in a row; installed at the next start"; then
-P=$(craft dlzmod-voom "printf '\n// oom test\n' >> mod/app-mod/dlzmod.js; printf '[ ! -e /etc/dlzmod-oom-once ] || ( kill -9 \$BASHPID )\n[ ! -e /etc/dlzmod-noroom-once ] || { echo \"cp: error writing x: No space left on device\" >&2; exit 1; }\n' >> mod/apply-mod.sh; $(with x-nodekill.sh); sed -i '1i import os, sys\nif \"--check\" in sys.argv and os.path.exists(\"/etc/dlzmod-pykill-once\"): os.kill(os.getpid(), 9)' mod/patch.py"); S=$(key $P)
+if case_ "84: a step stopped by the out-of-memory killer (exit 137), one without room in /tmp, a start that asks for Install, patch.py's and node's checks killed, a 3rd in a row (#346): put off, never failed; at the 3rd a report and Install asked again; installed after it"; then
+P=$(craft dlzmod-voom "printf '\n// oom test\n' >> mod/app-mod/dlzmod.js; printf '[ ! -e /etc/dlzmod-oom-once ] || ( kill -9 \$BASHPID )\n[ ! -e /etc/dlzmod-noroom-once ] || { echo \"cp: error writing x: No space left on device\" >&2; exit 1; }\n' >> mod/apply-mod.sh; sed -i '1i import os, sys\nif \"--check\" in sys.argv and os.path.exists(\"/etc/dlzmod-pykill-once\"): os.kill(os.getpid(), 9)' mod/patch.py"); S=$(key $P)
 put $P; touch $R/etc/dlzmod-oom-once; run; rm -f $R/etc/dlzmod-oom-once
 said "NOT INSTALLED this time: a step was stopped (exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] && [ -e $U/dlzmod-voom.tar ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
   && ok "killed: put off, not failed, package kept, app.js unchanged" || bad "killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
@@ -1319,12 +1332,22 @@ rm -f $ST/approved; run_asking
 touch $R/etc/dlzmod-pykill-once; run; rm -f $R/etc/dlzmod-pykill-once
 said "NOT INSTALLED this time: a step was stopped (exit 137" && said "patch.py --check app: exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] \
   && [ "$(cat $ST/laters 2>/dev/null)" = "$S 1" ] && ok "patch.py --check killed: put off (1), not failed" || bad "patch.py --check killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
-touch $R/etc/dlzmod-nodekill-once; run; rm -f $R/etc/dlzmod-nodekill-once
+fakenode on; touch $R/etc/dlzmod-nodekill-once; run; rm -f $R/etc/dlzmod-nodekill-once; fakenode off
 said "NOT INSTALLED this time: a step was stopped (exit 137" && said "node --check /srv/app.js: exit 137" && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] \
   && [ "$(cat $ST/laters 2>/dev/null)" = "$S 2" ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
   && ok "node --check killed: put off (2), not failed, app.js unchanged" || bad "node --check killed: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+# the 3rd in a row: not failed (the cause may go), but no try on its own any more: a report, its
+# Install and progress marker gone, and the next start asks again
+touch $R/etc/dlzmod-oom-once; run; rm -f $R/etc/dlzmod-oom-once
+said "NOT INSTALLED: put off at 3 starts in a row: a step was stopped (exit 137" && said "tap Install to try again" \
+  && [ "$(cat $ST/failed 2>/dev/null)" != "$S" ] && [ ! -e $ST/approved ] && [ ! -e $ST/inprogress ] && [ ! -e $ST/laters ] \
+  && [ -e $U/dlzmod-voom.tar ] && [ "$(sha $R/srv/app.js)" = "$APP" ] \
+  && ok "the 3rd in a row: reported, not failed, Install and marker gone, package kept" || bad "the 3rd in a row: $(grep 'NOT INSTALLED' "$(last)" | head -1)"
+run_asking
+[ "$(cut -d' ' -f1 $ST/pending 2>/dev/null)" = "$S" ] && grep -q "waits for Install" $W/run.out && ! grep -q "failed before" $W/run.out \
+  && ok "the start after: waits for Install, not refused" || bad "the start after: $(tail -2 $W/run.out)"
 run
-installed && grep -q "oom test" $R/srv/app.js && [ ! -e $ST/laters ] && ok "installed at the next start, the count cleared" || bad "not installed at the next start"
+installed && grep -q "oom test" $R/srv/app.js && [ ! -e $ST/laters ] && ok "Install: tried again and installed, the count cleared" || bad "not installed after Install"
 APP=$(sha $R/srv/app.js)
 fi
 
@@ -1334,6 +1357,19 @@ refused dlzmod-vnoload "does not load (node --check"
 said "node --check /srv/app.js" && ok "the report names app.js" || bad "the report does not name app.js"
 put $(craft dlzmod-vnoloadg "printf '\n} // does not parse\n' >> mod/graph-mod/dlzmod-graph.js"); run
 refused dlzmod-vnoloadg "does not load (node --check"
+fi
+
+if case_ "85b: the package's own scripts cannot change or skip the load check (#346): a node function and a PATH of their own in apply-mod.sh, the file that does not load still refused"; then
+put $(craft dlzmod-vnoloadp "printf '\n} // does not parse\n' >> mod/app-mod/dlzmod.js; printf 'node() { return 0; }\nexport -f node\nPATH=/nonexistent:\$PATH\n' >> mod/apply-mod.sh"); run
+refused dlzmod-vnoloadp "does not load (node --check"
+fi
+
+if case_ "86: the load check cannot run (#346: a stand-in node that exits 127): one line in the report, the update installed as before the check"; then
+P=$(craft dlzmod-vnonode "printf '\n// nonode test\n' >> mod/app-mod/dlzmod.js")
+fakenode on; touch $R/etc/dlzmod-node127-once; put $P; run; rm -f $R/etc/dlzmod-node127-once; fakenode off
+installed && grep -q "nonode test" $R/srv/app.js && said "node --check /srv/app.js: the load check could not run (exit 127: node: cannot start" \
+  && ok "installed, the report says the check could not run" || bad "with a node that cannot start: $(grep 'NOT INSTALLED\|load check' "$(last)" | head -2)"
+APP=$(sha $R/srv/app.js); SRV=$(sha $R/srv/server.js)
 fi
 
 if case_ "63: stops before DLZDATA (not on an SD card): no report file left in /tmp"; then
