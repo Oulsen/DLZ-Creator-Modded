@@ -145,6 +145,15 @@ The repo is public, so what goes into it is limited by what the project may publ
   the firmware or the dump), **[guess]**. A fact that gets verified changes its tag in the note.
 - **Notes describe the current state**, not a diary: no dates, no "who decided"; a decision is the
   rule plus its reason. History lives in git, the issues and `CHANGELOG.md`.
+- **Code follows [CODING-STANDARDS.md](CODING-STANDARDS.md)**: short rules per language, each with
+  the tool or test that enforces it. Comments explain why, not the history of a change.
+  The rules also cover function size, state, error handling, the fall-back to stock, no new
+  dependencies on the card and the performance limits of the mixer. Its section 0 lists what is
+  frozen byte for byte: the patch anchors, the hash-pinned guard files and the updater's gate lines.
+  The tool configs are at the repo root: `.editorconfig`, `eslint.config.js` (`npx --yes eslint@10 .`),
+  `ruff.toml` (`ruff check .`) and `.shellcheckrc`. No formatter is run over existing code. How the
+  existing code is brought up to the standards, in small PRs that change no behaviour:
+  the refactor plan in #354.
 
 ## Tools
 
