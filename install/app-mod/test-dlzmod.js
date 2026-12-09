@@ -1268,6 +1268,14 @@ test("release: only the answer to this page's check ends it, not a state already
     ctx.DLZMOD_setRelease({ state: "checking" });
     ctx.DLZMOD_setRelease({ state: "none" });
     assert.strictEqual(ctx.DLZMOD_setRelease.asked, "");
+    // the server started again while a download ran: its first state (no ref, a new run mark) ends it
+    ctx.DLZMOD_setRelease({ state: "newer", version: "v0.5.1", run: 100 });
+    ctx.DLZMOD_releaseSend("download");
+    ctx.DLZMOD_setRelease({ state: "newer", version: "v0.5.1", run: 100 });
+    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "download", "the same server's old state: still waiting");
+    ctx.DLZMOD_setRelease({ state: "none", run: 200 });
+    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "", "a new server's state ends it");
+    assert.ok(ui.progress.at(-1).closed, "no spinner left up until its timeout");
   } finally {
     ctx.DLZMOD_relIdle();
     relDone();

@@ -533,8 +533,9 @@ function DLZMOD_keyAllowed(key, value, send) {
 }
 
 // A refused key is dropped; one line says which and why, never its value. A phone can send many:
-// one line every 12 seconds, the refusals between only counted into the next line.
-function DLZMOD_keyRefused(key, why, now = Date.now) {
+// one line every 12 seconds, the refusals between only counted into the next line. Monotonic: a clock
+// set back (the Time tab, a first sync) must not silence it.
+function DLZMOD_keyRefused(key, why, now = DLZMOD_monoNow) {
   const l = DLZMOD_keyRefused.log || (DLZMOD_keyRefused.log = { at: 0, held: 0 });
   const t = now();
   if (t - l.at < 12000) {
@@ -2090,11 +2091,14 @@ function DLZMOD_relRunning(r) {
 }
 
 // online: whether the mixer has a way out (a default route, from the kernel's routing table: no
-// shell), so the Mod page can grey out Check for Updates without one; true when it cannot tell
+// shell), so the Mod page can grey out Check for Updates without one; true when it cannot tell.
+// run: this server's own mark, the same in every state it sends: a page whose check or download is
+// still open knows from a new mark that the server started again and that request is gone (#345)
 function DLZMOD_relPublic() {
   const r = DLZMOD_rel();
   return { state: r.state, installed: r.installed, version: r.version, size: r.size, summary: r.summary,
-    notes: r.notes, error: r.error, online: (DLZMOD_relPublic.online = DLZMOD_relOnline()) };
+    notes: r.notes, error: r.error, online: (DLZMOD_relPublic.online = DLZMOD_relOnline()),
+    run: DLZMOD_relPublic.run || (DLZMOD_relPublic.run = Date.now()) };
 }
 
 // a default route that is up (Destination 0 and the RTF_UP flag) in /proc/net/route
@@ -3237,7 +3241,10 @@ function DLZMOD_hostsRewrite(text, oldName, name) {
   for (let i = 0; i < lines.length; i++) {
     const body = lines[i].replace(/\r$/, "");
     if (/^\s*(#|$)/.test(body)) continue;
-    const parts = body.split(/(\s+)/);   // address, space, name, space, name ...
+    // leading space, the entry, and a trailing comment apart: names go into the entry only (as
+    // DLZMOD_hostsNames reads it), never after a "#"
+    const m = /^(\s*)([^#]*?)(\s*(#.*)?)$/.exec(body);
+    const parts = m[2].split(/(\s+)/);   // address, space, name, space, name ...
     let changed = false;
     const loop = /^127\.0\.1\.1$/.test(parts[0]);
     for (let k = 2; k < parts.length; k += 2) {
@@ -3253,7 +3260,7 @@ function DLZMOD_hostsRewrite(text, oldName, name) {
         changed = true;
       }
     }
-    if (changed) lines[i] = parts.join("") + lines[i].slice(body.length);
+    if (changed) lines[i] = m[1] + parts.join("") + m[3] + lines[i].slice(body.length);
   }
   let out = lines.join("\n");
   if (!found) out += (out === "" || out.endsWith("\n") ? "" : "\n") + "127.0.1.1   " + name + "\n";
@@ -3273,9 +3280,11 @@ function DLZMOD_hostsNames(text) {
 // name = what the owner typed; empty = back to the stock name. The new name is checked before any
 // file or program is touched, and only the checked label ever reaches a file or an argument list.
 // Order: /etc/hosts first (a failure there changes nothing), then hostnamectl (writes /etc/hostname
-// and sets the running name; its failure puts /etc/hosts back), then avahi: avahi-daemon takes its
-// name at its start, so it is restarted (mDNS only; the dump has no avahi-set-host-name).
+// and sets the running name; when it fails and the running name did not change, /etc/hosts goes
+// back), then avahi: avahi-daemon takes its name at its start, so it is restarted if it runs
+// (try-restart: never started by a rename; mDNS only; the dump has no avahi-set-host-name).
 // NetworkManager needs nothing: its DHCP client sends the system's name when it asks for a lease.
+// A browser paired at the old .local name has its cookie for that name only: it pairs again.
 async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
   const fs = require("fs");
   if (typeof typed !== "string") return result(false, "Not a usable name.\nUse letters, digits and hyphens.");
@@ -3306,14 +3315,22 @@ async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
   const set = await run("/usr/bin/hostnamectl", ["set-hostname", name]);
   if (!set.ok) {
     console.error("dlzmod: hostnamectl:", set.err.split("\n")[0]);
+    // it can fail after the name was set (a D-Bus timeout to hostnamed): /etc/hosts then stays new
+    let now = "";
     try {
-      DLZMOD_writeDurable(p.hosts, before, fs.statSync(p.hosts).mode & 0o777);
+      now = String(p.get() || "").trim().toLowerCase();
     } catch (e) {}
-    return result(false, "Could not change the name.");
+    if (now !== name) {
+      try {
+        DLZMOD_writeDurable(p.hosts, before, fs.statSync(p.hosts).mode & 0o777);
+      } catch (e) {}
+      return result(false, "Could not change the name.");
+    }
   }
-  const mdns = await run("/bin/systemctl", ["restart", "avahi-daemon"]);
-  if (!mdns.ok) return result(true, said("\nOther devices may see it only after a restart."));
-  result(true, said("\nThe router may show it after the next reconnect."));
+  const paired = "\nBrowsers paired at the old name pair again.";
+  const mdns = await run("/bin/systemctl", ["try-restart", "avahi-daemon"]);
+  if (!mdns.ok) return result(true, said("\nOther devices may see it only after a restart." + paired));
+  result(true, said("\nThe router may show it after the next reconnect." + paired));
 }
 
 async function DLZMOD_wifiForgetQuiet(ssid, run, dir) {

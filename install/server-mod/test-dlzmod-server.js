@@ -458,7 +458,7 @@ function fakeNet(o = {}) {
   fs.writeFileSync(path.join(hd, "hosts"), o.hosts === undefined ? HOSTS_XS : o.hosts);
   if (o.xs !== false) fs.writeFileSync(path.join(hd, "dlzlite"), "");
   return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on"),
-    hostsFile: path.join(hd, "hosts"), liteFile: path.join(hd, "dlzlite"), hostname: () => o.host || "mackie-dlz-creator-xs" };
+    hostsFile: path.join(hd, "hosts"), liteFile: path.join(hd, "dlzlite"), hostname: o.hostname || (() => o.host || "mackie-dlz-creator-xs") };
 }
 // faderlink's /etc/hosts of the XS (the name on the 127.0.1.1 line and the ::1 line)
 const HOSTS_XS = "127.0.0.1   localhost\n127.0.1.1   mackie-dlz-creator-xs\n::1         localhost mackie-dlz-creator-xs ip6-localhost ip6-loopback\nfe00::0     ip6-localnet\n";
@@ -806,10 +806,14 @@ test("mixer name: /etc/hosts changes the name only, every other line byte for by
   assert.strictEqual(w("", "x", "studio"), "127.0.1.1   studio\n");
   const done = HOSTS_XS.replace(/mackie-dlz-creator-xs/g, "studio");
   assert.strictEqual(w(done, "studio", "studio"), done, "already right: unchanged");
+  assert.strictEqual(w("127.0.0.1 localhost\n  127.0.1.1 stale # added by me\n", "x", "studio"),
+    "127.0.0.1 localhost\n  127.0.1.1 stale studio # added by me\n", "leading space and a comment: the name goes before the comment");
+  assert.strictEqual(w("\t127.0.1.1\tmackie-dlz-creator-xs\t# me\r\n", "mackie-dlz-creator-xs", "studio"),
+    "\t127.0.1.1\tstudio\t# me\r\n", "an indented line is still the 127.0.1.1 line, no second one");
 });
 test("mixer name: set from the screen: hosts file, hostnamectl, avahi, in that order", async () => {
   const r = await nameTest("Studio A");
-  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio-a", "/bin/systemctl restart avahi-daemon"]);
+  assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio-a", "/bin/systemctl try-restart avahi-daemon"]);
   assert.ok(r.hosts.includes("127.0.1.1   studio-a\n") && r.hosts.includes("127.0.0.1   localhost\n"));
   assert.strictEqual(r.res.length, 1);
   assert.strictEqual(r.res[0].ok, true);
@@ -858,6 +862,13 @@ test("mixer name: a failing hostnamectl puts /etc/hosts back and says so", async
   assert.strictEqual(r.res[0].ok, false);
   assert.strictEqual(r.hosts, HOSTS_XS, "old file back");
   assert.deepStrictEqual(r.prog, ["/usr/bin/hostnamectl set-hostname studio"], "avahi not touched");
+});
+test("mixer name: hostnamectl failing after it set the name keeps the new /etc/hosts", async () => {
+  let calls = 0;
+  const r = await nameTest("studio", { fail: "hostnamectl", hostname: () => (calls++ === 0 ? "mackie-dlz-creator-xs" : "studio") });
+  assert.strictEqual(r.res[0].ok, true);
+  assert.ok(r.hosts.includes("127.0.1.1   studio\n"), "hosts follows the running name");
+  assert.ok(/pair again/.test(r.res[0].text), "paired browsers are told");
 });
 test("mixer name: an avahi failure still counts, with a hint", async () => {
   const r = await nameTest("studio", { fail: "systemctl" });
@@ -2433,8 +2444,9 @@ relTest("release: newer, current, a release without update files, none yet, GitH
   assert.deepStrictEqual(s.map((m) => m.data.state), ["checking", "newer"]);
   assert.deepStrictEqual(relLast(s), { state: "newer", installed: "v0.5.0 (dev-fa646fa)", version: "v0.5.1", size: REL_TAR.length,
     summary: "Recordings can now be merged.", notes: "Recordings can now be merged. More in the notes.\n\nNew\n\n• one\n• two",
-    error: "", online: true });
+    error: "", online: true, run: ctx.DLZMOD_relPublic.run });
   assert.ok(!("tarUrl" in relLast(s)), "the addresses stay on the mixer");
+  assert.ok(typeof relLast(s).run === "number" && relLast(s).run === ctx.DLZMOD_relPublic().run, "one run mark per server");
   relStub(relGitHub("v0.5.0"));
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "newer", "a dev build of v0.5.0 is offered release v0.5.0");

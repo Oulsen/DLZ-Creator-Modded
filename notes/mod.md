@@ -890,13 +890,17 @@ that choice and the whole screen shows it at once: the screen is the preview, no
 - **Mixer Name** (#17, a row on the Wi-Fi card: name + `.local`, "Change..." opens Mackie's keyboard):
   `DLZMOD_NET {op: "hostname", name}`, only from the screen, one change at a time. The server turns the
   text into a hostname label (lower case, spaces and `_` to `-`, other characters dropped, 1 to 63
-  characters, no hyphen at either end; `localhost` refused; nothing left = refused) and shows the
+  characters, no hyphen at either end; `localhost` and any name `/etc/hosts` already has refused;
+  nothing left = refused) and shows the
   result; an empty entry goes back to the stock name (`mackie-dlz-creator-xs` with `/root/.dlzlite`,
   else `mackie-dlz-creator`: the only place the model is told apart). Writes: `/etc/hosts` (only
-  the old name's tokens and the `127.0.1.1` line change, every other line byte for byte; temp file,
+  the old name's tokens and the `127.0.1.1` line change, a line's indent and trailing comment kept,
+  every other line byte for byte; temp file,
   fsync, rename, folder fsync) and, through `hostnamectl set-hostname`, `/etc/hostname` plus the
-  running name; then `systemctl restart avahi-daemon` (it takes its name at start; the dump has no
-  `avahi-set-host-name`). A failing `hostnamectl` puts the old `/etc/hosts` back. faderlink's marker
+  running name; then `systemctl try-restart avahi-daemon` (it takes its name at start; the dump has no
+  `avahi-set-host-name`; try-restart never starts it when it was off). A failing `hostnamectl` puts the
+  old `/etc/hosts` back, unless the running name did change. A browser paired at the old `.local` name
+  pairs again (its cookie belongs to that name); the popup says so. faderlink's marker
   `/root/.sethostname` is never touched, so the name is not set back. NetworkManager needs nothing:
   dhclient's `send host-name = gethostname()` is read when it asks for a lease, so the router's list
   follows at the next lease or reconnect. Stock only uses the name for `.local`; no page or text of
