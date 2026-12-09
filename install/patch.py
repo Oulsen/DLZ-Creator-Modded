@@ -1404,17 +1404,6 @@ GRAPH_SPECTRUM_PATCHES = [
     ),
 ]
 
-GRAPH_ROBOT_PATCHES = [
-    # #61 robot voice on the pads: the UI and the server already have the Robot choice (mode 2, the
-    # size as a pitch), only the graph did nothing for it but shift the pitch. The mod's vocoders
-    # (DLZMOD_robotVoice) go right after Mackie's disguise vocoder, in the same mic loop of both graphs
-    (
-        "robot voice: the vocoders after Mackie's disguise vocoder",
-        "            analysis: 1,\n            outputGain: 5,\n        },\n",
-        "            analysis: 1,\n            outputGain: 5,\n        },\n        DLZMOD_robotVoice(i),\n",
-    ),
-]
-
 GRAPH_HEADPHONE_PATCHES = [
     # #60 the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
     # when its Hear Solo is on (a.N.dlzmodSolo, server patches; stock: headphone 1 only), and its
@@ -1653,7 +1642,7 @@ GRAPH_FULL_SRC_PATCHES = GRAPH_PAD_MUTE_PATCHES + [
                    " : (@p.${i}.src != 0 && !@ctrl.intercom.${auxIdx+1}.u.enable)) : (@a.${auxIdx}.auxMixMode != 0 && @p.${i}.aux.${auxIdx}.mute)", 2),
 ]
 
-GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_ROBOT_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_SRC_PATCHES + [
+GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_SRC_PATCHES + [
     graph_duck_strip("ducking: the players ducked", 3, "p"),
     graph_duck_strip("ducking: the virtual channels ducked", 9, "v"),
     (
@@ -1674,7 +1663,7 @@ GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_ROBOT_P
 ]
 
 # the full-size's graph: the spectrum, #60's headphones, #18's ducking, and #25's fourth band in its 9 lists of bands
-GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_ROBOT_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_FULL_SRC_PATCHES + [
+GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_FULL_SRC_PATCHES + [
     graph_duck_strip("ducking: the players ducked", 5, "p"),
     (
         "eq, four bands: the full-size's graph",

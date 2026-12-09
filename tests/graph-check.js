@@ -22,8 +22,6 @@
 //   stock choice (run, over all key values), each strip on any of the 7 sources as the stock strip
 //   that has that source, and the global mix-minus flags and the NDI receiver by the source's kind;
 //   the checks above see those blocks put back as stock's
-// - #61: three robot vocoders (Small, Medium, Large) after each disguise vocoder, one running by size,
-//   only in robot mode on the fx mic; the checks above see them taken out
 // - #59: the master's gate is Mackie's commented-out block, in its place; the limiter sits on
 //   the master out only, right after the mix is copied there, and does nothing until its keys are set
 const fs = require("fs");
@@ -220,47 +218,6 @@ function checkB4() {
   check(withB4.filter(usesB4).length === b3s.length, "band 4: nothing else reads its keys");
 }
 
-// #61 robot voice: after each of Mackie's disguise vocoders (one per mic) the mod's three, a square
-// excitation at one pitch each (Small, Medium, Large), on the same buffer and with the same other
-// parameters. Over the modes and the three pitches the server sets, exactly one of them runs in
-// robot mode and none otherwise, and only for the mic fx.ch names. They are checked here, then taken
-// out for the checks below
-{
-  const stockVoc = stock.blocks.filter((b) => b.type === "Vocoder");
-  const robots = patched.blocks.filter((b) => b.type === "Vocoder" && b.p.excitation === 1);
-  const nmicFx = stockVoc.length;
-  const evalB = (expr, K) => vm.runInContext(`(function (K) { return (${expr.replace(/@([A-Za-z_][\w.]*\w)/g, (m, k) => `K(${JSON.stringify(k)})`)}) })`, patched.ctx)((k) => {
-    if (!(k in K)) throw new Error("no value for " + k);
-    return K[k];
-  });
-  const bad = [];
-  const seen = [];
-  patched.blocks.forEach((b, at) => {
-    if (b.type !== "Vocoder" || b.p.excitation === 1) return;
-    const mine = patched.blocks.slice(at + 1, at + 4);
-    const i = /@fx\.ch == (\d+)/.exec(b.p.bypass)[1];
-    const ok = mine.length === 3 && mine.every((r) => r.type === "Vocoder" && r.p.excitation === 1 && r.buf === b.buf
-      && r.p.excitationGain === b.p.excitationGain && r.p.excitationListen === b.p.excitationListen
-      && r.p.analysis === b.p.analysis && r.p.outputGain === b.p.outputGain && r.p.dutyCycle === 0.5
-      && r.p.freq >= 10 && r.p.freq <= 200);
-    if (!ok) return bad.push(`mic ${i}: not three robot vocoders after the disguise one`);
-    const freqs = mine.map((r) => r.p.freq);
-    if (!(freqs[0] > freqs[1] && freqs[1] > freqs[2])) bad.push(`mic ${i}: pitches not Small > Medium > Large: ${freqs}`);
-    for (const fxch of [-1, 0, 1, 2, 3]) for (const enabled of [0, 1]) for (const mode of [0, 1, 2]) for (const pitch of [7, 2, -6]) {
-      const K = { "fx.ch": fxch, "fx.voice.enabled": enabled, "fx.voice.mode": mode, "fx.voice.ch.pitch": pitch };
-      const running = mine.map((r) => (evalB(r.p.bypass, K) ? 0 : 1));
-      const want = fxch === +i && enabled && mode === 2 ? 1 : 0;
-      const size = pitch === 7 ? 0 : pitch === 2 ? 1 : 2;
-      if (running.reduce((a, c) => a + c, 0) !== want || (want && !running[size])) bad.push(`mic ${i}, fx.ch ${fxch}, on ${enabled}, mode ${mode}, pitch ${pitch}: running ${running}`);
-    }
-    seen.push(i);
-  });
-  check(nmicFx >= 2 && robots.length === 3 * nmicFx && seen.length === nmicFx && bad.length === 0,
-    `robot voice: three square vocoders after each of the ${nmicFx} disguise vocoders, one running by size, only in robot mode on the fx mic` + (bad.length ? ": " + bad.slice(0, 3).join("; ") : ""));
-  check(JSON.stringify(robots.map((r) => r.p.freq)) === JSON.stringify([...Array(nmicFx)].flatMap(() => [150, 100, 65])),
-    "robot voice: Small 150 Hz, Medium 100 Hz, Large 65 Hz on each mic");
-  patched.blocks = patched.blocks.filter((b) => !robots.includes(b));
-}
 const app = fs.readFileSync(appFile, "utf8");
 const list = (fn) => {
   const m = new RegExp("function " + fn + "\\([^)]*\\) \\{\\s*return (\\[[^\\]]*\\])").exec(app);

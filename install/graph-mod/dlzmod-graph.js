@@ -67,36 +67,6 @@ function DLZMOD_rtaAnalyser() {
   ])]
 }
 
-// #61 robot voice on the pads. Stock's UI and server already offer it: the Robot choice sets
-// fx.voice.mode to T_ROBOT (2) and fx.voice.ch.pitch to 7 (Small), 2 (Medium) or -6 (Large)
-// semitones, but the graph only shifted the pitch. The mod adds the classic robot: Mackie's own
-// Vocoder (the one the disguise uses) with a square-wave excitation at one fixed pitch, so the
-// voice is spoken on a monotone. The pitch shifter before it stays, it gives the size (the formants
-// move with it). The excitation is fixed per block, so there is one vocoder per size, each
-// bypassed unless the pitch says it is its size; only one runs. After the vocoders Mackie's
-// MixWet takes the result at full wet (any mode but disguise)
-function DLZMOD_robotVoice(i) {
-  let on = `@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == ${T_ROBOT}`
-  let sizes = [
-    // the excitation's pitch in Hz (the Vocoder's range is 10-200) and the pitch (semitones) the
-    // server sets for the size: Small 7, Medium 2, Large -6
-    {freq: 150, when: '@fx.voice.ch.pitch > 4'},
-    {freq: 100, when: '@fx.voice.ch.pitch <= 4 && @fx.voice.ch.pitch >= -2'},
-    {freq: 65, when: '@fx.voice.ch.pitch < -2'},
-  ]
-  return sizes.map(s => ({
-    type: 'Vocoder',
-    bypass: `!(${on} && ${s.when})`,
-    excitation: T_SQUARE,
-    excitationGain: 1,
-    excitationListen: false,
-    freq: s.freq,
-    dutyCycle: 0.5,
-    analysis: 1,
-    outputGain: 5,
-  }))
-}
-
 // #60 a headphone's computer send (a.N.send2usb) on its own USB pair: headphone 1 on USB 3/4 (as
 // stock, where every headphone used that pair), 2 on 5/6, and on the full-size 3 on 7/8, 4 on 9/10.
 // ch 0 left, 1 right; the index into the graph's usbOuts. Outside "record to computer" (the send's

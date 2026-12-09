@@ -143,9 +143,9 @@ headphone 1 and 2 mixes.
 - **Censor**: `Bleep.sample.mute` mutes every strip and silences all pads except the bleep pad;
   `censorBleep` adds a 1 kHz sine at -20 dB on the samples bus.
 - **Smart pad FX** on one mic (`fx.ch`): pitch shift, disguise (vocoder), telephone (HP 400 Hz /
-  LP 7 kHz), delay, reverb. Stock's robot mode (`fx.voice.mode` 2 = `T_ROBOT`, size Small/Medium/Large
-  as `fx.voice.ch.pitch` 7/2/-6, set by server.js from the pad's `fx.voice.robotSize`) is only the
-  pitch shifter; the mod adds the real robot (#61, [../mod.md](../mod.md)).
+  LP 7 kHz), delay, reverb. `T_ROBOT` is defined but unused: robot mode is only the pitch shifter. A `Vocoder` with a square
+  excitation at a fixed pitch (65-150 Hz, the disguise's analysis and gains) after the pitch shifter
+  made speech unintelligible at every size [device, XS, #61's first try].
 - **Intercom / mix-minus**: matrix `ctrl.intercom.<dest>.<src>.enable`, dest/src `1`, `2`
   (headphone/mic pairs), `u` USB, `n` NDI, `b` Bluetooth. `X.X.enable` puts destination X in
   intercom mode: it then hears only the sources enabled for it, and mic X is taken off master and
@@ -196,4 +196,4 @@ headphone 1 and 2 mixes.
 - Headroom: answered by Q19 ([dspserver.md](dspserver.md)). Whether the full (non-"Economy")
   dynamics blocks are cheap enough: the master's `Gate` and the limiter's `Compressor` (#59) are the
   first; measure on the device.
-- Candidates that are issues: reassigning faders (#23).
+- Candidates that are issues: robot voice (#61), reassigning faders (#23).

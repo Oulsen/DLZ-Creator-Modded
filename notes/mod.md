@@ -1209,27 +1209,3 @@ and the timing (~0.3 s on the normal path) are tested on the PC (`tests/cardchec
 Accepted: the CID hash is not a secret (the serial has little entropy), only not the raw CID; root
 over SSH can change the card's flag and marker together (the eMMC comparison still catches it); a
 `.dlzlite` symlink on the eMMC reads as full-size and is refused (the factory makes a file).
-
-## Robot voice on the pads (#61)
-
-Stock already has everything but the sound: app.js's Voice FX page has the Robot button with Small /
-Medium / Large (`E_FX_VOICES.ROBOT`, `E_FX_ROBOT`), server.js's pad trigger sets `fx.voice.mode` 2
-(`T_ROBOT`) and `fx.voice.ch.pitch` 7 / 2 / -6 from the pad's `fx.voice.robotSize`, and both graphs
-define `T_ROBOT` but only run the pitch shifter. So no UI or server patch: only the graph [static].
-
-- **Graph** (`DLZMOD_robotVoice(i)`, patched in right after Mackie's disguise `Vocoder` in the mic loop
-  of both models' graphs, `GRAPH_ROBOT_PATCHES`): three `Vocoder` blocks per mic, the same block
-  as the disguise (analysis 1, output gain 5) but with a square excitation (`T_SQUARE`, duty 0.5)
-  at one fixed pitch: Small 150 Hz, Medium 100 Hz, Large 65 Hz (the Vocoder's range is 10-200 Hz).
-  The voice is spoken on a monotone, the classic robot. Each is bypassed unless `fx.ch` is that
-  mic, the effect is on, the mode is robot and the pitch says its size (> 4, -2..4, < -2), so one
-  runs at most. The pitch shifter before them stays and moves the formants with the size.
-  Mackie's MixWet after them takes the result at full wet (any mode but disguise).
-- **Why three blocks**: the excitation is a block parameter and whether the Vocoder reads `freq` from a
-  binding while running is not known [guess], so the pitch is fixed per block.
-- Extra blocks: 3 `Vocoder` per mic, bypassed when not in use: XS 6 (2 mics), full-size 12 (4 mics);
-  one runs at a time, as the disguise's does [static]. Their cost: to measure on the mixer (`dev/dsp-headroom.sh`).
-- Tests: `tests/graph-check.js` (three per disguise vocoder, same buffer and parameters, over the
-  modes and sizes exactly one runs and only in robot mode on the fx mic), `tests/patches.sh`.
-- Open [guess]: that the sound is convincing, the excitation pitches and its level next to the
-  disguise (a square excitation at the disguise's gains), whether a bypassed Vocoder costs nothing.
