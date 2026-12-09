@@ -211,8 +211,10 @@ The card applies those in place at startup, without a rebuild from the eMMC.
   without a `SyntaxError` line): one line in the report or the installer's log, "the load check
   could not run (exit N: <first line>); going on without it", and the update or install goes on as
   before the check existed, so the check is never what blocks an update or leaves a card unfinished.
-  Not yet seen on the mixer: node as 65533 in the sandbox, and in the installer's chroot [guess: both
-  run; if not, the line above shows it].
+  On the XS, in the sandbox, it runs and passes the four patched files, with no out-of-memory, and
+  adds about 6 s to a start that installs an update (from the signature to the changed files: 19 s
+  with the old updater, 25.6 s with it) [device]. Not yet seen: the installer's chroot [guess: it
+  runs; if not, the line above shows it].
 - **Refusals told apart.** `patch.py` exits 65 (`ANCHOR_MISS`) when an anchor is not there as often
   as its patch says: "does not fit this firmware" (sandbox exit 213). Any other `--check` failure is
   "its patches could not be checked" (214); a bundle that does not load is 215. Updaters before
@@ -226,7 +228,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 - **Write order of the state files** (`put_state`): a temp file, synced, renamed, then the folder
   synced (`sync -f`), so a cut leaves the old line or the new one. New in #346: `finished`, `laters`.
 - From an older updater: the package that brings #346 is installed by the old updater (no `node
-  --check` yet, its state files untouched); the new updater runs from the next start. An older
+  --check` yet, its state files untouched); the new updater runs from the next update on [device]. An older
   updater (a dev card going back) ignores `finished` and `laters`.
 
 Not covered by the drop-in (installer only): boot visuals, the installer itself, the card layout,
