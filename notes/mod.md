@@ -635,6 +635,27 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"), Diagnostics on the
   mixer's own screen and Download Logs in a browser (#302, "Diagnostic Logging" below), credits.
   Three buttons in the row are 280 wide instead of 300, so they fit the panel.
+- **Backup row on the Mod tab** (#57) [static: not seen on a mixer yet]: "Backup of the internal
+  memory" under Updates shows whether the installer's backup is on the card and its size (a stat of
+  `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
+  (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
+  the mixer records". "Delete Backup..." sits at the right of the row, on the mixer's own screen only
+  and only while there is something to delete; its question says it is the internal memory as it was at the
+  install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
+  settings). Phones and browsers see the row, not the button.
+  - Server (`dlzmod-server.js`, `DLZMOD_backup*`): `DLZMOD_BACKUP` answers `DLZMOD_BACKUP_STATE` to
+    anyone; `DLZMOD_BACKUP_DELETE` (in `DLZMOD_SCREEN_ONLY`, so not for paired devices either)
+    answers `DLZMOD_BACKUP_RESULT`, then the new state. Both are entries in patch.py's existing
+    handler table and callback list (no new anchor).
+  - What is deleted: exactly `emmc-user.img.zst`, `emmc-user.img.zst.part` and `README.txt`, each as
+    `<DLZDATA>/dlzmod-backup/<fixed name>` and only if a plain file (a link or folder under the name
+    stays); no client value goes into a path. Then `rmdir` of the folder, which only works when it is
+    empty, so anything else the owner put there stays with it. The README goes with the image: it
+    describes it. Refused: from anywhere but the screen, while recording (also re-checked after the
+    remount), while an update is sent or copied, with no DLZDATA seen, a second delete at once.
+  - Written like the boot log copy: through `DLZMOD_rw` (the remount queue), the mount checked in
+    `/proc/mounts`, `DLZMOD_roLater()` afterwards. Same code on the XS and the full-size (no
+    `LITE_MODE`).
 
 ## Themes and colours (#21)
 

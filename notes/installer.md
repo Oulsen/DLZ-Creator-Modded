@@ -91,6 +91,9 @@ onto a card is checked by the `device-review` skill first.
    bytes) [device]. A failed install deletes a `*.part`. Not the boot areas boot0/boot1: reading them
    makes the kernel switch the eMMC's partition with CMD6, a write to EXT_CSD[179], and they are
    empty on the XS.
+   - The Mod tab shows the backup and its size and can delete it from the mixer's own screen (#57,
+     [mod.md](mod.md)): the image, its `README.txt` and a leftover `.part`, nothing else in the
+     folder [static].
    - **Other firmware** (#46; e.g. build 1794, model unknown): no install; `probe.sh` and
      `boards.txt` decide. A hardware report (model, build, device tree, regulator voltages, U-Boot
      environment, kernel, eMMC layout, dmesg; never passwords, presets or keys) goes next to the log.

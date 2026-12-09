@@ -1254,6 +1254,54 @@ function DLZMOD_updateReverted(r) {
   });
 }
 
+// #57: the installer's backup of the internal memory on the card, DLZDATA/dlzmod-backup: {card, busy,
+// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Mod page opens
+// and after Delete Backup. {} until the first answer
+function DLZMOD_backupState() {
+  return DLZMOD_setBackupState.s || {};
+}
+
+function DLZMOD_setBackupState(s) {
+  DLZMOD_setBackupState.s = s && typeof s === "object" ? s : {};
+  const page = DLZMOD_page();
+  if (page) page.about.syncInstall();
+  if (page && page.visible) page.about.update();
+}
+
+// the Mod page's Backup row: [text, colour or null for grey]
+function DLZMOD_backupRow() {
+  const s = DLZMOD_backupState();
+  if (s.card === undefined) return ["…", null];
+  if (!s.card) return ["The mixer does not see the DLZDATA partition of its SD card", null];
+  if (s.busy) return ["Not looked at while the mixer records", null];
+  if (s.present) return [DLZMOD_size(s.size) + " in DLZDATA/dlzmod-backup: copy it to a computer and keep it private", null];
+  if (s.partial) return ["An unfinished backup (" + DLZMOD_size(s.partial) + ") is on the card", null];
+  return ["None on the card: installing the mod again makes a new one", null];
+}
+
+// Delete Backup...: asked first, with the reminder to copy it to a computer
+function DLZMOD_askBackupDelete() {
+  const s = DLZMOD_backupState();
+  if (!s.local || !(s.present || s.partial)) return;
+  askConfirm(s.present
+    ? "Delete the backup of the internal memory?\nIt is the internal memory as it was at the\ninstall; only installing again makes a new one.\nCopy it to a computer first, and keep it\nprivate: it holds the mixer's settings."
+    : "Delete the unfinished backup?\nIt cannot be used. Installing the mod\nagain makes a new one.", {
+    title: "Backup", font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [
+      { text: "Delete", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
+      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },
+    ],
+  }, () => $NET.cmd("DLZMOD_BACKUP_DELETE", {}));
+}
+
+// Delete Backup's answer: done, or why not (the new state follows)
+function DLZMOD_backupResult(r) {
+  if (!r) return;
+  showMessage(r.text, {
+    title: "Backup", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
+  });
+}
+
 // The card's check before the FPGA loader failed (sd-system/dlzmod-cardcheck): no audio this start.
 // Shown at every start while it fails, red as Mackie's failure popups; text from the check itself.
 function DLZMOD_showCardNote(text) {
@@ -1773,6 +1821,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (i === 5) {
         $NET.cmd("DLZMOD_RELEASE", { op: "status" });
         $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state (#302)
+        $NET.cmd("DLZMOD_BACKUP", {});   // the installer's backup (#57)
         DLZMOD_releaseSeen();
       }
       this.update();
@@ -1782,6 +1831,7 @@ function DLZMOD_settingsPage(parent, y) {
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
       $NET.cmd("DLZMOD_RELEASE", { op: "status" });
+      if (this.sub === 5) $NET.cmd("DLZMOD_BACKUP", {});
       if (this.sub === 5) setTimeout(DLZMOD_releaseSeen, 0);
     },
   });
@@ -2590,19 +2640,19 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       // #55: Check for Updates... (Download Update... once a new version is found) next to Install
       // Update... (the mixer's own screen) or Upload Update... (a browser); the check by itself
       this.check = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Check for Updates...",
+        anchors: [0, 278], size: [300, 56], text: "Check for Updates...",
         onPress: () => DLZMOD_releasePress(),
         getState: function () {
           this.enabled = !DLZMOD_relOffline();
         },
       });
       this.install = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Install Update...",
+        anchors: [0, 278], size: [300, 56], text: "Install Update...",
         onPress: () => DLZMOD_askUpdate(DLZMOD_updatePending()),
       });
       // #220: From USB Stick... (the mixer's own screen; not while an update waits for Install)
       this.usb = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "From USB Stick...",
+        anchors: [0, 278], size: [300, 56], text: "From USB Stick...",
         visible: !DLZMOD_external(), onPress: () => DLZMOD_usbPress(),
         getState: function () {
           this.enabled = DLZMOD_usbReady();
@@ -2611,17 +2661,17 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       // a stick in or out: the button and the line under it
       Data.regWidget("usb", () => this.update());
       this.upload = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Upload Update...",
+        anchors: [0, 278], size: [300, 56], text: "Upload Update...",
         visible: DLZMOD_external(), onPress: () => DLZMOD_uploadPick(),
       });
       // #302: Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
       // only), its state on the button; in a browser the logs to download instead
       this.diag = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: DLZMOD_diagLabel(),
+        anchors: [0, 278], size: [300, 56], text: DLZMOD_diagLabel(),
         visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
       });
       this.logs = new E1Button(this, {
-        anchors: [0, 252], size: [300, 56], text: "Download Logs...",
+        anchors: [0, 278], size: [300, 56], text: "Download Logs...",
         visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
       });
       this.auto = DLZMOD_switch(this, w, 112, "dlzmod.updateAuto", () => this.update());
@@ -2636,9 +2686,19 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
         anchors: [240, 112], size: [150, 46], text: "Go Back...",
         onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
       });
+      // #57: Delete Backup..., only on the mixer's own screen and while there is a backup to delete
+      this.bk = new E1Button(this, {
+        anchors: [w - 28 - 220, 218], size: [220, 46], text: "Delete Backup...", visible: false,
+        onPress: () => DLZMOD_askBackupDelete(),
+        getState: function () {
+          this.enabled = !DLZMOD_backupState().busy;
+        },
+      });
       this.syncInstall();
     },
     syncInstall: function () {
+      const bk = DLZMOD_backupState();
+      this.bk.setVisible(!!bk.local && !!bk.card && (!!bk.present || !!bk.partial));
       const p = DLZMOD_updatePending();
       this.install.setVisible(!!p && !p.approved && !!(DLZMOD_setUpdateStatus.s || {}).local);
       const back = DLZMOD_updateRevertable();
@@ -2669,7 +2729,7 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       // (anchors: Mackie's layout places a widget by them again later)
       for (const b of shown) {
         b.setSize(bw, 56);
-        b.setAnchors(x, 252);
+        b.setAnchors(x, 278);
         x += bw + gap;
       }
     },
@@ -2678,14 +2738,17 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       t.drawText("Unofficial mod for the Mackie DLZ Creator", this.w / 2 | 0, 70,
         { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
       const max = this.w - 56;
-      DLZMOD_paintRow(t, 28, 136, "Version", DLZMOD_installed(), this.w / 2 - 40);
+      DLZMOD_paintRow(t, 28, 128, "Version", DLZMOD_installed(), this.w / 2 - 40);
       t.drawText("Automatic Update Check", this.w - 24 - 72 - 16, this.auto.geomCenterY(),
         { color: Color.white, font: Font.font(500, "14pt"), align: "right", valign: "middle" });
       const [text, color] = DLZMOD_updateRow();
-      DLZMOD_paintRow(t, 28, 206, "Updates", text, max, color);
+      DLZMOD_paintRow(t, 28, 184, "Updates", text, max, color);
+      // #57: the installer's backup on the card; its button sits at the right of the row
+      const [bkText, bkColor] = DLZMOD_backupRow();
+      DLZMOD_paintRow(t, 28, 240, "Backup of the internal memory", bkText, max - 230, bkColor);
       // (between the buttons and the footer)
       if (this.usb.visible) {
-        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, (308 + this.h - 24) / 2 | 0,
+        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, (334 + this.h - 24) / 2 | 0,
           { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle", max: max });
       }
       t.drawText("by Oulsen · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,

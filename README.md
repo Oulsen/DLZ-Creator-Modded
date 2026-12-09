@@ -119,6 +119,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Updates are signed; if a signing key ever leaks, an update withdraws it and the mixer refuses
   anything signed with it
 - The mixer's internal storage is never changed, and no firmware updates run from the card
+- See the installer's backup of the internal storage and its size, and delete it once it is copied
+  to a computer *(Mod)*
 - Logs of the install and the last starts on the card, for bug reports *(the `dlzmod-logs`
   folder, readable in any card reader, or Download Logs on a paired computer's Mod tab)*
 - Diagnostic Logging for finding a fault such as no sound after a start: while it is on, every

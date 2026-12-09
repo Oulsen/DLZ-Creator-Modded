@@ -746,7 +746,7 @@ test("Mod page: a tab shows its own panels; Time, Network, Remote and Mod ask fo
   const net = [["DLZMOD_NET", { op: "status" }]], time = [["DLZMOD_TIME", { op: "status" }]];
   const rel = [["DLZMOD_RELEASE", { op: "status" }]];
   for (const [i, panels, asks] of [[1, ["colours"], []], [2, ["time"], time], [3, ["network"], net], [4, ["pair"], net],
-    [5, ["about"], rel.concat(net)], [0, ["screen", "meters"], []]]) {
+    [5, ["about"], rel.concat(net, [["DLZMOD_BACKUP", {}]])], [0, ["screen", "meters"], []]]) {
     ui.cmds.length = 0;
     pg.tabs[i].onToggleON();
     assert.deepStrictEqual(shown(), panels, "tab " + i);
@@ -761,7 +761,7 @@ test("Mod page: a tab shows its own panels; Time, Network, Remote and Mod ask fo
   pg.onShow();
   assert.strictEqual(pg.pair.shown, false, "coming back to the page: hidden");
   assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "status" }], ["DLZMOD_TIME", { op: "status" }],
-    ["DLZMOD_RELEASE", { op: "status" }]]);
+    ["DLZMOD_RELEASE", { op: "status" }], ["DLZMOD_BACKUP", {}]]);
 });
 test("Mod page: header and meter marks follow a change from any screen; the before-fader rows only with Both", () => {
   reset();
@@ -1048,6 +1048,63 @@ test("update popups: Go Back (#56) on the mixer's own screen asks first, then ta
   } finally {
     ctx.app = undefined;
     ctx.DLZMOD_setUpdateStatus(null);
+  }
+});
+
+// #57: the installer's backup on the card: its row, Delete Backup... only on the mixer's own screen while
+// there is something to delete, asked first with the reminder to copy it, the answer's colour
+test("backup (#57): the row says what is on the card; Delete Backup... only on the screen, with a backup", () => {
+  reset();
+  settings();
+  const pg = settingsPage();
+  ctx.app = { pageSettings: { dlzmod: pg } };
+  try {
+    const row = () => plain(ctx.DLZMOD_backupRow())[0];
+    assert.strictEqual(row(), "…", "before the first answer");
+    assert.strictEqual(pg.about.bk.visible, false);
+    const full = { card: true, busy: false, present: true, size: 978 * 1048576, partial: 0, local: true };
+    for (const [s, text, visible] of [
+      [full, /^1\.0 GB in DLZDATA\/dlzmod-backup: copy it to a computer and keep it private$/, true],
+      [Object.assign({}, full, { local: false }), /^1\.0 GB in DLZDATA/, false],   // a phone: shown, not deleted
+      [{ card: true, present: false, size: 0, partial: 0, local: true }, /^None on the card: installing the mod again/, false],
+      [{ card: true, present: false, size: 0, partial: 5e8, local: true }, /^An unfinished backup \(500 MB\)/, true],
+      [{ card: false, local: true }, /^The mixer does not see the DLZDATA partition/, false],
+      [{ card: true, busy: true, local: true }, /^Not looked at while the mixer records/, false],
+    ]) {
+      ctx.DLZMOD_setBackupState(s);
+      assert.match(row(), text, JSON.stringify(s));
+      assert.strictEqual(pg.about.bk.visible, visible, "button: " + JSON.stringify(s));
+    }
+    ctx.DLZMOD_setBackupState(full);
+    pg.about.bk.getState.call(pg.about.bk);
+    assert.strictEqual(pg.about.bk.enabled, true);
+    const n = ui.popups.length;
+    pg.about.bk.onPress();
+    const p = ui.popups.at(-1);
+    assert.strictEqual(ui.popups.length, n + 1);
+    assert.strictEqual(p.kind, "confirm");
+    assert.match(p.text, /^Delete the backup of the internal memory\?\nIt is the internal memory as it was at the\ninstall; only installing again/);
+    assert.match(p.text, /Copy it to a computer first/);
+    assert.match(p.text, /private: it holds the mixer's settings\.$/);
+    assert.ok(!/password/i.test(p.text));
+    assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Delete", "Cancel"]);
+    assert.deepStrictEqual(ui.cmds, [], "Cancel: nothing sent");
+    p.yes();
+    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_BACKUP_DELETE", {}]);
+    // a phone or a state without a backup: no question
+    for (const s of [Object.assign({}, full, { local: false }), { card: true, local: true }]) {
+      ctx.DLZMOD_setBackupState(s);
+      const m = ui.popups.length;
+      ctx.DLZMOD_askBackupDelete();
+      assert.strictEqual(ui.popups.length, m, JSON.stringify(s));
+    }
+    ctx.DLZMOD_backupResult({ ok: true, text: "The backup is deleted." });
+    assert.strictEqual(ui.popups.at(-1).opts.textColor, "green");
+    ctx.DLZMOD_backupResult({ ok: false, text: "The mixer is busy with a recording." });
+    assert.strictEqual(ui.popups.at(-1).opts.textColor, "red2");
+  } finally {
+    ctx.app = undefined;
+    ctx.DLZMOD_setBackupState(null);
   }
 });
 
