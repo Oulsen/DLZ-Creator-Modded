@@ -15,6 +15,10 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
 - First boot: sets hostname `mackie-dlz-creator(-xs)` (sed on `/etc/hosts` + `hostnamectl`,
   marker `/root/.sethostname`), Bluetooth name (marker `/root/.bt-name-set-v2`)
 - Markers read: `/root/.dlzlite`, `/tmp/.bt-was-disabled-startup`
+- Unit: `Restart=always`, and dspserver's unit `Requires=` faderlink, so **a faderlink restart restarts
+  dspserver too**, also an automatic one after faderlink ends (`systemctl kill faderlink`: both back
+  within 2 s, the sound kept) [device, XS]. A dspserver restart can leave the outputs silent
+  (dspserver.md, #257): no faderlink restart on a running mixer without need.
 
 ### Keys it uses
 

@@ -657,6 +657,31 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
 // (notes/components/faderlink.md). The LED keys go to it alone: to dspserver a mute is the sound.
 var DLZMOD_ctlFader = null;
 
+// #342: faderlink's connection ending (it crashed, or was stopped) clears DLZMOD_ctlFader, or the
+// mixer could go to sleep with nothing left to wake it. Only when it is still the current one: a
+// restarted faderlink has taken the old one's place already. Asleep, the mixer wakes. A faderlink
+// that hangs with its connection up is not seen here: a press on the screen wakes the mixer then
+// (DLZMOD_sleepCommand). Called for every socket.io connection (patch.py); only the current one matters.
+function DLZMOD_ctlWatch(socket, conn) {
+  try {
+    if (!socket || typeof socket.on !== "function") return;
+    socket.on("disconnect", () => DLZMOD_ctlGone(conn));
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
+function DLZMOD_ctlGone(conn, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite) {
+  try {
+    if (!conn || conn !== DLZMOD_ctlFader) return;
+    DLZMOD_ctlFader = null;
+    console.log("dlzmod: controls: faderlink disconnected");
+    if (DLZMOD_sleepState().on) DLZMOD_sleepSet(false, get, set, lite);
+  } catch (e) {
+    console.error("dlzmod: controls:", e.message);
+  }
+}
+
 // after what stock sends, so the LED keys win over the stock channel's own
 function DLZMOD_ctlFaderSend(msg, fader = DLZMOD_ctlFader) {
   if (!fader || !Object.keys(msg).length) return;
@@ -809,8 +834,9 @@ function DLZMOD_knobCatch(key, value, hub, get = globalThis.getDataKey, set = gl
 // those get -2 and 0, and the states and colours go off or black too. A pad set to Sleep (a pad's
 // Control mode, ctrl.mode "sleep") stays lit, dimly (its idle colour, the pads at their lowest), to show where to press.
 // Home, REC and AUTOMIX keep a faint red glow no key turns off (the LED hardware, faderlink.md).
-// Asleep: touch does nothing (the screen drops it, dlzmod.js), any button, pad, knob or fader wakes
-// the mixer; a button or pad press that wakes does nothing else, a knob or fader keeps working.
+// Asleep: any button, pad, knob or fader wakes the mixer; a button or pad press that wakes does
+// nothing else, a knob or fader keeps working. A touch wakes it too and does nothing else (the screen
+// drops it and sends {wake: 1}, dlzmod.js).
 // dlzmod.sleep (0/1) says it to the screens; only this server sets it. dlzmod.sleepAfter: minutes
 // without a hand on the mixer before it sleeps by itself (0: never), not while it records.
 var DLZMOD_SLEEP_BL = "/sys/class/backlight/backlight/bl_power";
@@ -901,7 +927,8 @@ function DLZMOD_sleepBacklight(off, write = require("fs").writeFileSync) {
 }
 
 // on: true to sleep, false to wake. Nothing when it already is so. No sleep without faderlink
-// connected: only the control surface wakes the mixer (touch does not), so it would stay dark
+// connected: the control surface is the mixer's usual way back. A faderlink that disconnects later
+// clears DLZMOD_ctlFader (DLZMOD_ctlGone) and wakes the mixer; a touch wakes it as well
 function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDataKey, lite = globalThis.isDLZLite,
   write) {
   const s = DLZMOD_sleepState();
@@ -1021,10 +1048,13 @@ function DLZMOD_sleepKeys(msg, conn, get = globalThis.getDataKey, set = globalTh
 }
 
 // DLZMOD_SLEEP from a screen: {sleep: 1} (Sleep Now) from the mixer's own screen; {touch: 1}: a hand
-// on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake)
+// on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake); {wake: 1}: a
+// press on it while asleep (#342: the way back when the buttons and knobs hang with faderlink's
+// connection still up)
 function DLZMOD_sleepCommand(args, send, get = globalThis.getDataKey, set = globalThis.setDataKey) {
   if (!(send && send.dlzmodLocal === true) || !args || typeof args !== "object") return;
   if (args.sleep === 1) DLZMOD_sleepSet(true, get, set);
+  else if (args.wake === 1) DLZMOD_sleepSet(false, get, set);
   else if (args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
 }
 

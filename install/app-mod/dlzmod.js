@@ -4069,11 +4069,14 @@ function DLZMOD_recRowY(i) {
 
 // #20 Sleep mode (dlzmod-server.js, DLZMOD_sleepSet): the screen and the LEDs off, the sound running.
 // dlzmod.sleep is the server's word on it. Asleep, the screen drops touches: its backlight is off,
-// and a touch would press what nobody sees. A release still goes through, so nothing stays held when
-// the mixer falls asleep under a finger. Awake, the server hears of a touch at most every 10 s, for
-// the idle timer (DLZMOD_SLEEP_TOUCH_MS there)
+// and a touch would press what nobody sees; a press asks the server to wake the mixer (#342: the
+// way back when the buttons and knobs hang), at most once a second, and only the next touch acts.
+// A release still goes through, so nothing stays held when the mixer falls asleep under a finger.
+// Awake, the server hears of a touch at most every 10 s, for the idle timer (DLZMOD_SLEEP_TOUCH_MS
+// there)
 function DLZMOD_sleepTouch(msg) {
   const kind = String(msg).split("_")[0], s = DLZMOD_sleepTouch;
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   // a move or release goes on only after a press that went on (a touch held when the mixer fell asleep
   // ends); one whose press was dropped (asleep, or a touch that began asleep and goes on awake) is
   // dropped too
@@ -4082,11 +4085,16 @@ function DLZMOD_sleepTouch(msg) {
     s.down = false;
     return !held;
   }
-  if (Data.get("dlzmod.sleep")) return true;
+  if (Data.get("dlzmod.sleep")) {
+    if (kind === "DOWN" && (s.woke === undefined || Math.abs(now - s.woke) >= 1000)) {
+      s.woke = now;
+      $NET.cmd("DLZMOD_SLEEP", { wake: 1 });
+    }
+    return true;
+  }
   if (kind === "MOVE") return !s.down;
   if (kind === "DOWN") {
     s.down = true;
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (s.sent === undefined || Math.abs(now - s.sent) >= 10000) {
       s.sent = now;
       $NET.cmd("DLZMOD_SLEEP", { touch: 1 });
@@ -4130,7 +4138,7 @@ function DLZMOD_sleepBehavior(page) {
 
 function DLZMOD_sleepPadText() {
   return "Press to put the mixer to sleep: the screen and the lights go off, the sound keeps running. " +
-    "This pad glows dimly while it sleeps. Any button, pad, knob or fader wakes it; the screen does not.";
+    "This pad glows dimly while it sleeps. Any button, pad, knob, fader or a tap on the screen wakes it.";
 }
 
 // the brightness panel's rows (stock: three sliders from 65, 125 apart, in a panel ~370 high): the
