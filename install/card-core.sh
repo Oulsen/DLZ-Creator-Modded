@@ -214,7 +214,7 @@ load_config() {
     case $key in
       SSH_PUBKEY|SSH_DROP_VENDOR_KEYS|SSH_PASSWORD_LOGIN)
         printf -v "$key" '%s' "$val" ;;
-      # Wi-Fi is set on the mixer's screen now (Mod page, Network): an older sd.env still builds
+      # Wi-Fi is set on the mixer's screen (Mod page, Network): an sd.env with these keys still builds
       WIFI_SSID|WIFI_PSK|WIFI_KEYMGMT)
         echo "note: $key in $1 is ignored, set Wi-Fi on the mixer's screen (Mod page, Network)" >&2 ;;
       *) echo "unknown key in $1: $key" >&2; exit 1 ;;
@@ -297,6 +297,8 @@ keep_data() {
 # with blockdev
 wait_for_part() {
   local i
+  # (i only counts the tries)
+  # shellcheck disable=SC2034
   for i in 1 2 3 4 5 6 7 8 9 10; do
     [ -b "$1" ] && return 0
     sleep 1
@@ -461,7 +463,7 @@ set_rec_default_sd() {
 # (/usr/bin/node by its path, in a clean environment; the installer runs this in the eMMC's chroot).
 # Only a parse error (exit 1 and a "SyntaxError: " line, as node 18 prints it) stops the install; when
 # the check itself cannot run (no node there, it cannot start, a signal) the install goes on without
-# it, with one line in the log, as before the check existed: the check must never be what leaves a
+# it, with one line in the log: the check must never be what leaves a
 # card unfinished. A PC build (build-sd.sh, no package.env) leaves it to tests/patches.sh, which uses
 # the dump's node: the PC's may be another version or none. The drop-in update runs the same check in
 # its sandbox (NODE_CHECK in sd-system/dlzmod-update)
@@ -473,7 +475,7 @@ check_bundles() {
   fi
   # what node --check does (the file compiled as a CommonJS module), but only the reason is printed:
   # --check repeats the failing source line, a whole minified bundle (~800 KB), and into a pipe node
-  # 18 writes only its first 64 KB, so the SyntaxError line was lost (the same in NODE_CHECK)
+  # 18 writes only its first 64 KB, so the SyntaxError line would be lost (the same in NODE_CHECK)
   chk='const f = process.argv[1], src = require("fs").readFileSync(f, "utf8");
 try {
   require("vm").compileFunction(src, ["exports", "require", "module", "__filename", "__dirname"], { filename: f });
@@ -503,8 +505,8 @@ try {
 # release key and its offline spare (release2) only; a dev-channel card (an installer built from a
 # dev package, or build-sd.sh, which says so with DLZMOD_CHANNEL=dev) trusts the dev key too: the
 # package's (mkpackage.sh put your own there when DLZMOD_SIGNING_KEYS had one), or for build-sd.sh
-# DLZMOD_DEV_PUB when set. Keys withdrawn since they were made (#63: the package's WITHDRAWN, the
-# release or dev key) are left out and go on the card's withdrawal list, which its updater checks
+# DLZMOD_DEV_PUB when set. Withdrawn keys (the package's WITHDRAWN: the release or dev key) are
+# left out and go on the card's withdrawal list, which its updater checks
 # and only ever adds to.
 install_update_keys() {
   local d=$MNT/usr/local/share/dlzmod-keys channel keys k src w gone=""

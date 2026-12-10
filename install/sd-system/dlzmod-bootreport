@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=dash
 # One report per start, into the log (and then, through dlzmod-bootlog and server.js, into
 # DLZDATA/dlzmod-logs/): how long the start took and what it waited for, when each mixer service started, its
 # restarts and status, failed units, how the audio chips started, and this start's warnings and
@@ -15,8 +16,7 @@ SYSLOG=${DLZMOD_BOOTREPORT_SYSLOG:-/var/log/syslog}
 
 # while it waits, the syslog written through to the card every 10-15 s (ext4, the system partition;
 # the kernel alone holds it back up to ~30 s): a start that hangs keeps its log up to ~15 s before
-# the hang (#81). Before #136 only dlzmod-bootlog's early copy to DLZDATA kept a hung start's first
-# ~10 s, and a freeze during that copy damaged the FAT
+# the hang
 keep() { sync "$SYSLOG" 2> /dev/null || :; }
 
 # systemd-analyze answers only once the start is finished: wait at least 90 s, at most 5 min (from

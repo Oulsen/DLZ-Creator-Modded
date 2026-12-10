@@ -1,7 +1,7 @@
 #!/bin/bash
-# For development cards (#136; installed on every card, idle without the file below): the journal
+# For development cards (installed on every card, idle without the file below): the journal
 # of this start sent line by line to a PC on the network (UDP, one datagram per line), so a start
-# that hangs before its log reaches the card (#81: the last 10-40 s never do, a start that freezes
+# that hangs before its log reaches the card (the last 10-40 s never do, a start that freezes
 # early leaves nothing) still leaves one, on the PC. Off unless
 # /var/lib/dlzmod/netlog names the PC ("<IPv4> <port>", written by dev/netlog.sh over SSH); a card
 # from the installer never has it. The journal lives in RAM (Storage=volatile), kernel lines

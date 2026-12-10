@@ -1,7 +1,8 @@
 #!/bin/sh
-# Keeps the clock going forward over a power-off (#1). The mixer has no clock battery and the power
-# switch never gives a clean shutdown, the only time stock's fake-hwclock saves the time, so every
-# cold start went back to the saved time of the factory (notes/system.md, "Clock").
+# shellcheck shell=dash
+# Keeps the clock going forward over a power-off. The mixer has no clock battery and the power
+# switch never gives a clean shutdown, the only time stock's fake-hwclock saves the time, so without
+# this every cold start goes back to the time saved at the factory (notes/system.md, "Clock").
 #   floor <dir>  at start, from dlzmod-update while it has DLZDATA mounted read-only (before the
 #          mixer software, without a unit of its own that would wait for basic.target): a file
 #          newer than the clock (written after the last save, before the power went) moves the
@@ -9,7 +10,7 @@
 #   run    saves the time now and then every minute (dlzmod-clock.service); a TERM (the unit's
 #          stop) saves once more and ends it, in this one process, so no two saves race; follows a
 #          change to or from summer time with the kernel's time zone
-#   zone   gives the kernel the time zone's offset now (#9)
+#   zone   gives the kernel the time zone's offset now
 #   save   saves the time once
 #   newest <dir> <now> [<offset>]  the time floor would set, or nothing (for the tests; <offset> in
 #          seconds east of UTC, the kernel's time zone; DLZMOD_CLOCK_DEV: a FAT image to read instead
@@ -45,8 +46,8 @@ save() {
 # fattimes <device> <offset> <now> <ahead>: the times of the files on a FAT16/32 file system that
 # are ahead of <now> by at most <ahead> seconds, one per line, as the kernel gives them (FAT keeps
 # local times; the kernel takes them as <offset> seconds east of UTC). Read from the device's folders
-# in one pass, read-only (#234): a lookup of each file's time (find, stat) reads its folder from the
-# start on FAT, so the time grew with the square of the files in a folder (notes/mod.md, "Clock").
+# in one pass, read-only: a lookup of each file's time (find, stat) reads its folder from the
+# start on FAT, so its time grows with the square of the files in a folder (notes/mod.md, "Clock").
 # Takes nothing but each entry's flags, start cluster and write time: no names. A damaged folder
 # chain is read up to the damage and logged. Exit 2 when the device is no FAT16/32 (FAT12, a broken
 # boot sector, a read error): the caller then looks up each file instead. 124: over FIND_LIMIT.
@@ -224,9 +225,9 @@ newest() {
     END { if (best) print best + 2 }'
 }
 
-# The kernel's time zone (#9): FAT keeps local times, and the kernel converts file times with its own
-# offset, which systemd leaves at 0 (UTC), so recordings showed 1-2 h early on a computer in the
-# Netherlands. hwclock --systz --utc sets that offset from /etc/localtime (the server mod's time
+# The kernel's time zone: FAT keeps local times, and the kernel converts file times with its own
+# offset, which systemd leaves at 0 (UTC), so without this recordings show 1-2 h early on a computer
+# in the Netherlands. hwclock --systz --utc sets that offset from /etc/localtime (the server mod's time
 # zone setting) and nothing else: it neither sets the clock nor reads or writes the RTC. A fixed
 # offset: the run loop gives it again when summer time starts or ends. Before the floor, which
 # compares file times with the clock.

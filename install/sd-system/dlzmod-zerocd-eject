@@ -4,7 +4,11 @@
 # CDROMEJECT ioctl. Started by 70-dlzmod-wifi-zerocd.rules through systemd-run, outside the udev
 # event: udevd keeps the block device open and locked while it handles it, and the kernel refuses an
 # eject while anyone else has the drive open (EBUSY). It may still be busy for a moment: retry.
-import errno, fcntl, os, sys, time
+import errno
+import fcntl
+import os
+import sys
+import time
 
 dev = sys.argv[1]
 for _ in range(20):

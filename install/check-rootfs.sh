@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=dash
 # Check that a mounted DLZ rootfs is the firmware our patches are made for: evolve-node 3297
 # (firmware 1.2.0 build 1731), whose app.js the anchors in patch.py match, on the DLZ Creator XS or
 # the full-size DLZ Creator. Mackie ships one image for both; the factory marks an XS with an empty
@@ -27,7 +28,7 @@ node=$(awk '/^Package: evolve-node$/ {f=1} f && /^Version:/ {print $2; exit}' "$
 # the build: from server.js's own default for its state (the mixer software does not write it while it
 # runs, only an update or Go Back replaces it; the mod's patches leave that text), else from the state
 # file, which it saves all the time, so its newest copy can still be in an unreplayed journal when the
-# mixer was switched off meanwhile (#311); only shown, never checked
+# mixer was switched off meanwhile; only shown, never checked
 build=$(grep -o 'version="[^"]*(build [0-9][0-9]*)' "$root/srv/server.js" 2>/dev/null | grep -o 'build [0-9][0-9]*' | head -1 || true)
 [ -n "$build" ] || build=$(grep -o 'build [0-9][0-9]*' "$root/srv/srv_data.json" 2>/dev/null | head -1 || true)
 markers=$(cd "$root/root" 2>/dev/null && ls -d .gd32-loaded-* 2>/dev/null || true)

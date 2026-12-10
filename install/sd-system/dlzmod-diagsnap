@@ -1,5 +1,6 @@
 #!/bin/sh
-# Diagnostic Logging (#302, Mod tab): one snapshot of the system as it is now, on stdout. Run by
+# shellcheck shell=dash
+# Diagnostic Logging (Mod tab): one snapshot of the system as it is now, on stdout. Run by
 # dlzmod-bootlog while Diagnostic Logging is on, once this start's report is in the log (~2 min in),
 # and appended to the copy of the last starts' syslog that goes to DLZDATA/dlzmod-logs/: what the
 # syslog does not say by itself (the sound cards and their streams, the USB side, every unit's

@@ -1,5 +1,5 @@
-# shellcheck shell=sh
-# The real install (milestone 4): build the mod card on the SD card from the eMMC. Sourced by /init
+# shellcheck shell=busybox
+# The real install: build the mod card on the SD card from the eMMC. Sourced by /init
 # (busybox sh); also by the PC rehearsal, which sets the same variables to loop devices.
 #
 # Needs: EMMC SD (block device paths: the locked eMMC and the card), CH (chroot with the stock tools and
@@ -20,6 +20,8 @@
 # Needs also: model (the mixer, for the backup's README.txt)
 # Every step returns 1 on any error; /init then shows the failure, nothing more is written.
 
+# (read by probe.sh, which /init sources after this file)
+# shellcheck disable=SC2034
 IC_CHUNK=64   # MiB per copy step
 
 # dd with a record-count check: ic_dd <block size> <count> <dd args...>. dd past the end of a device
@@ -58,6 +60,8 @@ ic_guard() {
   esac
   [ "$(blockdev --getro "$EMMC")" = 1 ] || { log "guard: $EMMC is writable"; return 1; }
   if grep -q "^$SD" /proc/mounts; then log "guard: part of $SD is mounted"; return 1; fi
+  # (set by /init or the PC rehearsal, see "Needs" at the top)
+  # shellcheck disable=SC2154
   [ "$p1_start" = 8192 ] || { log "guard: p1 does not start at sector 8192"; return 1; }
   log "guard ok: card $SD, eMMC $EMMC read-only"
 }
@@ -139,6 +143,8 @@ ic_zst() {
 # folder, where updates for this card go (sd-system/dlzmod-update)
 ic_data() {
   ic_guard || return 1
+  # (set by /init, see "Needs" at the top)
+  # shellcheck disable=SC2154
   _start=$((copy_mib * 2048))
   _size=$(( $(cat "/sys/block/${SD##*/}/size") - _start ))
   [ "$_size" -ge 131072 ] || { log "step 1: less than 64 MiB left for DLZDATA"; return 1; }
@@ -347,7 +353,7 @@ ic_copy_tick() {
     # pe and tp in full: print would round them to 6 digits
     printf "%s %s %s %s %s %s %s %.2f %.2f\n", cdone, bdone, pm, bpart, tz, bwz, tk, pe, tp
     printf "%d\tStep 1 of 3: %s\t%s\n", int(wc * pm / 1000), txt, all
-    # in the log also what the time left comes from (#128): copy and backup so far, their own times
+    # in the log also what the time left comes from: copy and backup so far, their own times
     # left (-1: no speed yet) and the estimate before steady()
     why = sprintf(" [copy %d of %d MiB, backup %d MiB read %d out, card %d s, backup %d s, raw %d s]",
       cw, u, br, bpart, wl, sl, raw)
@@ -427,6 +433,8 @@ ic_snap_up() {
   _ol=$(chroot "$CH" /usr/sbin/losetup -r -f --show "${EMMC}p1" 2>> "$LOG") || { log "step 2: read-only loop over ${EMMC}p1 failed"; return 1; }
   echo "$_ol" > "$CH/tmp/ic-snap-loops"
   ic_ro_loop_ok "$_ol" || { log "step 2: the read-only loop over the eMMC is not safe to use"; ic_snap_down; return 1; }
+  # (set by /init, see "Needs" at the top)
+  # shellcheck disable=SC2154
   [ "$(blockdev --getsz "$_ol")" = "$p1_size" ] || { log "step 2: the loop over the eMMC is not p1's size"; ic_snap_down; return 1; }
   chroot "$CH" /usr/bin/truncate -s 512M /tmp/ic-snap-cow || { log "step 2: no room for the snapshot store"; ic_snap_down; return 1; }
   _cl=$(chroot "$CH" /usr/sbin/losetup -f --show /tmp/ic-snap-cow 2>> "$LOG") || { log "step 2: loop over the snapshot store failed"; ic_snap_down; return 1; }
@@ -442,8 +450,7 @@ ic_snap_up() {
   # a full check, not only the journal: e2image skips inodes without links, so an orphan (a file
   # deleted while open, kept for release at the next mount: a power cut leaves them) would reach the
   # card with stale blocks and the backup with zeros where its extent tree was, a root that does not
-  # mount (reproduced). -fy replays the journal, releases orphans and fixes
-  # what the old raw copy's step 3 fixed on the card: the same e2fsck on the same bytes, now before
+  # mount (reproduced). -fy replays the journal, releases orphans and fixes what it finds, before
   # the copy, so card and backup get a clean file system. Its writes land in the RAM store
   _orph=$(chroot "$CH" /usr/sbin/dumpe2fs -h "$IC_SNAP_DEV" 2>/dev/null | grep -c '^First orphan inode' || true)
   _rc=0
@@ -521,9 +528,9 @@ ic_pid_of() {
 # after it the rest of the eMMC behind the file system (p1 may end a little later), raw, so the backup
 # unpacks to exactly the eMMC's size.
 # stdout: progress (ic_copy_tick). The card's CID is checked every 2 s: a different card stops the copy
-# at once. No sync per piece: one at the end, and the compare reads it all back from the card. Replaced
-# the raw copy of all of p1 (7293 MiB, 708 s with the backup, of which 2.2 GB are in use)
-# [device]
+# at once. No sync per piece: one at the end, and the compare reads it all back from the card. Used
+# blocks only: a raw copy of all of p1 (7293 MiB, of which 2.2 GB are in use) took 708 s with the
+# backup [device]
 ic_copy() {
   trap '' PIPE
   _part=$IC_BK/dlzmod-backup/emmc-user.img.zst.part
@@ -594,7 +601,7 @@ ic_copy() {
     ic_dd "$_b" "$_n" if="$CH$IC_SNAP_DEV" of="$SD" skip="$_s" seek=$((_off / _b + _s)) \
       || { log "step 2: the backup superblocks at block $_s not copied"; ic_snap_down; return 1; }
   done < "$CH/tmp/ic-snap-sbr"
-  # p1 behind its file system (the dump: 1 sector) raw from the eMMC, as the raw copy did: no old card
+  # p1 behind its file system (the dump: 1 sector) raw from the eMMC: no old card
   # data there (an old signature at p1's end could confuse blkid in step 3)
   _tail=$((p1_size - IC_FS_SECTORS))
   if [ "$_tail" -gt 0 ]; then
@@ -860,6 +867,8 @@ ic_bk_check() {
     _list="$_list
   ${_fin##*/}: $(( $(ic_size "$_fin") / 1048576 )) MiB, unpacks to $_got bytes ($_n)"
   done
+  # (model: set by /init, see "Needs" at the top)
+  # shellcheck disable=SC2154
   {
     echo "DLZ Creator Modded $VERSION ($BUILD): backup of this mixer's internal storage (eMMC)"
     echo "Mixer: $model"

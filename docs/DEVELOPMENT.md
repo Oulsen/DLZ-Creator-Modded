@@ -69,8 +69,8 @@ backup the installer makes.
    pinned (`tests/golden.py`), `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
    (`test-guard.sh`), a syntax check of every script, ShellCheck at error level on every shell
    script and the installer's scripts parsed by `busybox sh` on each push and pull request
-   (`.github/workflows/checks.yml`); it also reports ESLint, Ruff and ShellCheck warnings in
-   `install/` without failing, until each count reaches 0.
+   (`.github/workflows/checks.yml`); Ruff and ShellCheck warnings in `install/` fail it too, and it
+   reports ESLint without failing, until that count reaches 0.
 4. **Look at the UI on the PC**: `bash dev/ui-sandbox.sh` (Git Bash) serves the mixer's UI with the
    mod at http://127.0.0.1/ (the first start copies `/srv` from the mount). Always stop it with
    `bash .claude/skills/ui-sandbox/sandbox.sh stop`: it leaves Node on ports 80/89
