@@ -8,16 +8,16 @@ modded system on the same card from your mixer's own software. The mixer's inter
 read-only the whole time and is never changed. Afterwards, **with the card in** the mixer starts DLZ
 Creator Modded; **without the card** it starts its normal Mackie software, exactly as before.
 
-> Unofficial, alpha, at your own risk. Not supported by Mackie, and it could void your mixer's
+> [!WARNING]
+> Unofficial, beta, at your own risk. Not supported by Mackie, and it could void your mixer's
 > warranty. Read [Is it safe?](../README.md#is-it-safe) and [DISCLAIMER.md](../DISCLAIMER.md) first.
 
 ## What you need
 
 - **A Mackie DLZ Creator XS or DLZ Creator with firmware 1.2.0** (build 1731, shown in Settings →
-  About). The full-size DLZ Creator has the same main board and firmware as the XS; an owner has
-  installed and run the mod on one, but my own test mixer is an XS (reports from full-size owners
-  are welcome). Other
-  firmware versions are not supported: the installer checks this and does not install. It can save a
+  About). The full-size DLZ Creator has the same main board and firmware as the XS; owners run the mod
+  on it, but my own test mixer is an XS (reports from full-size owners are welcome). Other firmware
+  versions are not supported: the installer checks this and does not install. It can save a
   backup for analysis instead, see
   [Other firmware: backup for analysis](#other-firmware-backup-for-analysis).
 - **A microSD card**: 16 GB at least, **64 GB or more recommended** (32 GB or more if you want to
@@ -31,7 +31,7 @@ Creator Modded; **without the card** it starts its normal Mackie software, exact
 - Optional: a USB Wi-Fi stick, if you want Wi-Fi (the mixer has none of its own); see
   [Known good Wi-Fi sticks](../README.md#known-good-wi-fi-sticks).
 
-> ### ⚠ Never click "Format"
+> [!CAUTION]
 > When the card is in your computer, **Windows may say a drive needs to be formatted. Never click
 > Format.** Close that window with Cancel. Part of the card is in a format Windows cannot read; that
 > is normal. Formatting it destroys the mod (and, after the install, maybe your recordings).
