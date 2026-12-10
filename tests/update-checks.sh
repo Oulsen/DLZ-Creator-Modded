@@ -264,6 +264,8 @@ cat > "$NT/node" << EOF
 case \$(cat "$NT/mode") in
   ok) exit 0 ;;
   syntax) printf '%s:2\n} x\n^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n' "\$2" >&2; exit 1 ;;
+  long) { printf '%s:1\n' "\$2"; head -c 900000 /dev/zero | tr '\0' 'a'
+          printf '\n   ^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n'; } >&2; exit 1 ;;
   notfound) printf 'node:internal/modules/cjs/loader:1080\n  throw err;\n\nError: Cannot find module\n' >&2; exit 1 ;;
   nostart) echo "node: cannot start" >&2; exit 127 ;;
   killed) kill -9 \$\$ ;;
@@ -274,13 +276,15 @@ nc=$(sed -n "/^NODE_CHECK=\$(cat << 'NODE_CHECK_EOF'\$/,/^NODE_CHECK_EOF\$/p" "$
 cb=$(sed -n '/^check_bundles() {$/,/^}$/p' install/card-core.sh | sed "s#/usr/bin/node#$NT/node#g")
 [ -n "$nc" ] && [ -n "$cb" ] && ! grep -qw node <<< "$(sed "s#$NT/node##g" <<< "$nc" | grep -v '^ *#' | grep -v 'echo')" \
   && ok "the load check found in both, node only by its path" || bad "the load check: NODE_CHECK or check_bundles not found, or node called by name"
-for m in ok syntax notfound nostart killed; do
+# long: node repeats the failing source line, for a bundle one minified line of ~800 KB; the timeout
+# stands for the updater's TimeoutStartSec (a check that takes minutes must fail here, not on the mixer)
+for m in ok syntax long notfound nostart killed; do
   echo "$m" > "$NT/mode"
-  o=$(env -i PATH=/usr/bin:/bin bash -c "$nc" _ "$NT/stage" 2>&1); rc=$?
-  oi=$(MNT=$NT/stage TOOLS=$NT/pkg/mod bash -c 'die() { echo "$*"; exit 1; }; '"$cb"'; check_bundles' 2>&1); ri=$?
+  o=$(env -i PATH=/usr/bin:/bin timeout 30 bash -c "$nc" _ "$NT/stage" 2>&1); rc=$?
+  oi=$(MNT=$NT/stage TOOLS=$NT/pkg/mod timeout 30 bash -c 'set -Eeuo pipefail; die() { echo "$*"; exit 1; }; '"$cb"'; check_bundles' 2>&1); ri=$?
   case $m in
     ok) [ "$rc" = 0 ] && [ -z "$o" ] && [ "$ri" = 0 ] ;;
-    syntax) [ "$rc" = 215 ] && grep -q "does not load: SyntaxError: Unexpected token x" <<< "$o" && [ "$ri" = 1 ] \
+    syntax|long) [ "$rc" = 215 ] && grep -q "does not load: SyntaxError: Unexpected token x" <<< "$o" && [ "$ri" = 1 ] \
               && grep -q "SyntaxError: Unexpected token x), the card is not finished" <<< "$oi" ;;
     notfound|nostart) [ "$rc" = 0 ] && [ "$(grep -c "the load check could not run" <<< "$o")" = 4 ] && [ "$ri" = 0 ] \
               && [ "$(grep -c "the load check could not run" <<< "$oi")" = 4 ] ;;

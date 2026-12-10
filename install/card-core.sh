@@ -469,7 +469,9 @@ check_bundles() {
     if [ "$c" = 0 ]; then echo "patched file /$f: it loads (node --check)"; continue; fi
     case $c:$e in
       1:*$'\n'"SyntaxError: "*)
-        l=${e#*$'\n'SyntaxError: }; l=${l%%$'\n'*}
+        # by sed, not ${e#*...}: node repeats the failing source line, a whole minified bundle
+        # (~800 KB), and bash's shortest-prefix strip is quadratic in that length (minutes)
+        l=$(sed -n '/^SyntaxError: /{s/^SyntaxError: //;p;q;}' <<< "$e")
         die "/$f: the patched file does not load (node --check: SyntaxError: ${l:0:160}), the card is not finished" ;;
     esac
     l=${e%%$'\n'*}

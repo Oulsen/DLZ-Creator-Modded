@@ -206,7 +206,10 @@ The card applies those in place at startup, without a rebuild from the eMMC.
   nothing the package's scripts set (PATH, a `node` function, an early exit) changes or skips it.
   Only a parse error refuses: exit 1 and a `SyntaxError: ` line (node 18 prints the file and line,
   the source line, then `SyntaxError: <what>` [static, under qemu]); the report gets the
-  `SyntaxError` line only (not the source line). A signal is `later` (above). Anything else means the
+  `SyntaxError` line only (not the source line). In `app.js` the source line is the whole minified
+  bundle (~800 KB of output), so that line is taken out by `sed`: bash's own `${e#*...}` strip is
+  quadratic in that length and took minutes [static, timed in WSL; `update-checks.sh`'s `long` case
+  holds it to 30 s]. A signal is `later` (above). Anything else means the
   check itself could not run (no node, 127; it cannot start in the sandbox; a missing file is exit 1
   without a `SyntaxError` line): one line in the report or the installer's log, "the load check
   could not run (exit N: <first line>); going on without it", and the update or install goes on as

@@ -1148,7 +1148,9 @@ for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.j
   [ "$c" -le 128 ] || { echo "node --check /$f: exit $c"; exit "$c"; }
   case $c:$e in
     1:*$'\n'"SyntaxError: "*)
-      l=${e#*$'\n'SyntaxError: }; l=${l%%$'\n'*}
+      # by sed, not ${e#*...}: node repeats the failing source line, a whole minified bundle
+      # (~800 KB), and bash's shortest-prefix strip is quadratic in that length (minutes)
+      l=$(sed -n '/^SyntaxError: /{s/^SyntaxError: //;p;q;}' <<< "$e")
       echo "node --check /$f: the patched file does not load: SyntaxError: ${l:0:160}"
       exit 215 ;;
   esac
