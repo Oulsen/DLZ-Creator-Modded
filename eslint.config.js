@@ -96,7 +96,7 @@ module.exports = [
   },
   {
     // the unit tests, the PC tools and the test rigs: node 18 (CI), plain scripts
-    files: ["install/**/test-*.js", "tests/**/*.js", "dev/**/*.js", "eslint.config.js"],
+    files: ["install/**/test-*.js", "install/*/tests/*.js", "tests/**/*.js", "dev/**/*.js", "eslint.config.js"],
     languageOptions: { ecmaVersion: 2022, sourceType: "script",
       globals: { ...g(node, "readonly"), ...g(browser, "readonly") } },
     rules: { ...correctness, complexity: "off", "max-lines-per-function": "off" },

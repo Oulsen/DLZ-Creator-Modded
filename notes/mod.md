@@ -1226,7 +1226,7 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 - The forced save at the start (data created) is skipped if one is in flight, with the flag set.
 - The guard's state lives on `globalThis`, not in a top-level `const` (the start's save can run before
   the mod's part of the script has).
-- Tests: `install/server-mod/test-dlzmod-server.js`, "save: ...".
+- Tests: `install/server-mod/tests/save.js`, "save: ...".
 
 ## Diagnostic Logging (#302)
 

@@ -34,7 +34,7 @@ end_of_line = crlf
 end_of_line = lf
 
 # anchors (exact strings in Mackie's code) and expected strings run long
-[{install/patch.py,install/app-mod/test-dlzmod.js,install/server-mod/test-dlzmod-server.js}]
+[{install/patch.py,install/app-mod/tests/*.js,install/server-mod/tests/*.js}]
 max_line_length = off
 
 # Frozen (docs/CODING-STANDARDS.md, section 0): the drop-in updater checks these by sha256 or exact

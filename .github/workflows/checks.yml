@@ -142,8 +142,8 @@ jobs:
           echo "$RUNNER_TEMP/shellcheck-v$v" >> "$GITHUB_PATH"
 
       # Every shell script by shebang, and the sourced ones without one by name (*.sh): errors
-      # everywhere, warnings too in install/ (what the mixer, the installer and the build run); tests/,
-      # dev/ and .claude/ keep the error level until they are cleaned. SC2148 (no shebang) is off: the
+      # everywhere, warnings too in install/ (what the mixer, the installer and the build run) and in
+      # tests/update.sh; the rest of tests/, dev/ and .claude/ keep the error level until they are cleaned. SC2148 (no shebang) is off: the
       # sourced scripts have none by design and the shell step above parses them by both shells.
       - name: ShellCheck (errors everywhere, warnings in install/)
         run: |
@@ -161,8 +161,8 @@ jobs:
           [ "${#files[@]}" -gt 0 ]
           shellcheck -S error -e SC2148 "${files[@]}"
           inst=()
-          for p in "${files[@]}"; do case $p in install/*) inst+=("$p") ;; esac; done
-          echo "ShellCheck warnings: ${#inst[@]} scripts in install/"
+          for p in "${files[@]}"; do case $p in install/* | tests/update.sh) inst+=("$p") ;; esac; done
+          echo "ShellCheck warnings: ${#inst[@]} scripts in install/ and tests/update.sh"
           [ "${#inst[@]}" -gt 0 ]
           shellcheck -S warning -e SC2148 "${inst[@]}"
 
