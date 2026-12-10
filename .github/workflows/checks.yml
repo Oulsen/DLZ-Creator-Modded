@@ -1,4 +1,5 @@
-# The checks that need no mixer, no dump and no Mackie files: the server mod's unit tests, the mod's
+# The checks that need no mixer, no dump and no Mackie files: the server mod's unit tests, that they
+# call every mod function (tests/coverage.js), the code patch.py adds as pinned (tests/golden.py), the mod's
 # hooks that patch.py puts into Mackie's code (tests/hooks.js), the build
 # tools' key guards (tests/guards.sh), the report of each start (tests/bootreport.sh), a dev card's
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
@@ -20,7 +21,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # the mixer runs Node 18 (evolve-node)
@@ -37,6 +38,18 @@ jobs:
 
       - name: App mod unit tests
         run: node install/app-mod/test-dlzmod.js
+
+      # a new mod function that no unit test calls fails here (tests/fixtures/uncalled.txt lists the
+      # accepted ones); it runs both unit test files again, under coverage
+      - name: Every mod function called by a unit test
+        run: node tests/coverage.js
+
+      # what patch.py puts into Mackie's files, as code without comments and layout: a refactor must
+      # leave it as pinned, a deliberate change runs `python3 tests/golden.py --update` in its PR
+      - name: Patched code as pinned
+        run: |
+          python3 tests/golden.py --self-test
+          python3 tests/golden.py
 
       # a hook renamed in the mod passes every syntax check and only throws on the mixer
       - name: The mod's hooks in Mackie's code exist in the mod
@@ -176,3 +189,95 @@ jobs:
           done < <(git -c core.quotePath=off ls-files)
           echo "Python files: $n checked, $f failed"
           [ "$n" -gt 0 ] && [ "$f" = 0 ]
+
+      # The three linters below only report until a refactor PR brings a tool's count to 0: until its
+      # count reaches 0, then it gates. Each prints its findings and a count, adds a row to the job
+      # summary and exits 0 with findings; it fails only when the tool could not run (install, download
+      # or checksum, config error, crash), so a broken linter never reads as "0 findings".
+
+      # ESLint 10 needs Node 20.19 or later, the mixer's Node 18 above is only for the steps before this one
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # eslint.config.js is self-contained (no plugins, no package.json): errors are correctness rules,
+      # warnings are the size rules. Exit 0 = clean, 1 = findings, 2 = config error or crash.
+      - name: ESLint (report only until its count reaches 0, then it gates)
+        run: |
+          v=10.16.0
+          rc=0
+          npx --yes "eslint@$v" . -f json -o "$RUNNER_TEMP/eslint.json" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::ESLint did not run (exit $rc)"; exit 1; }
+          node - "$RUNNER_TEMP/eslint.json" "$v" <<'JS'
+          const fs = require("fs");
+          const results = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          let errors = 0, warnings = 0;
+          for (const f of results) {
+            errors += f.errorCount;
+            warnings += f.warningCount;
+            for (const m of f.messages) {
+              console.log(`${f.filePath}:${m.line}:${m.column}: ${m.severity === 2 ? "error" : "warning"} ${m.ruleId || "parse"} ${m.message}`);
+            }
+          }
+          console.log(`ESLint ${process.argv[3]}: ${errors} errors, ${warnings} warnings`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            `| Tool | Version | Errors | Warnings |\n|---|---|---|---|\n| ESLint | ${process.argv[3]} | ${errors} | ${warnings} |\n\n`);
+          JS
+
+      # ruff.toml selects the rules and names the extensionless scripts in extend-include. Ruff has no
+      # severities, so every finding counts as an error. Exit 0 = clean, 1 = findings, 2 = config error.
+      - name: Ruff (report only until its count reaches 0, then it gates)
+        run: |
+          v=0.17.6
+          python3 -m pip install --quiet "ruff==$v"
+          rc=0
+          python3 -m ruff check . --output-format json > "$RUNNER_TEMP/ruff.json" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::Ruff did not run (exit $rc)"; exit 1; }
+          python3 - "$RUNNER_TEMP/ruff.json" "$v" <<'PY'
+          import json, os, sys
+          findings = json.load(open(sys.argv[1]))
+          for f in findings:
+              print(f"{f['filename']}:{f['location']['row']}:{f['location']['column']}: {f['code']} {f['message']}")
+          print(f"Ruff {sys.argv[2]}: {len(findings)} findings")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(f"| Tool | Version | Errors | Warnings |\n|---|---|---|---|\n| Ruff | {sys.argv[2]} | {len(findings)} | - |\n\n")
+          PY
+
+      # install/** at warning severity, the scripts picked as in "ShellCheck (errors)". The runner's apt
+      # ShellCheck is 0.9 and .shellcheckrc targets 0.10 or later, so this one is downloaded and pinned
+      # by checksum. Exit 0 = clean, 1 = findings, 2 and up = it could not run.
+      - name: ShellCheck warnings in install/ (report only until its count reaches 0, then it gates)
+        run: |
+          v=0.11.0
+          sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/shellcheck.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$v/shellcheck-v$v.linux.x86_64.tar.xz"
+          echo "$sha  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          sc="$RUNNER_TEMP/shellcheck-v$v/shellcheck"
+          "$sc" --version | grep -qx "version: $v"
+          files=()
+          while IFS= read -r p; do
+            first=$(head -c 100 "$p" | head -n 1 | tr -d '\0')
+            case $first in
+              '#!'*bash*|'#!'*/sh|'#!'*/sh' '*|'#!/usr/bin/env sh'*|'#!/bin/busybox sh'*) files+=("$p") ;;
+              '#!'*) ;;
+              *) case $p in *.sh) files+=("$p") ;; esac ;;
+            esac
+          done < <(git ls-files install)
+          echo "ShellCheck $v: ${#files[@]} scripts in install/"
+          [ "${#files[@]}" -gt 0 ]
+          rc=0
+          "$sc" -S warning -f json "${files[@]}" > "$RUNNER_TEMP/shellcheck.json" || rc=$?
+          [ "$rc" -le 1 ] || { echo "::error::ShellCheck did not run (exit $rc)"; exit 1; }
+          python3 - "$RUNNER_TEMP/shellcheck.json" "$v" <<'PY'
+          import json, os, sys
+          findings = json.load(open(sys.argv[1]))
+          for f in findings:
+              print(f"{f['file']}:{f['line']}:{f['column']}: {f['level']} SC{f['code']} {f['message']}")
+          errors = sum(f["level"] == "error" for f in findings)
+          warnings = len(findings) - errors
+          print(f"ShellCheck {sys.argv[2]}: {errors} errors, {warnings} warnings")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(f"| Tool | Version | Errors | Warnings |\n|---|---|---|---|\n| ShellCheck (install/) | {sys.argv[2]} | {errors} | {warnings} |\n\n")
+          PY
