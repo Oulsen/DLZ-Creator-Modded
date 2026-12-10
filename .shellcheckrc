@@ -1,6 +1,6 @@
 # ShellCheck settings for the repo (docs/CODING-STANDARDS.md, S1 and S6). The severity is not a file
-# setting: CI passes -S: warning for install/**, error for the rest (tests/, dev/, .claude/) until
-# they are cleaned. CI pins ShellCheck 0.11 (the dialect directives below need 0.10 or later).
+# setting: CI passes -S: warning for install/** and tests/update.sh, error for the rest (tests/,
+# dev/, .claude/) until they are cleaned. CI pins ShellCheck 0.11 (the dialect directives below need 0.10 or later).
 #
 # Dialect: from each script's shebang, which reads #!/bin/sh as strict POSIX. The dash scripts say
 # `# shellcheck shell=dash` on their second line, the installer's `# shellcheck shell=busybox`. The

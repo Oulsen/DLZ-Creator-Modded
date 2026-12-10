@@ -9,7 +9,7 @@ with them, they win.
 Tool configs at the repo root: `.editorconfig`, `ruff.toml`, `.shellcheckrc`, `eslint.config.js`.
 GitHub (`checks.yml`) runs today: the unit tests, `tests/hooks.js`, the syntax of every script, ShellCheck at error
 level, and busybox `sh -n` on the installer. It also fails on any Ruff or ESLint finding and on
-ShellCheck warnings in `install/**`.
+ShellCheck warnings in `install/**` and `tests/update.sh`.
 
 ## 0. Frozen: never reformat, rename or "clean up"
 
@@ -23,7 +23,7 @@ installs or updates on cards that are already out there.
 | The early-start drop-ins of `dlzmod-update` and `dlzmod-grow-data` | Must equal `EARLY_CONF` exactly | `shape_ok` in `dlzmod-update` |
 | In `dlzmod-update`: the `GUARDS=` block, the line `if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then` and every gate string in its list | Every *released* updater looks for them in a new copy of itself and refuses the update without them | `tests/update-checks.sh` (every released updater's gate) |
 | `%%DLZMOD_VERSION%%`, `"%%DLZMOD_NOTES%%"` | `patch.py` requires each exactly once | `patch.py` |
-| The first part of each mod, `install/app-mod/dlzmod.js` and `install/server-mod/dlzmod-server.js` (their names), and `DLZMOD_keys` in `dlzmod.js` | Every *released* updater refuses a package without these two files ("incomplete"); `apply-mod.sh` reads the hub keys' defaults from `dlzmod.js` alone | `dlzmod-update`'s list, `tests/update-checks.sh`, `test-dlzmod.js` ("apply-mod.sh finds DLZMOD_keys") |
+| The first part of each mod, `install/app-mod/dlzmod.js` and `install/server-mod/dlzmod-server.js` (their names), and `DLZMOD_keys` in `dlzmod.js` | Every *released* updater refuses a package without these two files ("incomplete"); `apply-mod.sh` reads the hub keys' defaults from `dlzmod.js` alone | `dlzmod-update`'s list, `tests/update-checks.sh`, `install/app-mod/tests/header.js` ("apply-mod.sh finds DLZMOD_keys") |
 | Every `DLZMOD_` name used in a patch replacement | Mackie's patched code calls it | `tests/hooks.js` |
 | Hub keys (`dlzmod.*`), message names (`DLZMOD_*`), file paths on the card (`/var/lib/dlzmod*`, `DLZDATA/dlzmod-*`) | Saved in `srv_data.json` and on cards, and sent between processes and versions. A rename needs a migration | unit tests, review |
 
@@ -210,8 +210,8 @@ guard drop-ins stay byte for byte as they are.
 
 **S6. Lint.** `.shellcheckrc` sets everything except the severity, which is CI's `-S` flag.
 - CI fails on errors for every script, and on warnings for `install/**` (the mixer's, the
-  installer's and the build's scripts).
-- Everything else (`tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
+  installer's and the build's scripts) and `tests/update.sh` (the updater's rehearsal).
+- Everything else (the rest of `tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
 - Line length is not a ShellCheck check (C10).
 - Formatter (shfmt): **no**, because it would rewrite the frozen gate lines in `dlzmod-update`.
 
