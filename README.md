@@ -125,7 +125,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Mod)*
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
-  changes, and a power cut during an update loses nothing
+  changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   or Download Logs on a paired computer's Mod tab)*
