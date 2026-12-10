@@ -168,7 +168,9 @@ const ctx = vm.createContext({
     body: { appendChild: (el) => ui.attached.push(el) },
   },
 });
-vm.runInContext(fs.readFileSync(path.join(__dirname, "dlzmod.js"), "utf8"), ctx);
+// the file name lets tests/coverage.js tell the mod files apart
+const MOD_FILE = path.join(__dirname, "dlzmod.js");
+vm.runInContext(fs.readFileSync(MOD_FILE, "utf8"), ctx, { filename: MOD_FILE });
 const plain = (o) => o && JSON.parse(JSON.stringify(o));   // objects from the vm context
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 // a clean start, also after a test that failed halfway: no spinner or its timer, no open Wi-Fi list, no
@@ -3588,7 +3590,8 @@ const CTL_FULL = ["i.0", "i.1", "i.2", "i.3", "p.0", "p.1", "p.2", "s", "m", "a.
 test("controls and ducking: the server mod's copies match the app's, both models", () => {
   const srv = vm.createContext({ require, process, Buffer, setTimeout, clearTimeout, setImmediate, setInterval, clearInterval,
     console: { log() {}, error() {} } });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "server-mod", "dlzmod-server.js"), "utf8"), srv);
+  const srvFile = path.join(__dirname, "..", "server-mod", "dlzmod-server.js");
+  vm.runInContext(fs.readFileSync(srvFile, "utf8"), srv, { filename: srvFile });
   const raws = ["", undefined, "s=m,m=s", "i.0=p.0,p.0=i.0", "a.0=v.0,v.0=a.0", "i.2=m,m=i.2", "a.3=a.2,a.2=a.3",
     "i.0=p.0", "s=s", "x=y", "m=a.0,a.0=m", "v.1=i.0,i.0=v.1,p.1=a.1,a.1=p.1", "garbage,=,s="];
   for (const lite of [true, false]) {
@@ -3918,9 +3921,9 @@ test("headphones: each Send to USB names its own pair, the same as the graph's (
   const before = { SEND_TO: ctx.lang.SEND_TO, USB: ctx.lang.USB };
   Object.assign(ctx.lang, { SEND_TO: "Send to", USB: "USB" });
   try {
-    const graph = fs.readFileSync(path.join(__dirname, "..", "graph-mod", "dlzmod-graph.js"), "utf8");
+    const graphFile = path.join(__dirname, "..", "graph-mod", "dlzmod-graph.js");
     const g = vm.createContext({});
-    vm.runInContext(graph, g);
+    vm.runInContext(fs.readFileSync(graphFile, "utf8"), g, { filename: graphFile });
     [0, 1, 2, 3].forEach((hp) => {
       const label = ctx.DLZMOD_hpUsbLabel(hp);
       const want = `Send to\nUSB ${g.DLZMOD_hpUsbOut(hp, 0) + 1}-${g.DLZMOD_hpUsbOut(hp, 1) + 1}`;
@@ -3942,8 +3945,9 @@ test("headphones: the Hear Solo switch in the right column, between Color and Se
 
 // #18 ducking: the graph mod's functions in a context of their own
 const duckGraph = () => {
+  const graphFile = path.join(__dirname, "..", "graph-mod", "dlzmod-graph.js");
   const g = vm.createContext({});
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "graph-mod", "dlzmod-graph.js"), "utf8"), g);
+  vm.runInContext(fs.readFileSync(graphFile, "utf8"), g, { filename: graphFile });
   return g;
 };
 
@@ -4835,6 +4839,429 @@ test("knob panel in a browser: shows the page's knobs and follows their keys, ne
     Object.assign(ctx, saved);
   }
 });
+
+// Mackie's paints on the pages the mod adds to, and the pages built from patch.py's hooks: a canvas
+// that keeps each text with its place and options and each filled box, and the mod's marks among them
+const canvasLog = () => ({ texts: [], rects: [], fillStyle: "#ffffff", drawText(s, x, y, o) {
+  this.texts.push([String(s), x, y, o || {}]);
+}, fRect(c, x, y, w, h) {
+  this.rects.push([c, x, y, w, h]);
+}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {} });
+const textsOf = (t) => t.texts.map((x) => x[0]);
+// the mod's marks (DLZMOD_stockMark) as [x, the centre's y]
+const marksOf = (t) => t.rects.filter((r) => r[0] === "#FFD600" && r[3] === 3).map((r) => [r[1], r[2] + 9]);
+// globals of Mackie's app set for one test and put back after it
+const withGlobals = (vals, fn) => {
+  const had = {};
+  for (const k of Object.keys(vals)) had[k] = Object.prototype.hasOwnProperty.call(ctx, k) ? [ctx[k]] : null;
+  Object.assign(ctx, vals);
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(had)) {
+      if (v) ctx[k] = v[0];
+      else delete ctx[k];
+    }
+  }
+};
+// Mackie's regKey, a method of its widgets: the keys a widget repaints on, kept here
+const withRegKey = (fn) => {
+  Widget.prototype.regKey = function (k) {
+    (this.keys = this.keys || []).push(...[].concat(k));
+  };
+  try {
+    return fn();
+  } finally {
+    delete Widget.prototype.regKey;
+  }
+};
+const HEADSET = String.fromCharCode(0xe310);
+
+test("controls page: a row per control with its channel, its picker on a tap, Back to Default once set",
+  () => withRegKey(() => {
+  const want = {
+    xs: ["1", "2", "3/4", "5/6", "LR", "1", "2", "9/10", "11/12"],
+    full: ["1", "2", "3", "4", "5/6", "7/8", "9/10", "LR", "11/12", "1", "2", "3", "4"],
+  };
+  for (const [lite, raw] of [[true, "s=m"], [false, "s=m,m=s"]]) {
+    ctlWith(lite, raw, () => {
+      assert.strictEqual(ctx.DLZMOD_ctlTabLabel(), lite ? "Knobs" : "Faders", "the tab's name");
+      const [left, right] = ctx.DLZMOD_controlsPage(new Widget(null, {}), 60);
+      const k = ctx.DLZMOD_ctlKnobs(), ctls = ctx.DLZMOD_ctlControls();
+      const lrows = ui.buttons.filter((b) => b.parent === left), rrows = ui.buttons.filter((b) => b.parent === right);
+      const back = rrows.pop();
+      assert.strictEqual(lrows.length, k, "a row per channel knob or fader");
+      assert.strictEqual(rrows.length, ctls.length - k, "a row per knob next to the screen");
+      const rows = lrows.concat(rrows);
+      rows.forEach((b) => b.getState());
+      assert.deepStrictEqual(rows.map((b) => b.text), want[lite ? "xs" : "full"], "the channel each control has");
+      assert.deepStrictEqual(rows.map((b) => b.icon === HEADSET), ctlMap().map((p) => p.startsWith("a.")),
+        "the phones' headphone");
+      assert.ok([left, right].every((w) => w.keys.includes("dlzmod.controls")), "repainted on a change from anywhere");
+      const lt = canvasLog(), rt = canvasLog();
+      left.paint(lt);
+      right.paint(rt);
+      assert.deepStrictEqual(textsOf(lt), plain(ctls.slice(0, k).map((c) => c[0])), "each row's control");
+      const side = plain(ctls.slice(k).map((c) => c[0]));
+      assert.deepStrictEqual(textsOf(rt).slice(0, 1 + side.length), ["Overview page"].concat(side));
+      // the XS's Samples lost its knob to LR: only its fader on the screen; the full-size swapped two
+      assert.deepStrictEqual(textsOf(rt).slice(1 + side.length), lite ? ["On the screen only: 7/8"] : []);
+      back.getState();
+      assert.strictEqual(back.enabled, true);
+      back.onPress();
+      back.getState();
+      assert.deepStrictEqual([ctx.Data.data["dlzmod.controls"], back.enabled], ["", false],
+        "stock again, nothing to undo");
+      lrows[0].onPress();
+      assert.ok(ctx.DLZMOD_ctlPicker.popup, "a row's tap opens its picker");
+      ctx.DLZMOD_ctlPicker.popup.close();
+      assert.strictEqual(ctx.DLZMOD_ctlPicker.popup, null);
+    });
+  }
+}));
+
+test("controls picker: a free channel set at once, a taken one asks to swap the two, its own closes",
+  () => withRegKey(() => {
+  const open = (n) => {
+    ctx.DLZMOD_ctlPicker(n);
+    return ctx.DLZMOD_ctlPicker.popup;
+  };
+  try {
+    ctlWith(true, "", () => {
+      // the XS's channels in the picker's order: 1 2 3/4 5/6 7/8 9/10 11/12 LR, phones 1 and 2
+      let p = open(0);
+      assert.strictEqual(open(1), p, "one at a time");
+      p.pickers.forEach((b) => b.getState());
+      const lit = plain(p.pickers.map((b) => b.state)), icons = plain(p.pickers.map((b) => b.icon === HEADSET));
+      assert.deepStrictEqual(lit, [true].concat(Array(9).fill(false)), "Knob 1's own lit");
+      assert.deepStrictEqual(icons, Array(8).fill(false).concat([true, true]), "the phones' headphone");
+      const pick = canvasLog();
+      p.paint(pick);
+      assert.deepStrictEqual(textsOf(pick), ["Knob 1 controls", "Taken by another control: you can swap the two."]);
+      const corner = (i) => {
+        const t = canvasLog();
+        p.pickers[i].paintOverlay(t);
+        return textsOf(t);
+      };
+      assert.deepStrictEqual([corner(4), corner(7), corner(0)], [["Knob 5"], [], []], "a taken one names its control");
+      p.pickers[0].onPress();
+      assert.ok(p.closed && !ctx.DLZMOD_ctlPicker.popup, "its own channel: closed");
+      assert.strictEqual(ctx.Data.data["dlzmod.controls"], "", "nothing set");
+      open(0).pickers[7].onPress();
+      assert.strictEqual(ctx.Data.data["dlzmod.controls"], "i.0=m", "LR is free: set at once");
+      assert.strictEqual(ctx.DLZMOD_ctlPicker.popup, null);
+      ctx.Data.data["dlzmod.controls"] = "";
+      p = open(0);
+      p.pickers[4].onPress();
+      assert.ok(!p.closed, "7/8 is Knob 5's: asked first");
+      assert.deepStrictEqual(plain(p.swap), { other: 4, prefix: "s", was: "i.0" });
+      const shown = () => [p.pickers[0].visible, p.cancel.visible, p.back.visible, p.ok.visible];
+      assert.deepStrictEqual(shown(), [false, false, true, true]);
+      const swap = canvasLog();
+      p.paint(swap);
+      assert.deepStrictEqual(textsOf(swap).slice(0, 2),
+        ["Swap Knob 1 and Knob 5?", "7/8 is on Knob 5 now: that one gets 1 instead."]);
+      assert.deepStrictEqual(textsOf(swap).filter((s) => ["1", "7/8", "Knob 1", "Knob 5"].includes(s)),
+        ["Knob 1", "1", "7/8", "Knob 5", "7/8", "1"], "each control's old and new channel");
+      p.back.onPress();
+      assert.deepStrictEqual(shown().concat(p.swap), [true, true, false, false, null], "back to the list");
+      p.pickers[4].onPress();
+      p.ok.onPress();
+      assert.strictEqual(ctx.Data.data["dlzmod.controls"], "i.0=s,s=i.0", "swapped");
+      assert.ok(p.closed);
+      // a side knob: the phones by word in the sentence, the headphone drawn in the boxes
+      ctx.Data.data["dlzmod.controls"] = "";
+      p = open(5);
+      p.pickers[4].onPress();
+      const ph = canvasLog();
+      p.paint(ph);
+      assert.strictEqual(textsOf(ph)[1], "7/8 is on Knob 5 now: that one gets Phones 1 instead.");
+      assert.strictEqual(textsOf(ph).filter((s) => s === HEADSET).length, 2, "Phones 1's box in each row");
+      p.close();   // a tap outside it
+      assert.ok(p.closed);
+      assert.strictEqual(ctx.Data.data["dlzmod.controls"], "", "cancelled: nothing set");
+    });
+    ctlWith(false, "", () => {
+      const p = open(8);
+      assert.strictEqual(p.pickers.length, 13, "the full-size's 13 channels");
+      p.pickers.forEach((b) => b.getState());
+      assert.strictEqual(p.pickers.map((b) => b.state).indexOf(true), 8, "the master fader on LR");
+      p.cancel.onPress();
+      assert.ok(p.closed);
+    });
+  } finally {
+    if (ctx.DLZMOD_ctlPicker.popup) ctx.DLZMOD_ctlPicker.popup.close();
+  }
+}));
+
+test("controls: the Overview gets a phones strip per phones mix with its level and number; a failed paint logs",
+  () => withRegKey(() => {
+  const errs = [], err = ctx.console.error, W = ctx.Widget;
+  ctx.console.error = (...a) => errs.push(String(a[0]));
+  // Mackie's Widget joins its parent's widgets
+  ctx.Widget = function (parent, p) {
+    W.call(this, parent, p);
+    if (parent && parent.widgets) parent.widgets.push(this);
+  };
+  ctx.Widget.prototype = W.prototype;
+  try {
+    for (const lite of [true, false]) {
+      const down = [], mic = { prefix: "i.0.", w: 90, ondown: () => down.push("mic"), isSelected: () => true };
+      ctlWith(lite, "", () => withGlobals({ SELECTED: () => mic, IS_LOCKED: () => false }, () => {
+        const mixer = { widgets: [mic], w: 0, updated: 0, setOrder(o) {
+          this.ordered = o;
+        }, update() {
+          this.updated++;
+        } };
+        ctx.DLZMOD_ctlPhonesStrips(mixer);
+        ctx.DLZMOD_ctlPhonesStrips(mixer);
+        const phones = mixer.widgets.filter((w) => w.DLZMOD_phones);
+        const want = lite ? ["a.0.", "a.1."] : ["a.0.", "a.1.", "a.2.", "a.3."];
+        assert.deepStrictEqual(phones.map((s) => s.prefix), want, "once");
+        assert.deepStrictEqual(phones.map((s) => s.w), phones.map(() => 90), "a strip's width");
+        assert.deepStrictEqual(phones[1].keys, ["a.1.mix", "a.1.color"]);
+        // a tap marks it, Mackie's strip is not shown selected then; a tap on that one ends it
+        phones[1].ondown();
+        const selected = () => [phones[1].isSelected(), phones[0].isSelected(), mic.isSelected()];
+        assert.deepStrictEqual(selected(), [true, false, false]);
+        mic.ondown();
+        assert.deepStrictEqual([selected(), down], [[false, false, true], ["mic"]]);
+        // the controls changed: Knob or Fader 1 on phones 1, its strip first
+        ctx.Data.data["dlzmod.controls"] = "i.0=a.0,a.0=i.0";
+        regs["dlzmod.controls"].slice(-1)[0]();
+        assert.strictEqual(mixer.ordered[0], mixer.widgets.indexOf(phones[0]), "the strips follow the controls");
+        // the paint: without Mackie's strip sizes it only logs
+        errs.length = 0;
+        phones[0].paint(canvasLog());
+        assert.deepStrictEqual(errs, ["DLZMOD_ctlPhonesPaint"]);
+        withGlobals({ _Dims: { botNameHeight: 80 }, v2mixText: (v) => (v * 10).toFixed(1) + " dB",
+          getAuxColor: (a) => ["#aa0000", "#00aa00", "#0000aa", "#aaaa00"][a] }, () => {
+          ctx.Data.data["a.0.mix"] = 0.5;
+          const t = canvasLog();
+          phones[0].paint(t);
+          assert.deepStrictEqual(textsOf(t), ["5.0 dB", "1", HEADSET, "Phones"], "its level, number and headphone");
+          assert.strictEqual(t.texts[2][3].color, "#aa0000", "in the phones' colour");
+          phones[0].ondown();
+          const sel = canvasLog();
+          phones[0].paint(sel);
+          assert.strictEqual(sel.texts[2][3].color, "black", "selected: Mackie's selected colours");
+          delete ctx.Data.data["a.0.mix"];
+        });
+        ctx.DLZMOD_ctlSel = { a: -1, was: null, m: null };
+      }));
+    }
+  } finally {
+    ctx.Widget = W;
+    ctx.console.error = err;
+    ctx.DLZMOD_ctlSel = { a: -1, was: null, m: null };
+  }
+}));
+
+test("sleep: the pad editor's seventh mode is named Sleep, with Font Awesome's moon, and says how to wake it", () => {
+  assert.strictEqual(ctx.DLZMOD_sleepLabel(), "Sleep");
+  assert.strictEqual(ctx.DLZMOD_sleepIcon(), String.fromCharCode(0xf186));
+  const text = ctx.DLZMOD_sleepPadText();
+  assert.match(text, /the sound keeps running/);
+  assert.match(text, /Any button, pad, knob, fader or a tap on the screen wakes it\.$/);
+});
+
+test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now only on the mixer's screen", () => {
+  const range = ctx.Util.range, knobs = ctx.Color.knobs, saved = Object.assign({}, ctx.Data.data);
+  ctx.Util.range = (from, to, step) => [from, to, step];
+  ctx.Color.knobs = ["k0", "k1", "k2", "k3"];
+  try {
+    withGlobals({ E1HSlider: kind() }, () => {
+      for (const external of [false, true]) {
+        ctx.Data.data = {};
+        ctx.EXTERNAL = external;
+        const page = new Widget(null, {});
+        ctx.DLZMOD_buttonRow(page, 30);
+        ctx.DLZMOD_sleepRow(page, 30);
+        const b = page.dlzmodButton, s = page.dlzmodSleep, now = page.dlzmodSleepNow;
+        assert.deepStrictEqual([b.key, b.label, b.color, plain(b.anchors)],
+          ["dlzmod.button", "Home, REC, AUTOMIX Brightness", "k3", [30, ctx.DLZMOD_brightRow(3), 30, null]]);
+        assert.deepStrictEqual([s.key, s.label, plain(s.items), plain(s.values)],
+          ["dlzmod.sleepAfter", "Sleep After (minutes)", [["Off", "10", "15", "30", "60"]], [0, 10, 15, 30, 60]]);
+        assert.deepStrictEqual([ctx.Data.data["dlzmod.sleepAfter"], ctx.Data.data["dlzmod.button"]], [0, 0.88],
+          "Off, and the buttons' default");
+        assert.strictEqual(now.visible, !external, "Sleep Now: the server takes it from the mixer's screen alone");
+        ui.cmds.length = 0;
+        now.onPress();
+        assert.deepStrictEqual(ui.cmds, [["DLZMOD_SLEEP", { sleep: 1 }]]);
+        // the stock sliders and Button Brightness 66 apart, Sleep After under them, all in the ~370 high panel
+        const rows = [0, 1, 2, 3, 4].map(ctx.DLZMOD_brightRow);
+        assert.deepStrictEqual(rows.slice(1, 4).map((y, i) => y - rows[i]), [66, 66, 66]);
+        assert.ok(rows[4] >= rows[3] + 66 && rows[4] + 46 <= 370, "Sleep After fits: " + rows[4]);
+        const t = canvasLog();
+        ctx.DLZMOD_sleepMark(t, page);
+        assert.deepStrictEqual(marksOf(t), [[10, b.y - 12], [10, s.y - 12]], "the mod's mark at both labels");
+        const none = canvasLog();
+        ctx.DLZMOD_sleepMark(none, {});
+        assert.deepStrictEqual(none.rects, [], "rows not built: no marks");
+      }
+    });
+  } finally {
+    ctx.EXTERNAL = false;
+    ctx.Util.range = range;
+    ctx.Color.knobs = knobs;
+    ctx.Data.data = saved;
+  }
+});
+
+test("marks and labels on Mackie's pages: Spectrum, the SD card's note, Hear Solo, the Bluetooth name", () => {
+  const spectrum = canvasLog();
+  ctx.DLZMOD_rtaLabel({ dlzmodSpectrum: { geomCenterY: () => 104 } }, spectrum);
+  assert.deepStrictEqual(spectrum.texts.map((x) => x.slice(0, 3)), [["Spectrum", 26, 104]]);
+  assert.deepStrictEqual(marksOf(spectrum), [[18, 104]], "the mark inside the EQ page's box");
+  const noSwitch = canvasLog();
+  ctx.DLZMOD_rtaLabel({}, noSwitch);
+  assert.deepStrictEqual([noSwitch.texts, noSwitch.rects], [[], []], "no switch: nothing");
+  // the Bluetooth / Disk tab: where the SD card's Format button was
+  const sd = canvasLog();
+  ctx.DLZMOD_paintSdNote(sd, { w: 600, h: 400 });
+  assert.deepStrictEqual(sd.texts.map((x) => x.slice(0, 3)),
+    [["DLZ Creator Modded", 300, 335], ["runs from this card", 300, 358]]);
+  assert.strictEqual(sd.texts[0][3].color, ctx.DLZMOD_accent(), "the mod's name in its colour");
+  // the headphone page's Hear Solo label above its switch, the mark left of it
+  const solo = canvasLog();
+  const sw = { x: 826, y: 287, geomCenterX: () => 860, geomCenterY: () => 309 };
+  ctx.DLZMOD_hpSoloLabel({ dlzmodSolo: sw }, solo);
+  assert.deepStrictEqual(solo.texts.map((x) => x.slice(0, 3)), [["Hear\nSolo", 860, 275]]);
+  assert.deepStrictEqual(marksOf(solo), [[814, 309]]);
+  const noSolo = canvasLog();
+  ctx.DLZMOD_hpSoloLabel({}, noSolo);
+  assert.deepStrictEqual(noSolo.texts, []);
+  // the Bluetooth name: "…" until the server answers, the name (or stock's), the note under it
+  const panel = { w: 600, dlzmodRename: { geomTop: () => 300 } };
+  const bt = (s) => {
+    ctx.DLZMOD_setBtName(s);
+    const t = canvasLog();
+    ctx.DLZMOD_btNamePaint(t, panel);
+    return t;
+  };
+  try {
+    const asked = bt({});
+    assert.deepStrictEqual(textsOf(asked), ["Name", "…"]);
+    assert.deepStrictEqual(marksOf(asked), [[10, 268]]);
+    assert.deepStrictEqual(textsOf(bt({ stock: "DLZ Creator XS", name: "" })), ["Name", "DLZ Creator XS"]);
+    const renamed = bt({ stock: "DLZ Creator XS", name: "Studio", asked: 1 });
+    assert.deepStrictEqual(textsOf(renamed), ["Name", "Studio", "Phones see it from the next start"]);
+    assert.strictEqual(renamed.texts[2][3].color, "#FFD600");
+    const noRow = canvasLog();
+    ctx.DLZMOD_btNamePaint(noRow, { w: 600 });
+    assert.deepStrictEqual(noRow.texts, [], "no Rename... button: nothing");
+  } finally {
+    ctx.DLZMOD_setBtName(null);
+  }
+});
+
+test("ducking: the Ducking page's labels, its values in dB and the mod's marks, both models", () => {
+  const saved = Object.assign({}, ctx.Data.data);
+  const sw = (x, y) => ({ x, y, geomCenterX: () => x + 34, geomCenterY: () => y + 22 });
+  try {
+    for (const lite of [true, false]) {
+      withGlobals({ LITE_MODE: lite ? 1 : 0 }, () => {
+        const strips = ctx.DLZMOD_duckStrips();
+        const row = (list, y) => list.map((m, n) => sw(96 + 58 * n, y));
+        const w = { depth: { x: 16, w: 262 }, threshold: { x: 312, w: 262 }, speed: sw(24, 296),
+          trig: row(strips.mics, 366), duck: row(strips.ducked, 436) };
+        Object.assign(ctx.Data.data, { "dlzmod.duck.depth": 0.4, "dlzmod.duck.threshold": 0.5 });
+        const t = canvasLog();
+        ctx.DLZMOD_duckPaint({ w: 590, dlzmodDuck: w }, t);
+        const mics = plain(strips.mics.map((m) => m[0])), ducked = plain(strips.ducked.map((m) => m[0]));
+        assert.deepStrictEqual(textsOf(t), ["Lowers the other channels while a trigger mic is heard.",
+          "Depth", "-20 dB", "Threshold", "-25 dB", "Speed", "Always on", "no pad needed",
+          "Trigger", ...mics, "Ducked", ...ducked]);
+        assert.deepStrictEqual(ducked, lite ? ["1", "2", "3/4", "5/6", "7/8", "9/10", "11/12"]
+          : ["1", "2", "3", "4", "5/6", "7/8", "9/10", "11/12"], "the Overview's labels");
+        assert.strictEqual(marksOf(t).length, 6, "Depth, Threshold, Speed, Always on, Trigger, Ducked");
+        const none = canvasLog();
+        ctx.DLZMOD_duckPaint({ w: 590 }, none);
+        assert.deepStrictEqual(none.texts, [], "the widgets not built: stock's page");
+      });
+    }
+  } finally {
+    ctx.Data.data = saved;
+  }
+});
+
+test("sources: the button shows the strip's source and icon, repaints on any source key, opens the list; the marks",
+  () => withRegKey(() => {
+  withSrc("xs", () => {
+    const keep = { mi: ctx.$MI, icon: ctx.ICON_FONT };
+    Object.assign(ctx, { $MI: { wire: "W", usb: "U", sd: "S", bluetooth: "B" }, ICON_FONT: { ndi: "N" } });
+    ctx.E_CH_TYPE.SAMPLE = 2;
+    try {
+      const v0 = srcStrip("xs", "v.0."), pads = { type: 2, prefix: "s.", getIcon: () => "P", getSources: () => [] };
+      ctx.SELECTED = () => v0;
+      // a virtual channel's default icon follows its source: Bluetooth's, a line input's, NDI's
+      assert.deepStrictEqual([5, 0, 6].map((id) => {
+        ctx.Data.data["v.0.dlzmodSrc"] = id;
+        return ctx.DLZMOD_srcIcon(v0);
+      }), ["B", "W", "N"]);
+      ctx.$MI = {};
+      assert.strictEqual(ctx.DLZMOD_srcIcon(v0), "N", "NDI's own font icon");
+      ctx.Data.data["v.0.dlzmodSrc"] = 5;
+      assert.strictEqual(ctx.DLZMOD_srcIcon(v0), 0, "no icon: stock's first");
+      ctx.$MI = { wire: "W", usb: "U", sd: "S", bluetooth: "B" };
+      // NDI's logo is drawn smaller in Mackie's icon font; without that font the Material icons
+      const iconFont = (icon) => withGlobals({ getIconFont: (i, px) => i + "@" + px },
+        () => ctx.DLZMOD_srcIconFont(icon, 28));
+      assert.deepStrictEqual([iconFont("N"), iconFont("B")], ["N@17px", "B@28px"]);
+      assert.strictEqual(ctx.DLZMOD_srcIconFont("B", 28), "mi 28px");
+      assert.deepStrictEqual(plain(ctx.DLZMOD_srcKeys()), ["p.0.src", "p.0.dlzmodSrc", "p.1.src", "p.1.dlzmodSrc",
+        "p.2.src", "p.2.dlzmodSrc", "v.0.src", "v.0.dlzmodSrc", "v.1.src", "v.1.dlzmodSrc",
+        "s.dlzmodSrc", "s.dlzmodPads"]);
+      const page = new Widget(null, {});
+      const b = ctx.DLZMOD_srcButton(page, [10, 34, 10], 50);
+      assert.deepStrictEqual(b.keys, plain(ctx.DLZMOD_srcKeys()), "repainted on a change from anywhere");
+      b.getState();
+      assert.deepStrictEqual([b.text, b.dlzmodIcon], ["Bluetooth", "B"]);
+      const t = canvasLog();
+      b.paintOverlay(t);
+      assert.deepStrictEqual(t.texts.map((x) => [x[0], x[3].font]), [["B", "mi 28px"]], "the icon on the left");
+      ctx.SELECTED = () => ({ type: ctx.E_CH_TYPE.INPUT, prefix: "i.0." });
+      b.getState();
+      assert.strictEqual(b.text, "Bluetooth", "a mic strip: left as it was (the panel is hidden there)");
+      ctx.SELECTED = () => v0;
+      const n = ui.windows.length;
+      b.onPress();
+      assert.strictEqual(ui.windows.length, n + 1, "the list");
+      ctx.DLZMOD_srcPopup.open.close();
+      assert.strictEqual(ctx.DLZMOD_srcPopup.open, null);
+      // the marks: left of the button; on the pads also Keep Pads (with its label), the trim, Mix-Minus
+      const vis = (y) => ({ visible: true, y, geomCenterY: () => y + 20 });
+      const panel = { dlzmodSrc: Object.assign(vis(39), { x: 100 }), dlzmodPads: vis(96), trim: vis(200),
+        mixMinus: vis(280) };
+      const mv = canvasLog();
+      ctx.DLZMOD_srcMark(panel, mv);
+      assert.deepStrictEqual([marksOf(mv), mv.texts], [[[88, 59]], []], "a stereo strip: the button's mark only");
+      ctx.SELECTED = () => pads;
+      const mp = canvasLog();
+      ctx.DLZMOD_srcMark(panel, mp);
+      assert.deepStrictEqual(marksOf(mp), [[88, 59], [88, 116], [88, 185], [88, 300]]);
+      assert.deepStrictEqual(mp.texts.map((x) => [x[0], x[1], x[3].color]), [["Keep Pads", 100, "#d0d0d0"]]);
+      panel.mixMinus.visible = false;
+      panel.dlzmodPads.visible = false;
+      const hidden = canvasLog();
+      ctx.DLZMOD_srcMark(panel, hidden);
+      assert.deepStrictEqual([marksOf(hidden).length, hidden.texts], [2, []], "hidden ones get none");
+      panel.dlzmodSrc.visible = false;
+      const off = canvasLog();
+      ctx.DLZMOD_srcMark(panel, off);
+      assert.deepStrictEqual(off.rects, [], "no source button: no marks at all");
+      // the pads' Mix-Minus mark of Mackie's panels, on the pads only
+      const mm = canvasLog();
+      ctx.DLZMOD_srcPadsMark(mm, vis(280), 14);
+      ctx.SELECTED = () => v0;
+      ctx.DLZMOD_srcPadsMark(mm, vis(280), 14);
+      assert.deepStrictEqual(marksOf(mm), [[14, 300]]);
+    } finally {
+      Object.assign(ctx, { $MI: keep.mi, ICON_FONT: keep.icon });
+      if (ctx.DLZMOD_srcPopup.open) ctx.DLZMOD_srcPopup.open.close();
+    }
+  });
+}));
 
 (async () => {
   let failed = 0;

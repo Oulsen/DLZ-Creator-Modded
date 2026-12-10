@@ -65,10 +65,12 @@ backup the installer makes.
    `bash tests/guards.sh`, `bash tests/cardcheck.sh` and `bash tests/patches.sh` (WSL, as root),
    `tests/update-checks.sh` (as a normal user: in WSL as `nobody`, see tests/README.md); the rest,
    and which to run for which change: [tests/README.md](../tests/README.md). GitHub runs the unit
-   tests, `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
+   tests, that they call every mod function (`tests/coverage.js`), the code `patch.py` adds as
+   pinned (`tests/golden.py`), `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
    (`test-guard.sh`), a syntax check of every script, ShellCheck at error level on every shell
    script and the installer's scripts parsed by `busybox sh` on each push and pull request
-   (`.github/workflows/checks.yml`).
+   (`.github/workflows/checks.yml`); it also reports ESLint, Ruff and ShellCheck warnings in
+   `install/` without failing, until each count reaches 0.
 4. **Look at the UI on the PC**: `bash dev/ui-sandbox.sh` (Git Bash) serves the mixer's UI with the
    mod at http://127.0.0.1/ (the first start copies `/srv` from the mount). Always stop it with
    `bash .claude/skills/ui-sandbox/sandbox.sh stop`: it leaves Node on ports 80/89

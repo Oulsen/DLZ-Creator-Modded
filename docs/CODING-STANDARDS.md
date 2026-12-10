@@ -8,7 +8,8 @@ with them, they win.
 
 Tool configs at the repo root: `.editorconfig`, `ruff.toml`, `.shellcheckrc`, `eslint.config.js`.
 GitHub (`checks.yml`) runs today: the unit tests, `tests/hooks.js`, the syntax of every script, ShellCheck at error
-level, and busybox `sh -n` on the installer. The other linters are wired in by #354, PR 2.
+level, and busybox `sh -n` on the installer. It also reports ESLint, Ruff and ShellCheck warnings in `install/**`
+without failing (a count each, until it reaches 0 and the tool becomes a gate, #354).
 
 ## 0. Frozen: never reformat, rename or "clean up"
 
