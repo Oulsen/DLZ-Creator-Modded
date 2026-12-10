@@ -1,12 +1,16 @@
-// #20 Sleep mode (dlzmod-server.js, DLZMOD_sleepSet): the screen and the LEDs off, the sound running.
-// dlzmod.sleep is the server's word on it. Asleep, the screen drops touches: its backlight is off,
-// and a touch would press what nobody sees; a press asks the server to wake the mixer (#342: the
-// way back when the buttons and knobs hang), at most once a second, and only the next touch acts.
-// A release still goes through, so nothing stays held when the mixer falls asleep under a finger.
-// Awake, the server hears of a touch at most every 10 s, for the idle timer (DLZMOD_SLEEP_TOUCH_MS
-// there)
+// Sleep mode, Button Brightness and Sleep After.
+
+// the screen's touches (DLZMOD_sleepTouch): whether the last press went on, and when (ms) the last
+// wake and the last idle-timer touch went to the server (undefined: never)
+var DLZMOD_sleepTouchState = { down: false, woke: undefined, sent: undefined };
+
+// Sleep mode (dlzmod-server.js, DLZMOD_sleepSet): screen and LEDs off, the sound running; dlzmod.sleep
+// is the server's word on it. True drops the touch. Asleep, a touch would press what nobody sees: it
+// is dropped, and a press asks the server to wake the mixer (at most once a second; the way back when
+// the buttons and knobs hang). A release still goes through, so nothing stays held under a finger.
+// Awake, the server hears of a touch at most every 10 s, for its idle timer (DLZMOD_SLEEP_TOUCH_MS)
 function DLZMOD_sleepTouch(msg) {
-  const kind = String(msg).split("_")[0], s = DLZMOD_sleepTouch;
+  const kind = String(msg).split("_")[0], s = DLZMOD_sleepTouchState;
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   // a move or release goes on only after a press that went on (a touch held when the mixer fell asleep
   // ends); one whose press was dropped (asleep, or a touch that began asleep and goes on awake) is
@@ -79,7 +83,7 @@ function DLZMOD_brightRow(n) {
   return n < 4 ? 52 + 66 * n : 52 + 66 * 3 + 70;
 }
 
-// #331 Button Brightness (dlzmod.button, 0..1: the LEDs' own level, 0 off; the server sends it,
+// Button Brightness (dlzmod.button, 0..1: the LEDs' own level, 0 off; the server sends it,
 // DLZMOD_buttonLevel there) under Mackie's three sliders, in their style. x: the sliders' margin
 function DLZMOD_buttonRow(page, x) {
   DLZMOD_initKeys();

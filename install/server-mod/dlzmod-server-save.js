@@ -1,15 +1,9 @@
-// The state save (#355). Stock's save (the 3 s timer; once at the start when the data was created)
-// writes srv_data.json.tmp with a write stream and, on its finish, runs mv and sync -d without
-// awaiting them: a rejected mv was an unhandled rejection (node exits), and a save taking over 3 s
-// let the next one truncate the .tmp while the first's mv was pending (a partial file moved into
-// place, then "cannot stat"). Here one save runs at a time: a save due meanwhile is skipped and the
-// dirty flag stays set, so the next tick saves. mv and sync are awaited; a failure is logged (once
-// per run of failures) and leaves the dirty flag set, so the next tick retries. The .tmp is only
-// opened again once the previous save's mv is done. A save busy for over 30 s is logged once (the
-// later ones wait: a second write would truncate the .tmp under the first's pending mv). Same file, same JSON, same mv and sync -d.
-// io: dirty() / setDirty(b): stock's flag; json(): the text to write; path: srv_data.json; exec(cmd):
-// stock's promisified exec; create(path): fs.createWriteStream. A function-local state on globalThis:
-// the startup save can run before this part of the script has run (a top-level const would not be set).
+// The state save, in place of stock's (the 3 s timer, and once at the start). Stock runs mv and sync -d
+// without awaiting them: a rejected mv is an unhandled rejection (node exits), and a save over 3 s
+// lets the next one truncate the .tmp under the first's pending mv. Here one save runs at a time; a
+// save due meanwhile, or a failed one (logged once per run of failures), leaves the dirty flag set
+// for the next tick. Same file, JSON, mv and sync -d. io: stock's dirty()/setDirty(b), json(), path,
+// exec(cmd), create(path). State on globalThis: the startup save can run before this part has run.
 async function DLZMOD_save(force, io) {
   const st = (globalThis.dlzmodSave = globalThis.dlzmodSave || { busy: false, failed: false });
   const now = io.now ? io.now() : Date.now();

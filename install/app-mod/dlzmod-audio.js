@@ -1,7 +1,12 @@
-// #60: the headphone page (PageAux, patch.py "headphones: ..."). Hear Solo: whether solo replaces this
-// headphone's sound (a.N.dlzmodSolo, read by the audio graph; on for headphone 1 by default, as
-// stock, where only headphone 1 heard solo); a switch in the right column, between the Color button
-// and Send to USB. x: the column's left edge as Mackie places its switches there
+// The headphone page's switches, and the pad editor's Ducking page with its knobs.
+
+// the pad editor's knobs (DLZMOD_padKnobs): the wait in ms, its timer, the list set and its mode
+var DLZMOD_padKnobsState = { delay: 150, timer: null, list: null, sig: null };
+
+// Hear Solo on the headphone page (PageAux, patch.py "headphones: ..."): whether solo replaces this
+// headphone's sound (a.N.dlzmodSolo, read by the audio graph; on by default for headphone 1 only, as
+// in stock). A switch in the right column, between the Color button and Send to USB. x: the column's
+// left edge as Mackie places its switches there
 function DLZMOD_hpSoloSwitch(page, x) {
   return new Switcher(page, {
     anchors: [x + 11, DLZMOD_hpSoloY()], size: [68, 44], margin: 10,
@@ -26,10 +31,9 @@ function DLZMOD_hpUsbLabel(hp) {
   return lang.SEND_TO + "\n" + lang.USB + " " + (3 + 2 * hp) + "-" + (4 + 2 * hp);
 }
 
-// #18 ducking: its settings on the pad editor's Ducking page (Pads, a pad in Control mode), where
-// stock only says what the mode does. Global keys (dlzmod-server.js DLZMOD_duckKeys, the same list),
-// read by the audio graph (graph-mod/dlzmod-graph.js): how deep, from what level and how fast the
-// strips duck, which mics trigger it and which strips duck, and stock's own "Auto-Ducking" setting
+// Ducking's settings on the pad editor's Ducking page (Pads, a pad in Control mode), where stock only
+// says what the mode does. Global keys read by the audio graph (graph-mod/dlzmod-graph.js); the server
+// has the same list (dlzmod-server.js DLZMOD_duckKeys). The page also shows stock's own Auto-Ducking
 // (settings.rec.autoDucking, never shown by stock): ducking on without a pad.
 function DLZMOD_duckKeys() {
   const k = { "dlzmod.duck.depth": 0.6, "dlzmod.duck.threshold": 0.5, "dlzmod.duck.speed": 1 };
@@ -89,10 +93,9 @@ function DLZMOD_duckWidgets(page) {
   for (const k of Object.keys(DLZMOD_duckKeys()).concat("settings.rec.autoDucking")) {
     Data.regWidget(k, () => page.visible && w.depth.visible && page.update());
   }
-  // leaving the pad editor (or its Control page) gives the knobs back. Stock's setMode hides the
-  // editor's three sub-pages and then shows one, on every sync of the editor: only when the page is
-  // still out of sight once that is done, or the knobs would go back and forth (their stand-ins to
-  // the middle, the rings flashing)
+  // leaving the pad editor (or its Control page) gives the knobs back. Stock's setMode hides all three
+  // sub-pages and then shows one, on every sync: so only when the page is still hidden after that, or
+  // the knobs would go back and forth (their stand-ins to the middle, the rings flashing)
   const onHide = page.onHide;
   page.onHide = function () {
     setTimeout(() => {
@@ -103,30 +106,23 @@ function DLZMOD_duckWidgets(page) {
   return w;
 }
 
-// the knobs next to the screen on the pad editor's Control page, which stock leaves on the
-// Overview's (app.mixer.setKnobs, the editor's onShow). Ducking (#18): knob 1 the depth, knob 2 the
-// threshold, through the stand-ins of #238 (faderlink's table has no dlzmod.* keys). Fade: knob 1
-// the pad's fade-out time, knob 2 its fade-in time, on the pad's own keys (B.x.y.ctrl.fade.*, in
-// faderlink's table), as stock's sample editor puts its fades on the knobs. 3 and 4 dark. Any other
-// mode, or the page gone: the Overview's back, but only while the panel still has this list, so a
-// page shown meanwhile keeps its own. prefix = the pad's keys ("B.1.0.").
-// A moment after the call (DLZMOD_padKnobs.delay ms), so the page's own frame goes out first: done in
-// the same tick, the knobs' keys and the panel's redraw held the new page back on the mixer, the
-// rings changing well before the screen [user]. The last call within that moment counts
+// The knobs next to the screen on the pad editor's Control page, which stock leaves on the Overview's.
+// Ducking: depth and threshold through the stand-ins (faderlink's table has no dlzmod.* keys). Fade:
+// the pad's fade-out and fade-in on its own keys (prefix: "B.1.0."), as stock's sample editor does.
+// Otherwise the Overview's back, only while the panel still has this list (a page shown since keeps
+// its own). Deferred, the last call winning, so the page's frame goes out first: in the same tick the
+// knobs' keys and the panel's redraw held the new page back on the mixer [user]
 function DLZMOD_padKnobs(mode, prefix) {
-  const s = DLZMOD_padKnobs;
+  const s = DLZMOD_padKnobsState;
   clearTimeout(s.timer);
   s.timer = setTimeout(() => DLZMOD_padKnobsNow(mode, prefix), s.delay);
 }
-DLZMOD_padKnobs.delay = 150;
 
-// (in a browser the panel only shows them, #51)
+// (in a browser the panel only shows the knobs)
 function DLZMOD_padKnobsNow(mode, prefix) {
   if (typeof app === "undefined" || !app || !app.panel) return;
-  const M = typeof E_PAD_CONTROL_MODE === "undefined" ? {} : E_PAD_CONTROL_MODE;
-  const want = mode === undefined || mode === null ? null
-    : mode === M.DUCKING ? "ducking" : mode === M.FADE && prefix ? "fade " + prefix : null;
-  const s = DLZMOD_padKnobs, mine = s.list && app.panel.data === s.list;
+  const want = DLZMOD_padKnobsWant(mode, prefix);
+  const s = DLZMOD_padKnobsState, mine = s.list && app.panel.data === s.list;
   // already set: setting it again would put the stand-ins back to their middle
   if (mine && s.sig === want) return;
   s.list = null;
@@ -135,20 +131,32 @@ function DLZMOD_padKnobsNow(mode, prefix) {
     if (mine && app.mixer) app.mixer.setKnobs();
     return;
   }
+  s.list = DLZMOD_knobs(DLZMOD_padKnobsList(want, prefix));
+  s.sig = want;
+  SET_KNOBS(s.list);
+}
+
+// the knobs a Control mode wants: "ducking", "fade <prefix>" or null (the Overview's)
+function DLZMOD_padKnobsWant(mode, prefix) {
+  const M = typeof E_PAD_CONTROL_MODE === "undefined" ? {} : E_PAD_CONTROL_MODE;
+  return mode === undefined || mode === null ? null
+    : mode === M.DUCKING ? "ducking" : mode === M.FADE && prefix ? "fade " + prefix : null;
+}
+
+// the four knobs' entries for want (DLZMOD_padKnobsWant), 3 and 4 dark
+function DLZMOD_padKnobsList(want, prefix) {
   const knob = (key, title, name, text, step) => ({
     title: () => title, subTitle: () => name, valueText: text, value: () => Data.get(key), keys: [key],
     color: () => Color.main, control: { key: key, color: Color.main }, stepKey: step ? key : undefined,
   });
   const duck = lang.DUCKING || "Ducking", fade = lang.FADE || "Fade";
-  s.list = DLZMOD_knobs(want === "ducking" ? [
+  return want === "ducking" ? [
     knob("dlzmod.duck.depth", duck, "Depth", (v) => DLZMOD_duckDb(v, false) + " dB", true),
     knob("dlzmod.duck.threshold", duck, "Threshold", (v) => DLZMOD_duckDb(v, true) + " dB", true), null, null,
   ] : [
     knob(prefix + "ctrl.fade.out", fade, lang.FADE_OUT || "Fade Out", (v) => (0 | VtoPadFadeOut(v)) + (lang.MS || "ms")),
     knob(prefix + "ctrl.fade.in", fade, lang.FADE_IN || "Fade In", (v) => (0 | VtoPadFadeIn(v)) + (lang.MS || "ms")), null, null,
-  ]);
-  s.sig = want;
-  SET_KNOBS(s.list);
+  ];
 }
 
 function DLZMOD_duckAll(w) {

@@ -1,6 +1,23 @@
+// This part: a clock that never jumps, finishing recordings without a shell, media back to read-only.
+
+// the media remounts' queue (DLZMOD_mountQueue): {last}, the promise the next remount waits for. Made
+// on first use: a patched remount may run before this part's lines do
+var DLZMOD_mountQueueState;
+
+// the media's read-only remount (DLZMOD_roLater) and wavfinalizer runs, through DLZMOD_media: lastRw,
+// the last read-write use (DLZMOD_monoNow); timer, the wait before the next look; pending, mount point
+// -> its read-only remount still running; failLogged, a failed remount logged in this series;
+// finalizing, wavfinalizer runs now. Made on first use, like the queue's
+var DLZMOD_mediaState;
+
+function DLZMOD_media() {
+  return DLZMOD_mediaState ||
+    (DLZMOD_mediaState = { lastRw: 0, timer: null, pending: null, failLogged: false, finalizing: 0 });
+}
+
 // ms on Date.now()'s scale, but a clock that never jumps: waits measured with it (a medium's 10 s
-// before read-only, the wrong-PIN pause) stay right when the clock is set back (by hand, #13, or
-// chrony after a phone's time that was ahead); with Date.now() a medium stayed writable that long
+// before read-only, the wrong-PIN pause) stay right when the clock is set back (by hand, or chrony
+// after a phone's time that was ahead); with Date.now() a medium would stay writable that long
 function DLZMOD_monoNow() {
   const p = require("perf_hooks").performance;
   return p.timeOrigin + p.now();
@@ -8,31 +25,33 @@ function DLZMOD_monoNow() {
 
 // stock runs "wavfinalizer <unfinished> <final>" through a shell, built from file names on the card
 // or stick: a name with ";" or "$(...)" would run as root. Same program, same arguments, no shell.
-// #98: each file counts as a read-write use, so DLZMOD_roNow leaves the medium writable between files.
-// #26: counted while it runs: the final file is being written, so no downloads (DLZMOD_recNoRead)
+// Each file counts as a read-write use, so DLZMOD_roNow leaves the medium writable between files.
+// Counted while it runs: the final file is being written, so no downloads (DLZMOD_recNoRead)
 function DLZMOD_wavfinalize(src, dst) {
-  DLZMOD_roLater.lastRw = DLZMOD_monoNow();
-  DLZMOD_wavfinalize.running = (DLZMOD_wavfinalize.running || 0) + 1;
+  const childProcess = require("child_process");
+  const s = DLZMOD_media();
+  s.lastRw = DLZMOD_monoNow();
+  s.finalizing++;
   return new Promise((resolve, reject) => {
     // counted down exactly once, also when execFile throws at once (bad arguments): a count left
     // standing would refuse every download until the next start
     const done = (e, out) => {
-      DLZMOD_roLater.lastRw = DLZMOD_monoNow();
-      DLZMOD_wavfinalize.running--;
+      s.lastRw = DLZMOD_monoNow();
+      s.finalizing--;
       e ? reject(e) : resolve(out);
     };
     try {
-      require("child_process").execFile("wavfinalizer", [src, dst], (e, out) => done(e, out));
+      childProcess.execFile("wavfinalizer", [src, dst], (e, out) => done(e, out));
     } catch (e) {
       done(e);
     }
   });
 }
 
-// #98: media back to read-only once nothing writes. Stock remounts a medium read-write to record,
-// rename, delete or finish half-written recordings at the start, and never back (its fe() only logs
-// "back to RO1"), so a card with a recordings folder stayed writable until switched off: "Volume was
-// not properly unmounted", damaged files. Called (patched) at the end of a recording, when the
+// Media back to read-only once nothing writes. Stock remounts a medium read-write to record, rename,
+// delete or finish half-written recordings at the start, and never back (its fe() only logs "back to
+// RO1"), so a card with a recordings folder stays writable until switched off: "Volume was not
+// properly unmounted", damaged files. Called (patched) at the end of a recording, when the
 // sample recorder stops and from fe(). After `delay` ms every writable FAT medium under /tmp/mnt
 // (server.js's mounts) is remounted read-only, unless something records, is paused, has a sample
 // take still to keep or store, or was remounted read-write (or finalized a file) in the last 10 s (a
@@ -40,7 +59,7 @@ function DLZMOD_wavfinalize(src, dst) {
 // 10 s. A file still open for writing makes the kernel refuse (EBUSY): also again in 10 s. A new
 // call restarts the wait.
 function DLZMOD_roLater(delay = 10000) {
-  const s = DLZMOD_roLater;
+  const s = DLZMOD_media();
   clearTimeout(s.timer);
   s.timer = setTimeout(async () => {
     s.timer = null;
@@ -57,7 +76,7 @@ function DLZMOD_roLater(delay = 10000) {
 // read-only one runs comes after it, so the medium ends up writable. The next one waits `limit` ms
 // at most: a mount that hangs (a pulled stick) must not hold up every later recording start
 function DLZMOD_mountQueue(fn, limit = 40000) {
-  const s = DLZMOD_mountQueue;
+  const s = DLZMOD_mountQueueState || (DLZMOD_mountQueueState = { last: null });
   const run = (s.last || Promise.resolve()).then(() => fn());
   let timer;
   s.last = Promise.race([run.catch(() => {}), new Promise((resolve) => {
@@ -72,7 +91,7 @@ function DLZMOD_mountQueue(fn, limit = 40000) {
 // stock's read-write remounts (patched); remount: the stock call, its result and errors as before.
 // Noted when asked and again when done: one that waited in the queue still gets its 10 s
 function DLZMOD_rw(remount) {
-  const s = DLZMOD_roLater;
+  const s = DLZMOD_media();
   s.lastRw = DLZMOD_monoNow();
   const run = DLZMOD_mountQueue(remount);
   run.then(() => (s.lastRw = DLZMOD_monoNow()), () => (s.lastRw = DLZMOD_monoNow()));
@@ -86,12 +105,13 @@ function DLZMOD_rw(remount) {
 // for the same mount point (each would hang behind it, with its own process and pipes); accepted: a
 // new medium mounted at that very point while the old mount still hangs stays writable, as stock
 async function DLZMOD_roNow(mounts = "/proc/mounts", limit = 35000) {
-  const s = DLZMOD_roLater;
+  const fs = require("fs");
+  const s = DLZMOD_media();
   const get = (k) => globalThis.getDataKey(k);
-  if (DLZMOD_monoNow() - (s.lastRw || 0) < 10000 || DLZMOD_recBusy(get)) return false;
+  if (DLZMOD_monoNow() - s.lastRw < 10000 || DLZMOD_recBusy(get)) return false;
   let rw;
   try {
-    rw = DLZMOD_rwMedia(require("fs").readFileSync(mounts, "utf8"));
+    rw = DLZMOD_rwMedia(fs.readFileSync(mounts, "utf8"));
   } catch (e) {
     console.error("dlzmod: cannot read " + mounts + ":", e.message);
     return false;

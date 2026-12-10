@@ -4,22 +4,25 @@
 // mod's own functions only: a const or let is not usable before its line has run, so a patch in
 // patch.py must not use one (tests/hooks.js checks).
 
-// Recording names. Stock takes the first REC_NNNN in `ls -r` order plus one and falls back to
-// REC_0001 on any shell error, without checking that the name is free; it also throws after
-// REC_9999. Here the number is above every REC_<n> entry in the recordings folders of all inserted
-// media (SD and USB: two media on one mixer never share a number; files and multitrack folders, any
-// case: FAT is case-insensitive). The number alone repeats once a folder is emptied or on another
-// mixer, so an animal keeps names apart (REC_0003_otter), optionally with the date and time after it
-// (#14, DLZMOD_recStamp). The REC_NNNN prefix stays first so stock firmware still counts these files.
+// This part: recording and sample names.
+// Stock takes the first REC_NNNN in `ls -r` order plus one and falls back to REC_0001 on any shell
+// error, without checking that the name is free; it also throws after REC_9999. Here the number is
+// above every REC_<n> entry in the recordings folders of all inserted media (SD and USB: two media on
+// one mixer never share a number; files and multitrack folders, any case: FAT is case-insensitive).
+// The number alone repeats once a folder is emptied or on another mixer, so an animal keeps names
+// apart (REC_0003_otter), optionally with the date and time after it (DLZMOD_recStamp). The REC_NNNN
+// prefix stays first so stock firmware still counts these files.
 
-// Pure part, tested by install/server-mod/test-dlzmod-server.js.
+// the animals left in this round (DLZMOD_recAnimal); a new round when empty
+var DLZMOD_recAnimalQueue = null;
+
 // entries: names in the folder the recording goes to; others: names in the recordings folders of
 // the other media (only their numbers count); suffix: the animal ("" for none).
 function DLZMOD_pickRecName(entries, suffix, others = []) {
   return DLZMOD_pickNumbered("REC", entries, suffix, others);
 }
 
-// <kind>_<n> above every <kind>_<n> in entries and others, any case; kind: REC or RS (#104)
+// <kind>_<n> above every <kind>_<n> in entries and others, any case; kind: REC or RS
 function DLZMOD_pickNumbered(kind, entries, suffix, others = []) {
   const lower = kind.toLowerCase() + "_";
   const re = new RegExp("^" + lower + "(\\d{4,})", "i");
@@ -40,15 +43,16 @@ function DLZMOD_pickNumbered(kind, entries, suffix, others = []) {
   return suffix ? base + "_" + suffix : base;
 }
 
-// #104: the base name for a sample the sample recorder keeps (RS_0003), in its folder dir
-// (Recorded_Samples on the recording medium; SAMPLE_REC made it and records the take there). Stock
-// counts it as it once counted recordings: the first RS_NNNN in `ls -r` order plus one, RS_0001 on
-// any error, so a new sample could replace an older one. null when the folder cannot be read: then
-// the take is not stored. A pad refers to its sample by path and the name is not shown, so no animal
+// The base name for a sample the sample recorder keeps (RS_0003), in its folder dir (Recorded_Samples
+// on the recording medium; SAMPLE_REC made it and records the take there). Stock takes the first
+// RS_NNNN in `ls -r` order plus one, RS_0001 on any error, so a new sample could replace an older one.
+// null when the folder cannot be read: then the take is not stored. A pad refers to its sample by
+// path and the name is not shown, so no animal
 async function DLZMOD_sampleName(dir) {
+  const fs = require("fs");
   let entries;
   try {
-    entries = await require("fs").promises.readdir(dir);
+    entries = await fs.promises.readdir(dir);
   } catch (e) {
     console.error("dlzmod: cannot read " + dir + ", sample not stored:", e.message);
     return null;
@@ -76,23 +80,23 @@ function DLZMOD_animals() {
 // The next animal: a shuffled round of the whole list, no repeat until it is used up (takes in one
 // session always differ); a new round after a restart. rnd(n) gives 0..n-1 (crypto by default).
 function DLZMOD_recAnimal(rnd) {
-  const s = DLZMOD_recAnimal;
-  if (!s.queue || !s.queue.length) {
-    const r = rnd || require("crypto").randomInt;
+  const crypto = require("crypto");
+  if (!DLZMOD_recAnimalQueue || !DLZMOD_recAnimalQueue.length) {
+    const r = rnd || crypto.randomInt;
     const a = DLZMOD_animals();
     for (let i = a.length - 1; i > 0; i--) {
       const j = r(i + 1);
       [a[i], a[j]] = [a[j], a[i]];
     }
-    s.queue = a;
+    DLZMOD_recAnimalQueue = a;
   }
-  return s.queue.pop();
+  return DLZMOD_recAnimalQueue.pop();
 }
 
-// #14: the date and time the recording starts in the mixer's zone ("2026-10-11_1430"), when the
-// owner turned it on (dlzmod.recDate, the Recording / Routing page) and the clock is right this start
+// The date and time the recording starts in the mixer's zone ("2026-10-11_1430"), when the owner
+// turned it on (dlzmod.recDate, the Recording / Routing page) and the clock is right this start
 // (internet, by hand or a paired device's time: DLZMOD_clockSource); "" otherwise: the time saved at
-// the last power-off (#1) can be days behind, and a wrong date in a name misleads more than none.
+// the last power-off can be days behind, and a wrong date in a name misleads more than none.
 // chronyc gets 1 s, then the recording starts without it. opts: on, run, now and the zone's paths
 // (tests)
 async function DLZMOD_recStamp(opts = {}) {
@@ -126,6 +130,7 @@ async function DLZMOD_recStamp(opts = {}) {
 // DLZMOD_recStamp.
 async function DLZMOD_recName(dir, others = [], opts = {}) {
   const fs = require("fs");
+  const path = require("path");
   const stamp = await DLZMOD_recStamp(opts);
   let entries;
   try {
@@ -137,7 +142,7 @@ async function DLZMOD_recName(dir, others = [], opts = {}) {
   }
   let more = [];
   for (const o of others) {
-    if (o === dir || !require("path").isAbsolute(o)) continue;
+    if (o === dir || !path.isAbsolute(o)) continue;
     // a hung medium (a stick pulled while mounted) must not hold the recording back: 2 s at most
     let timer;
     try {
@@ -147,7 +152,9 @@ async function DLZMOD_recName(dir, others = [], opts = {}) {
           timer = setTimeout(() => resolve([]), 2000);
         }),
       ]));
-    } catch (e) {}
+    } catch (e) {
+      // a folder that cannot be read (no medium, no folder yet) only adds no numbers
+    }
     clearTimeout(timer);
   }
   const animal = DLZMOD_recAnimal();

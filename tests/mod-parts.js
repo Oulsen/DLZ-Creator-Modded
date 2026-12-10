@@ -22,4 +22,19 @@ function modText(dirOrFile) {
   return files.map((f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n")).join("");
 }
 
-module.exports = { modParts, modText };
+// require for a rig that runs the mod on the mixer's own node under qemu: fs.promises.readFile of a
+// /proc file stops after the first chunk the kernel hands out (a /proc/mounts over 4 KiB, as on a
+// newer WSL kernel, comes back cut off: the rig's medium is missing from it). The mixer's table is
+// short; here the same read goes through readFileSync, which reads to the end
+function rigRequire(real = require) {
+  return (name) => {
+    const m = real(name);
+    if (name !== "fs") return m;
+    const readFile = (f, ...a) => (typeof f === "string" && f.startsWith("/proc/")
+      ? Promise.resolve().then(() => m.readFileSync(f, ...a)) : m.promises.readFile(f, ...a));
+    const promises = Object.assign(Object.create(m.promises), { readFile });
+    return Object.create(m, { promises: { value: promises } });
+  };
+}
+
+module.exports = { modParts, modText, rigRequire };

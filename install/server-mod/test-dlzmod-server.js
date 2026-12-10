@@ -82,21 +82,21 @@ test("animals: lower case a-z, at most 10 letters, no duplicates, 128-160 of the
   for (const x of a) assert.match(x, /^[a-z]{2,10}$/);
 });
 test("animal: no repeat until the whole list is used, then a new round", () => {
-  animal.queue = null;
+  ctx.DLZMOD_recAnimalQueue = null;
   const n = animals().length;
   const round = new Set();
   for (let i = 0; i < n; i++) round.add(animal());
   assert.strictEqual(round.size, n);
   assert.ok(animals().includes(animal()));
-  animal.queue = null;
+  ctx.DLZMOD_recAnimalQueue = null;
 });
 test("animal: shuffled with the given random source", () => {
-  animal.queue = null;
+  ctx.DLZMOD_recAnimalQueue = null;
   const a = animals();
   // r() = 0 always swaps with the first element: a fixed, checkable order
   const first = animal(() => 0);
   assert.strictEqual(first, a[0]);
-  animal.queue = null;
+  ctx.DLZMOD_recAnimalQueue = null;
 });
 test("recName creates a missing folder and skips taken names", async () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dlzrec-")), "DLZ_Creator_XS_Recordings");
@@ -904,22 +904,22 @@ test("files: a refused key is logged once in a while, with its name and reason, 
   const log = ctx.console.log;
   ctx.console.log = (...a) => lines.push(a.join(" "));
   try {
-    ctx.DLZMOD_keyRefused.log = null;
+    ctx.DLZMOD_keyRefusedLog = null;
     assert.strictEqual(keyOk("lock", "1234", PHONE), false);
     assert.strictEqual(lines.length, 1);
     assert.ok(/^dlzmod: key refused: lock \(/.test(lines[0]) && !lines[0].includes("1234"), lines[0]);
     for (let i = 0; i < 50; i++) keyOk("recFile", "/etc/shadow" + i, PHONE);
     assert.strictEqual(lines.length, 1, "a flood stays out of the log");
-    ctx.DLZMOD_keyRefused.log.at -= 13000;   // the next window
+    ctx.DLZMOD_keyRefusedLog.at -= 13000;   // the next window
     keyOk("sample.file", "x", PHONE);
     assert.strictEqual(lines.length, 2);
     assert.ok(/50 more/.test(lines[1]) && !lines[1].includes("shadow"), lines[1]);
-    ctx.DLZMOD_keyRefused.log.at -= 13000;
+    ctx.DLZMOD_keyRefusedLog.at -= 13000;
     assert.strictEqual(keyOk("m.fader", 0.5, PHONE), true);
     assert.strictEqual(lines.length, 2, "an allowed key says nothing");
   } finally {
     ctx.console.log = log;
-    ctx.DLZMOD_keyRefused.log = null;
+    ctx.DLZMOD_keyRefusedLog = null;
   }
 });
 test("files: the screen keeps every file command, with names as stock uses them", () => {
@@ -1555,8 +1555,8 @@ const roRig = (keys = {}, fail = () => "") => {
     return { ok: !err, out: "", err };
   };
   ctx.getDataKey = (k) => keys[k];
-  ctx.DLZMOD_roLater.lastRw = 0;
-  ctx.DLZMOD_roLater.failLogged = false;
+  ctx.DLZMOD_media().lastRw = 0;
+  ctx.DLZMOD_media().failLogged = false;
   return { file, calls, keys };
 };
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1587,16 +1587,16 @@ test("read-only: a read-write remount counts from when it is done; finalizing a 
   let release;
   const block = ctx.DLZMOD_mountQueue(() => new Promise((r) => (release = r)));
   const rw = ctx.DLZMOD_rw(async () => "rw");
-  ctx.DLZMOD_roLater.lastRw = 0;   // as if it had waited longer than 10 s in the queue
+  ctx.DLZMOD_media().lastRw = 0;   // as if it had waited longer than 10 s in the queue
   while (!release) await tick(1);   // the queue starts it a few ticks later
   release();
   await block;
   await rw;
   await tick(0);
-  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_roLater.lastRw < 1000);
-  ctx.DLZMOD_roLater.lastRw = 0;
+  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_media().lastRw < 1000);
+  ctx.DLZMOD_media().lastRw = 0;
   await assert.rejects(ctx.DLZMOD_wavfinalize("/nonexistent/a.wav.unfinished", "/nonexistent/a.wav"));
-  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_roLater.lastRw < 1000, "noted after wavfinalizer (here: not found)");
+  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_media().lastRw < 1000, "noted after wavfinalizer (here: not found)");
 });
 test("read-only: every writable medium remounted; nothing left: done", async () => {
   const r = roRig({ recState: 0 });
@@ -1611,10 +1611,10 @@ test("read-only: waits while recording and for 10 s after a read-write remount",
   const r = roRig({ recState: 1 });
   assert.strictEqual(await ctx.DLZMOD_roNow(r.file), false);
   r.keys.recState = 0;
-  ctx.DLZMOD_roLater.lastRw = ctx.DLZMOD_monoNow() - 5000;
+  ctx.DLZMOD_media().lastRw = ctx.DLZMOD_monoNow() - 5000;
   assert.strictEqual(await ctx.DLZMOD_roNow(r.file), false, "a recording starts with the remount, before it shows as recording");
   assert.deepStrictEqual(r.calls, []);
-  ctx.DLZMOD_roLater.lastRw = ctx.DLZMOD_monoNow() - 11000;
+  ctx.DLZMOD_media().lastRw = ctx.DLZMOD_monoNow() - 11000;
   assert.strictEqual(await ctx.DLZMOD_roNow(r.file), true);
   assert.strictEqual(r.calls.length, 2);
 });
@@ -1625,7 +1625,7 @@ test("read-only: the clock set a year back (#13) does not keep a medium writable
     ctx.DLZMOD_rw(async () => {});
     await tick(0);
     D.now = () => realNow() - 365 * 86400000;
-    ctx.DLZMOD_roLater.lastRw -= 11000;   // 11 s on, by the clock that does not jump
+    ctx.DLZMOD_media().lastRw -= 11000;   // 11 s on, by the clock that does not jump
     assert.strictEqual(await ctx.DLZMOD_roNow(r.file), true);
     assert.strictEqual(r.calls.length, 2, "read-only again");
     assert.strictEqual(ctx.DLZMOD_pairStatus().wait, 0);
@@ -1637,7 +1637,7 @@ test("read-only: a refused remount (file open for writing) is tried again, the o
   const r = roRig({}, (m) => (m === "/tmp/mnt/mmcblk0p2" ? "mount point busy" : ""));
   assert.strictEqual(await ctx.DLZMOD_roNow(r.file), false);
   assert.strictEqual(r.calls.length, 2);
-  assert.strictEqual(ctx.DLZMOD_roLater.failLogged, true);
+  assert.strictEqual(ctx.DLZMOD_media().failLogged, true);
   assert.strictEqual(await ctx.DLZMOD_roNow("/nonexistent/mounts"), false, "an unreadable mount list: later");
 });
 test("read-only: a remount stuck in the kernel (pulled stick) counts as not done after the limit, the others still go", async () => {
@@ -1654,7 +1654,7 @@ test("read-only: a remount stuck in the kernel (pulled stick) counts as not done
     assert.strictEqual(stuck, 1, "no second mount behind the stuck one");
   } finally {
     ctx.DLZMOD_run = run;
-    delete ctx.DLZMOD_roLater.pending;
+    delete ctx.DLZMOD_media().pending;
   }
 });
 test("read-only: the limit is for the whole call, also with two stuck media (under the queue's 40 s)", async () => {
@@ -1671,7 +1671,7 @@ test("read-only: the limit is for the whole call, also with two stuck media (und
     assert.ok(took >= 190 && took < 350, "about one limit, not one per medium: " + took + " ms");
   } finally {
     ctx.DLZMOD_run = run;
-    delete ctx.DLZMOD_roLater.pending;
+    delete ctx.DLZMOD_media().pending;
   }
 });
 test("read-only: a remount that finishes after the limit frees its medium for the next try", async () => {
@@ -1688,7 +1688,7 @@ test("read-only: a remount that finishes after the limit frees its medium for th
     assert.strictEqual(started, 2, "a new remount once the old one has ended");
   } finally {
     ctx.DLZMOD_run = run;
-    delete ctx.DLZMOD_roLater.pending;
+    delete ctx.DLZMOD_media().pending;
   }
 });
 test("read-only: remounts one after the other; read-write asked during read-only comes after it, errors stay the caller's", async () => {
@@ -1696,7 +1696,7 @@ test("read-only: remounts one after the other; read-write asked during read-only
   let release;
   const ro = ctx.DLZMOD_mountQueue(() => new Promise((r) => (release = r)).then(() => order.push("ro")));
   const rw = ctx.DLZMOD_rw(async () => order.push("rw"));
-  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_roLater.lastRw < 1000, "read-write noted");
+  assert.ok(ctx.DLZMOD_monoNow() - ctx.DLZMOD_media().lastRw < 1000, "read-write noted");
   while (!release) await tick(1);
   await tick(10);
   assert.deepStrictEqual(order, [], "read-write waits for the running read-only");
@@ -1715,14 +1715,14 @@ test("read-only: the timer remounts once idle and looks again while busy", async
     ctx.DLZMOD_roLater(0);
     await tick(30);
     assert.deepStrictEqual(r.calls, []);
-    assert.ok(ctx.DLZMOD_roLater.timer, "looks again later");
+    assert.ok(ctx.DLZMOD_media().timer, "looks again later");
     r.keys.recState = 0;
     ctx.DLZMOD_roLater(0);
     await tick(30);
     assert.strictEqual(r.calls.length, 2);
-    assert.strictEqual(ctx.DLZMOD_roLater.timer, null, "done: no more looking");
+    assert.strictEqual(ctx.DLZMOD_media().timer, null, "done: no more looking");
   } finally {
-    clearTimeout(ctx.DLZMOD_roLater.timer);
+    clearTimeout(ctx.DLZMOD_media().timer);
     ctx.DLZMOD_roNow = roNow;
   }
 });
@@ -1881,17 +1881,17 @@ test("recordings: HTTP: a running download is cut off when the mixer starts reco
   keys["sample.rec.file"] = "sd:/Recorded_Samples/x.wav";
   await tick(1100);
   assert.ok(dl.destroyed, "cut off");
-  assert.strictEqual(ctx.DLZMOD_recWatch.timer, null, "no download left: no more checking");
+  assert.strictEqual(ctx.DLZMOD_recWatchState.timer, null, "no download left: no more checking");
   dl.cb(Object.assign(new Error("aborted"), { code: "ECONNABORTED" }));
 });
 test("recordings: HTTP: nothing read while a recording file is being finished (wavfinalizer)", async () => {
   const { sd } = recMedia();
-  ctx.DLZMOD_wavfinalize.running = 1;
+  ctx.DLZMOD_media().finalizing = 1;
   try {
     assert.strictEqual((await recCall({}, [sd, "-"], "/dlzmod-rec/sd/DLZ_Creator_XS_Recordings/Band%20take.wav")).status, 503);
     assert.strictEqual(JSON.parse((await recCall({}, [sd, "-"], "/dlzmod-rec")).body).recording, true);
   } finally {
-    ctx.DLZMOD_wavfinalize.running = 0;
+    ctx.DLZMOD_media().finalizing = 0;
   }
   const after = await recCall({}, [sd, "-"], "/dlzmod-rec/sd/DLZ_Creator_XS_Recordings/Band%20take.wav");
   assert.ok(after.sent, "after it: downloads");
@@ -1914,13 +1914,13 @@ test("recordings: HTTP: a client gone during the checks is not kept; errors end 
   assert.ok(still.sent, "control: a client still there downloads within the wait");
   still.destroy();
   assert.strictEqual(res.sent, undefined, "no download started");
-  assert.ok(!(ctx.DLZMOD_recWatch.running || new Set()).has(res), "not watched");
+  assert.ok(!(ctx.DLZMOD_recWatchState.running || new Set()).has(res), "not watched");
   // a read error halfway (headers sent): the connection is ended, not left hanging
   const dl = await recCall({}, [sd, "-"], "/dlzmod-rec/sd/DLZ_Creator_XS_Recordings/Band%20take.wav");
   dl.headersSent = true;
   dl.cb(Object.assign(new Error("read error"), { code: "EIO" }));
   assert.ok(dl.destroyed, "ended");
-  assert.strictEqual(ctx.DLZMOD_recWatch.timer, null, "and no longer watched");
+  assert.strictEqual(ctx.DLZMOD_recWatchState.timer, null, "and no longer watched");
   // a throw where none is expected: a 500, no unhandled rejection
   const bad = recRes();
   bad.download = () => {
@@ -1957,25 +1957,25 @@ test("recordings: file lists again for every client after a change, one message 
   } });
   await tick(20);
   assert.strictEqual(tried, 1, "the send was tried");
-  assert.strictEqual(ctx.DLZMOD_dirsChanged.timer, null, "and its throw stayed inside");
+  assert.strictEqual(ctx.DLZMOD_dirsState.timer, null, "and its throw stayed inside");
   // a call from before the server ran (no broadcaster), then one with it: the message reaches it
-  ctx.DLZMOD_dirsChanged.bus = undefined;
+  ctx.DLZMOD_dirsState.bus = undefined;
   const late = [];
   ctx.DLZMOD_dirsChanged(null, 40);
   ctx.DLZMOD_dirsChanged({ send: (m) => late.push(plain(m)) });
   await tick(70);
   assert.deepStrictEqual(late, [{ cmd: "UPDATE_DIRS", id: 0, args: {} }], "the later call's broadcaster");
   // never a broadcaster: nothing sent, nothing thrown
-  ctx.DLZMOD_dirsChanged.bus = undefined;
+  ctx.DLZMOD_dirsState.bus = undefined;
   ctx.DLZMOD_dirsChanged(null);
   await tick(20);
-  assert.strictEqual(ctx.DLZMOD_dirsChanged.timer, null);
+  assert.strictEqual(ctx.DLZMOD_dirsState.timer, null);
 });
 test("recordings: wavfinalizer that fails to start leaves no busy count behind", async () => {
-  ctx.DLZMOD_wavfinalize.running = 0;
+  ctx.DLZMOD_media().finalizing = 0;
   // a NUL in a name makes execFile throw at once (ERR_INVALID_ARG_VALUE), before any callback
   await assert.rejects(ctx.DLZMOD_wavfinalize("/tmp/a\0.wav.unfinished", "/tmp/a.wav"));
-  assert.strictEqual(ctx.DLZMOD_wavfinalize.running, 0, "downloads are not refused for good");
+  assert.strictEqual(ctx.DLZMOD_media().finalizing, 0, "downloads are not refused for good");
   assert.ok(!ctx.DLZMOD_recNoRead(), "not busy");
 });
 test("recordings: HTTP: a paired device reaches them, others do not", () => {
@@ -2035,14 +2035,14 @@ const upCall = (up, req) => {
   ctx.DLZMOD_updateUpload(() => up.root, up.state, up.mounts)(req, res, () => (next = true));
   if (next) return "next";
   const idle = (async () => {
-    do await tick(5); while (ctx.DLZMOD_updateUpload.running);
+    do await tick(5); while (ctx.DLZMOD_updateWrite.running);
     await tick(50);
     return res;
   })();
   return Promise.race([res.done, idle]).then(async (r) => {
     // the handler's last step (running off, read-only later) runs just after the answer
     await tick(20);
-    clearTimeout(ctx.DLZMOD_roLater.timer);
+    clearTimeout(ctx.DLZMOD_media().timer);
     return r;
   });
 };
@@ -2092,7 +2092,7 @@ test("update upload: both files in place, older update files replaced, other fil
   assert.ok(fs.readFileSync(path.join(up.dir, "dlzmod-v0.2.0.tar")).equals(PKG), "the package");
   assert.ok(fs.readFileSync(path.join(up.dir, "dlzmod-v0.2.0.tar.sig")).equals(SIG), "its signature");
   assert.deepStrictEqual(up.remounts, [["/usr/bin/mount", "-o", "remount,rw", up.root]], "the medium writable first");
-  assert.ok(!ctx.DLZMOD_updateUpload.running, "the next one may come");
+  assert.ok(!ctx.DLZMOD_updateWrite.running, "the next one may come");
   // the folder made when missing; the same name again replaces it
   const up2 = upMedia();
   assert.strictEqual((await upCall(up2, upReq([SIG, PKG]))).status, 200);
@@ -2148,7 +2148,7 @@ test("update upload: refused before anything is written, with a text for the bro
   assert.match(r.body, /last update did not finish/);
   drained(r, inReq, "unfinished try");
   fs.writeFileSync(path.join(up.state, "inprogress"), "");
-  ctx.DLZMOD_updateUpload.running = true;
+  ctx.DLZMOD_updateWrite.running = true;
   try {
     const busyReq = upReq([SIG, PKG]);
     const busy = await Promise.race([new Promise((resolve) => {
@@ -2159,7 +2159,7 @@ test("update upload: refused before anything is written, with a text for the bro
     assert.match(busy.body, /Another update is being sent/);
     drained(busy, busyReq, "another upload");
   } finally {
-    ctx.DLZMOD_updateUpload.running = false;
+    ctx.DLZMOD_updateWrite.running = false;
   }
   const noneReq = upReq([SIG, PKG]);
   const none = await upCall(Object.assign(upMedia(), { root: "-" }), noneReq);
@@ -2185,7 +2185,7 @@ test("update upload: refused before anything is written, with a text for the bro
 test("update upload: the mixer's screen asks Install right after it (#207), for exactly these two files", async () => {
   const record = (tar, sig) => require("crypto").createHash("sha256").update(Buffer.concat([tar, sig])).digest("hex");
   const sum = record(PKG, SIG);
-  ctx.DLZMOD_updateNoteSend.screen = null;   // (earlier tests' screens)
+  ctx.DLZMOD_noteState.screen = null;   // (earlier tests' screens)
   try {
     const up = upMedia();
     // the screen has loaded (GUI_LOADED) and gets the question; a paired device's load is not the screen
@@ -2217,7 +2217,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     assert.deepStrictEqual(ls(up.state).filter((f) => f !== "mounts"), ["approved", "pending"], "no temp file left");
     // no screen up (or one that went away): the question is saved, the screen asks when it loads
     const none = upMedia();
-    ctx.DLZMOD_updateNoteSend.screen = () => {
+    ctx.DLZMOD_noteState.screen = () => {
       throw new Error("gone");
     };
     assert.strictEqual((await upCall(none, upReq([SIG, PKG]))).status, 200);
@@ -2243,7 +2243,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     const failedUp = upMedia();
     fs.writeFileSync(path.join(failedUp.state, "failed"), sum + "\n");
     const failedScreen = [];
-    ctx.DLZMOD_updateNoteSend.screen = local((m) => failedScreen.push(plain(m)));
+    ctx.DLZMOD_noteState.screen = local((m) => failedScreen.push(plain(m)));
     const r3 = await upCall(failedUp, upReq([SIG, PKG]));
     assert.strictEqual(r3.status, 200);
     assert.match(r3.body, /\nThis same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card\.$/);
@@ -2256,23 +2256,23 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     const cutUp = upMedia();
     fs.writeFileSync(path.join(cutUp.state, "pending"), "a".repeat(64) + " v0.1.0\n");
     const cutScreen = [];
-    ctx.DLZMOD_updateNoteSend.screen = local((m) => cutScreen.push(plain(m)));
+    ctx.DLZMOD_noteState.screen = local((m) => cutScreen.push(plain(m)));
     assert.strictEqual((await upCall(cutUp, upReq([SIG, PKG.subarray(0, 10)], { len: 64 + PKG.length }))).status, 500);
     assert.strictEqual(fs.readFileSync(path.join(cutUp.state, "pending"), "utf8"), "a".repeat(64) + " v0.1.0\n");
     assert.deepStrictEqual(cutScreen, []);
   } finally {
-    ctx.DLZMOD_updateNoteSend.screen = null;
+    ctx.DLZMOD_noteState.screen = null;
   }
 });
 test("update upload: after evolve-node restarts alone the screen's connection is the screen, no GUI_LOADED (#343)", async () => {
   const { EventEmitter } = require("events");
   const sum = require("crypto").createHash("sha256").update(Buffer.concat([PKG, SIG])).digest("hex");
-  ctx.DLZMOD_updateNoteSend.screen = null;
+  ctx.DLZMOD_noteState.screen = null;
   try {
     // a connection that is not from the mixer itself is never the screen
     const phone = [];
     assert.strictEqual(ctx.DLZMOD_screenConnect(remoteTo(phone), new EventEmitter()), false);
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    assert.strictEqual(ctx.DLZMOD_noteState.screen, null);
     assert.strictEqual(ctx.DLZMOD_screenConnect(null, null), false);
     // nothing connected yet: the question is saved, the phone is told the screen cannot be asked
     const up = upMedia();
@@ -2296,9 +2296,9 @@ test("update upload: after evolve-node restarts alone the screen's connection is
     const sock2 = new EventEmitter();
     const send2 = sendTo([]);
     ctx.DLZMOD_screenConnect(send2, sock2);
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send2);
+    assert.strictEqual(ctx.DLZMOD_noteState.screen, send2);
     sock2.emit("close");
-    assert.ok(ctx.DLZMOD_updateNoteSend.screen, "the screen is not lost");
+    assert.ok(ctx.DLZMOD_noteState.screen, "the screen is not lost");
     screen.length = 0;
     assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "asked");
     assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"], "the question on the screen's own connection");
@@ -2307,9 +2307,9 @@ test("update upload: after evolve-node restarts alone the screen's connection is
     const send3 = sendTo([]);
     ctx.DLZMOD_screenConnect(send3, sock3);
     sock.emit("close");
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, send3, "the older connection's close leaves the newer");
+    assert.strictEqual(ctx.DLZMOD_noteState.screen, send3, "the older connection's close leaves the newer");
     sock3.emit("close");
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    assert.strictEqual(ctx.DLZMOD_noteState.screen, null);
     assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
     // a screen that throws (also on its release state at connect) is dropped and reported the same way
     const sock4 = new EventEmitter();
@@ -2317,28 +2317,28 @@ test("update upload: after evolve-node restarts alone the screen's connection is
       throw new Error("gone");
     }), sock4), true);
     assert.strictEqual(ctx.DLZMOD_uploadAsk(up2.state, sum, "dlzmod-v0.2.0.tar"), "noscreen");
-    assert.strictEqual(ctx.DLZMOD_updateNoteSend.screen, null);
+    assert.strictEqual(ctx.DLZMOD_noteState.screen, null);
     sock4.emit("close");
-    assert.strictEqual(ctx.DLZMOD_screenConnect.live.length, 0, "every closed connection gone from the list");
+    assert.strictEqual(ctx.DLZMOD_screenLive.length, 0, "every closed connection gone from the list");
     // GUI_LOADED still takes the screen as before
     ctx.DLZMOD_updateNoteSend(sendTo([]), up2.state, path.join(up2.state, "no-card-note"));
-    assert.ok(ctx.DLZMOD_updateNoteSend.screen);
+    assert.ok(ctx.DLZMOD_noteState.screen);
   } finally {
-    ctx.DLZMOD_updateNoteSend.screen = null;
-    ctx.DLZMOD_screenConnect.live = [];
+    ctx.DLZMOD_noteState.screen = null;
+    ctx.DLZMOD_screenLive = [];
   }
 });
 test("release: the update dot follows the network after the screen reconnected alone (#343)", async () => {
-  ctx.DLZMOD_updateNoteSend.screen = null;
+  ctx.DLZMOD_noteState.screen = null;
   const { EventEmitter } = require("events");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzroute-"));
   const file = path.join(dir, "route");
   const HEAD = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n";
   const LAN = "eth0\t0001A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n";
   fs.writeFileSync(file, HEAD + LAN);
-  ctx.DLZMOD_relOnline.file = file;
+  ctx.DLZMOD_relState.routeFile = file;
   try {
-    delete ctx.DLZMOD_relPublic.online;
+    ctx.DLZMOD_relState.told = undefined;
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "", "no screen yet");
     const screen = [];
     // its connection alone tells it the release state (no GUI_LOADED, no release check offline)
@@ -2349,10 +2349,10 @@ test("release: the update dot follows the network after the screen reconnected a
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "sent");
     assert.strictEqual(relLast(screen).online, true);
   } finally {
-    ctx.DLZMOD_updateNoteSend.screen = null;
-    ctx.DLZMOD_screenConnect.live = [];
-    delete ctx.DLZMOD_relOnline.file;
-    delete ctx.DLZMOD_relPublic.online;
+    ctx.DLZMOD_noteState.screen = null;
+    ctx.DLZMOD_screenLive = [];
+    ctx.DLZMOD_relState.routeFile = "";
+    ctx.DLZMOD_relState.told = undefined;
   }
 });
 test("update upload: the version for the question from the package's name, as the updater names it", () => {
@@ -2400,13 +2400,13 @@ const relMedia = (version = "v0.5.0") => {
 const relCall = async (args, send, up) => {
   await ctx.DLZMOD_release(args, send, { state: up.state, root: () => up.root, mounts: up.mounts });
   await tick(20);
-  clearTimeout(ctx.DLZMOD_roLater.timer);
+  clearTimeout(ctx.DLZMOD_media().timer);
 };
 const relReset = () => {
-  ctx.DLZMOD_rel.s = null;
-  ctx.DLZMOD_updateNoteSend.screen = null;
-  ctx.DLZMOD_updateUpload.running = false;
-  ctx.DLZMOD_releaseWatch.online = 0;
+  ctx.DLZMOD_relState.rel = null;
+  ctx.DLZMOD_noteState.screen = null;
+  ctx.DLZMOD_updateWrite.running = false;
+  ctx.DLZMOD_relState.onlineAt = 0;
 };
 const relTest = (name, fn) => test(name, async () => {
   const get = ctx.DLZMOD_relGet;
@@ -2452,7 +2452,7 @@ relTest("release: newer, current, a release without update files, none yet, GitH
   assert.deepStrictEqual(s.map((m) => m.data.state), ["checking", "newer"]);
   assert.deepStrictEqual(relLast(s), { state: "newer", installed: "v0.5.0 (dev-fa646fa)", version: "v0.5.1", size: REL_TAR.length,
     summary: "Recordings can now be merged.", notes: "Recordings can now be merged. More in the notes.\n\nNew\n\n• one\n• two",
-    error: "", online: true, run: ctx.DLZMOD_relPublic.run });
+    error: "", online: true, run: ctx.DLZMOD_relState.run });
   assert.ok(!("tarUrl" in relLast(s)), "the addresses stay on the mixer");
   assert.ok(typeof relLast(s).run === "number" && relLast(s).run === ctx.DLZMOD_relPublic().run, "one run mark per server");
   relStub(relGitHub("v0.5.0"));
@@ -2521,7 +2521,7 @@ relTest("release: Download Update puts the release's two files on the card, then
   const up = relMedia();
   const asked = relStub(relGitHub("v0.5.1"));
   const screen = [];
-  ctx.DLZMOD_updateNoteSend.screen = sendTo(screen);
+  ctx.DLZMOD_noteState.screen = sendTo(screen);
   const s = [];
   await relCall({ op: "download" }, paired(s), up);
   assert.deepStrictEqual(s.map((m) => m.data.state), ["downloading", "done"]);
@@ -2535,7 +2535,7 @@ relTest("release: Download Update puts the release's two files on the card, then
   assert.strictEqual(fs.readFileSync(path.join(up.state, "pending"), "utf8"), sum + " v0.5.1\n");
   assert.deepStrictEqual(screen.find((m) => m.cmd === "DLZMOD_UPDATE_ASK").data, { sum: sum, version: "v0.5.1", approved: false });
   assert.ok(!fs.existsSync(path.join(up.state, "approved")), "Install stays the screen's");
-  assert.ok(!ctx.DLZMOD_updateUpload.running);
+  assert.ok(!ctx.DLZMOD_updateWrite.running);
   assert.deepStrictEqual(up.remounts, [["/usr/bin/mount", "-o", "remount,rw", up.root]]);
 });
 relTest("release: a download that does not fit leaves nothing; refused while busy", async () => {
@@ -2552,7 +2552,7 @@ relTest("release: a download that does not fit leaves nothing; refused while bus
     assert.deepStrictEqual([relLast(s).state, relLast(s).error], ["error", text], JSON.stringify(o));
     assert.deepStrictEqual(ls(up.dir).filter((f) => !f.startsWith(".")), [], "nothing kept");
     assert.ok(!fs.existsSync(path.join(up.state, "pending")));
-    assert.ok(!ctx.DLZMOD_updateUpload.running);
+    assert.ok(!ctx.DLZMOD_updateWrite.running);
   }
   // fewer bytes than announced (the connection went away)
   const short = relMedia();
@@ -2576,7 +2576,7 @@ relTest("release: a download that does not fit leaves nothing; refused while bus
   const cases = [
     [() => (ctx.getDataKey = (k) => (k === "recState" ? 2 : undefined)), /busy with a recording/],
     [() => fs.writeFileSync(path.join(busy.state, "inprogress"), "abc\n"), /did not finish\.\sSwitch the mixer off and on first/],
-    [() => (ctx.DLZMOD_updateUpload.running = true), /being sent to the mixer/],
+    [() => (ctx.DLZMOD_updateWrite.running = true), /being sent to the mixer/],
   ];
   for (const [set, text] of cases) {
     set();
@@ -2587,7 +2587,7 @@ relTest("release: a download that does not fit leaves nothing; refused while bus
     assert.deepStrictEqual(ls(busy.dir), []);
     ctx.getDataKey = () => undefined;
     fs.rmSync(path.join(busy.state, "inprogress"), { force: true });
-    ctx.DLZMOD_updateUpload.running = false;
+    ctx.DLZMOD_updateWrite.running = false;
   }
   const s3 = [];
   await ctx.DLZMOD_release({ op: "download" }, sendTo(s3), { state: busy.state, root: () => "-", mounts: busy.mounts });
@@ -2597,7 +2597,7 @@ relTest("release: the check by itself: on unless turned off, 5 minutes after the
   const up = relMedia();
   relStub(relGitHub("v0.5.1"));
   const screen = [];
-  ctx.DLZMOD_updateNoteSend.screen = sendTo(screen);
+  ctx.DLZMOD_noteState.screen = sendTo(screen);
   let t = 1000000;
   const tickAt = (run) => ctx.DLZMOD_releaseTick({ now: () => t, run: run.run, state: up.state });
   clockReset();
@@ -2656,14 +2656,14 @@ relTest("release: while it downloads it stays \"downloading\"; a second Download
     release();
     await first;
     await tick(20);
-    clearTimeout(ctx.DLZMOD_roLater.timer);
+    clearTimeout(ctx.DLZMOD_media().timer);
   }
   assert.strictEqual(relLast(s).state, "done");
   assert.deepStrictEqual(ls(up.dir), ["dlzmod-v0.5.1.tar", "dlzmod-v0.5.1.tar.sig"]);
   // on the card, waiting for Install: the check by itself leaves it alone
   const online = clockRun({ leap: "Normal" });
   clockReset();
-  ctx.DLZMOD_releaseWatch.online = 1;
+  ctx.DLZMOD_relState.onlineAt = 1;
   assert.strictEqual(await ctx.DLZMOD_releaseTick({ now: () => 1e9, run: online.run, state: up.state }), "done");
   assert.strictEqual(ctx.DLZMOD_rel().state, "done");
   clockReset();
@@ -2693,14 +2693,14 @@ const usbCall = async (send, up, usb) => {
   await ctx.DLZMOD_release({ op: "usb" }, send, { state: up.state, root: () => up.root,
     usb: () => (usb !== undefined ? usb : up.stick), mounts: up.mounts });
   await tick(20);
-  clearTimeout(ctx.DLZMOD_roLater.timer);
+  clearTimeout(ctx.DLZMOD_media().timer);
 };
 relTest("usb stick: the update's two files from its dlzmod-update folder to the card, then the screen asks Install", async () => {
   const up = usbMedia();
   up.put("dlzmod-update", "dlzmod-v0.5.1.tar");
   fs.writeFileSync(path.join(up.stick, "song.wav"), "x");
   const s = [];
-  ctx.DLZMOD_updateNoteSend.screen = sendTo(s);
+  ctx.DLZMOD_noteState.screen = sendTo(s);
   await usbCall(sendTo(s), up);
   const states = s.filter((m) => m.cmd === "DLZMOD_RELEASE_STATE").map((m) => m.data.state);
   assert.deepStrictEqual([states[0], states.pop()], ["copying", "done"]);
@@ -2715,7 +2715,7 @@ relTest("usb stick: the update's two files from its dlzmod-update folder to the 
   // the stick only read: the same files on it, never remounted
   assert.deepStrictEqual(ls(path.join(up.stick, "dlzmod-update")), ["dlzmod-v0.5.1.tar", "dlzmod-v0.5.1.tar.sig"]);
   assert.ok(!up.remounts.some((r) => r.includes(up.stick)), "the stick is not remounted");
-  assert.ok(!ctx.DLZMOD_updateUpload.running);
+  assert.ok(!ctx.DLZMOD_updateWrite.running);
   // also from the stick's top folder; a dev build's name as the updater names it
   const top = usbMedia();
   top.put(".", "dlzmod-v0.5.1-dev-abc1234.tar");
@@ -2738,11 +2738,11 @@ relTest("release: online from the kernel's default route; the screen hears withi
   assert.strictEqual(ctx.DLZMOD_relOnline(file), false, "a default route that is not up");
   assert.strictEqual(ctx.DLZMOD_relOnline(path.join(dir, "none")), true, "cannot tell: not greyed out");
   // the 5 s look tells the screen when it differs from what a screen was last told, not otherwise
-  ctx.DLZMOD_relOnline.file = file;
+  ctx.DLZMOD_relState.routeFile = file;
   const screen = [];
-  ctx.DLZMOD_updateNoteSend.screen = sendTo(screen);
+  ctx.DLZMOD_noteState.screen = sendTo(screen);
   try {
-    delete ctx.DLZMOD_relPublic.online;
+    ctx.DLZMOD_relState.told = undefined;
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "", "nothing told yet");
     // the screen loads while the mixer is offline; the Wi-Fi stick comes back before any look
     write(LAN);
@@ -2755,12 +2755,12 @@ relTest("release: online from the kernel's default route; the screen hears withi
     write(LAN);
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "sent", "and gone again");
     assert.strictEqual(relLast(screen).online, false);
-    ctx.DLZMOD_updateNoteSend.screen = null;
+    ctx.DLZMOD_noteState.screen = null;
     write("eth0\t00000000\t0101A8C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n");
     assert.strictEqual(ctx.DLZMOD_relNetTick(), "", "no screen up");
   } finally {
-    delete ctx.DLZMOD_relOnline.file;
-    delete ctx.DLZMOD_relPublic.online;
+    ctx.DLZMOD_relState.routeFile = "";
+    ctx.DLZMOD_relState.told = undefined;
   }
 });
 test("usb stick, download: the stream stopped early and destroyed does not end the server (no unheard error)", async () => {
@@ -2770,6 +2770,7 @@ test("usb stick, download: the stream stopped early and destroyed does not end t
   const body = ctx.DLZMOD_sigThen(REL_SIG, src);
   let n = 0;
   // as DLZMOD_uploadRun reads it, and stops (a recording that starts)
+  // eslint-disable-next-line no-unused-vars -- only the number of chunks read matters here
   for await (const c of body.iterator({ destroyOnReturn: false })) if (++n > 3) break;
   // the package's stream ends first (a stick pulled, or destroyed before the body)
   src.destroy();
@@ -2798,7 +2799,7 @@ relTest("usb stick: refused with a text, nothing copied: no stick, not FAT, no u
   const last = async (up, usb) => {
     const s = [];
     await usbCall(sendTo(s), up, usb);
-    assert.ok(!ctx.DLZMOD_updateUpload.running);
+    assert.ok(!ctx.DLZMOD_updateWrite.running);
     assert.deepStrictEqual(ls(up.dir), [], "nothing on the card");
     return relLast(s);
   };
@@ -2853,16 +2854,23 @@ relTest("usb stick: refused with a text, nothing copied: no stick, not FAT, no u
     ctx.getDataKey = () => undefined;
     fs.rmSync(path.join(busy.state, "inprogress"), { force: true });
   }
-  ctx.DLZMOD_updateUpload.running = true;
+  ctx.DLZMOD_updateWrite.running = true;
   const s = [];
   await usbCall(sendTo(s), busy);
   assert.match(relLast(s).error, /being sent to the mixer/);
-  assert.ok(ctx.DLZMOD_updateUpload.running, "the other upload's mark stays");
-  ctx.DLZMOD_updateUpload.running = false;
+  assert.ok(ctx.DLZMOD_updateWrite.running, "the other upload's mark stays");
+  ctx.DLZMOD_updateWrite.running = false;
   const p = [];
   await usbCall(paired(p), busy);
   assert.strictEqual(relLast(p).error, "Only on the mixer's own screen.");
   assert.deepStrictEqual(ls(busy.dir), []);
+});
+test("usb stick: a copy that fails says why: a full card, a cut copy in the copy's words, else that nothing was kept", () => {
+  const text = ctx.DLZMOD_relUsbError;
+  assert.strictEqual(text(Object.assign(new Error("ENOSPC: nothing written"), { code: "ENOSPC" })), "The SD card is full. Nothing was kept.");
+  assert.strictEqual(text(Object.assign(new Error("The upload was cut off. Nothing was kept."), { cut: true })),
+    "The copy was cut off. Nothing was kept.");
+  assert.strictEqual(text(new Error("EIO: i/o error")), "The copy from the USB stick did not finish. Nothing was kept.");
 });
 test("update upload: a failure after the old update files are removed leaves no update files at all", async () => {
   const up = upMedia();
@@ -2880,7 +2888,7 @@ test("update upload: a failure after the old update files are removed leaves no 
     fsp.rename = rename;
   }
   assert.deepStrictEqual(ls(up.dir), ["README.txt"], "no package, no signature without one, no temp files: the updater sees nothing");
-  assert.ok(!ctx.DLZMOD_updateUpload.running);
+  assert.ok(!ctx.DLZMOD_updateWrite.running);
 });
 test("update upload: cut off, a failed remount, a full card: nothing of it kept, the old update stays", async () => {
   const old = (up) => {
@@ -2896,7 +2904,7 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
     const res = await upCall(up, upReq(chunks, { fail: true, len: 64 + PKG.length }));
     assert.strictEqual(res.status, 0, "no answer");
     assert.deepStrictEqual(ls(up.dir), kept);
-    assert.ok(!ctx.DLZMOD_updateUpload.running);
+    assert.ok(!ctx.DLZMOD_updateWrite.running);
   }
   // fewer bytes than announced
   const short = upMedia();
@@ -3034,17 +3042,17 @@ test("ducking: its settings in Mackie's defaults are stock's ducking (#18)", () 
 // called by hand. Each test starts as a fresh start: the file seen and its tries are forgotten
 // (#187: Windows can give the next test's file the same mtime, which then counted as copied)
 const bootRig = () => {
-  delete ctx.DLZMOD_bootlogCopy.file;
-  delete ctx.DLZMOD_bootlogCopy.tries;
+  ctx.DLZMOD_bootlogState.file = undefined;
+  ctx.DLZMOD_bootlogState.tries = 0;
   const up = upMedia();
   const src = path.join(up.state, "syslog-last-boots.txt");
   const uptime = path.join(up.state, "uptime");
   fs.writeFileSync(uptime, "150.20 300.10\n");
   ctx.DLZMOD_bootlogCopy(() => up.root, src, up.mounts, 1e9, uptime);
-  clearInterval(ctx.DLZMOD_bootlogCopy.timer);
+  clearInterval(ctx.DLZMOD_bootlogState.timer);
   const tick = async () => {
-    await ctx.DLZMOD_bootlogCopy.tick();
-    clearTimeout(ctx.DLZMOD_roLater.timer);
+    await ctx.DLZMOD_bootlogState.tick();
+    clearTimeout(ctx.DLZMOD_media().timer);
   };
   return Object.assign(up, { src, uptime, tick, logs: path.join(up.root, "dlzmod-logs") });
 };
@@ -3098,13 +3106,13 @@ test("boot log: not while recording, an upload runs or there is no SD card; then
   ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
   await b.tick();
   ctx.getDataKey = () => undefined;
-  ctx.DLZMOD_updateUpload.running = true;
+  ctx.DLZMOD_updateWrite.running = true;
   await b.tick();
-  ctx.DLZMOD_updateUpload.running = false;
+  ctx.DLZMOD_updateWrite.running = false;
   const root = b.root;
   b.root = "-";
   ctx.DLZMOD_bootlogCopy(() => b.root, b.src, b.mounts, 1e9, b.uptime);
-  clearInterval(ctx.DLZMOD_bootlogCopy.timer);
+  clearInterval(ctx.DLZMOD_bootlogState.timer);
   await b.tick();
   assert.deepStrictEqual(b.remounts, [], "waited");
   b.root = root;
@@ -3129,7 +3137,7 @@ test("boot log: a failed remount is no crash and writes nothing", async () => {
   await b.tick();
   assert.strictEqual(b.remounts.length, 1);
   assert.deepStrictEqual(ls(b.logs), []);
-  assert.ok(!ctx.DLZMOD_bootlogCopy.running);
+  assert.ok(!ctx.DLZMOD_bootlogState.running);
 });
 test("boot log: a write that fails (a full card) leaves no temp file and keeps the last copy", async () => {
   const b = bootRig();
@@ -3147,7 +3155,7 @@ test("boot log: a write that fails (a full card) leaves no temp file and keeps t
   }
   assert.deepStrictEqual(ls(b.logs), ["syslog-last-boots.txt"]);
   assert.strictEqual(fs.readFileSync(path.join(b.logs, "syslog-last-boots.txt"), "utf8"), "last\n");
-  assert.ok(!ctx.DLZMOD_bootlogCopy.running);
+  assert.ok(!ctx.DLZMOD_bootlogState.running);
 });
 
 // #57: the installer's backup on the card (DLZMOD_backup, DLZMOD_backupDelete). Same rig as the boot log
@@ -3159,14 +3167,14 @@ const bkRig = (files) => {
     fs.mkdirSync(dir);
     for (const [n, size] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), Buffer.alloc(size, 1));
   }
-  clearTimeout(ctx.DLZMOD_roLater.timer);
+  clearTimeout(ctx.DLZMOD_media().timer);
   const sent = [];
   const screen = Object.assign((m) => sent.push(plain(m)), { dlzmodLocal: true });
   const phone = Object.assign((m) => sent.push(plain(m)), {});
   const del = async (to) => {
     sent.length = 0;
     await ctx.DLZMOD_backupDelete({}, to || screen, () => up.root, up.mounts);
-    clearTimeout(ctx.DLZMOD_roLater.timer);
+    clearTimeout(ctx.DLZMOD_media().timer);
     return sent.slice();
   };
   const state = async (to) => {
@@ -3269,17 +3277,17 @@ test("backup: not while recording or an update is sent; not without DLZDATA; no 
   let out = await b.del();
   ctx.getDataKey = () => undefined;
   assert.match(out[0].data.text, /busy with a recording\.\nDelete the backup when it has finished\./);
-  ctx.DLZMOD_updateUpload.running = true;
+  ctx.DLZMOD_updateWrite.running = true;
   out = await b.del();
-  ctx.DLZMOD_updateUpload.running = false;
+  ctx.DLZMOD_updateWrite.running = false;
   assert.match(out[0].data.text, /update is being sent to the mixer\./);
   const none = [];
   await ctx.DLZMOD_backupDelete({ name: "../../x", path: "/etc" }, Object.assign((m) => none.push(plain(m)), { dlzmodLocal: true }), () => "-", b.mounts);
-  clearTimeout(ctx.DLZMOD_roLater.timer);
+  clearTimeout(ctx.DLZMOD_media().timer);
   assert.match(none[0].data.text, /does not see the DLZDATA\npartition/);
   assert.deepStrictEqual(b.remounts, []);
   assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")), "all kept");
-  assert.ok(!ctx.DLZMOD_backupDelete.running);
+  assert.ok(!ctx.DLZMOD_backupDeleteState.running);
 });
 test("backup: a failed remount or a medium that stays read-only deletes nothing and says so", async () => {
   const b = bkRig(BK);
@@ -3292,13 +3300,13 @@ test("backup: a failed remount or a medium that stays read-only deletes nothing 
   out = await b.del();
   assert.strictEqual(out[0].data.ok, false);
   assert.deepStrictEqual(ls(b.dir), ["README.txt", "emmc-user.img.zst"]);
-  assert.ok(!ctx.DLZMOD_backupDelete.running);
+  assert.ok(!ctx.DLZMOD_backupDeleteState.running);
 });
 test("backup: a second delete while one runs is refused", async () => {
   const b = bkRig(BK);
-  ctx.DLZMOD_backupDelete.running = true;
+  ctx.DLZMOD_backupDeleteState.running = true;
   const out = await b.del();
-  ctx.DLZMOD_backupDelete.running = false;
+  ctx.DLZMOD_backupDeleteState.running = false;
   assert.match(out[0].data.text, /being deleted/);
   assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")));
 });
@@ -3448,8 +3456,8 @@ const NOW = Date.UTC(2026, 0, 31, 22, 58);   // 23:58 in Amsterdam
 const clockOpts = (t, r, now = NOW) => Object.assign({ run: r.run, now: () => now }, t.opts);
 const paired = (sent) => Object.assign((m) => sent.push(plain(m)), { dlzmodPaired: true });
 const clockReset = () => {
-  ctx.DLZMOD_time.clock = null;
-  ctx.DLZMOD_time.busy = false;
+  ctx.DLZMOD_timeRun.clock = null;
+  ctx.DLZMOD_timeRun.busy = false;
   fs.rmSync(CLOCK_FILE, { force: true });
 };
 const amsterdam = () => {
@@ -3613,17 +3621,17 @@ test("clock: a browser's time and a time set by hand meanwhile do not both run (
   answer();
   await pending;
   assert.deepStrictEqual(r.sets().map((c) => c[0]), ["/usr/bin/date", "/usr/local/sbin/dlzmod-clock"], "one set, the browser's");
-  assert.strictEqual(ctx.DLZMOD_time.busy, false);
+  assert.strictEqual(ctx.DLZMOD_timeRun.busy, false);
   clockReset();
   ctx.DLZMOD_clock().how = "hand";
   await ctx.DLZMOD_time({ op: "sync", now: NOW + 3600000 }, paired([]), clockOpts(t, r));
-  assert.strictEqual(ctx.DLZMOD_time.busy, false, "a refused sync lets go too");
+  assert.strictEqual(ctx.DLZMOD_timeRun.busy, false, "a refused sync lets go too");
 });
 test("clock: hand and device outlast a restart of the mixer software (#208); internet is asked again", async () => {
   const t = amsterdam();
   const restart = () => {
-    ctx.DLZMOD_time.clock = null;   // a new server process: only the file is left
-    ctx.DLZMOD_time.busy = false;
+    ctx.DLZMOD_timeRun.clock = null;   // a new server process: only the file is left
+    ctx.DLZMOD_timeRun.busy = false;
   };
   clockReset();
   await ctx.DLZMOD_time({ op: "clock", time: { y: 2026, mo: 1, d: 1, h: 0, mi: 0 } }, sendTo([]), clockOpts(t, clockRun()));
@@ -3725,7 +3733,7 @@ stampTest("recName: the date after the animal, the number still first", async ()
 
 // a knob on its stand-in (#238): a hub with K.N.key set, what the screen gets, what faderlink is sent
 function knobHub(keys = { "K.0.key": "a.0.pan" }) {
-  ctx.DLZMOD_knobCatch.state = null;
+  ctx.DLZMOD_knobCatchState = null;
   const hub = { send: { dlzmodLocal: true }, sent: [], broadcast: (e, m) => hub.sent.push(plain(m)) };
   hub.resets = [];
   hub.get = (k) => keys[k];
@@ -4140,49 +4148,49 @@ test("diag: turns itself off after 7 days of use, by uptime, whatever the clock 
     sys = { boot: "b1", up: 60000 + 36e5 };
     assert.strictEqual(await ctx.DLZMOD_diagWatch(file, run, at), false, "an hour on, three years by the clock: still on");
     assert.strictEqual(used(), 36e5, "an hour counted");
-    assert.ok(ctx.DLZMOD_diagWatch.timer, "the check every 10 minutes");
+    assert.ok(ctx.DLZMOD_diagWatchState.timer, "the check every 10 minutes");
     // and back again: nothing taken off, nothing added
     cDate.now = () => realNow() - 30 * 864e5;
     sys = { boot: "b1", up: 60000 + 2 * 36e5 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     assert.strictEqual(used(), 2 * 36e5, "the clock going back changes nothing");
     // a power-off for days, then a new start: its uptime up to the first check counts, not the days off
     sys = { boot: "b2", up: 120000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     assert.strictEqual(used(), 2 * 36e5 + 120000, "the new start's uptime");
     // an uptime that seems to go back in the same boot adds nothing
     sys = { boot: "b2", up: 1000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     assert.strictEqual(used(), 2 * 36e5 + 120000);
     // a marker from v0.6.x (empty) or one that cannot be read counts from 0, plus this start
     fs.writeFileSync(file, "");
     sys = { boot: "b3", up: 300000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     assert.strictEqual(used(), 300000, "an old marker: this start only");
     fs.writeFileSync(file, "{not json");
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     assert.strictEqual(used(), 300000);
     // 7 days of use, over many starts: off, the marker removed and the pin log stopped
     fs.writeFileSync(file, ctx.DLZMOD_diagStamp(7 * 864e5 - 60000, { boot: "b3", up: 300000 }));
     sys = { boot: "b3", up: 300000 + 59000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false, "a second short: still on");
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false, "a second short: still on");
     assert.deepStrictEqual(calls, []);
     sys = { boot: "b3", up: 300000 + 60000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), true, "7 days of use: off");
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), true, "7 days of use: off");
     assert.ok(!fs.existsSync(file), "the marker removed");
     assert.deepStrictEqual(calls, ["stop --no-block dlzmod-pinlog.service"], "the pin log stopped");
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false, "off: nothing more to do");
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false, "off: nothing more to do");
     assert.ok(!fs.existsSync(file), "not written back");
     assert.strictEqual(calls.length, 1);
     // short starts still end it: each adds its uptime up to the first check
     fs.writeFileSync(file, ctx.DLZMOD_diagStamp(7 * 864e5 - 200000, { boot: "b3", up: 1 }));
     sys = { boot: "b4", up: 120000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), false);
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), false);
     sys = { boot: "b5", up: 120000 };
-    assert.strictEqual(await ctx.DLZMOD_diagWatch.check(), true, "two 2-minute starts later: off");
+    assert.strictEqual(await ctx.DLZMOD_diagWatchState.check(), true, "two 2-minute starts later: off");
   } finally {
     cDate.now = realNow;
-    clearInterval(ctx.DLZMOD_diagWatch.timer);
+    clearInterval(ctx.DLZMOD_diagWatchState.timer);
   }
 });
 const logsCard = () => {
@@ -4326,8 +4334,8 @@ const sleepRig = (o = {}) => {
   sio.dlzmodLocal = true;
   sio.dlzmodSio = true;
   r.conn = { send: sio };
-  ctx.DLZMOD_sleepState.s = null;
-  ctx.DLZMOD_ctlMapOf.last = null;
+  ctx.DLZMOD_sleepStore = null;
+  ctx.DLZMOD_ctlMapLast = null;
   ctx.DLZMOD_ctlFader = r.conn;
   ctx.DLZMOD_sleepBacklight = (off) => r.bl.push(off ? 4 : 0);
   r.cmd = (cmd, args) => ctx.DLZMOD_sleepCmd({ cmd, args }, r.conn, r.get, r.set, 1);
@@ -4337,7 +4345,7 @@ const sleepRig = (o = {}) => {
 const sleepBacklight0 = ctx.DLZMOD_sleepBacklight;
 const sleepDone = () => {
   ctx.DLZMOD_ctlFader = null;
-  ctx.DLZMOD_sleepState.s = null;
+  ctx.DLZMOD_sleepStore = null;
   ctx.DLZMOD_sleepBacklight = sleepBacklight0;
 };
 
@@ -5331,7 +5339,7 @@ test("release: only GitHub's own hosts are asked, also after a redirect to its d
 });
 
 test("update check by itself: one timer however often started, the last card kept; a failed check logs", async () => {
-  const s = ctx.DLZMOD_releaseWatch, keep = { tick: ctx.DLZMOD_releaseTick, root: s.root, usb: s.usb }, errs = [];
+  const s = ctx.DLZMOD_relState, keep = { tick: ctx.DLZMOD_releaseTick, root: s.root, usb: s.usb }, errs = [];
   let n = 0;
   ctx.DLZMOD_releaseTick = () => (n++, Promise.reject(new Error("no network")));
   const undo = logsTo(errs);

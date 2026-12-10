@@ -1,8 +1,21 @@
-// The owner's own colours on top of the theme (#21): the background, and an accent colour for the
-// faders' knobs, the meters and what is shown selected (tabs, the channel; on the Mod page
-// DLZMOD_accent). Index 0 keeps the theme's; the rest are what dlzmod.bgColor / dlzmod.faderColor save, so
-// only ever add to the end. All dark backgrounds: the text stays white or Mackie's light grey.
-// "Tinted" (no colour here): a dark shade of the accent (DLZMOD_look).
+// Themes and the owner's colours, the meters' colours and marks, the main meter's dB scale.
+
+// The look on screen, set at the start (DLZMOD_applyTheme). stock: a copy of Mackie's palette; slots:
+// [palette value, look => colour] pairs, slotOf the same as a Map; back: palette value -> Mackie's
+// colour; taken: every colour in use; sums: derived colours added (DLZMOD_sum); accent, ovBg: the Mod
+// page's and the Overview's values; look, id: the look on screen; map: what each palette value or
+// written colour draws as (DLZMOD_drawColor); outline: the theme's button border, or null.
+var DLZMOD_themeState = { stock: null, slots: null, slotOf: null, back: null, taken: null, sums: 0, accent: null,
+  ovBg: null, look: null, id: 0, map: null, outline: null };
+
+// The meters: failed, the kinds of failure logged once (DLZMOD_vuFailed); dimCache, the dimmed
+// colours (DLZMOD_dim)
+var DLZMOD_meterState = { failed: {}, dimCache: {} };
+
+// The owner's own colours over the theme: the background, and an accent for the faders' knobs, the
+// meters and what shows selected (on the Mod page DLZMOD_accent). Index 0 keeps the theme's; the rest
+// are what dlzmod.bgColor / dlzmod.faderColor save, so only ever add to the end. Dark backgrounds only:
+// the text stays white or Mackie's light grey. "Tinted" (no colour here): a dark shade of the accent.
 function DLZMOD_bgColors() {
   return [null, ["Tinted", null]];
 }
@@ -54,42 +67,50 @@ function DLZMOD_faderTone(c, themeId) {
 // the theme with the owner's colours put in: the palette keys and drawn colours they replace
 function DLZMOD_look(sel = DLZMOD_lookSel()) {
   const th = DLZMOD_theme(sel.theme);
-  const base = DLZMOD_applyTheme.stock || Color;
+  const base = DLZMOD_themeState.stock || Color;
   const colors = Object.assign({}, th.colors), literals = Object.assign({}, th.literals);
   const fader = DLZMOD_faderColors()[sel.fader];
   const tone = DLZMOD_faderTone(fader, th.id);
   let bg = DLZMOD_bgColors()[sel.bg];
   if (bg && !bg[1]) bg = [bg[0], DLZMOD_mix(tone || colors.main || base.main || "#9CCC56", "#000000", 0.1)];
-  if (bg) {
-    for (const k of ["bg", "bgOld", "bgDark", "bgDark2", "bgList", "stripBg", "stripNameBg", "subNavButtonBg"]) colors[k] = bg[1];
-    // the stereo strips' and LR's own darker panels
-    for (const k of ["#1a1a1a", "#171e0d", "#191919"]) literals[k] = bg[1];
-    // the greys on it in the same hue (a neutral background leaves them as they are)
-    for (const k of DLZMOD_surfaceKeys()) {
-      const v = DLZMOD_tint(colors[k] || base[k], bg[1]);
-      if (v && v !== (colors[k] || base[k]).toLowerCase()) colors[k] = v;
-    }
-    for (const k of DLZMOD_surfaceLiterals()) {
-      const v = DLZMOD_tint(literals[k] || k, bg[1]);
-      if (v && v !== (literals[k] || k).toLowerCase()) literals[k] = v;
-    }
-  }
-  let outline = th.outline;
-  if (fader) {
-    const c = tone, g = colors.vuGrad || base.vuGrad;
-    colors.green = colors.vuPeak = c;
-    // the warning colours at the top of the meter stay
-    colors.vuGrad = g.map(([at, col]) => [at, at < 0.8 ? c : col]);
-    for (const k of ["main", "menuBgActive", "subNavButtonBgActive", "bankButtonsActive", "stripNameBgSelected"]) colors[k] = c;
-    if (outline) outline = [outline[0], c];
-    // panel edges and the lines between areas a soft shade of it (stronger with High contrast)
-    const soft = DLZMOD_mix(c, colors.bg || base.bg || "#000000", th.id === 1 ? 0.6 : 0.35);
-    for (const k of ["stripBorder", "bgSeparator", "graphBorders"]) colors[k] = soft;
-  }
+  if (bg) DLZMOD_lookBg(colors, literals, base, bg[1]);
+  const outline = fader ? DLZMOD_lookFader(colors, base, th, tone) : th.outline;
   return { id: th.id, colors, literals, outline, bg: bg && bg[1], fader: fader ? tone : null };
 }
 
-// Themes (#21): each changes only the colours of Mackie's palette (Color) it names, the rest stays
+// a look's background colour bg, in its palette colours and written colours (DLZMOD_look)
+function DLZMOD_lookBg(colors, literals, base, bg) {
+  const bgKeys = ["bg", "bgOld", "bgDark", "bgDark2", "bgList", "stripBg", "stripNameBg", "subNavButtonBg"];
+  for (const k of bgKeys) colors[k] = bg;
+  // the stereo strips' and LR's own darker panels
+  for (const k of ["#1a1a1a", "#171e0d", "#191919"]) literals[k] = bg;
+  // the greys on it in the same hue (a neutral background leaves them as they are)
+  for (const k of DLZMOD_surfaceKeys()) {
+    const v = DLZMOD_tint(colors[k] || base[k], bg);
+    if (v && v !== (colors[k] || base[k]).toLowerCase()) colors[k] = v;
+  }
+  for (const k of DLZMOD_surfaceLiterals()) {
+    const v = DLZMOD_tint(literals[k] || k, bg);
+    if (v && v !== (literals[k] || k).toLowerCase()) literals[k] = v;
+  }
+}
+
+// a look's fader colour c, in its palette colours (DLZMOD_look); returns the theme's outline with c as
+// its selected colour
+function DLZMOD_lookFader(colors, base, th, c) {
+  const g = colors.vuGrad || base.vuGrad;
+  colors.green = colors.vuPeak = c;
+  // the warning colours at the top of the meter stay
+  colors.vuGrad = g.map(([at, col]) => [at, at < 0.8 ? c : col]);
+  const selected = ["main", "menuBgActive", "subNavButtonBgActive", "bankButtonsActive", "stripNameBgSelected"];
+  for (const k of selected) colors[k] = c;
+  // panel edges and the lines between areas a soft shade of it (stronger with High contrast)
+  const soft = DLZMOD_mix(c, colors.bg || base.bg || "#000000", th.id === 1 ? 0.6 : 0.35);
+  for (const k of ["stripBorder", "bgSeparator", "graphBorders"]) colors[k] = soft;
+  return th.outline && [th.outline[0], c];
+}
+
+// Themes: each changes only the colours of Mackie's palette (Color) it names, the rest stays
 // Mackie's. `literals`: colours written into Mackie's code (and ours) outside the palette, swapped
 // where every colour is set for drawing (DLZMOD_drawColor); the FX pages' light panels keep theirs
 // (#333, #cccccc, #eee, #232323: not listed). `outline`: Mackie's buttons get its border (white, the
@@ -149,9 +170,8 @@ function DLZMOD_lookSel() {
 // rebuilds that table and repaints the screen (DLZMOD_themeChanged), no restart.
 // A theme that fails is no reason for a screen that does not start: Mackie's look, as a stock start.
 function DLZMOD_applyTheme() {
-  const f = DLZMOD_applyTheme;
   try {
-    if (!f.slots) DLZMOD_tokens();
+    if (!DLZMOD_themeState.slots) DLZMOD_tokens();
     DLZMOD_setLook();
   } catch (e) {
     console.log("dlzmod: theme not set: " + e);
@@ -184,14 +204,13 @@ function DLZMOD_nudge(c, d) {
 }
 
 // The palette's own values for the colours a look may change, the mod's accent and the Overview's
-// background (Mackie writes Color.black there, which also colours text). Each: Mackie's colour moved
-// in blue until it is no colour of the palette, of a theme's written into the code or of another
-// such value, so on screen it is one step from Mackie's at most and always told apart. Built on a
-// copy and put in at the end: nothing half done. The knob rings' colours (K.N.color, sent to the
-// fader board) are palette values: they go out as Mackie's colour (DLZMOD_ledColor). Mackie's
-// colour lists (channels, auxes, samples) are never themed and stay as they are.
+// background (Mackie's Color.black there also colours text): Mackie's colour moved in blue until it is
+// no palette colour, theme colour or other such value, so it is one step from Mackie's at most and
+// always told apart. Built on a copy and put in at the end: nothing half done. The knob rings' colours
+// (K.N.color) go to the fader board as Mackie's (DLZMOD_ledColor). Mackie's colour lists (channels,
+// auxes, samples) are never themed.
 function DLZMOD_tokens() {
-  const f = DLZMOD_applyTheme;
+  const f = DLZMOD_themeState;
   if (!f.stock) f.stock = JSON.parse(JSON.stringify(Color));
   const stock = f.stock, looks = DLZMOD_allLooks();
   const taken = new Set();
@@ -205,6 +224,17 @@ function DLZMOD_tokens() {
     }
     return null;
   };
+  const { next, slots, back } = DLZMOD_tokenSlots(looks, stock, own);
+  const accent = own(DLZMOD_yellow()), ovBg = own(stock.black || "#000000");
+  slots.push([accent, (l) => l.fader || DLZMOD_yellow()], [ovBg, (l) => l.bg || stock.black || "#000000"]);
+  Object.assign(Color, next);
+  Object.assign(f, { slots, back, accent, ovBg, taken, slotOf: new Map(slots), sums: 0 });
+  DLZMOD_tokenWrap();
+}
+
+// the palette colours any look changes, each with its own value (own) and what it draws as in a
+// look, and the colours Mackie derives from the palette right after it
+function DLZMOD_tokenSlots(looks, stock, own) {
   const keys = new Set();
   for (const l of looks) Object.keys(l.colors).forEach((k) => keys.add(k));
   const next = {}, slots = [], back = {};
@@ -215,7 +245,6 @@ function DLZMOD_tokens() {
     back[t] = v;
     slots.push([t, (l) => l.colors[k] ?? v]);
   }
-  // what Mackie derives from the palette right after it
   const rgba = Util.hex2rgba;
   if (next.main) {
     for (const p of [75, 50, 30, 10]) {
@@ -223,10 +252,12 @@ function DLZMOD_tokens() {
       slots.push([next["main" + p], (l) => rgba(l.colors.main ?? stock.main, p / 100)]);
     }
   }
-  const accent = own(DLZMOD_yellow()), ovBg = own(stock.black || "#000000");
-  slots.push([accent, (l) => l.fader || DLZMOD_yellow()], [ovBg, (l) => l.bg || stock.black || "#000000"]);
-  Object.assign(Color, next);
-  Object.assign(f, { slots, back, accent, ovBg, taken, slotOf: new Map(slots), sums: 0 });
+  return { next, slots, back };
+}
+
+// where the palette's own values meet Mackie's code outside the palette: its colour sums, the knob
+// rings' colours sent to the fader board, a browser's canvas
+function DLZMOD_tokenWrap() {
   // Mackie's colour sums (DLZMOD_sum): some are worked out once, when a page is built
   for (const fn of ["hex2rgba", "brighter"]) {
     const sum = Util[fn];
@@ -257,7 +288,7 @@ function DLZMOD_tokens() {
 // At most 256 such sums (Mackie also sums while drawing, with changing strengths): after that, and
 // for any other colour, the sum of the colour on screen
 function DLZMOD_sum(sum, self, c, rest) {
-  const f = DLZMOD_applyTheme, of = f.slotOf && typeof c === "string" && f.slotOf.get(c);
+  const f = DLZMOD_themeState, of = f.slotOf && typeof c === "string" && f.slotOf.get(c);
   const onScreen = () => sum.call(self, DLZMOD_drawColor("fillStyle", c), ...rest);
   if (!of) return onScreen();
   const t = sum.call(self, c, ...rest);
@@ -269,14 +300,14 @@ function DLZMOD_sum(sum, self, c, rest) {
   f.slotOf.set(t, colour);
   f.slots.push([t, colour]);
   if (Object.prototype.hasOwnProperty.call(f.back, c)) f.back[t] = sum.call(self, f.back[c], ...rest);
-  if (DLZMOD_drawColor.map) DLZMOD_drawColor.map[t] = colour(f.look || { colors: {} });
+  if (f.map) f.map[t] = colour(f.look || { colors: {} });
   return t;
 }
 
 // the saved look on screen: the table from the palette's values to its colours, its outline, the
 // meters' colour stops (in place: the meters keep the palette's list and look for it, DLZMOD_vuPaint)
 function DLZMOD_setLook() {
-  const f = DLZMOD_applyTheme, look = DLZMOD_look();
+  const f = DLZMOD_themeState, look = DLZMOD_look();
   const map = {};
   for (const [t, colour] of f.slots || []) map[t] = colour(look);
   // Mackie writes some in capitals ("#AAAAAA"): both spellings
@@ -285,26 +316,26 @@ function DLZMOD_setLook() {
   if (Array.isArray(g) && Array.isArray(stops)) g.splice(0, g.length, ...JSON.parse(JSON.stringify(stops)));
   f.id = look.id;
   f.look = look;
-  DLZMOD_drawColor.map = map;
-  DLZMOD_outline.colors = look.outline || null;
+  f.map = map;
+  f.outline = look.outline || null;
 }
 
 // Mackie's look: each palette value drawn as Mackie's colour, no outline
 function DLZMOD_stockLook() {
-  const f = DLZMOD_applyTheme;
+  const f = DLZMOD_themeState;
   f.look = null;
   f.id = 0;
   const map = {};
   for (const [t, colour] of f.slots || []) map[t] = colour({ colors: {} });
-  DLZMOD_drawColor.map = f.slots ? map : null;
-  DLZMOD_outline.colors = null;
+  f.map = f.slots ? map : null;
+  f.outline = null;
   const g = typeof Color !== "undefined" && Color.vuGrad, stops = f.stock && f.stock.vuGrad;
   if (Array.isArray(g) && Array.isArray(stops)) g.splice(0, g.length, ...JSON.parse(JSON.stringify(stops)));
 }
 
 // the palette colour a value stands for, as Mackie has it (the knob rings, DLZMOD_tokens)
 function DLZMOD_ledColor(v) {
-  const back = DLZMOD_applyTheme.back || {};
+  const back = DLZMOD_themeState.back || {};
   return typeof v === "string" && Object.prototype.hasOwnProperty.call(back, v) ? back[v] : v;
 }
 
@@ -312,7 +343,7 @@ function DLZMOD_ledColor(v) {
 // (Color.black, which also colours text on light buttons: its own value, DLZMOD_tokens) and the
 // faders' knobs (drawn each time)
 function DLZMOD_ovColor(role, c) {
-  const f = DLZMOD_applyTheme;
+  const f = DLZMOD_themeState;
   if (role === "bg") return f.ovBg || c;
   return (f.look && f.look[role]) || c;
 }
@@ -322,9 +353,10 @@ function DLZMOD_knobColor(c) {
   return !c || c === Color.white ? DLZMOD_ovColor("fader", Color.white) : c;
 }
 
-// a colour set for drawing (fillStyle, strokeStyle) as the look on screen has it
+// a colour set for drawing (fillStyle, strokeStyle) as the look on screen has it. Every property set
+// on the mixer's screen passes here (wrapObject), so it does not count on the state being declared.
 function DLZMOD_drawColor(prop, v) {
-  const lit = DLZMOD_drawColor.map;
+  const lit = DLZMOD_themeState && DLZMOD_themeState.map;
   if (!lit || typeof v !== "string" || (prop !== "fillStyle" && prop !== "strokeStyle")) return v;
   return Object.prototype.hasOwnProperty.call(lit, v) ? lit[v] : v;
 }
@@ -332,7 +364,7 @@ function DLZMOD_drawColor(prop, v) {
 // Button.paintBody (patch.py): with a theme's outline, a filled button without a border of its own
 // gets one (Mackie's border: off colour, on colour); another look takes it off again
 function DLZMOD_outline(b) {
-  const c = DLZMOD_outline.colors;
+  const c = DLZMOD_themeState.outline;
   if (b.dlzmodOutline) {
     if (c) {
       b.borderColors = c;
@@ -354,7 +386,7 @@ function DLZMOD_outline(b) {
 // dlzmod.theme or an own colour changed (on this screen, or on the mixer's while this is a browser):
 // the whole screen in the new colours, at once
 function DLZMOD_themeChanged() {
-  if (!DLZMOD_applyTheme.slots) return;   // before the start set its look: that start takes it
+  if (!DLZMOD_themeState.slots) return;   // before the start set its look: that start takes it
   try {
     DLZMOD_setLook();
   } catch (e) {
@@ -377,10 +409,10 @@ function DLZMOD_applyMeterMarks() {
 }
 
 // "Both": the "before the fader" bar's look (Mod page): colour green or grey, strong or soft over the
-// meter background. Green is the strip's own Color.green (a theme's or the owner's fader colour, #21).
-// Strengths per colour, compared in the
-// sandbox: green still shows on the empty track at 15 % and blurs into the bright bar above 50 %;
-// grey vanishes into the track below 25 % and stays apart from the green bar at 60 %.
+// meter background. Green is the strip's own Color.green (a theme's or the owner's fader colour).
+// Strengths per colour, compared in the sandbox: green still shows on the empty track at 15 % and
+// blurs into the bright bar above 50 %; grey vanishes into the track below 25 % and stays apart from
+// the green bar at 60 %.
 function DLZMOD_preColor() {
   const green = DLZMOD_lookColor("green", "#9CCC56");
   return [green, "#D0D0D0"][Data.data["dlzmod.preColor"] | 0] || green;
@@ -388,7 +420,7 @@ function DLZMOD_preColor() {
 
 // a palette colour of the look on screen (a #rrggbb), else Mackie's
 function DLZMOD_lookColor(k, c) {
-  const look = DLZMOD_applyTheme.look;
+  const look = DLZMOD_themeState.look;
   const v = look && look.colors[k];
   return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : c;
 }
@@ -398,17 +430,16 @@ function DLZMOD_preAlpha() {
   return (Data.data["dlzmod.preLevel"] | 0) === 1 ? (grey ? 0.25 : 0.15) : (grey ? 0.6 : 0.5);
 }
 
-// Meters. The hub sends every pickup of a strip in each VU message; Mackie's strip meters show
-// "post" (after the fader) and their second value is "pre" (before the gain), unused: the strips have
-// no havePre. "dlzmod.meterMode" (Mod page): 0 = Mackie; 1 = Both: Mackie's own dim second bar
-// (havePre) behind, fed with "gain" (after the gain, before the fader), the clip block also follows
-// it (clipping is about the input); 2 = only before the fader. Strips without a gain pickup stay as
-// Mackie, except the main meter: its "post" is taken before the master fader (mixergraph), so
-// Mackie's bar and Before fader already show that level, and Both computes the bright bar behind the
-// fader the way Mackie's own aux meters do (modVuByDb with the fader in dB, 0 when muted); as Mackie
-// until the fader's position is known (VtoMix(undefined) is NaN).
+// Meters. Each VU message carries every pickup of a strip; Mackie's strip meters show "post" (after
+// the fader), their second value "pre" is unused (no havePre). dlzmod.meterMode: 0 Mackie; 1 Both:
+// Mackie's own dim second bar (havePre) fed with "gain" (after the gain, before the fader), and the
+// clip block follows it (clipping is about the input); 2 only before the fader. Strips without a gain
+// pickup stay Mackie's, except the main meter, whose "post" is before the master fader (mixergraph):
+// Both draws its bright bar as Mackie's aux meters do (modVuByDb with the fader in dB, 0 when muted).
+
 // Replaces m.setValue(post, pre) in parseVuData (patched), for vu and vu2; strip = parseVuData's e.
-// An error here (every VU message would repeat it) falls back to Mackie's own call, logged once.
+// The main meter stays Mackie's until the fader's position is known (VtoMix(undefined) is NaN). An
+// error here (every VU message would repeat it) falls back to Mackie's own call, logged once.
 function DLZMOD_vuSet(m, gain, idx, post, pre, strip) {
   try {
     DLZMOD_vuSetMod(m, gain, idx, post, pre, strip);
@@ -420,7 +451,7 @@ function DLZMOD_vuSet(m, gain, idx, post, pre, strip) {
 
 // one log line per kind of failure, not one per VU message
 function DLZMOD_vuFailed(what, e) {
-  const seen = DLZMOD_vuFailed.seen || (DLZMOD_vuFailed.seen = {});
+  const seen = DLZMOD_meterState.failed;
   if (seen[what]) return;
   seen[what] = true;
   console.log("dlzmod: " + what + ": " + e);
@@ -435,12 +466,22 @@ function DLZMOD_vuSetMod(m, gain, idx, post, pre, strip) {
     post = strip.getValue("mute") ? 0 : modVuByDb(post, VtoMix(mix));
   }
   const both = mode === 1 && g !== null;
+  DLZMOD_vuPreBar(m, both);
+  DLZMOD_vuShow(m, mode, both, post, pre, g);
+}
+
+// Mackie's dim second bar on for Both, in the "before the fader" colour, or off again
+function DLZMOD_vuPreBar(m, both) {
   const fill = both ? DLZMOD_dim(DLZMOD_preColor(), DLZMOD_preAlpha()) : null;
   if (both !== !!m.dlzmodPre || (both && m.fillStylePre !== fill)) {   // only ever undo our own havePre
     m.dlzmodPre = both;
     m.havePre = both;
     if (both) m.fillStylePre = fill;
   }
+}
+
+// the meter's levels for the mode; g: after the gain, before the fader (null: none)
+function DLZMOD_vuShow(m, mode, both, post, pre, g) {
   if (both) {
     m.setValue(post, g);
     if (m.autoClip && g >= m.clipThreshold) m.clip();
@@ -451,7 +492,7 @@ function DLZMOD_vuSetMod(m, gain, idx, post, pre, strip) {
 
 // a colour at strength a over Mackie's meter background (#393939): the "before the fader" bar
 function DLZMOD_dim(hex, a) {
-  const c = DLZMOD_dim.cache || (DLZMOD_dim.cache = {});
+  const c = DLZMOD_meterState.dimCache;
   const k = hex + a + DLZMOD_lookColor("vuBg", "");
   if (!c[k]) c[k] = DLZMOD_mix(hex, DLZMOD_lookColor("vuBg", "#393939"), a);
   return c[k];
@@ -481,13 +522,29 @@ function DLZMOD_vuPaintMod(m, t, s, e) {
     m.fillStyle = Color.green;
   }
   if (!DLZMOD_meterMarks()) return;   // Mackie's plain look (Mod page "Meter marks" off)
+  const rect = (from, to) => (m.horizontal ? t.fillRect(from, 0, to - from, m.h)
+    : t.fillRect(0, m.h - to, m.w, to - from));
+  DLZMOD_vuZones(m, t, s, e, rect);
+  // dB scale: tick marks on every channel meter; the numbers only beside the LR meter
+  // (DLZMOD_paintDbScale)
+  const marks = [0, -6, -12, -18, -24, -36, -48];   // inside: only hoisted declarations at top level
+  t.fillStyle = "rgba(0,0,0,0.8)";
+  for (const db of marks) {
+    if (db === 0) continue;   // the top edge
+    const p = e * (1 + db / 80) | 0;
+    rect(p, p + 1);
+  }
+  DLZMOD_vuScaleHook(m);
+}
+
+// Mackie's yellow and red zones, solid on the bright bar (0..s) and dimmed on the part of the "before
+// the fader" bar above it; rect(from, to) fills along the meter
+function DLZMOD_vuZones(m, t, s, e, rect) {
   const g = m.gradArr;
   // the first stop that is not green in Mackie's own list: an own colour can be Mackie's yellow
-  const own = (DLZMOD_applyTheme.stock && DLZMOD_applyTheme.stock.vuGrad) || g;
+  const own = (DLZMOD_themeState.stock && DLZMOD_themeState.stock.vuGrad) || g;
   const yellow = g[own.findIndex((c) => c[1] !== own[0][1])];
   const red = g[g.length - 1];
-  const rect = (from, to) => m.horizontal ? t.fillRect(from, 0, to - from, m.h) : t.fillRect(0, m.h - to, m.w, to - from);
-  // zones on the bright bar (0..s) and, dimmed, on the part of the "before the fader" bar above it
   const s2 = m.dlzmodPre ? Math.min(e, e * m.value2 | 0) : 0;
   for (const [stop, colour] of [[yellow, yellow && yellow[1]], [red, red[1]]]) {
     if (!stop) continue;
@@ -502,16 +559,10 @@ function DLZMOD_vuPaintMod(m, t, s, e) {
       rect(Math.max(from, s), Math.min(s2, end));
     }
   }
-  // dB scale: tick marks on every channel meter; the numbers only beside the LR meter (one readable
-  // scale without crowding every strip), in the gap right of its right bar: left of the meter
-  // Mackie's fader marks fill the strip up to its edge
-  const marks = [0, -6, -12, -18, -24, -36, -48];   // inside: only hoisted declarations at top level
-  t.fillStyle = "rgba(0,0,0,0.8)";
-  for (const db of marks) {
-    if (db === 0) continue;   // the top edge
-    const p = e * (1 + db / 80) | 0;
-    rect(p, p + 1);
-  }
+}
+
+// m the LR meter's right bar: its fader draws the dB numbers (DLZMOD_paintDbScale), wrapped once
+function DLZMOD_vuScaleHook(m) {
   const lr = typeof VU_STRUCT !== "undefined" && VU_STRUCT.m && VU_STRUCT.m.strips && VU_STRUCT.m.strips[0];
   const sl = lr && lr.sl;
   if (sl && m === (lr.vu2 || lr.vu) && !m.horizontal && !sl.dlzmodScale) {
@@ -527,12 +578,11 @@ function DLZMOD_vuPaintMod(m, t, s, e) {
 }
 
 // The dB numbers, beside the LR meter only (one readable scale without crowding every strip), in the
-// gap right of its right bar: left of the meter Mackie's fader marks fill the strip, and the gap
-// belongs to the LR fader (an opaque Slider in the strip's colour, from the meter's edge on), so the
-// fader draws them: its paint is wrapped once, for this one fader (DLZMOD_vuPaint). Drawn on the
-// fader's own clean background they stay sharp (drawn by the meter, outside its area, they piled up)
-// and come back when the knob has passed. No minus sign (everything below the top is negative), at
-// the meter's tick marks, on whole pixels; t is in the fader's coordinates.
+// gap right of its right bar (left of it Mackie's fader marks fill the strip). The gap belongs to the
+// LR fader (an opaque Slider), so the fader draws them: its paint is wrapped once (DLZMOD_vuPaint). On
+// its clean background they stay sharp (drawn by the meter, outside its area, they piled up) and come
+// back when the knob has passed. No minus sign, at the meter's tick marks, on whole pixels; t is in
+// the fader's coordinates.
 function DLZMOD_paintDbScale(t, sl, m) {
   if (!DLZMOD_meterMarks()) return;
   // drawn after the fader's own paint, so on top of its knob: leave out a number the knob covers

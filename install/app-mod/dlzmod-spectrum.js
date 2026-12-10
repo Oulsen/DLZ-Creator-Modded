@@ -1,13 +1,18 @@
-// #131 the sound behind the EQ curve. The graph mod (graph-mod/dlzmod-graph.js) measures the channel
-// whose EQ page the mixer's screen shows in half-octave bands and sends them with every VU message as
-// "dlzmod.rta" (one byte per band, Mackie's VU scale: 0..1 over 80 dB). The screen says which channel
-// that is (hub key dlzmod.rta, DLZMOD_rtaCode; the server takes it from the screen only); a browser
-// shows it when its EQ page has the same channel. Shown in the EQ widget's own spectrum data (rtaData),
-// drawn with the curve (rtaOverlay off: Mackie's overlay layer is not used) by the mod's
-// DLZMOD_rtaPaint instead of Mackie's paintRTA. Averaged like an analyser (DLZMOD_rtaSmooth) and on
-// a fixed scale (DLZMOD_RTA_SPAN), with the EQ's own shape on top (DLZMOD_rtaEqShape), so an EQ
-// change shows as a dip or rise as deep as the curve's; animated towards each message's picture by a timer of
-// its own (DLZMOD_rtaTick).
+// The sound behind the EQ curve (the spectrum). The graph mod measures the channel whose EQ page the
+// mixer's screen shows, in half-octave bands, and sends them with every VU message as "dlzmod.rta"
+// (one byte per band, Mackie's VU scale: 0..1 over 80 dB). The screen says which channel (hub key
+// dlzmod.rta; the server takes it from the screen only); a browser shows it when its EQ page has the
+// same channel. In the EQ widget's own rtaData, drawn with the curve by DLZMOD_rtaPaint instead of
+// Mackie's paintRTA (rtaOverlay off), averaged (DLZMOD_rtaSmooth), on a fixed scale with the EQ's own
+// shape on top (DLZMOD_rtaEqShape), animated by a timer of its own (DLZMOD_rtaTick).
+
+// page, prefix: the EQ page open on this screen and its channel's key prefix; touchHooked: Events'
+// pointer handlers wrapped (DLZMOD_rtaHookTouch); anim: the animation (DLZMOD_rtaAnim); smooth: the
+// averaged levels (DLZMOD_rtaSmooth); shape: the EQ's shape and what it was worked out from
+// (DLZMOD_rtaEqShape)
+var DLZMOD_rtaState = { page: null, prefix: "", touchHooked: false, anim: null,
+  smooth: { levels: null, code: null, at: 0 },
+  shape: { ps: null, n: null, h: null, gainRange: null, shape: null, m: null, weights: null } };
 
 // the bands' centres in Hz, as the graph mod has them
 function DLZMOD_rtaFreqs() {
@@ -22,8 +27,8 @@ function DLZMOD_rtaCode(prefix) {
 }
 
 // the spectrum's line and fill in the meters' colour of the look on screen (the theme's or the
-// owner's fader colour, #21), so it follows a change of look; stronger with High contrast. Mackie's
-// greys (rgba(200,200,200,0.5), rgba(100,100,100,0.15)) were too dim behind the curve.
+// owner's fader colour), so it follows a change of look; stronger with High contrast. Mackie's
+// greys (rgba(200,200,200,0.5), rgba(100,100,100,0.15)) are too dim behind the curve.
 function DLZMOD_rtaColor() {
   const c = DLZMOD_lookColor("green", "#9CCC56");
   const rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(", ");
@@ -34,10 +39,10 @@ function DLZMOD_rtaColor() {
 // PageEQ shown or hidden (patch.py; null at startGUI: none open yet). Its channel follows in sync.
 function DLZMOD_rtaShown(page, on) {
   if (on) {
-    DLZMOD_rtaShown.page = page;
+    DLZMOD_rtaState.page = page;
     const eq = page.eq;
     if (eq) {
-      eq.rtaOverlay = !1;
+      eq.rtaOverlay = false;
       eq.paintRTA = function (t) {
         DLZMOD_rtaPaint(this, t);
       };
@@ -55,9 +60,9 @@ function DLZMOD_rtaShown(page, on) {
     DLZMOD_rtaHookTouch();
     return;
   }
-  if (page && DLZMOD_rtaShown.page !== page) return;
-  DLZMOD_rtaShown.page = null;
-  DLZMOD_rtaShown.prefix = "";
+  if (page && DLZMOD_rtaState.page !== page) return;
+  DLZMOD_rtaState.page = null;
+  DLZMOD_rtaState.prefix = "";
   DLZMOD_rtaMeasure(0);
   DLZMOD_rtaStop(true);
 }
@@ -65,11 +70,11 @@ function DLZMOD_rtaShown(page, on) {
 // Every touch on the screen (down, move, up: Mackie's Events.eventPointer*, which the screen's touch
 // input and a browser's mouse call by name) counts as the animation's frame of that step, as a redraw
 // of the widget does (DLZMOD_rtaTick), so the frame that answers it does not wait behind one of the
-// spectrum's. Wrapped once; neither the wrapping (called from PageEQ's
-// onShow) nor the wrapper ever throws into Mackie's code.
+// spectrum's. Wrapped once; neither the wrapping (called from PageEQ's onShow) nor the wrapper ever
+// throws into Mackie's code.
 function DLZMOD_rtaHookTouch() {
-  if (DLZMOD_rtaHookTouch.done || typeof Events === "undefined" || !Events) return;
-  DLZMOD_rtaHookTouch.done = true;
+  if (DLZMOD_rtaState.touchHooked || typeof Events === "undefined" || !Events) return;
+  DLZMOD_rtaState.touchHooked = true;
   for (const name of ["eventPointerDown", "eventPointerMove", "eventPointerUp"]) {
     try {
       const own = Events[name];
@@ -77,7 +82,9 @@ function DLZMOD_rtaHookTouch() {
       Events[name] = function () {
         try {
           DLZMOD_rtaAnim().busyAt = DLZMOD_rtaNow();
-        } catch (e) {}
+        } catch (e) {
+          // every touch passes here: a missed mark only delays one spectrum frame, a log line would repeat per touch
+        }
         return own.apply(this, arguments);
       };
     } catch (e) {
@@ -89,8 +96,8 @@ function DLZMOD_rtaHookTouch() {
 // PageEQ.sync (patch.py): the channel on the page; also called while the page is hidden. With the
 // Spectrum switch off: none.
 function DLZMOD_rtaSync(page, prefix) {
-  if (DLZMOD_rtaShown.page !== page) return;
-  DLZMOD_rtaShown.prefix = prefix;
+  if (DLZMOD_rtaState.page !== page) return;
+  DLZMOD_rtaState.prefix = prefix;
   DLZMOD_rtaMeasure(DLZMOD_rtaOn() ? DLZMOD_rtaCode(prefix) : 0);
 }
 
@@ -126,8 +133,8 @@ function DLZMOD_rtaLabel(page, t) {
 
 // switched, here or from a browser (DLZMOD_settingsPage registers it): the open page measures again
 function DLZMOD_rtaSwitched() {
-  const page = DLZMOD_rtaShown.page;
-  if (page) DLZMOD_rtaSync(page, DLZMOD_rtaShown.prefix);
+  const page = DLZMOD_rtaState.page;
+  if (page) DLZMOD_rtaSync(page, DLZMOD_rtaState.prefix);
 }
 
 // the channel the graph mod measures: only the mixer's own screen says
@@ -142,10 +149,10 @@ function DLZMOD_rtaMeasure(code) {
 // now: ms (tests), else the clock.
 function DLZMOD_rtaVu(t, now) {
   try {
-    const page = DLZMOD_rtaShown.page, s = t && t["dlzmod.rta"];
+    const page = DLZMOD_rtaState.page, s = t && t["dlzmod.rta"];
     if (!page) DLZMOD_rtaMeasure(0);
     if (!page || !page.eq || typeof s !== "string") return;
-    const code = DLZMOD_rtaCode(DLZMOD_rtaShown.prefix);
+    const code = DLZMOD_rtaCode(DLZMOD_rtaState.prefix);
     if (!code || Data.get("dlzmod.rta") !== code) return;
     if (typeof now !== "number") now = DLZMOD_rtaNow();
     const raw = Array.from(atob(s), (c) => c.charCodeAt(0) / 240);
@@ -173,26 +180,21 @@ function DLZMOD_rtaNow() {
 // at: when it came), its timer (later: setTimeout, tests replace it), and when the widget last
 // redrew for something else (busyAt).
 function DLZMOD_rtaAnim() {
-  if (!DLZMOD_rtaAnim.s) {
-    DLZMOD_rtaAnim.s = { eq: null, target: null, shown: null, drawn: null, at: 0, stepAt: 0, busyAt: -1e9, timer: null,
+  const st = DLZMOD_rtaState;
+  if (!st.anim) {
+    st.anim = { eq: null, target: null, shown: null, drawn: null, at: 0, stepAt: 0, busyAt: -1e9, timer: null,
       drawing: false, later: (f, ms) => setTimeout(f, ms) };
   }
-  return DLZMOD_rtaAnim.s;
+  return st.anim;
 }
 
-// One step every DLZMOD_RTA_STEP ms while the picture moves: each point part of the way to the target,
-// 80 % per 100 ms of real time whatever the step (a late timer moves it further, not slower), so a new
-// message glides in instead of jumping. A frame redraws the whole widget (grid, curve, knobs) and goes
-// all the way to the panel (glesgui, XWayland, Weston, a page flip), and a touch's frame waits behind
-// it, so one is drawn only
-// when a point moved a pixel or more since the last one, and none while the screen program is behind
-// (DLZMOD_rtaBacklog): app.js does not wait for it, so frames it cannot keep up with pile up in memory
-// and the screen lags more and more. A redraw for something else (a knob, a dragged dot) or a touch
-// (DLZMOD_rtaHookTouch) within DLZMOD_RTA_BUSY ms, about one frame of the graphics chip, counts as this
-// step's frame: it shows the picture too, so a second one right behind it would only make the touch or
-// the knob wait. Standing still (no
-// point half a pixel off): a slower check. No message for 300 ms (silence, the switch off, another
-// channel measured) or a silent one: it sinks to the bottom and goes. now: ms (tests), else the clock.
+// One step every DLZMOD_RTA_STEP ms while the picture moves: each point 80 % of the way to the target
+// per 100 ms of real time (a late timer moves it further, not slower), so a new message glides in. A
+// frame redraws the whole widget and goes all the way to the panel, and a touch's frame waits behind
+// it: so a frame is drawn only when a point moved a pixel, none while the screen program is behind
+// (DLZMOD_rtaBacklog), and none within DLZMOD_RTA_BUSY ms (about one GPU frame) of a redraw for
+// something else or a touch, which shows the picture too. Standing still: a slower check. No message
+// for 300 ms, or a silent one: it sinks to the bottom and goes. now: ms (tests), else the clock.
 const DLZMOD_RTA_STEP = 33;   // the app's own tick, the one the meters move on
 const DLZMOD_RTA_BUSY = 66;
 const DLZMOD_RTA_SPAN = 60;   // the sound's fixed scale, in dB: 0 dBFS at the top, as analysers have
@@ -202,35 +204,52 @@ function DLZMOD_rtaTick(now) {
   a.timer = null;
   try {
     if (typeof now !== "number") now = DLZMOD_rtaNow();
-    const eq = a.eq, page = DLZMOD_rtaShown.page;
+    const eq = a.eq, page = DLZMOD_rtaState.page;
     if (!eq || !page || page.eq !== eq) return DLZMOD_rtaStop(true);
     const target = now - a.at < 300 ? a.target : null;
     if (!target && !a.shown) return DLZMOD_rtaStop(false);
-    const goal = target || a.shown.map(() => 0);
-    const from = a.shown || goal.map(() => 0);   // a new picture rises from the bottom
     const px = Math.max(1, (eq.h || 0) - 2);
-    const dt = a.stepAt ? Math.min(Math.max(now - a.stepAt, 1), 200) : DLZMOD_RTA_STEP;
-    a.stepAt = now;
-    const share = 1 - Math.pow(0.2, dt / 100);
-    const next = from.map((v, k) => (Math.abs(goal[k] - v) * px < 0.5 ? goal[k] : v + share * (goal[k] - v)));
-    const moved = next.some((v, k) => v !== from[k]) || !a.shown;
+    const next = DLZMOD_rtaStep(a, target, now, px);
+    const moved = !a.shown || next.some((v, k) => v !== a.shown[k]);
     const gone = !target && next.every((v) => v * px < 0.5);
-    a.shown = gone ? null : next;
-    if (gone) a.stepAt = 0;   // the next picture starts afresh, it does not catch up on the pause
-    if (moved || gone) eq.rtaData = a.shown;
-    const far = gone || !a.drawn || next.some((v, k) => Math.abs(v - (a.drawn[k] || 0)) * px >= 1);
-    if (far && (now - a.busyAt >= DLZMOD_RTA_BUSY || gone) && (gone || !DLZMOD_rtaBacklog())) {
-      a.drawn = a.shown;
-      a.drawing = true;
-      try {
-        eq.update();
-      } finally {
-        a.drawing = false;
-      }
-    }
+    DLZMOD_rtaSettle(a, eq, next, moved, gone);
+    DLZMOD_rtaFrame(a, eq, next, gone, now, px);
     if (!gone) a.timer = a.later(DLZMOD_rtaTick, moved ? DLZMOD_RTA_STEP : 200);
   } catch (e) {
     console.log("dlzmod: EQ spectrum: " + e);
+  }
+}
+
+// the points one step from the picture shown towards target (null: down), 80 % per 100 ms since the
+// last step; within half a pixel (px: the widget's height) they are there
+function DLZMOD_rtaStep(a, target, now, px) {
+  const goal = target || a.shown.map(() => 0);
+  const from = a.shown || goal.map(() => 0);   // a new picture rises from the bottom
+  const dt = a.stepAt ? Math.min(Math.max(now - a.stepAt, 1), 200) : DLZMOD_RTA_STEP;
+  a.stepAt = now;
+  const share = 1 - Math.pow(0.2, dt / 100);
+  return from.map((v, k) => (Math.abs(goal[k] - v) * px < 0.5 ? goal[k] : v + share * (goal[k] - v)));
+}
+
+// the step's points onto the widget, or none once all are down (gone)
+function DLZMOD_rtaSettle(a, eq, next, moved, gone) {
+  a.shown = gone ? null : next;
+  if (gone) a.stepAt = 0;   // the next picture starts afresh, it does not catch up on the pause
+  if (moved || gone) eq.rtaData = a.shown;
+}
+
+// the step's frame (DLZMOD_rtaTick): only when a point moved a pixel since the last one, not right
+// after a frame for something else, not while the screen program is behind; always for the last one
+function DLZMOD_rtaFrame(a, eq, next, gone, now, px) {
+  const far = gone || !a.drawn || next.some((v, k) => Math.abs(v - (a.drawn[k] || 0)) * px >= 1);
+  if (far && (now - a.busyAt >= DLZMOD_RTA_BUSY || gone) && (gone || !DLZMOD_rtaBacklog())) {
+    a.drawn = a.shown;
+    a.drawing = true;
+    try {
+      eq.update();
+    } finally {
+      a.drawing = false;
+    }
   }
 }
 
@@ -260,10 +279,10 @@ function DLZMOD_rtaBacklog() {
 }
 
 // The band levels averaged like a meter (in dB): up in about 0.1 s, so the picture answers the sound
-// quickly, down in about 0.3 s, so it stays calm and a steady EQ change stands out from the music. Starts afresh for another
-// channel or after a pause of more than a second (ms: now).
+// quickly, down in about 0.3 s, so it stays calm and a steady EQ change stands out from the music.
+// Starts afresh for another channel or after a pause of more than a second (ms: now).
 function DLZMOD_rtaSmooth(levels, code, now) {
-  const st = DLZMOD_rtaSmooth;
+  const st = DLZMOD_rtaState.smooth;
   const dt = (now - (st.at || 0)) / 1000;
   if (st.code !== code || !st.levels || st.levels.length !== levels.length || !(dt >= 0) || dt > 1) {
     st.levels = levels.slice();
@@ -302,41 +321,26 @@ function DLZMOD_rtaPoints(levels, n = 64, top = 0, span = 60, quiet = true) {
   return pts;
 }
 
-// The EQ on the picture, as a part of its height per point of n. The sound has a fixed scale of its own
-// (DLZMOD_RTA_SPAN), the EQ curve its ±gainRange, so a cut in the sound alone would look half as deep
-// as the curve's, and the bands' filters are too wide for a narrow one (-15 dB at 4 kHz Q 4 reads -3 dB,
-// with 60 bands too; #217). But the EQ does exactly what its curve says: so what the bands saw of the
-// curve comes off on the sound's scale, and the curve goes on, on its own: a cut dips as deep and as
-// narrow as the curve. A band sees the curve as a power average through its two filters
-// (dlzmod-graph.js: high-pass and low-pass a quarter octave from its centre, Q 0.707). From the curve
-// Mackie's widget draws (graphPoints: [x, y] pixels, 0 dB in the middle). The widget makes that list
-// anew for each redraw, so its contents say whether it changed: worked out again only then. null:
-// nothing to add (no curve, the EQ bypassed).
+// The EQ on the picture, as a part of its height per point of n. The sound's fixed scale is not the
+// curve's ±gainRange, and the bands' filters are too wide for a narrow cut (-15 dB at 4 kHz Q 4 reads
+// -3 dB). The EQ does exactly what its curve says: what the bands saw of the curve (a power average
+// through each band's two filters, dlzmod-graph.js) comes off on the sound's scale, and the curve goes
+// on at full depth. From Mackie's graphPoints ([x, y] px, 0 dB in the middle), made anew each redraw:
+// worked out again only when they changed. null: nothing to add (no curve, the EQ bypassed).
 function DLZMOD_rtaEqShape(eq, n) {
   const ps = eq.graphPoints;
   if (eq.bypass || !ps || ps.length < 2 || !(eq.gainRange > 0) || typeof eq.freqToX !== "function") return null;
-  const c = DLZMOD_rtaEqShape;
+  const c = DLZMOD_rtaState.shape;
   const same = c.n === n && c.h === eq.h && c.gainRange === eq.gainRange && c.ps && c.ps.length === ps.length
     && ps.every((p, i) => p[0] === c.ps[i][0] && p[1] === c.ps[i][1]);
   if (same) return c.shape;
-  const m = 2 * (n - 1) + 1, octaves = Math.log2(1000), mid = Math.round(0.5 * eq.h), db = new Array(m);
-  let j = 0;
-  for (let i = 0; i < m; i++) {
-    const x = eq.freqToX(20 * Math.pow(1000, i / (m - 1)));
-    while (j + 2 < ps.length && ps[j + 1][0] < x) j++;
-    const [x0, y0] = ps[j], [x1, y1] = ps[j + 1];
-    const y = x1 > x0 ? y0 + (y1 - y0) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0))) : y0;
-    db[i] = (mid - y) / (0.5 * eq.h / eq.gainRange);
-  }
+  const m = 2 * (n - 1) + 1, octaves = Math.log2(1000);
+  const db = DLZMOD_rtaCurveDb(eq, ps, m);
   const reach = Math.ceil((m - 1) / octaves * 3);   // three octaves to each side
   const power = db.map((v) => Math.pow(10, v / 10));
   if (c.m !== m) {
     c.m = m;
-    c.weights = [];
-    for (let i = -reach; i <= reach; i++) {
-      const d = i * octaves / (m - 1);
-      c.weights.push(1 / ((1 + Math.pow(2, 4 * (d - 0.25))) * (1 + Math.pow(2, -4 * (d + 0.25)))));
-    }
+    c.weights = DLZMOD_rtaWeights(m, octaves, reach);
   }
   c.shape = new Array(n);
   for (let k = 0; k < n; k++) {
@@ -356,15 +360,40 @@ function DLZMOD_rtaEqShape(eq, n) {
   return c.shape;
 }
 
+// the EQ curve in dB at m points evenly spread over 20 Hz - 20 kHz, from the widget's graphPoints
+function DLZMOD_rtaCurveDb(eq, ps, m) {
+  const mid = Math.round(0.5 * eq.h), db = new Array(m);
+  let j = 0;
+  for (let i = 0; i < m; i++) {
+    const x = eq.freqToX(20 * Math.pow(1000, i / (m - 1)));
+    while (j + 2 < ps.length && ps[j + 1][0] < x) j++;
+    const [x0, y0] = ps[j], [x1, y1] = ps[j + 1];
+    const y = x1 > x0 ? y0 + (y1 - y0) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0))) : y0;
+    db[i] = (mid - y) / (0.5 * eq.h / eq.gainRange);
+  }
+  return db;
+}
+
+// how much each of the m points up to reach on either side counts in a band's view of the curve
+// (octaves: the span of the m points): its high-pass and low-pass a quarter octave from its centre
+function DLZMOD_rtaWeights(m, octaves, reach) {
+  const weights = [];
+  for (let i = -reach; i <= reach; i++) {
+    const d = i * octaves / (m - 1);
+    weights.push(1 / ((1 + Math.pow(2, 4 * (d - 0.25))) * (1 + Math.pow(2, -4 * (d + 0.25)))));
+  }
+  return weights;
+}
+
 // EQ.paintRTA on the open page (DLZMOD_rtaShown): the points as a thick line on a path of its own, at
 // the points' exact height so that slow movement does not jump a pixel at a time. No filled area: the
-// graphics chip took 30 ms a frame for it (#217), the line costs next to nothing. x from the widget's
+// graphics chip took 30 ms a frame for it, the line costs next to nothing. x from the widget's
 // own frequency scale (freqToX).
 function DLZMOD_rtaPaint(eq, t) {
   const d = eq.rtaData;
   if (!d || !d.length) return;
   const bottom = eq.h - 2;
-  const off = Data.get(DLZMOD_rtaShown.prefix + "procBypass");   // a channel that skips its EQ
+  const off = Data.get(DLZMOD_rtaState.prefix + "procBypass");   // a channel that skips its EQ
   const shape = off ? null : DLZMOD_rtaEqShape(eq, d.length);
   // the EQ shapes the sound: where there is hardly any (the bottom tenth, under -54 dBFS), it fades out
   const pts = d.map((v, k) => [eq.freqToX(20 * Math.pow(1000, k / (d.length - 1))),

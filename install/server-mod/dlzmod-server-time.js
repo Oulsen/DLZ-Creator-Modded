@@ -1,10 +1,14 @@
-// Time zone (#9), the Mod page's Time tab: FAT keeps local times and the kernel converts file times
-// with its own offset (0 until the clock script gives it the zone), so recordings showed 1-2 h early
-// on a computer. The zone is stored the system's way (/etc/localtime, a link into the mixer's
-// tzdata, and /etc/timezone), then `hwclock --systz --utc` gives the kernel its offset now
-// (sd-system/dlzmod-clock: also at every start and when summer time starts or ends). From the
-// mixer's own screen and from paired devices (a browser offers its own zone); anyone may ask for the
-// status (the answer goes to the one who asked). Stock: Etc/UTC.
+// The Time tab's server side: the time zone and the clock (DLZMOD_TIME).
+
+// how the clock was set this start (DLZMOD_clock, read on first use) and whether a change is running
+var DLZMOD_timeRun = { clock: null, busy: false };
+
+// Time zone: FAT keeps local times and the kernel converts file times with its own offset (0 until
+// the clock script gives it the zone), so recordings would show 1-2 h early on a computer. The zone
+// is stored the system's way (/etc/localtime, a link into the mixer's tzdata, and /etc/timezone),
+// then `hwclock --systz --utc` gives the kernel its offset now (sd-system/dlzmod-clock: also at every
+// start and when summer time starts or ends). Set from the screen and paired devices; anyone may ask
+// for the status. Stock: Etc/UTC.
 function DLZMOD_tzPaths(o = {}) {
   return { zoneinfo: o.zoneinfo || "/usr/share/zoneinfo", localtime: o.localtime || "/etc/localtime",
     timezone: o.timezone || "/etc/timezone" };
@@ -14,11 +18,11 @@ function DLZMOD_tzPaths(o = {}) {
 // a tzdata file (starts with TZif); not zoneinfo's other trees (right/: clocks with leap seconds,
 // 27 s off; posix/: copies) or its special files
 function DLZMOD_tzValid(zone, p = DLZMOD_tzPaths()) {
+  const fs = require("fs");
   if (typeof zone !== "string" || zone.length > 64 || !/^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(zone)) {
     return false;
   }
   if (/^(right|posix)\//.test(zone) || ["Factory", "localtime", "posixrules"].includes(zone)) return false;
-  const fs = require("fs");
   try {
     const fd = fs.openSync(p.zoneinfo + "/" + zone, "r");
     try {
@@ -39,11 +43,15 @@ function DLZMOD_tzCurrent(p = DLZMOD_tzPaths()) {
     const t = fs.readlinkSync(p.localtime);
     const i = t.indexOf("zoneinfo/");
     if (i >= 0 && DLZMOD_tzValid(t.slice(i + 9), p)) return t.slice(i + 9);
-  } catch (e) {}
+  } catch (e) {
+    // not a link (stock's own file, or none): /etc/timezone says
+  }
   try {
     const z = fs.readFileSync(p.timezone, "utf8").trim();
     if (DLZMOD_tzValid(z, p)) return z;
-  } catch (e) {}
+  } catch (e) {
+    // no /etc/timezone either: UTC, as stock
+  }
   return "Etc/UTC";
 }
 
@@ -67,32 +75,33 @@ function DLZMOD_tzLink(target, file) {
   const tmp = file + ".dlzmod-new";
   try {
     fs.unlinkSync(tmp);
-  } catch (e) {}
+  } catch (e) {
+    // no temp link left from an earlier try: the usual case
+  }
   fs.symlinkSync(target, tmp);
   fs.renameSync(tmp, file);
 }
 
 async function DLZMOD_tzSet(zone, run, result, p = DLZMOD_tzPaths(), link = DLZMOD_tzLink) {
+  const path = require("path");
   if (!DLZMOD_tzValid(zone, p)) return result(false, "Unknown time zone");
   // /etc/timezone first: a failure there changes nothing; the link (what the system uses and the
   // panel shows) last, flushed with its folder
   DLZMOD_writeDurable(p.timezone, zone + "\n", 0o644);
   link(p.zoneinfo + "/" + zone, p.localtime);
-  DLZMOD_syncDir(require("path").dirname(p.localtime));
+  DLZMOD_syncDir(path.dirname(p.localtime));
   const r = await run("/sbin/hwclock", ["--systz", "--utc"]);
   if (!r.ok) console.error("dlzmod: hwclock --systz:", r.err.trim());
   // (failing: the clock script's minute loop gives the kernel a changed offset; an unchanged one it has)
   result(true, "Time zone: " + zone.replace(/_/g, " ") + (r.ok ? "" : "\nRecording times follow it within a minute."));
 }
 
-// Clock (#13), the Time tab too. Without internet the mixer only has the time saved before the last
-// power-off, moved past DLZDATA's newest file (sd-system/dlzmod-clock, #1): the owner sets it by hand,
-// or a paired browser gives its time when it connects. With internet chrony sets it some 20-40 s
-// into the start and nothing else may (a time set by hand would only be slewed back). The browser's
-// time only moves the clock forward and not after a time set by hand this start; by hand it may go
-// back, so a clock set too far ahead (which the forward-only fake-hwclock keeps) can be corrected.
-// Either way the time is saved at once (dlzmod-clock save), so it survives a power-off. Only years in
-// DLZMOD_clockYears: a phone with a wild clock must not throw the mixer into a year it stays in.
+// Clock: without internet the mixer only has the time saved before the last power-off, moved past
+// DLZDATA's newest file (sd-system/dlzmod-clock), so the owner sets it by hand or a paired browser
+// gives its time. With internet only chrony sets it (a time set by hand would be slewed back). A
+// browser only moves it forward, never after a time set by hand this start; by hand it may go back,
+// as the forward-only fake-hwclock keeps a clock set too far ahead. Saved at once (dlzmod-clock save).
+// Only years in DLZMOD_clockYears: a phone with a wild clock must not throw the mixer into a year it stays in.
 function DLZMOD_clockYears() {
   return [2025, 2099];
 }
@@ -141,22 +150,25 @@ function DLZMOD_clockYearOk(ms) {
 }
 
 // how the clock was set this start: "internet" (chrony in sync: stays so), "hand", "device" (a
-// paired browser's time) or "" (the saved time). chronyc is asked at most every 10 s (uptime, which a
-// clock change does not move); its CSV's last field is the leap status, "Not synchronised" before
-// the first sync. hand and device are kept in DLZMOD_clockFile (#208): /run is a tmpfs, so they
-// outlast a restart of the mixer software, not a power-off ("this start"); internet is asked again
+// paired browser's time) or "" (the saved time). chronyc is asked at most every 10 s (by uptime,
+// which a clock change does not move); its CSV's last field is the leap status, "Not synchronised"
+// before the first sync. hand and device are kept in DLZMOD_clockFile on /run (a tmpfs), so they
+// outlast a restart of the mixer software but not a power-off; internet is asked again
 function DLZMOD_clockFile() {
   return "/run/dlzmod-clock-how";
 }
 
 function DLZMOD_clock() {
-  if (DLZMOD_time.clock) return DLZMOD_time.clock;
+  if (DLZMOD_timeRun.clock) return DLZMOD_timeRun.clock;
+  const fs = require("fs");
   let how = "";
   try {
-    how = require("fs").readFileSync(DLZMOD_clockFile(), "utf8").trim();
-  } catch (e) {}
+    how = fs.readFileSync(DLZMOD_clockFile(), "utf8").trim();
+  } catch (e) {
+    // no file: not set by hand or a browser since the power-on
+  }
   if (!["hand", "device"].includes(how)) how = "";
-  return (DLZMOD_time.clock = { how: how, asked: -Infinity });
+  return (DLZMOD_timeRun.clock = { how: how, asked: -Infinity });
 }
 
 // (temp file, rename: a crash in between leaves the last one whole; RAM, so no fsync)
@@ -207,6 +219,48 @@ async function DLZMOD_clockSet(ms, how, run, result, zone) {
   if (result) result(true, "Clock set: " + l.date + "  " + hm + (s.ok ? "" : "\nIt is saved within a minute."));
 }
 
+// a paired browser's time when it connects (no answer): forward only, at least 5 s, never over the
+// internet's time or one set by hand this start. Busy before chronyc is asked: a time set by hand
+// meanwhile must not be overwritten
+async function DLZMOD_timeSync(a, run, p, now) {
+  const t = Number(a.now);
+  if (!DLZMOD_clockYearOk(t) || !(t > now() + 5000)) return;
+  DLZMOD_timeRun.busy = true;
+  try {
+    if (["internet", "hand"].includes(await DLZMOD_clockSource(run))) return;
+    await DLZMOD_clockSet(t, "device", run, null, DLZMOD_tzCurrent(p));
+  } finally {
+    DLZMOD_timeRun.busy = false;
+  }
+}
+
+// the clock set by hand: the browser's own time (a.now), or a date and time in the mixer's zone from
+// the picker, whose years are the zone's (1 Jan 2025 00:30 in Amsterdam is still 2024 in UTC)
+async function DLZMOD_timeByHand(a, run, result, p) {
+  if (await DLZMOD_clockSource(run) === "internet") {
+    return result(false, "The clock is set from the internet:\nit is right and cannot be changed.");
+  }
+  const zone = DLZMOD_tzCurrent(p);
+  const t = a.now !== undefined ? Number(a.now) : DLZMOD_tzEpoch(zone, a.time);
+  if (a.now !== undefined ? !DLZMOD_clockYearOk(t) : isNaN(t)) {
+    const [y0, y1] = DLZMOD_clockYears();
+    return result(false, "Not a date the mixer takes (" + y0 + " to " + y1 + ")");
+  }
+  await DLZMOD_clockSet(t, "hand", run, result, zone);
+}
+
+// a change from the screen or a paired device: the zone (set) or the clock by hand (clock)
+async function DLZMOD_timeChange(a, run, result, p, link) {
+  if (a.op === "set") await DLZMOD_tzSet(String(a.zone || ""), run, result, p, link);
+  else await DLZMOD_timeByHand(a, run, result, p);
+}
+
+// who sent a command: the mixer's own screen (local) or a paired device
+function DLZMOD_timeFrom(send) {
+  const local = !!(send && send.dlzmodLocal === true);
+  return { local: local, paired: !local && !!(send && send.dlzmodPaired === true) };
+}
+
 // the command from the Time tab: status (everyone), set (the zone) and clock (by hand) from the
 // screen and paired devices, sync (a paired browser's time when it connects, no answer)
 async function DLZMOD_time(args, send, opts = {}) {
@@ -216,54 +270,30 @@ async function DLZMOD_time(args, send, opts = {}) {
   const reply = (cmd, data) => {
     try {
       send({ cmd: cmd, id: 0, data: data });
-    } catch (e) {}
+    } catch (e) {
+      // the sender's connection already closed: nobody left to answer
+    }
   };
   const result = (ok, text) => reply("DLZMOD_TIME_RESULT", { ok: ok, text: text });
   const a = args || {};
-  const local = !!(send && send.dlzmodLocal === true);
-  const paired = !local && !!(send && send.dlzmodPaired === true);
+  const { local, paired } = DLZMOD_timeFrom(send);
   try {
     if (a.op === "status") return reply("DLZMOD_TIME_STATE", await DLZMOD_clockState(p, run, now()));
     if (!["set", "clock", "sync"].includes(a.op)) return result(false, "Unknown time action");
     if (a.op === "sync") {
       // (the mixer's own screen has the mixer's own clock)
-      if (!paired || DLZMOD_time.busy) return;
-      const t = Number(a.now);
-      if (!DLZMOD_clockYearOk(t) || !(t > now() + 5000)) return;
-      // busy before chronyc is asked: a time set by hand meanwhile must not be overwritten
-      DLZMOD_time.busy = true;
-      try {
-        if (["internet", "hand"].includes(await DLZMOD_clockSource(run))) return;
-        await DLZMOD_clockSet(t, "device", run, null, DLZMOD_tzCurrent(p));
-      } finally {
-        DLZMOD_time.busy = false;
-      }
+      if (paired && !DLZMOD_timeRun.busy) await DLZMOD_timeSync(a, run, p, now);
       return;
     }
     if (!local && !paired) {
       return result(false, "The time can only be changed on the\nmixer's own screen or a paired device.");
     }
-    if (DLZMOD_time.busy) return result(false, "Still busy with the last change, try again in a moment");
-    DLZMOD_time.busy = true;
+    if (DLZMOD_timeRun.busy) return result(false, "Still busy with the last change, try again in a moment");
+    DLZMOD_timeRun.busy = true;
     try {
-      if (a.op === "set") {
-        await DLZMOD_tzSet(String(a.zone || ""), run, result, p, opts.link);
-      } else if (await DLZMOD_clockSource(run) === "internet") {
-        result(false, "The clock is set from the internet:\nit is right and cannot be changed.");
-      } else {
-        const zone = DLZMOD_tzCurrent(p);
-        // the browser's own time, or a date and time in the mixer's zone (the picker)
-        // (the picker's years are the zone's: 1 Jan 2025 00:30 in Amsterdam is still 2024 in UTC)
-        const t = a.now !== undefined ? Number(a.now) : DLZMOD_tzEpoch(zone, a.time);
-        if (a.now !== undefined ? !DLZMOD_clockYearOk(t) : isNaN(t)) {
-          const [y0, y1] = DLZMOD_clockYears();
-          result(false, "Not a date the mixer takes (" + y0 + " to " + y1 + ")");
-        } else {
-          await DLZMOD_clockSet(t, "hand", run, result, zone);
-        }
-      }
+      await DLZMOD_timeChange(a, run, result, p, opts.link);
     } finally {
-      DLZMOD_time.busy = false;
+      DLZMOD_timeRun.busy = false;
     }
     reply("DLZMOD_TIME_STATE", await DLZMOD_clockState(p, run, now()));
   } catch (e) {
@@ -271,4 +301,3 @@ async function DLZMOD_time(args, send, opts = {}) {
     result(false, "That did not work (" + a.op + ")");
   }
 }
-

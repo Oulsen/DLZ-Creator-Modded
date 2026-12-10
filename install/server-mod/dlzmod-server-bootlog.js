@@ -1,18 +1,21 @@
-// #136: the last starts' syslog (dlzmod-bootlog puts it in /run once the report of this start is in
-// the log, ~2.5 min after power-on) copied to the SD card's dlzmod-logs/, written like the update
-// upload: through the queue of remounts (no second mount of DLZDATA), not while the mixer records or
-// an upload runs, temp file and fsync before the renames, read-only again after it (DLZMOD_roLater).
-// dlzmod-bootlog used to mount DLZDATA itself ~10 s into the start, where starts hang (#81): a start
-// that froze then left a broken FAT chain. Looked for every `every` ms; each new file once, at most 3
-// tries (a card the kernel set read-only for its errors refuses every one). Never in the first 90 s
-// after power-on (the report waits that long anyway): the start that installs this as an update still
-// runs the old early dlzmod-bootlog job (the updater does not reload systemd), which now only writes
-// to /run. root: () => the SD card's mount point ("-" when empty), server.js's ce("sd")
+// The last starts' boot log copied to the SD card.
+
+// the copy's look every few seconds (timer, tick), whether one runs, the file last seen (its mtime)
+// and how often it was tried
+var DLZMOD_bootlogState = { timer: null, tick: null, running: false, file: undefined, tries: 0 };
+
+// The last starts' syslog (dlzmod-bootlog puts it in /run ~2.5 min after power-on) copied to the SD
+// card's dlzmod-logs/ through the queue of remounts: a second mount of DLZDATA early in a start, where
+// starts can hang, left a broken FAT chain. Not while the mixer records or an upload runs.
+// Each new file once, at most 3 tries (a card the kernel set read-only for its errors refuses every
+// one). Never in the first 90 s after power-on: the start that installs this as an update still runs
+// the old early dlzmod-bootlog job (the updater does not reload systemd). root: () => the SD card's
+// mount point ("-" when empty)
 function DLZMOD_bootlogCopy(root, src = "/run/dlzmod-bootlog/syslog-last-boots.txt", mounts = "/proc/mounts", every = 15000,
   uptime = "/proc/uptime") {
-  const s = DLZMOD_bootlogCopy;
-  // started with the server like this copy (no hook of its own in server.js): Diagnostic Logging's
-  // 7 days (#302)
+  const fs = require("fs");
+  const s = DLZMOD_bootlogState;
+  // Diagnostic Logging's 7-day limit starts with the server too and has no hook of its own
   if (src === "/run/dlzmod-bootlog/syslog-last-boots.txt") DLZMOD_diagWatch();
   clearInterval(s.timer);
   s.timer = setInterval(() => s.tick(), every);
@@ -20,7 +23,6 @@ function DLZMOD_bootlogCopy(root, src = "/run/dlzmod-bootlog/syslog-last-boots.t
     if (s.running) return;
     s.running = true;
     try {
-      const fs = require("fs");
       let mtime;
       try {
         if (!(parseFloat(fs.readFileSync(uptime, "utf8")) >= 90)) return;
@@ -34,7 +36,7 @@ function DLZMOD_bootlogCopy(root, src = "/run/dlzmod-bootlog/syslog-last-boots.t
       }
       if (s.tries >= 3) return;
       const r = root();
-      if (!r || r === "-" || DLZMOD_recNoRead() || DLZMOD_updateUpload.running) return;
+      if (!r || r === "-" || DLZMOD_recNoRead() || DLZMOD_updateWrite.running) return;
       s.tries++;
       try {
         await DLZMOD_bootlogWrite(src, r + "/dlzmod-logs", r, mounts);

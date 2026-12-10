@@ -3,9 +3,9 @@
 // Usage (the dump's node): node upload-rig.js <install/server-mod> <medium mount point> <state folder> <port>
 const http = require("http");
 const vm = require("vm");
-const { modText } = require("./mod-parts.js");
+const { modText, rigRequire } = require("./mod-parts.js");
 const [src, root, state, port] = process.argv.slice(2);
-const ctx = vm.createContext({ require, process, Buffer, setTimeout, clearTimeout, setInterval, clearInterval, console });
+const ctx = vm.createContext({ require: rigRequire(), process, Buffer, setTimeout, clearTimeout, setInterval, clearInterval, console });
 vm.runInContext(modText(src), ctx);
 ctx.getDataKey = () => undefined;
 const upload = ctx.DLZMOD_updateUpload(() => root, state);

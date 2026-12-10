@@ -1,17 +1,20 @@
-// #57: the installer's backup of the internal memory on the card (notes/installer.md, "eMMC backup"):
-// DLZDATA/dlzmod-backup holds the image, its README and, only while an install runs or after one
-// that was cut, the image's .part. These exact names are all that is ever looked at or removed: no
-// name comes from a client, nothing outside that one folder, nothing recursive. The image is the internal
-// memory as it was at the install (never changed since), made again only by installing again.
+// The installer's backup of the internal memory on the card: its state, Delete Backup.
+
+// DLZDATA/dlzmod-backup holds the image, its README and, during or after a cut install, the image's
+// .part (notes/installer.md, "eMMC backup"). These exact names are all that is ever looked at or
+// removed: no name comes from a client, nothing outside that one folder, nothing recursive.
 const DLZMOD_BACKUP_DIR = "dlzmod-backup";
 const DLZMOD_BACKUP_IMAGE = "emmc-user.img.zst";
 const DLZMOD_BACKUP_FILES = [DLZMOD_BACKUP_IMAGE, DLZMOD_BACKUP_IMAGE + ".part", "README.txt"];
+// a Delete Backup under way: one at a time
+var DLZMOD_backupDeleteState = { running: false };
 
 // what the Mod page shows: {card, busy, present, size, partial, local}. card: DLZDATA is seen; busy: the
 // mixer records, so the card is left alone; present/size: the finished image (a stat, the file is
 // never read); partial: size of a leftover .part, 0 when none. Links and folders under these names
 // do not count as the backup
 async function DLZMOD_backupState(root, local) {
+  const fsp = require("fs").promises;
   const s = { card: false, busy: false, present: false, size: 0, partial: 0, local: !!local };
   const r = root();
   if (!r || r === "-") return s;
@@ -20,7 +23,6 @@ async function DLZMOD_backupState(root, local) {
     s.busy = true;
     return s;
   }
-  const fsp = require("fs").promises;
   const stat = async (name) => {
     try {
       const st = await fsp.lstat(r + "/" + DLZMOD_BACKUP_DIR + "/" + name);
@@ -54,14 +56,18 @@ async function DLZMOD_backupDelete(args, send, root, mounts = "/proc/mounts") {
   const reply = (cmd, data) => {
     try {
       send({ cmd: cmd, id: 0, data: data });
-    } catch (e) {}
+    } catch (e) {
+      // best effort: the sender's connection may be gone, and there is no one else to tell
+    }
   };
   const result = (ok, text) => reply("DLZMOD_BACKUP_RESULT", { ok: ok, text: text });
   const local = !!(send && send.dlzmodLocal === true);
   if (!local) return result(false, "The backup can only be deleted\non the mixer's own screen.");
-  const s = DLZMOD_backupDelete;
+  const s = DLZMOD_backupDeleteState;
   if (s.running) return result(false, "The backup is being deleted.\nTry again in a moment.");
-  if (DLZMOD_updateUpload.running) return result(false, "An update is being sent to the mixer.\nTry again when it has finished.");
+  if (DLZMOD_updateWrite.running) {
+    return result(false, "An update is being sent to the mixer.\nTry again when it has finished.");
+  }
   if (DLZMOD_recNoRead()) return result(false, "The mixer is busy with a recording.\nDelete the backup when it has finished.");
   const r = root();
   if (!r || r === "-") return result(false, "The mixer does not see the DLZDATA\npartition of its SD card.");

@@ -1,3 +1,6 @@
+// The Mod page's panels (Screen, Meters, Colors, the Mod tab's Updates and Backup and Logs) and the
+// row, switch and window helpers they share.
+
 // height of the Mod page's panels (see DLZMOD_settingsPage)
 function DLZMOD_panelH() {
   return 388;
@@ -57,7 +60,7 @@ function DLZMOD_screenPanel(parent, x, y, w) {
   });
 }
 
-// Colors (#21): the theme, the accent colour and the background, chosen with big swatches. A tap
+// Colors: the theme, the accent colour and the background, chosen with big swatches. A tap
 // saves it, and the whole screen is in the new colours at once (DLZMOD_themeChanged): the screen is
 // the preview. Only on the mixer's own screen: a browser sees what is set and follows a change (the
 // server refuses these keys from other devices)
@@ -74,13 +77,13 @@ function DLZMOD_coloursPanel(parent, x, y, w) {
         if (local && DLZMOD_lookSel()[k] !== v) Data.set(keys[k], v);
       };
       this.themeBtns = DLZMOD_themes().map((th, i) => new Button(this, {
-        anchors: [left + i * 214, 40], size: [206, swH], text: th.name, round: 6, triggerOnUp: !0, border: 3,
+        anchors: [left + i * 214, 40], size: [206, swH], text: th.name, round: 6, triggerOnUp: true, border: 3,
         textStyle: { font: Font.font(600, "15pt"), offsetX: 0, offsetY: 1, align: "center", valign: "middle" },
         onPress: pick("theme", th.id),
       }));
       // the chosen one: a thick white edge and a tick, dark or light against the swatch
       const swatch = (k, i, row) => new Button(this, {
-        anchors: [left + i * (sw + gap), row], size: [sw, swH], round: 6, triggerOnUp: !0, border: 2,
+        anchors: [left + i * (sw + gap), row], size: [sw, swH], round: 6, triggerOnUp: true, border: 2,
         onPress: pick(k, i),
         paintOverlay: function (t) {
           if (!this.chosen) return;
@@ -146,7 +149,7 @@ function DLZMOD_light(c) {
   return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 150;
 }
 
-// #333 the pad colour swatches (the colour popup, PopupSampleEdit): the check on a light one the mod
+// the pad colour swatches (the colour popup, PopupSampleEdit): the check on a light one the mod
 // added (white, index 10 and up; patch.py PAD_COLORS) dark, Mackie's own ten as they are
 function DLZMOD_padSwatches(list) {
   try {
@@ -171,7 +174,7 @@ function DLZMOD_metersPanel(parent, x, y, w) {
       const inner = w - 56, item3 = inner / 3 | 0, item2 = (inner - 40) / 4 | 0;
       this.meterMode = DLZMOD_switchBox(this, 28, 124, 52, "dlzmod.meterMode", ["Mackie", "Both", "Before fader"], item3, "15pt");
       // the "before the fader" bar's look, only with Both (the other modes have no second bar)
-      // "Green" is the meters' colour: with an own colour (#21) its name
+      // "Green" is the meters' colour: with an own colour its name
       const preNames = () => {
         const own = DLZMOD_faderColors()[DLZMOD_lookSel().fader];
         return [own ? own[0] : "Green", "Grey"];
@@ -203,8 +206,8 @@ function DLZMOD_metersPanel(parent, x, y, w) {
   });
 }
 
-// Mod: what is installed and how to update it; Install for an update waiting on the card (#65), on
-// the mixer's own screen only; Upload Update... in its place in a browser (#114)
+// Mod: what is installed and how to update it; Install for an update waiting on the card, on the
+// mixer's own screen only; Upload Update... in its place in a browser
 function DLZMOD_aboutPanel(parent, x, y, w) {
   // two cards like the Network page: Updates (left), the installer's backup and the logs (right).
   // The buttons stay on this container (page.about.check, .install ...), whichever card shows them
@@ -212,144 +215,168 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
   return new Widget(parent, {
     anchors: [x, y],
     size: [w, DLZMOD_panelH()],
-    opaque: !1,
+    opaque: false,
     paint: function () {},
     _constructor: function () {
-      const about = this;
-      this.left = new Widget(this, {
-        anchors: [0, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
-        paint: function (t) {
-          DLZMOD_paintPanel(this, t, "Updates", Color.white, Font.font(500, "20pt"));
-          const max = this.w - 48;
-          DLZMOD_paintRow(t, 24, 96, "Version", DLZMOD_installed(), max - (about.notes.visible ? 162 : 0));
-          t.drawText("Automatic Update Check", 24, about.auto.geomCenterY(),
-            { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
-          const [text, color] = DLZMOD_updateRow();
-          t.drawText(text, 24, 198, { color: color || "#888888", font: Font.font(500, "12pt"), align: "left",
-            valign: "middle", max: max });
-          if (about.usb.visible) {
-            t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, this.h - 24,
-              { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
-          }
-        },
-      });
-      this.right = new Widget(this, {
-        anchors: [w - cw, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
-        paint: function (t) {
-          DLZMOD_paintPanel(this, t, "Backup and Logs", Color.white, Font.font(500, "20pt"));
-          const max = this.w - 48;
-          // #57: the installer's backup on the card
-          const [bkText, bkColor] = DLZMOD_backupRow();
-          DLZMOD_paintRow(t, 24, 96, "Backup of the internal memory", bkText, max, bkColor);
-          if (DLZMOD_backupState().present) {
-            t.drawText("Copy it to a computer and keep it private", 24, 136,
-              { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
-          }
-          DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
-            DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
-            max);
-          t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
-            { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
-        },
-      });
-      const L = this.left, R = this.right, full = cw - 48;
-      // #55: Check for Updates... (Download Update... once a new version is found); below it Install
-      // Update... (the mixer's own screen) or Upload Update... (a browser), the check by itself
-      this.check = new E1Button(L, {
-        anchors: [24, 222], size: [full, 56], text: "Check for Updates...",
-        onPress: () => DLZMOD_releasePress(),
-        getState: function () {
-          this.enabled = !DLZMOD_relOffline();
-        },
-      });
-      this.install = new E1Button(L, {
-        anchors: [24, 290], size: [full, 56], text: "Install Update...",
-        onPress: () => DLZMOD_askUpdate(DLZMOD_updatePending()),
-      });
-      // #220: From USB Stick... (the mixer's own screen; not while an update waits for Install)
-      this.usb = new E1Button(L, {
-        anchors: [24, 290], size: [full, 56], text: "From USB Stick...",
-        visible: !DLZMOD_external(), onPress: () => DLZMOD_usbPress(),
-        getState: function () {
-          this.enabled = DLZMOD_usbReady();
-        },
-      });
-      // a stick in or out: the button and the line under it
-      Data.regWidget("usb", () => this.update());
-      this.upload = new E1Button(L, {
-        anchors: [24, 290], size: [full, 56], text: "Upload Update...",
-        visible: DLZMOD_external(), onPress: () => DLZMOD_uploadPick(),
-      });
-      this.auto = DLZMOD_switch(L, cw, 128, "dlzmod.updateAuto", () => this.update());
-      // #224: the installed version's notes again, as after its update (none stamped in: no button)
-      this.notes = new E1Button(L, {
-        anchors: [cw - 24 - 150, 73], size: [150, 46], text: "What's New",
-        visible: !!DLZMOD_versionNotes(),
-        onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
-      });
-      // #56: back to the version before the last update (the mixer's own screen), next to the button
-      // under Check for Updates
-      this.back = new E1Button(L, {
-        anchors: [24, 290], size: [full, 56], text: "Go Back...",
-        onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
-      });
-      // #57: Delete Backup..., only on the mixer's own screen and while there is a backup to delete
-      this.bk = new E1Button(R, {
-        anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
-        onPress: () => DLZMOD_askBackupDelete(),
-        getState: function () {
-          this.enabled = !DLZMOD_backupState().busy;
-        },
-      });
-      // #302: Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
-      // only), its state on the button; in a browser the logs to download instead
-      this.diag = new E1Button(R, {
-        anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
-        visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
-      });
-      this.logs = new E1Button(R, {
-        anchors: [24, 280], size: [full, 56], text: "Download Logs...",
-        visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
-      });
+      this.left = DLZMOD_aboutUpdatesCard(this, cw);
+      this.right = DLZMOD_aboutLogsCard(this, w, cw);
+      DLZMOD_aboutUpdateButtons(this, cw);
+      DLZMOD_aboutLogButtons(this, cw);
       this.syncInstall();
     },
     syncInstall: function () {
       const bk = DLZMOD_backupState();
       this.bk.setVisible(!!bk.local && !!bk.card && (!!bk.present || !!bk.partial));
       const p = DLZMOD_updatePending();
-      this.install.setVisible(!!p && !p.approved && !!(DLZMOD_setUpdateStatus.s || {}).local);
-      const back = DLZMOD_updateRevertable();
-      this.back.setVisible(!!back && !!(DLZMOD_setUpdateStatus.s || {}).local && !(p && p.approved));
-      const backText = back && back.asked ? "Don't Go Back" : "Go Back...";
-      if (this.back.text !== backText) {
-        this.back.text = backText;
-        this.back.update();
-      }
+      DLZMOD_aboutSyncInstallBack(this, p);
       this.usb.setVisible(!DLZMOD_external() && !p);
       const r = DLZMOD_release();
-      const text = r.state === "newer" && !p ? "Download Update..." : "Check for Updates...";
-      if (this.check.text !== text) {
-        this.check.text = text;
-        this.check.update();
-      }
-      const diagText = DLZMOD_diagLabel();
-      if (this.diag.text !== diagText) {
-        this.diag.text = diagText;
-        this.diag.update();
-      }
-      // the row under Check for Updates: Install, From USB Stick or Upload Update, and Go Back next to
-      // it when there is a version to go back to; one alone takes the whole width
-      const full = cw - 48, gap = 12;
-      const shown = [this.install, this.usb, this.upload, this.back].filter((b) => b.visible);
-      const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
-      let bx = 24;
-      // (anchors: Mackie's layout places a widget by them again later)
-      for (const b of shown) {
-        b.setSize(bw, 56);
-        b.setAnchors(bx, 290);
-        bx += bw + gap;
+      DLZMOD_aboutSetText(this.check, r.state === "newer" && !p ? "Download Update..." : "Check for Updates...");
+      DLZMOD_aboutSetText(this.diag, DLZMOD_diagLabel());
+      DLZMOD_aboutButtonRow(this, cw);
+    },
+  });
+}
+
+// the Updates card (left): the version, the check by itself, what the last check found
+function DLZMOD_aboutUpdatesCard(about, cw) {
+  return new Widget(about, {
+    anchors: [0, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
+    paint: function (t) {
+      DLZMOD_paintPanel(this, t, "Updates", Color.white, Font.font(500, "20pt"));
+      const max = this.w - 48;
+      DLZMOD_paintRow(t, 24, 96, "Version", DLZMOD_installed(), max - (about.notes.visible ? 162 : 0));
+      t.drawText("Automatic Update Check", 24, about.auto.geomCenterY(),
+        { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
+      const [text, color] = DLZMOD_updateRow();
+      t.drawText(text, 24, 198, { color: color || "#888888", font: Font.font(500, "12pt"), align: "left",
+        valign: "middle", max: max });
+      if (about.usb.visible) {
+        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, this.h - 24,
+          { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
       }
     },
   });
 }
 
+// the Backup and Logs card (right)
+function DLZMOD_aboutLogsCard(about, w, cw) {
+  return new Widget(about, {
+    anchors: [w - cw, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
+    paint: function (t) {
+      DLZMOD_paintPanel(this, t, "Backup and Logs", Color.white, Font.font(500, "20pt"));
+      const max = this.w - 48;
+      // the installer's backup on the card
+      const [bkText, bkColor] = DLZMOD_backupRow();
+      DLZMOD_paintRow(t, 24, 96, "Backup of the internal memory", bkText, max, bkColor);
+      if (DLZMOD_backupState().present) {
+        t.drawText("Copy it to a computer and keep it private", 24, 136,
+          { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
+      }
+      DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
+        DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
+        max);
+      t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
+        { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+    },
+  });
+}
+
+// the Updates card's buttons and switch, set on the panel (about.check, .install ...)
+function DLZMOD_aboutUpdateButtons(about, cw) {
+  const L = about.left, full = cw - 48;
+  // Check for Updates... (Download Update... once a new version is found); below it Install
+  // Update... (the mixer's own screen) or Upload Update... (a browser), the check by itself
+  about.check = new E1Button(L, {
+    anchors: [24, 222], size: [full, 56], text: "Check for Updates...",
+    onPress: () => DLZMOD_releasePress(),
+    getState: function () {
+      this.enabled = !DLZMOD_relOffline();
+    },
+  });
+  about.install = new E1Button(L, {
+    anchors: [24, 290], size: [full, 56], text: "Install Update...",
+    onPress: () => DLZMOD_askUpdate(DLZMOD_updatePending()),
+  });
+  // From USB Stick... (the mixer's own screen; not while an update waits for Install)
+  about.usb = new E1Button(L, {
+    anchors: [24, 290], size: [full, 56], text: "From USB Stick...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_usbPress(),
+    getState: function () {
+      this.enabled = DLZMOD_usbReady();
+    },
+  });
+  // a stick in or out: the button and the line under it
+  Data.regWidget("usb", () => about.update());
+  about.upload = new E1Button(L, {
+    anchors: [24, 290], size: [full, 56], text: "Upload Update...",
+    visible: DLZMOD_external(), onPress: () => DLZMOD_uploadPick(),
+  });
+  about.auto = DLZMOD_switch(L, cw, 128, "dlzmod.updateAuto", () => about.update());
+  // the installed version's notes again, as after its update (none stamped in: no button)
+  about.notes = new E1Button(L, {
+    anchors: [cw - 24 - 150, 73], size: [150, 46], text: "What's New",
+    visible: !!DLZMOD_versionNotes(),
+    onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
+  });
+  // back to the version before the last update (the mixer's own screen), next to the button
+  // under Check for Updates
+  about.back = new E1Button(L, {
+    anchors: [24, 290], size: [full, 56], text: "Go Back...",
+    onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
+  });
+}
+
+// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .logs)
+function DLZMOD_aboutLogButtons(about, cw) {
+  const R = about.right, full = cw - 48;
+  // Delete Backup..., only on the mixer's own screen and while there is a backup to delete
+  about.bk = new E1Button(R, {
+    anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
+    onPress: () => DLZMOD_askBackupDelete(),
+    getState: function () {
+      this.enabled = !DLZMOD_backupState().busy;
+    },
+  });
+  // Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
+  // only), its state on the button; in a browser the logs to download instead
+  about.diag = new E1Button(R, {
+    anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
+  });
+  about.logs = new E1Button(R, {
+    anchors: [24, 280], size: [full, 56], text: "Download Logs...",
+    visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
+  });
+}
+
+// Install Update... and Go Back...: shown or not (p: the update waiting for Install), Go Back's text
+function DLZMOD_aboutSyncInstallBack(about, p) {
+  about.install.setVisible(!!p && !p.approved && !!(DLZMOD_updateInfo.status || {}).local);
+  const back = DLZMOD_updateRevertable();
+  about.back.setVisible(!!back && !!(DLZMOD_updateInfo.status || {}).local && !(p && p.approved));
+  DLZMOD_aboutSetText(about.back, back && back.asked ? "Don't Go Back" : "Go Back...");
+}
+
+// a button's text, repainted only when it changes
+function DLZMOD_aboutSetText(b, text) {
+  if (b.text !== text) {
+    b.text = text;
+    b.update();
+  }
+}
+
+// the row under Check for Updates: Install, From USB Stick or Upload Update, and Go Back next to
+// it when there is a version to go back to; one alone takes the whole width
+function DLZMOD_aboutButtonRow(about, cw) {
+  const full = cw - 48, gap = 12;
+  const shown = [about.install, about.usb, about.upload, about.back].filter((b) => b.visible);
+  const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
+  let bx = 24;
+  // (anchors: Mackie's layout places a widget by them again later)
+  for (const b of shown) {
+    b.setSize(bw, 56);
+    b.setAnchors(bx, 290);
+    bx += bw + gap;
+  }
+}

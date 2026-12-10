@@ -1,3 +1,10 @@
+// This part: the originals not served, and Remote Control: pairing, PIN, cookies, the remote page.
+
+// Made on first use: the pairing state (DLZMOD_pair) and the paired socket.io connections
+// (DLZMOD_remoteAdmit, for DLZMOD_pairDrop)
+var DLZMOD_pairState;
+var DLZMOD_pairedSockets;
+
 // express middleware in front of the static /srv: the originals kept next to the patched files
 // (*.orig: Mackie's server.js and app.js, srv_data.json from install day) and atomic-write temp
 // files are not served
@@ -12,7 +19,7 @@ function DLZMOD_noOrig(req, res, next) {
   next();
 }
 
-// Control from other devices (#45). Stock lets anyone on the network control the mixer (both ports,
+// Control from other devices. Stock lets anyone on the network control the mixer (both ports,
 // no login). Here the mixer itself (the screen, dspserver, faderlink: all on localhost) keeps
 // everything; other devices only while "Control from other devices" is on (Mod page, Remote Control)
 // and once paired with the PIN shown there. A pairing gives the browser a random token (cookie,
@@ -29,22 +36,28 @@ function DLZMOD_pairDir() {
 }
 
 function DLZMOD_pairHash(token) {
-  return require("crypto").createHash("sha256").update(String(token)).digest("hex");
+  const crypto = require("crypto");
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
 }
 
 function DLZMOD_newPin() {
-  return String(require("crypto").randomInt(0, 1000000)).padStart(6, "0");
+  const crypto = require("crypto");
+  return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 }
 
 // the state, read once per folder (the tests swap DLZMOD_pairDir); fails/until: the wrong-PIN pause, in memory
 function DLZMOD_pair() {
-  const p = DLZMOD_pair;
+  const fs = require("fs");
+  const p = DLZMOD_pairState || (DLZMOD_pairState = {});
   const dir = DLZMOD_pairDir();
   if (p.dir !== dir) {
     let s = {};
     try {
-      s = JSON.parse(require("fs").readFileSync(dir + "/state.json", "utf8")) || {};
-    } catch (e) {}
+      s = JSON.parse(fs.readFileSync(dir + "/state.json", "utf8")) || {};
+    } catch (e) {
+      // no file (a fresh card) is off; so is one that cannot be read, which the log says
+      if (e.code !== "ENOENT") console.error("dlzmod: pairing state not read, remote control off:", e.message);
+    }
     const pin = /^\d{6}$/.test(s.pin) ? s.pin : "";
     p.dir = dir;
     p.on = s.on === true && pin !== "";
@@ -59,8 +72,9 @@ function DLZMOD_pair() {
 }
 
 function DLZMOD_pairSave(dir, s) {
+  const fs = require("fs");
   try {
-    require("fs").mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     DLZMOD_writeDurable(dir + "/state.json", JSON.stringify({ on: s.on, pin: s.pin, own: s.own, tokens: s.tokens }) + "\n", 0o600);
     return true;
   } catch (e) {
@@ -71,11 +85,12 @@ function DLZMOD_pairSave(dir, s) {
 
 // a change of {on, pin, own, tokens}: to the card first, into memory after, so the card never says
 // more than memory (after a restart the card counts; only when a safer change can be neither saved
-// nor removed does the card keep the old state, until a restart). safer (off, forget): in memory even when the
-// card cannot take it; then the file goes (no file = off at the next start). Returns "saved",
+// nor removed does the card keep the old state, until a restart). safer (off, forget): in memory
+// even when the card cannot take it; then the file goes (no file = off at the next start). Returns "saved",
 // "removed" (off now, the file is gone) or "" (not saved: an opening change did not happen; a safer
 // one holds until a restart only)
 function DLZMOD_pairCommit(next, safer) {
+  const fs = require("fs");
   const p = DLZMOD_pair();
   if (DLZMOD_pairSave(p.dir, next)) {
     Object.assign(p, next);
@@ -83,7 +98,7 @@ function DLZMOD_pairCommit(next, safer) {
   }
   if (!safer) return "";
   try {
-    require("fs").unlinkSync(p.dir + "/state.json");
+    fs.unlinkSync(p.dir + "/state.json");
     DLZMOD_syncDir(p.dir);
     Object.assign(p, { on: false, pin: "", own: false, tokens: [] });
     return "removed";
@@ -210,25 +225,30 @@ function DLZMOD_pairSetPin(pin) {
 
 // for the screen only (DLZMOD_net's status): never sent to another device
 function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
+  const os = require("os");
   const p = DLZMOD_pair();
   const ips = [];
   try {
-    for (const list of Object.values(require("os").networkInterfaces())) {
+    for (const list of Object.values(os.networkInterfaces())) {
       for (const a of list || []) if (a.family === "IPv4" && !a.internal) ips.push(a.address);
     }
-  } catch (e) {}
+  } catch (e) {
+    // best effort: the addresses are only a hint on the screen, the status goes out without them
+  }
   return { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
     ips: ips };
 }
 
 // paired socket.io connections, dropped when the switch goes off or the devices are forgotten
 function DLZMOD_pairDrop() {
-  const set = DLZMOD_remoteAdmit.sockets;
+  const set = DLZMOD_pairedSockets;
   if (!set) return;
   for (const s of [...set]) {
     try {
       s.disconnect(true);
-    } catch (e) {}
+    } catch (e) {
+      // best effort: a connection that cannot be dropped is closing already
+    }
   }
   set.clear();
 }
@@ -251,20 +271,22 @@ function DLZMOD_remoteAdmit(socket, send) {
   if (!(DLZMOD_pairValid(h.cookie) && DLZMOD_originOk(h))) {
     try {
       socket.disconnect(true);
-    } catch (e) {}
+    } catch (e) {
+      // best effort: false keeps it from running anything either way
+    }
     return false;
   }
   send.dlzmodPaired = true;
-  const set = DLZMOD_remoteAdmit.sockets || (DLZMOD_remoteAdmit.sockets = new Set());
+  const set = DLZMOD_pairedSockets || (DLZMOD_pairedSockets = new Set());
   set.add(socket);
   socket.on("disconnect", () => set.delete(socket));
   return true;
 }
 
 // what a paired browser may load: the UI (index.html, app.js and its libraries, fonts and pictures)
-// and the recordings (DLZMOD_recHttp, #26) and the logs (DLZMOD_logsHttp, #302, read only, as one
-// tar); and where it may send a mod update (DLZMOD_updateUpload,
-// #114). Not srv_data.json (the System Lock PIN), presets, node_modules, package files, the demo pages
+// and the recordings (DLZMOD_recHttp) and the logs (DLZMOD_logsHttp, read only, as one tar); and
+// where it may send a mod update (DLZMOD_updateUpload). Not srv_data.json (the System Lock PIN),
+// presets, node_modules, package files, the demo pages
 function DLZMOD_remoteFileOk(p) {
   return !/(^|\/)\.\.?(\/|$)/.test(p) && !p.includes("\0") &&
     /^\/(|index\.html|app\.js|style\.css|favicon\.ico|(libs|fonts|img1x)\/.+|dlzmod-rec(\/.+)?|dlzmod-update-upload|dlzmod-logs\.tar)$/.test(p);
@@ -296,6 +318,12 @@ function DLZMOD_remoteHttp(req, res, next) {
     return DLZMOD_remotePage(res, 403, "Control from other devices is off. Turn it on at the mixer: " +
       DLZMOD_remoteTab() + ".");
   }
+  return DLZMOD_remotePaired(req, res, next, path);
+}
+
+// with control from other devices on: the PIN form posted, the PIN page until paired, then the
+// files a paired browser may load
+function DLZMOD_remotePaired(req, res, next, path) {
   if (path === "/dlzmod-pair" && req.method === "POST") return DLZMOD_pairPost(req, res);
   if (!DLZMOD_pairValid(req.headers && req.headers.cookie)) {
     if (path === "/" || path === "/index.html") return DLZMOD_remotePage(res, 200, "", true);
@@ -311,6 +339,7 @@ function DLZMOD_remoteTab() {
 
 // the PIN form posted: a cookie and on to the mixer, or the form again with what went wrong
 function DLZMOD_pairPost(req, res) {
+  const url = require("url");
   if (!DLZMOD_originOk(req.headers)) return DLZMOD_remotePage(res, 403, "");
   let body = "";
   let tooBig = false;
@@ -328,7 +357,7 @@ function DLZMOD_pairPost(req, res) {
   });
   req.on("end", () => {
     if (tooBig) return;
-    const r = DLZMOD_pairTry(new (require("url").URLSearchParams)(body).get("pin") || "");
+    const r = DLZMOD_pairTry(new url.URLSearchParams(body).get("pin") || "");
     if (r.ok) {
       res.writeHead(303, { Location: "/", "Cache-Control": "no-store",
         "Set-Cookie": "dlzmod_pair=" + r.token + "; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict" });

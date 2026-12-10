@@ -1,11 +1,13 @@
-// #196: a layer of paint over the whole screen is ~20 ms of GPU, and glesgui has no cheaper way to
+// Paint saved in a full redraw.
+
+// A layer of paint over the whole screen is ~20 ms of GPU, and glesgui has no cheaper way to
 // paint, a clear included. In a full redraw (UI._drawAll) every pixel gets painted, so the clear goes
 // (patch.py). So do backgrounds a widget would paint over its page's same colour: the file lists of
 // Snapshots and Media, the FX panels, the Overview's strips. Redrawn on its own, a widget's background
 // is what wipes its old contents, so it stays.
 var DLZMOD_fullRedraw = false;
 
-// #243: the top sheet (fctx) has a framebuffer of its own in glesgui, so clearing it paints one full
+// The top sheet (fctx) has a framebuffer of its own in glesgui, so clearing it paints one full
 // layer in a pass of its own, on every full redraw, while the pages leave the sheet empty. True only
 // after a whole-sheet clear with no fctx command since (patch.py lowers it on each one, and on
 // connecting to glesgui: a new glesgui's sheet was never cleared). Only on the mixer: a browser's
@@ -37,7 +39,7 @@ function DLZMOD_bgNeeded(w) {
   }
 }
 
-// #274: a widget queued before its page in the same tick is painted twice: alone, then again by the
+// A widget queued before its page in the same tick is painted twice: alone, then again by the
 // page's redraw, which repaints every child (the pad editor's mode panel, 48 % of the screen, on each
 // mode tap). Mackie's queue only stops a child queued after its page. True when a parent waits later
 // in this tick's queue (q, between index i and the loop's end n; not one queued past n or in a group
@@ -65,7 +67,7 @@ function DLZMOD_paintLeftOut(ui) {
   for (const w of left) if (w.UPDATE_QUEUED && w.visible) w.internalUpdate(ui.ctx);
 }
 
-// #274: the pad editor's card: Mackie's look paints it #222222 on black; the mod's themes give it the
+// The pad editor's card: Mackie's look paints it #222222 on black; the mod's themes give it the
 // page's colour, over which the fill paints nothing new. The path stays for the border's stroke.
 function DLZMOD_padCard(t, x, y, w, h, r) {
   if (DLZMOD_drawColor("fillStyle", Color.bgOld) !== DLZMOD_drawColor("fillStyle", Color.bg)) {
@@ -76,7 +78,7 @@ function DLZMOD_padCard(t, x, y, w, h, r) {
   }
 }
 
-// #245: a strip's name plate in the strip's own colour: in a full redraw that colour is already under
+// A strip's name plate in the strip's own colour: in a full redraw that colour is already under
 // it, whether the strip painted it or its page did. Redrawn on its own the strip paints both anyway. Not
 // so the mix bars and the fader's panel in that same colour: they hide the marks and the colour band
 // the strip draws first (1411 pixels differ without them).
@@ -85,7 +87,7 @@ function DLZMOD_plateNeeded(strip, c) {
     || DLZMOD_drawColor("fillStyle", c) !== DLZMOD_drawColor("fillStyle", strip.bgColor);
 }
 
-// #245: the Overview's background in a full redraw, without the columns of the strips with a colour
+// The Overview's background in a full redraw, without the columns of the strips with a colour
 // of their own (on an XS in Mackie's look the stereo strips and LR, a quarter of a layer): each of
 // these paints its whole height right after this. Between and beside them the page still paints:
 // the strips' margins. False: nothing to leave out, the page paints as Mackie's does. Not under a

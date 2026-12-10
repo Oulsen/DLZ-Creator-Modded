@@ -1,7 +1,12 @@
-// #59 the limiter on the main out (the graph mod's DLZMOD_limiter). On the master, the channel page's
+// The limiter on the main out (the graph mod's DLZMOD_limiter). On the master, the channel page's
 // De-Esser tab (the master has no de-esser, so Mackie greys the tab out) is the Limiter tab: Mackie's
 // compressor page with the limiter's keys, its ratio fixed (its handle neither drawn nor moved), no
 // knee, gain or presets. Ceiling (the threshold) and release on the knobs; the attack is fixed.
+
+// warned: the missing key conversions are logged once (DLZMOD_limConv); cls: the page's class, made
+// once Mackie's PageComp exists (DLZMOD_limClass)
+var DLZMOD_limState = { warned: false, cls: null };
+
 function DLZMOD_limName() {
   return "Limiter";
 }
@@ -15,13 +20,13 @@ function DLZMOD_limConv() {
   if (typeof Data === "undefined") return;
   if (typeof Data.setKeyConv !== "function" || typeof VtoCompThresh !== "function") {
     // the limiter's keys would keep the hub's dB and ms on the screen's 0..1 scale
-    if (!DLZMOD_limConv.warned) console.log("dlzmod: limiter: no key conversions in this app.js");
-    DLZMOD_limConv.warned = true;
+    if (!DLZMOD_limState.warned) console.log("dlzmod: limiter: no key conversions in this app.js");
+    DLZMOD_limState.warned = true;
     return;
   }
   const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   // Data.merge (every INIT) runs each input conversion over the hub's state, also for a key it does
-  // not have (a state from before #59): such a value, or one that is no number, counts as the
+  // not have (a state saved without the limiter): such a value, or one that is no number, counts as the
   // default, never as NaN (which would also count as present to DLZMOD_initKeys)
   const defaults = DLZMOD_keys();
   [["thresh", VtoCompThresh, VotCompThresh], ["release", VtoCompRelease, VotCompRelease],
@@ -34,7 +39,7 @@ function DLZMOD_limConv() {
 DLZMOD_limConv();
 
 // the mod's mark left of the gate switch w (Gate page, Advanced Controls; patch.py) while the master
-// is selected: its gate is the mod's (#59), a channel's is stock
+// is selected: the master's gate is the mod's, a channel's is stock
 function DLZMOD_gateMark(t, w) {
   const s = typeof SELECTED === "function" ? SELECTED() : null;
   if (s && typeof E_CH_TYPE !== "undefined" && s.type === E_CH_TYPE.MASTER) DLZMOD_stockMark(t, w);
@@ -105,8 +110,8 @@ function DLZMOD_limPage(parent, params) {
 }
 
 function DLZMOD_limClass() {
-  if (DLZMOD_limClass.cls) return DLZMOD_limClass.cls;
-  DLZMOD_limClass.cls = class extends PageComp {
+  if (DLZMOD_limState.cls) return DLZMOD_limState.cls;
+  DLZMOD_limState.cls = class extends PageComp {
     initWidgets() {
       super.initWidgets();
       this.widgetName = "DLZMOD_PageLimiter";
@@ -132,7 +137,7 @@ function DLZMOD_limClass() {
       if (t) this.update();
     }
 
-    // faderlink's table has no dlzmod.* keys (Q29): both knobs go through the stand-ins of #238
+    // faderlink's table has no dlzmod.* keys (Q29): both knobs go through the stand-ins (DLZMOD_knobs)
     setKnobs() {
       const knob = (sub, key, text) => ({ title: DLZMOD_limName, subTitle: () => sub, valueText: text,
         value: () => Data.get(key), keys: [key], color: () => Color.comp, control: { key, color: Color.comp },
@@ -160,6 +165,6 @@ function DLZMOD_limClass() {
           { font: Font.font(500, "11pt"), color: "#8C8C8C", align: "left", valign: "middle" }));
     }
   };
-  return DLZMOD_limClass.cls;
+  return DLZMOD_limState.cls;
 }
 

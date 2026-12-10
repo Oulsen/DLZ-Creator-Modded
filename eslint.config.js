@@ -105,6 +105,6 @@ module.exports = [
     // the sandbox's fake meters, injected into Mackie's page next to the app mod
     files: ["dev/ui-sandbox/fake-vu-live.js"],
     languageOptions: { globals: { ...g(mackieApp, "readonly"),
-      ...g(["VU_CH_TYPES", "parseVuData", "DLZMOD_rtaShown", "DLZMOD_rtaFreqs"], "readonly") } },
+      ...g(["VU_CH_TYPES", "parseVuData", "DLZMOD_rtaState", "DLZMOD_rtaFreqs"], "readonly") } },
   },
 ];

@@ -1,15 +1,18 @@
-// Time (#9): the time zone recordings get their times in. A computer shows a FAT card's file times
-// as they are, as its own local time, so a mixer on UTC (stock) gave them 1-2 h early in the
-// Netherlands. The server mod keeps the zone (DLZMOD_time in dlzmod-server.js) and sends it with its
-// offset and the time there now; nothing of it is a hub key. Picked from a short list sorted by
-// offset (DLZMOD_zonePicker); a browser also offers its own zone. The server takes a change from the
-// mixer's own screen and from paired devices, and says so to others.
+// The Time tab: the time zone recordings get their times in, and the mixer's clock. A computer shows
+// a FAT card's file times as its own local time, so a mixer on UTC (stock) puts them 1-2 h early in
+// the Netherlands. The server mod keeps the zone (DLZMOD_time in dlzmod-server.js) and sends it with
+// its offset and the time there now; nothing of it is a hub key. It takes a change from the mixer's
+// own screen and from paired devices, and tells the others.
+
+// the server's last time status, and the open pickers (one of each at a time)
+var DLZMOD_timeUi = { status: null, clockPopup: null, zonePopup: null };
+
 function DLZMOD_timeState() {
-  return DLZMOD_timeState.s || { zone: "", offset: "", time: "", local: null, clock: "" };
+  return DLZMOD_timeUi.status || { zone: "", offset: "", time: "", local: null, clock: "" };
 }
 
 function DLZMOD_setTimeState(s) {
-  DLZMOD_timeState.s = s;
+  DLZMOD_timeUi.status = s;
   const page = DLZMOD_page();
   if (page) page.time.update();
 }
@@ -47,7 +50,7 @@ function DLZMOD_timePanel(parent, x, y, w) {
   return new Widget(parent, {
     anchors: [x, y],
     size: [w, DLZMOD_panelH()],
-    opaque: !1,
+    opaque: false,
     paint: function () {},
     _constructor: function () {
       this.zone = DLZMOD_zoneCard(this, 0, cw);
@@ -64,7 +67,7 @@ function DLZMOD_zoneCard(parent, x, w) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.own = new E1Button(this, {
-        anchors: [0, 210, null, null, !0], size: [w - 48, 56], text: "Use This Computer's Zone", visible: external,
+        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Zone", visible: external,
         onPress: () => DLZMOD_setZone(DLZMOD_ownZone()),
         getState: function () {
           const z = DLZMOD_ownZone();
@@ -72,7 +75,7 @@ function DLZMOD_zoneCard(parent, x, w) {
         },
       });
       this.change = new E1Button(this, {
-        anchors: [0, 280, null, null, !0], size: [w - 48, 56], text: "Change...", onPress: () => DLZMOD_zonePicker(),
+        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Change...", onPress: () => DLZMOD_zonePicker(),
       });
     },
     paint: function (t) {
@@ -89,7 +92,7 @@ function DLZMOD_zoneCard(parent, x, w) {
   });
 }
 
-// Clock (#13): the mixer's date and time and where they came from this start (the server's
+// Clock: the mixer's date and time and where they came from this start (the server's
 // DLZMOD_clockSource). Without internet it is set here: by hand (DLZMOD_clockPicker), or in a browser
 // to the computer's own time; a browser also gives its time when it connects (DLZMOD_connected,
 // forward only). With internet the server refuses both, so the buttons are off.
@@ -102,14 +105,14 @@ function DLZMOD_clockCard(parent, x, w) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.own = new E1Button(this, {
-        anchors: [0, 210, null, null, !0], size: [w - 48, 56], text: "Use This Computer's Time", visible: external,
+        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Time", visible: external,
         onPress: () => $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() }),
         getState: function () {
           this.enabled = free();
         },
       });
       this.set = new E1Button(this, {
-        anchors: [0, 280, null, null, !0], size: [w - 48, 56], text: "Set...", onPress: () => DLZMOD_clockPicker(),
+        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Set...", onPress: () => DLZMOD_clockPicker(),
         getState: function () {
           this.enabled = free();
         },
@@ -186,37 +189,20 @@ function DLZMOD_clockStep(f, k, d) {
 function DLZMOD_clockPicker() {
   const W = 900, H = 500, COL = 150, MID = 200;
   const s = DLZMOD_timeState();
-  if (DLZMOD_clockPicker.popup || !s.local) return;
+  if (DLZMOD_timeUi.clockPopup || !s.local) return;
   const [y0, y1] = DLZMOD_clockYears();
   const keys = ["d", "mo", "y", "h", "mi"];
   // column centres, a gap between the date and the time
   const cx = (i) => W / 2 + (i - 2) * COL + (i < 3 ? -20 : 20) | 0;
-  const arrow = (popup, i, dir) => new Button(popup, {
-    anchors: [cx(i) - 65, dir > 0 ? MID - 135 : MID + 55], size: [130, 80], colors: [Color.buttonBg, "#333333"],
-    round: 6,
-    paintOverlay: function (t) {
-      t.fillStyle = Color.white;
-      t.fillPolygon(this.w / 2 | 0, this.h / 2 | 0, 14, 3, Math.PI / 2 * (dir > 0 ? 3 : 1));
-    },
-    onPress: () => popup.step(keys[i], dir),
-    // the repeat lives on the popup, so ending the popup (a tap outside it too) can stop it
-    onhold: function () {
-      clearInterval(popup.hh);
-      popup.hh = setInterval(() => this.onPress(), 120);
-    },
-    onUp: function () {
-      clearInterval(popup.hh);
-    },
-  });
-  DLZMOD_clockPicker.popup = new PopupWindow(app, {
+  DLZMOD_timeUi.clockPopup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup,
     // (a step of 0 also takes 29 Feb of a saved 2024 to 28 Feb 2025)
     f: DLZMOD_clockStep({ y: Math.max(y0, Math.min(y1, s.local.y)), mo: s.local.mo, d: s.local.d, h: s.local.h,
       mi: s.local.mi }, "y", 0),
     initWidgets: function () {
       keys.forEach((k, i) => {
-        arrow(this, i, 1);
-        arrow(this, i, -1);
+        DLZMOD_clockArrow(this, [cx(i) - 65, MID - 135], k, 1);
+        DLZMOD_clockArrow(this, [cx(i) - 65, MID + 55], k, -1);
       });
       new E1Button(this, {
         anchors: [24, null, null, 22], size: [260, 50], text: "Set",
@@ -234,7 +220,7 @@ function DLZMOD_clockPicker() {
     // every way out ends here, a tap outside the popup too (see DLZMOD_wifiList)
     onDestroy: function () {
       clearInterval(this.hh);
-      DLZMOD_clockPicker.popup = null;
+      DLZMOD_timeUi.clockPopup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
@@ -258,8 +244,29 @@ function DLZMOD_clockPicker() {
   });
 }
 
+// An arrow above (dir 1) or below (dir -1) a picker column: one step of field key, repeated while
+// held. The repeat lives on the popup, so ending the popup (a tap outside it too) can stop it
+function DLZMOD_clockArrow(popup, anchors, key, dir) {
+  return new Button(popup, {
+    anchors: anchors, size: [130, 80], colors: [Color.buttonBg, "#333333"],
+    round: 6,
+    paintOverlay: function (t) {
+      t.fillStyle = Color.white;
+      t.fillPolygon(this.w / 2 | 0, this.h / 2 | 0, 14, 3, Math.PI / 2 * (dir > 0 ? 3 : 1));
+    },
+    onPress: () => popup.step(key, dir),
+    onhold: function () {
+      clearInterval(popup.hh);
+      popup.hh = setInterval(() => this.onPress(), 120);
+    },
+    onUp: function () {
+      clearInterval(popup.hh);
+    },
+  });
+}
+
 // ms on Date.now()'s scale, but a clock that never jumps, for the screen's frame timer (patch.py):
-// with Date.now() a clock set back 91 s stopped the screen for 91 s [device]. Date.now() where there
+// with Date.now(), a clock set back 91 s stops the screen for 91 s [device]. Date.now() where there
 // is no performance clock
 function DLZMOD_frameNow() {
   const p = typeof performance !== "undefined" ? performance : null;
@@ -274,8 +281,9 @@ function DLZMOD_connected() {
 
 // The zones to pick from on the mixer, the way Windows lists them: one row per set of clock rules,
 // sorted by the offset in winter (standard time), with well-known cities; a zone, not a bare offset,
-// so summer time follows. A browser can set any other zone the mixer has (Use This Computer's Zone). Each name
-// must exist in the mixer's tzdata and match its offset (tests/patches.sh checks both against the dump).
+// so summer time follows. A browser can set any other zone the mixer has (Use This Computer's Zone).
+// Each name must exist in the mixer's tzdata and match its offset (tests/patches.sh checks both
+// against the dump).
 function DLZMOD_zoneList() {
   return [
     ["UTC-10:00", "Hawaii", "Pacific/Honolulu"],
@@ -323,6 +331,28 @@ function DLZMOD_zoneList() {
   ].map(([offset, cities, zone]) => ({ offset: offset, cities: cities, zone: zone }));
 }
 
+// < and > through the zone picker's pages, and Cancel
+function DLZMOD_zonePageButtons(popup, pages) {
+  new E1Button(popup, {
+    anchors: [24, null, null, 22], size: [180, 50], text: "<",
+    onPress: () => popup.show(popup.page - 1),
+    getState: function () {
+      this.enabled = this.parent.page > 0;
+    },
+  });
+  new E1Button(popup, {
+    anchors: [228, null, null, 22], size: [180, 50], text: ">",
+    onPress: () => popup.show(popup.page + 1),
+    getState: function () {
+      this.enabled = this.parent.page < pages - 1;
+    },
+  });
+  new E1Button(popup, {
+    anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
+    onPress: () => popup.close(),
+  });
+}
+
 // The list in a Mackie popup (modal), in pages of 14 that read down each column, opened on the page
 // of the zone set now (in the Mod page's colour). A tap on a row closes it and sets that zone.
 function DLZMOD_zonePicker() {
@@ -330,44 +360,20 @@ function DLZMOD_zonePicker() {
   const colW = (W - 48) / COLS | 0;
   const zones = DLZMOD_zoneList();
   const pages = Math.ceil(zones.length / PER);
-  if (DLZMOD_zonePicker.popup) return;
+  if (DLZMOD_timeUi.zonePopup) return;
   const at = zones.findIndex((z) => z.zone === DLZMOD_timeState().zone);
-  DLZMOD_zonePicker.popup = new PopupWindow(app, {
+  DLZMOD_timeUi.zonePopup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup, page: at < 0 ? 0 : at / PER | 0,
     initWidgets: function () {
       for (let i = 0; i < PER; i++) {
-        new Widget(this, {
-          anchors: [24 + (i / ROWS | 0) * colW, TOP + (i % ROWS) * ROW_H], size: [colW - 6, ROW_H - 6], opaque: !1,
-          idx: i,
-          paint: function () {},   // touch area only: the popup paints the rows
-          onup: function () {
-            const z = this.parent.items()[this.idx];
-            if (z) this.parent.pick(z);
-          },
-        });
+        DLZMOD_touchRow(this, [24 + (i / ROWS | 0) * colW, TOP + (i % ROWS) * ROW_H], [colW - 6, ROW_H - 6], i,
+          (p, j) => p.items()[j]);
       }
-      new E1Button(this, {
-        anchors: [24, null, null, 22], size: [180, 50], text: "<",
-        onPress: () => this.show(this.page - 1),
-        getState: function () {
-          this.enabled = this.parent.page > 0;
-        },
-      });
-      new E1Button(this, {
-        anchors: [228, null, null, 22], size: [180, 50], text: ">",
-        onPress: () => this.show(this.page + 1),
-        getState: function () {
-          this.enabled = this.parent.page < pages - 1;
-        },
-      });
-      new E1Button(this, {
-        anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
-        onPress: () => this.close(),
-      });
+      DLZMOD_zonePageButtons(this, pages);
     },
     // every way out ends here, a tap outside the popup too (see DLZMOD_wifiList)
     onDestroy: function () {
-      DLZMOD_zonePicker.popup = null;
+      DLZMOD_timeUi.zonePopup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },

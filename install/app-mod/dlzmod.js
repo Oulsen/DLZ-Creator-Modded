@@ -1,22 +1,21 @@
-// DLZ Creator Modded additions to Mackie's /srv/app.js, appended by install/patch.py.
-// Functions are declarations: they are hoisted, so the patched Mackie code can call them even when
-// the UI is built before this part of the script has run. The top-level var/const/let further down
-// (constants, the mod's own state) are for the mod's own functions only: a const or let is not usable
-// before its line has run, so a patch in patch.py must not use one (tests/hooks.js checks).
+// The app mod's first part: the mod's colour, version and notes, the Settings tabs, the hub keys'
+// defaults. install/patch.py appends the parts (parts.txt) to Mackie's /srv/app.js as one script.
+// Functions are declarations: hoisted, so patched Mackie code can call them before this script has
+// run. A top-level const or let is not usable before its line, so patch.py must not use one
+// (tests/hooks.js checks).
 
-// the mod's own colour, where the owner chose none (#21)
+// the mod's own colour, where the owner chose none
 function DLZMOD_yellow() {
   return "#FFD600";
 }
 
-// the Mod page's colour: what it shows on or selected (switches, choices, its tabs), its name, the
-// line on its panels and status texts. The mod's yellow, or the owner's accent colour like Mackie's
-// pages (#21), so the page is one piece with the rest: the palette value that stands for it
-// (DLZMOD_tokens), so it follows a change of look. With a look (the Colors tab's swatches): that
-// look's colour, its theme's selection colour, or Mackie's green.
+// The Mod page's colour (what it shows on or selected, its name, its panels' line, status texts): the
+// owner's accent colour like Mackie's pages, else the mod's yellow, as the palette value that stands
+// for it (DLZMOD_tokens), so it follows a change of look. With a look (the Colors tab's swatches):
+// that look's colour, its theme's selection colour, or Mackie's green.
 function DLZMOD_accent(look) {
   if (look) return look.fader || (look.colors && look.colors.main) || "#9CCC56";
-  return DLZMOD_applyTheme.accent || DLZMOD_yellow();
+  return DLZMOD_themeState.accent || DLZMOD_yellow();
 }
 
 // Filled in from the repo's VERSION file by patch.py
@@ -24,8 +23,8 @@ function DLZMOD_version() {
   return "%%DLZMOD_VERSION%%";
 }
 
-// #224: what changed in this version, from the CHANGELOG.md the signed package carries (patch.py,
-// grouped as the release notes); "" when the file had no section for it (or in an unpatched copy)
+// what changed in this version, from the CHANGELOG.md the signed package carries (patch.py, grouped
+// as the release notes); "" when it has no section for it, or in an unpatched copy
 function DLZMOD_versionNotes() {
   const notes = "%%DLZMOD_NOTES%%";
   return notes.indexOf("%%DLZMOD_") === 0 ? "" : notes;
@@ -35,11 +34,10 @@ function DLZMOD_tabLabel() {
   return "DLZ Creator Modded";
 }
 
-// Settings tab bar: About (short label) and the Mod tab (last) get fixed widths, Mackie's other
-// tabs share the rest equally. Same 2 px gaps as the original; the last tab takes the rounding
-// remainder.
-// #23: the Knobs/Faders tab (index 5, so Mackie's indices and the Mod tab's 4 stay) sits before
-// About, and About is an (i) icon to make room.
+// Settings tab bar: About (an (i) icon, to make room) and the Mod tab (last) get fixed widths,
+// Mackie's other tabs share the rest, with Mackie's 2 px gaps; the last tab takes the rounding
+// remainder. The Knobs/Faders tab is index 5, so Mackie's indices and the Mod tab's 4 stay; it sits
+// before About.
 function DLZMOD_layoutTabs(page) {
   if (!page.banks) return;
   const gap = 2;
@@ -56,14 +54,14 @@ function DLZMOD_layoutTabs(page) {
     x += w + gap;
   });
   DLZMOD_infoTab(page.banks[3]);
-  // #55: the Mod tab's dot for a new version (DLZMOD_dot)
+  // the Mod tab's dot for a new version (DLZMOD_dot)
   if (page.banks[4] && !page.banks[4].dlzmodDot) page.banks[4].dlzmodDot = DLZMOD_dot(page.banks[4]);
 }
 
 // About's tab as an (i): a ring with an i, in the tab's text colour
 function DLZMOD_infoTab(b) {
   if (!b || b.dlzmodInfo) return;
-  b.dlzmodInfo = !0;
+  b.dlzmodInfo = true;
   b.text = "";
   const paint = b.paint;
   b.paint = function (t) {
@@ -79,16 +77,12 @@ function DLZMOD_infoTab(b) {
   };
 }
 
-// Mod settings live in the hub state like Mackie's own keys (saved in srv_data.json; a factory reset
-// lays Mackie's defaults over the state and keeps them). app.js refuses keys its Data store does not
-// know yet ([NOT IN DATA]), so ours
-// are added with their defaults before use; the hub's INIT then brings the saved values. Plain JSON
-// (apply-mod.sh's set_mod_defaults reads it). dlzmod.spectrum: the EQ pages' Spectrum switch (#131),
-// off at first; dlzmod.rta is no setting: the channel the spectrum measures (DLZMOD_rtaMeasure), none
-// at first. dlzmod.lim.*: the limiter on the main out (#59, DLZMOD_limPage), off at first (stock
-// sound until the owner switches it on) with its ceiling at -1 dB; in dB and ms in the hub like Mackie's compressor keys (the screen's own 0..1
-// values through DLZMOD_limConv). Attack and ratio are fixed (the graph mod's DLZMOD_limiter), here
-// for the page's picture.
+// The mod's settings and their defaults, in the hub state like Mackie's keys (srv_data.json; a factory
+// reset keeps them). app.js refuses keys its Data store does not know ([NOT IN DATA]), so they are added
+// before use (DLZMOD_initKeys) and the hub's INIT brings the saved values. Plain JSON: apply-mod.sh reads
+// it. dlzmod.rta is no setting but the channel the spectrum measures. dlzmod.lim.*: the limiter, off
+// (stock sound) until the owner switches it on, in dB and ms like Mackie's compressor keys
+// (DLZMOD_limConv); attack and ratio are fixed in the graph mod, here for the page's picture.
 function DLZMOD_keys() {
   return { "dlzmod.hideHeader": 0, "dlzmod.meterMode": 0, "dlzmod.preColor": 0, "dlzmod.preLevel": 0,
     "dlzmod.meterMarks": 0, "dlzmod.theme": 0, "dlzmod.bgColor": 0, "dlzmod.faderColor": 0, "dlzmod.recDate": 0,

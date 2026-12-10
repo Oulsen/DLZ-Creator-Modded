@@ -4,14 +4,13 @@
 // compileGraph(graph) itself, above this part, so what goes into the graph is patched in before that
 // call (DLZMOD_rtaAnalyser too), never pushed here.
 
-// #131 the sound behind the EQ curve. The channel whose EQ page the mixer's screen shows (hub key
+// The sound behind the EQ curve. The channel whose EQ page the mixer's screen shows (hub key
 // dlzmod.rta, the codes in DLZMOD_rtaTap's callers; 0 = no EQ page open) is mixed into one mono
 // buffer of the mod's own, right after its EQ (where Mackie's "dynin" meter sits); at the end of
 // the graph one band-pass (DLZMOD_rtaAnalyser) and one meter per half octave report it as the VU group
-// "dlzmod.rta". The taps
-// only read the channel's buffer and write the mod's own, each in a nested list (flattenGraph keeps
-// the current buffer of the list around it), so Mackie's audio path stays as it is. With no EQ page
-// open the taps and the band-passes are bypassed.
+// "dlzmod.rta". The taps only read the channel's buffer and write the mod's own, each in a nested
+// list (flattenGraph keeps the current buffer of the list around it), so Mackie's audio path stays
+// as it is. With no EQ page open the taps and the band-passes are bypassed.
 
 // the bands' centres in Hz; app-mod/dlzmod.js has the same list (DLZMOD_rtaFreqs)
 function DLZMOD_rtaFreqs() {
@@ -67,7 +66,7 @@ function DLZMOD_rtaAnalyser() {
   ])]
 }
 
-// #60 a headphone's computer send (a.N.send2usb) on its own USB pair: headphone 1 on USB 3/4 (as
+// a headphone's computer send (a.N.send2usb) on its own USB pair: headphone 1 on USB 3/4 (as
 // stock, where every headphone used that pair), 2 on 5/6, and on the full-size 3 on 7/8, 4 on 9/10.
 // ch 0 left, 1 right; the index into the graph's usbOuts. Outside "record to computer" (the send's
 // other condition) Mackie's strips write silence on these slots earlier in each cycle, so a send
@@ -76,7 +75,7 @@ function DLZMOD_hpUsbOut(hp, ch) {
   return 2 + 2 * hp + ch
 }
 
-// #18 ducking (the pad editor's Ducking page, app-mod/dlzmod.js DLZMOD_duck*). Stock, mic 1 is the
+// Ducking (the pad editor's Ducking page, app-mod/dlzmod.js DLZMOD_duck*). Stock, mic 1 is the
 // trigger (an AutoDuckSource on its own buffer) and the rest is ducked. dspserver's AutoDuckSource
 // writes its group's flag (level above the threshold or not) on every cycle, so a second source in
 // the group would overwrite the first [static]: instead every trigger mic is mixed into one buffer of
@@ -128,10 +127,11 @@ function DLZMOD_duckThreshold(v) {
 }
 
 // attack, release, hold (what: 0, 1, 2) in ms for speed 0 slow, 1 stock, 2 fast; stock = the value
-// Mackie gives that block (mics 500, 500, 250; the others the plugin's 1000, 1000, 1000)
+// Mackie gives that block (mics 500, 500, 250; the others the plugin's 1000, 1000, 1000). A hub value
+// may be a string or null: compared as == does, so null is not 0 (though Number(null) is)
 function DLZMOD_duckTime(speed, what, stock) {
-  if (speed == 0) return [1000, 2000, 1500][what]
-  if (speed == 2) return [50, 250, 250][what]
+  if (speed !== null && Number(speed) === 0) return [1000, 2000, 1500][what]
+  if (Number(speed) === 2) return [50, 250, 250][what]
   return stock
 }
 
@@ -149,13 +149,13 @@ function DLZMOD_duck(key, ms, mic) {
   }
 }
 
-// #24 any source on any stereo strip (the Setup page's source list, app-mod/dlzmod.js DLZMOD_src*).
+// Any source on any stereo strip (the Setup page's source list, app-mod/dlzmod.js DLZMOD_src*).
 // Stock, each strip has 2 or 3 sources of its own (playerInSource, virtualInSource, by its src key),
 // and the mix-minus and intercom rules test those src values strip by strip. Both models have the same
 // 7 stereo sources, so the mod gives every strip all of them: the key <strip>.dlzmodSrc holds a pool
 // id (DLZMOD_srcPool) and -1, its default, means "as Mackie's src key says". The screen sets src for a
-// choice stock has on that strip and dlzmodSrc only for one it has not, so a version without #24 (an
-// undo) or a snapshot from before it still finds a valid stock src. Mackie's rules are rewritten on
+// choice stock has on that strip and dlzmodSrc only for one it has not, so stock's graph (after an
+// undo of the mod) or an older snapshot still finds a valid stock src. Mackie's rules are rewritten on
 // the kind of the source, not the strip: what stock does for its Bluetooth strip is done for any
 // strip on Bluetooth, the same for USB and NDI. tests/graph-check.js checks that every rewritten
 // expression gives stock's value for every stock choice, and the same as the stock strip with that
@@ -236,7 +236,7 @@ function DLZMOD_srcBufExpr(virt, i, ch) {
 
 // held: DLZMOD_srcHeldNow() where the reader sits
 function DLZMOD_srcBuf(id, side, bt, held) {
-  if (DLZMOD_srcKind(id) === 'b' && bt == 0) return zero
+  if (DLZMOD_srcKind(id) === 'b' && bt !== null && Number(bt) === 0) return zero
   let b = DLZMOD_srcPool()[id], h = DLZMOD_srcHeldBufs()
   if (b[0] === mediaPlayer && (held & 1)) return h[side]
   if (b[0] === ndiL && (held & 2)) return h[2 + side]
@@ -304,22 +304,23 @@ function DLZMOD_muteFx(id, mm, bb, uu, nn) {
 // Local ones: the XS mutes them there, the full-size does not, and the full-size's NDI strip neither
 // (each model's stock rule, kept); otherwise stock's own mute of the strip in that mix
 function DLZMOD_muteAux(id, full, dd, db, du, dn, mode, auxMute) {
-  if (!dd) return mode != 0 && !!auxMute
+  if (!dd) return (mode === null || Number(mode) !== 0) && !!auxMute
   let k = DLZMOD_srcKind(id)
   if (full && (k === '' || k === 'n')) return false
   return k ? !{b: db, u: du, n: dn}[k] : true
 }
 
-// #24 the pads channel (samples, 's'): its pads, and one of the 7 sources mixed in when s.dlzmodSrc
-// holds a pool id (-1, its default: the pads only); with s.dlzmodPads off (Keep Pads, on by default)
-// the source alone, the pads silenced, but never while the censor bleep runs (Bleep.sample.mute, the
-// 1 kHz censorBleep: both play on the pads' buffer), so a bleep is heard there. Right after the pads are copied in,
-// before the channel's EQ, so the source shares the pads' processing, fader, sends and ducking. Through
-// a DC filter of its own (as every stereo strip's input), on the mod's own buffers, and muted while
-// the censor bleep runs (Bleep.sample.mute, which silences the other pads and mutes every other
-// strip), at the channel's own trim (s.trim, a key the mod adds: stock's pads channel has none). Its
-// sends follow the source's kind (DLZMOD_padMuteExpr), with a mix-minus of its own (s.mixminus);
-// the NDI receiver runs for it too (DLZMOD_srcAnyExpr)
+// The pads channel (samples, 's'): its pads, plus one of the 7 sources when s.dlzmodSrc holds a
+// pool id (-1, its default: the pads only). With s.dlzmodPads off (Keep Pads, on by default) the
+// source plays alone, the pads silenced, except while the censor bleep runs (Bleep.sample.mute, the
+// 1 kHz censorBleep: both play on the pads' buffer), so a bleep is still heard. Mixed in right after
+// the pads, before the channel's EQ, so the source shares their processing, fader, sends and ducking;
+// through a DC filter of its own (as every stereo strip's input), at the channel's own trim (s.trim, a
+// key the mod adds: stock's pads channel has none), and muted while the censor bleep runs (which
+// silences the other pads and mutes every other strip). Its sends follow the source's kind
+// (DLZMOD_padMuteExpr), with a mix-minus of its own (s.mixminus); the NDI receiver runs for it too.
+
+// the source's buffers, made once
 function DLZMOD_padSrcBufs() {
   if (!globalThis.DLZMOD_padSrcBuffers) globalThis.DLZMOD_padSrcBuffers = createBuffer(['dlzmodPadSrcL', 'dlzmodPadSrcR'])
   return globalThis.DLZMOD_padSrcBuffers
@@ -361,7 +362,7 @@ function DLZMOD_padMuteExpr(what, auxIdx) {
 // a headphone's intercom mix and the pads channel: the pads and a local source off (stock's pads
 // rule on both models), a remote source as a stereo strip on it (DLZMOD_muteAux)
 function DLZMOD_muteAuxPads(id, full, dd, db, du, dn, mode, auxMute) {
-  if (!dd) return mode != 0 && !!auxMute
+  if (!dd) return (mode === null || Number(mode) !== 0) && !!auxMute
   if (DLZMOD_srcKind(id) === '') return true
   return DLZMOD_muteAux(id, full, dd, db, du, dn, mode, auxMute)
 }
@@ -413,17 +414,18 @@ function DLZMOD_padSrc(ch) {
   ]
 }
 
-// #59 the limiter on the main out: a compressor at ratio 20 with a 1 ms attack on the master out's
-// own buffers (masterOuts, right after Mackie copies the mix into them), so the speakers' out is
-// limited and nothing else (headphones, USB, NDI, recordings take the mix before that). Stereo
-// linked (one detector for both sides). Its settings are hub keys of the mod's own (dlzmod.lim.*, in
-// dB and ms like Mackie's; DLZMOD_keys in app-mod/dlzmod.js has their defaults: off (bypass 1), ceiling -1 dB).
+// The limiter on the main out: a compressor at ratio 20 with a 1 ms attack on the master out's own
+// buffers (masterOuts, right after Mackie copies the mix into them), so only the speakers' out is
+// limited (headphones, USB, NDI and recordings take the mix before that). Stereo linked (one detector
+// for both sides). Its settings are hub keys of the mod's own (dlzmod.lim.*, in dB and ms like
+// Mackie's; DLZMOD_keys in app-mod/dlzmod.js has their defaults: off (bypass 1), ceiling -1 dB).
 // A binding applies only once all of its keys have a value, until then the block keeps its own
 // default (thresh -20 dB, ratio 1): the ratio needs both keys, so with any of them missing the
 // block keeps ratio 1 and does nothing, never limiting at -20 dB (a threshold above 0 dB, which the
-// screen never sends, also means off). Meters around it as the VU group dlzmod.lim: in, gain
-// reduction, out; two meters of one name (left and right) give the louder side, as Mackie's
-// vuMasterDynIn.
+// screen never sends, also means off).
+
+// the meters around it, as the VU group dlzmod.lim: in, gain reduction, out; two meters of one name
+// (left and right) give the louder side, as Mackie's vuMasterDynIn
 function DLZMOD_limMeters() {
   return ['dlzmodLimIn', 'dlzmodLimGr', 'dlzmodLimOut']
 }

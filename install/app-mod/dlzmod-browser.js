@@ -1,5 +1,7 @@
-// #52: a phone or laptop (not the mixer's screen). Stock centres the 1024x600 canvas with a CSS
-// transform and read a touch as pageX - offsetLeft, which ignores it: every touch landed half a
+// Phone and laptop browsers: touches, fit to the window, the knob panel.
+
+// A phone or laptop (not the mixer's screen). Stock centres the 1024x600 canvas with a CSS
+// transform and reads a touch as pageX - offsetLeft, which ignores it: every touch landed half a
 // canvas up and left of the finger. The touch's place in the canvas's box on the screen, in the
 // canvas's own pixels, as a mouse click already gets it (offsetX/Y), also with the fit below. The
 // mixer's own screen (glesgui), or a touch without the browser's measures: stock's sum, exactly
@@ -20,18 +22,16 @@ function DLZMOD_fitScale(w, h) {
   return w > 0 && h > 0 ? Math.min(1, w / 1024, h / 600) : 1;
 }
 
-// only in the browser's layout: the mixer's own screen (glesgui) and the device layout (#INT, the
-// UI sandbox) as before. From startGUI (patch.py), not at load: $ENV.isNode is only known after
-// CAGUI_INIT's $ENV.check(), and at load it is false on the mixer too. Once, however often startGUI
-// runs; never in the way of the start. app.js reads the hash once at start, as here. `canvas.app`:
-// more specific than index.html's own .app rule, wherever this one lands. The popups' layer (the
-// overlay canvas, `ca-overlay`) gets the window's centre in pixels once, when it is made: after a
-// phone is turned or a window resized it stayed there, off the screen (stock too), so it is centred
-// like the screen itself (`!important`: over that inline left/top)
-let DLZMOD_fitDone = !1;
+// Only in the browser's layout: the mixer's own screen (glesgui) and the device layout (#INT, the UI
+// sandbox) stay as they are. From startGUI (patch.py), once, never in the way of the start: $ENV.isNode
+// is only known after CAGUI_INIT's $ENV.check() (at load it is false on the mixer too). `canvas.app`
+// is more specific than index.html's .app rule. The popups' overlay canvas (`ca-overlay`) gets the
+// window's centre in pixels once, when made, and stays there after a turn or a resize (stock too), so
+// it is centred like the screen itself (`!important`: over that inline left/top).
+let DLZMOD_fitDone = false;
 function DLZMOD_fitInit() {
   if (DLZMOD_fitDone) return;
-  DLZMOD_fitDone = !0;
+  DLZMOD_fitDone = true;
   try {
     if (typeof window === "undefined" || typeof document === "undefined" || !document.head) return;
     if (typeof $ENV === "undefined" || !$ENV || $ENV.isNode) return;
@@ -49,7 +49,7 @@ function DLZMOD_fitInit() {
   }
 }
 
-// #51: the knob panel in a browser (patch.py): what stock's setData does there, without its K.0-4.*
+// The knob panel in a browser (patch.py): what stock's setData does there, without its K.0-4.*
 // writes, which would point the mixer's knobs at the browser's page. Names and levels come from the
 // page's own list and follow the mixer live through the keys registered here
 function DLZMOD_panelShow(p, list) {

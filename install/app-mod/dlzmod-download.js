@@ -1,4 +1,6 @@
-// #193: the player's title line (dspserver's "artist - title", the file name when there is no title)
+// The player's title line, the mod's mark in stock screens, and recordings to a computer.
+
+// The player's title line (dspserver's "artist - title", the file name when there is no title)
 // without the artist dspserver writes into every recording of its own; other files keep their artist
 function DLZMOD_trackName(name) {
   const own = "DLZ|Creator - ";
@@ -9,7 +11,7 @@ function DLZMOD_trackName(name) {
 // bar in the mod's yellow left of the setting's label (at x), at the height of its control w
 function DLZMOD_stockMark(t, w, x = 10) {
   if (!w) return;
-  // fRect leaves its colour as the fill style, and Mackie's next label (Color, #60) draws in it
+  // fRect leaves its colour as the fill style, and Mackie's next label would draw in it
   const fill = t.fillStyle;
   t.fRect(DLZMOD_yellow(), x, w.geomCenterY() - 9, 3, 18);
   t.fillStyle = fill;

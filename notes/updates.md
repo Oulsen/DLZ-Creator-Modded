@@ -286,7 +286,7 @@ rehearsal: `tests/update.sh` case 3a]:
   (`DLZMOD_uploadAsk`): the same record the updater would (sha256 of the tar and then the `.sig`,
   hashed as they stream in) and the version from the package's name (`DLZMOD_uploadLabel`,
   `dlzmod-v0.5.0-dev-fa646fa.tar` → `v0.5.0 (dev-fa646fa)`), and sends the question to the mixer's
-  screen (`DLZMOD_updateNoteSend.screen`: the mixer's own connection on port 89, taken when it
+  screen (`DLZMOD_noteState.screen`: the mixer's own connection on port 89, taken when it
   connects and again in `GUI_LOADED`, so also after evolve-node alone restarted and the screen
   reconnected without a new `GUI_LOADED`, #343 [device, XS: an upload after `systemctl restart
   evolve-node` was asked about]; a connection that ends hands

@@ -1,10 +1,11 @@
-// #20 Sleep mode: the screen and the LEDs off, the sound and everything else running. The screen's
+// This part: Sleep mode. The screen and the LEDs off, the sound and everything else running. The screen's
 // backlight off at the driver (bl_power 4: fully dark, notes/hardware.md; the brightness slider's
 // lowest level is not); the LEDs off with keys sent to faderlink alone (DLZMOD_ctlFaderSend), never
 // into the state: a switch-off while asleep saves nothing dark. The GD32 turns lit, button, k and pad
 // 0..1 into 60..100 % and anything below -1.5 into off, dim 0 into off (notes/components/faderlink.md):
 // those get -2 and 0, and the states and colours go off or black too. A pad set to Sleep (a pad's
-// Control mode, ctrl.mode "sleep") stays lit, dimly (its idle colour, the pads at their lowest), to show where to press.
+// Control mode, ctrl.mode "sleep") stays lit, dimly (its idle colour, the pads at their lowest), to
+// show where to press.
 // Home, REC and AUTOMIX keep a faint red glow no key turns off (the LED hardware, faderlink.md).
 // Asleep: any button, pad, knob or fader wakes the mixer; a button or pad press that wakes does
 // nothing else, a knob or fader keeps working. A touch wakes it too and does nothing else (the screen
@@ -18,9 +19,12 @@ var DLZMOD_SLEEP_CMDS = ["PADPRSD", "HWREC", "ALT", "BMSG"];
 var DLZMOD_SLEEP_TOUCH_MS = 10000;   // the screen reports touches at most this often (dlzmod.js)
 
 // on: asleep; last: the last hand on the mixer (monotonic ms); eat: presses whose release is dropped
-// too; banks: the pad banks sent dark (a bank changed while asleep: each gets its colours back)
+// too; banks: the pad banks sent dark (a bank changed while asleep: each gets its colours back); timer:
+// the idle timer. Made on first use: DLZMOD_ctlLeds may ask before this part's lines run
+var DLZMOD_sleepStore;
 function DLZMOD_sleepState() {
-  return (DLZMOD_sleepState.s = DLZMOD_sleepState.s || { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null });
+  if (!DLZMOD_sleepStore) DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null };
+  return DLZMOD_sleepStore;
 }
 
 // the pads of a bank (the bank shown: the ones with LEDs): B.<bank>.<n>. as long as the state has them
@@ -72,7 +76,7 @@ function DLZMOD_sleepLeds(get, lite) {
   return out;
 }
 
-// the same keys back as the state has them (the channel LEDs as the controls show them, #23), and
+// the same keys back as the state has them (the channel LEDs as the controls show them), and
 // the pads of every other bank sent dark while asleep
 function DLZMOD_sleepWakeLeds(get, lite, banks = []) {
   const out = DLZMOD_sleepLeds(get, lite), { stock, map } = DLZMOD_ctlMapOf(get("dlzmod.controls"), !!lite);
@@ -85,7 +89,7 @@ function DLZMOD_sleepWakeLeds(get, lite, banks = []) {
     else if (get(key) !== undefined) out[key] = get(key);
     else delete out[key];
   }
-  // #331: the buttons at the owner's level, not the state's stock one
+  // the buttons at the owner's level (Button Brightness), not the state's stock one
   out["settings.brightness.button"] = DLZMOD_buttonNow(get, false);
   return out;
 }
@@ -152,24 +156,31 @@ function DLZMOD_sleepCmd(m, conn, get = globalThis.getDataKey, set = globalThis.
       delete s.eat[id];
       return true;
     }
-    if (s.on) {
-      if (a.val === 1) s.eat[id] = true;
-      DLZMOD_sleepSet(false, get, set, lite);
-      return true;
-    }
-    // awake, a press of its own: a release still waited for was lost (faderlink restarted)
-    delete s.eat[id];
-    s.last = DLZMOD_monoNow();
-    if (m.cmd === "PADPRSD" && !get("lock") && DLZMOD_sleepPadIs("B." + get("bank") + "." + a.idx + ".", get)) {
-      DLZMOD_sleepSet(true, get, set, lite);
-      // stayed awake (faderlink not known yet: the moment between its connect and its btStatus): the
-      // press goes on as stock's instead of vanishing
-      if (!s.on) return false;
-      s.eat[id] = true;
-      return true;
-    }
+    return DLZMOD_sleepPress(s, m.cmd, a, id, get, set, lite);
   } catch (e) {
     console.error("dlzmod: sleep:", e.message);
+  }
+  return false;
+}
+
+// a press (id: command and pad), true = drop it: asleep it wakes the mixer; awake, a sleep pad's
+// press puts it to sleep
+function DLZMOD_sleepPress(s, cmd, a, id, get, set, lite) {
+  if (s.on) {
+    if (a.val === 1) s.eat[id] = true;
+    DLZMOD_sleepSet(false, get, set, lite);
+    return true;
+  }
+  // awake, a press of its own: a release still waited for was lost (faderlink restarted)
+  delete s.eat[id];
+  s.last = DLZMOD_monoNow();
+  if (cmd === "PADPRSD" && !get("lock") && DLZMOD_sleepPadIs("B." + get("bank") + "." + a.idx + ".", get)) {
+    DLZMOD_sleepSet(true, get, set, lite);
+    // stayed awake (faderlink not known yet: the moment between its connect and its btStatus): the
+    // press goes on as stock's instead of vanishing
+    if (!s.on) return false;
+    s.eat[id] = true;
+    return true;
   }
   return false;
 }
@@ -205,24 +216,30 @@ function DLZMOD_sleepKeys(msg, conn, get = globalThis.getDataKey, set = globalTh
       if (!s.on && !DLZMOD_ctlLocalSio(conn) && Object.keys(msg).length) s.last = DLZMOD_monoNow();
       return;
     }
-    if (s.on) for (const key of Object.keys(msg)) if (DLZMOD_sleepPadKey(key)) delete msg[key];
-    const keys = Object.keys(msg).filter((k) => DLZMOD_sleepInputKey(k, get));
-    if (!keys.length) return;
-    if (!s.on) {
-      s.last = DLZMOD_monoNow();
-      return;
-    }
-    for (const key of keys) if (DLZMOD_sleepButtonKey(key)) delete msg[key];
-    DLZMOD_sleepSet(false, get, set, lite);
+    DLZMOD_sleepFaderKeys(msg, s, get, set, lite);
   } catch (e) {
     console.error("dlzmod: sleep:", e.message);
   }
 }
 
+// faderlink's keys: asleep, the pads' keys are dropped and a hand on the mixer wakes it (a button's
+// key that wakes it is dropped too); awake, a hand only starts the idle timer again
+function DLZMOD_sleepFaderKeys(msg, s, get, set, lite) {
+  if (s.on) for (const key of Object.keys(msg)) if (DLZMOD_sleepPadKey(key)) delete msg[key];
+  const keys = Object.keys(msg).filter((k) => DLZMOD_sleepInputKey(k, get));
+  if (!keys.length) return;
+  if (!s.on) {
+    s.last = DLZMOD_monoNow();
+    return;
+  }
+  for (const key of keys) if (DLZMOD_sleepButtonKey(key)) delete msg[key];
+  DLZMOD_sleepSet(false, get, set, lite);
+}
+
 // DLZMOD_SLEEP from a screen: {sleep: 1} (Sleep Now) from the mixer's own screen; {touch: 1}: a hand
 // on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake); {wake: 1}: a
-// press on it while asleep (#342: the way back when the buttons and knobs hang with faderlink's
-// connection still up)
+// press on it while asleep (the way back when the buttons and knobs hang with faderlink's connection
+// still up)
 function DLZMOD_sleepCommand(args, send, get = globalThis.getDataKey, set = globalThis.setDataKey) {
   if (!(send && send.dlzmodLocal === true) || !args || typeof args !== "object") return;
   if (args.sleep === 1) DLZMOD_sleepSet(true, get, set);

@@ -1,10 +1,16 @@
-// Recordings over the network (#26), read only: GET /dlzmod-rec lists the recordings on the SD card
-// and the USB stick (JSON), GET /dlzmod-rec/<sd|usb>/<recordings folder>/<name> downloads one
-// (express's res.download: Range and ETag, so a cut download resumes). Other devices only paired:
-// DLZMOD_remoteHttp runs first. While the mixer records no file is read, so a download cannot cause
-// dropouts: the list says so, a download gets 503 and running ones are cut off (the browser marks them
-// failed; they can be resumed from its downloads once the recording has finished). roots: () => [SD
-// card, USB stick] mount points ("-" when empty), server.js's ce()
+// Recordings and logs over the network, read only, and the recordings list.
+
+// the running downloads (DLZMOD_recWatch) and the one-second look that cuts them off
+var DLZMOD_recWatchState = { running: new Set(), timer: null };
+// the file-list message that waits (DLZMOD_dirsChanged): the broadcaster, its timer and when it is due
+var DLZMOD_dirsState = { bus: null, timer: null, due: 0 };
+
+// GET /dlzmod-rec lists the recordings on the SD card and the USB stick (JSON); GET
+// /dlzmod-rec/<sd|usb>/<recordings folder>/<name> downloads one (res.download: Range and ETag, so a
+// cut download resumes). Other devices only once paired: DLZMOD_remoteHttp runs first. While the mixer
+// records no file is read, so a download cannot cause dropouts: a download gets 503 and running ones
+// are cut off (the browser can resume them later). roots: () => [SD card, USB stick] mount points
+// ("-" when empty), server.js's ce()
 function DLZMOD_recHttp(roots) {
   return (req, res, next) => {
     const p = String(req.path || "");
@@ -47,14 +53,11 @@ function DLZMOD_recHttp(roots) {
   };
 }
 
-// Download Logs (#302, Remote Control's Mod tab): the SD card's DLZDATA/dlzmod-logs/ (the boot log
-// copies, install logs, screenshots) as one tar, GET /dlzmod-logs.tar, through DLZMOD_recHttp's
-// route, so as for the recordings other devices only once paired (DLZMOD_remoteHttp runs first) and
-// nothing is read while the mixer records (503; a recording that starts during the download cuts it
-// off). Read only: the folder's plain files (no links, hidden or unfinished ones, as the recordings
-// list), each opened without following a link and sent in 64 KB pieces (the boot log copy alone is
-// up to ~8 MB while Diagnostic Logging is on; the mixer has ~120 MB free). HEAD answers whether there is anything (200) without reading the files. root: the SD card's mount
-// point ("-" when none)
+// Download Logs: GET /dlzmod-logs.tar, the SD card's DLZDATA/dlzmod-logs/ as one tar, through
+// DLZMOD_recHttp's route, so the same pairing and recording rules apply. Only the folder's plain files,
+// each opened without following a link and sent in 64 KB pieces: the boot log copy alone is up to
+// ~8 MB with Diagnostic Logging on, and the mixer has ~120 MB free. HEAD answers whether there is
+// anything (200) without reading the files. root: the SD card's mount point ("-" when none)
 function DLZMOD_logsHttp(root, req, res) {
   const end = (status, headers) => {
     res.writeHead(status, Object.assign({ "Cache-Control": "no-store" }, headers));
@@ -83,8 +86,8 @@ function DLZMOD_logsHttp(root, req, res) {
 
 // the folder's files for the tar, by name: [{name, path}]; none when the folder is missing or a link
 async function DLZMOD_logsList(dir) {
-  if (!(await DLZMOD_recReal(dir))) return [];
   const fsp = require("fs").promises;
+  if (!(await DLZMOD_recReal(dir))) return [];
   const out = [];
   for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
     // a tar header holds 100 bytes of name, "dlzmod-logs/" included
@@ -93,11 +96,10 @@ async function DLZMOD_logsList(dir) {
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-// one file into the tar: its header, its content in 64 KB pieces, the padding. Never through a link
-// (O_NOFOLLOW), only a regular file; one that is gone or something else: null, left out. Its size
-// from fstat: the files here are replaced by renames, never written in place, so the open one keeps
-// it; a shorter read is padded with zeros, so the archive stays readable. false: the connection is
-// gone (closed, or ended here: a recording started, a read error once the header was out)
+// one file into the tar: header, content in 64 KB pieces, padding. Never through a link (O_NOFOLLOW),
+// only a regular file; otherwise null (left out). The size comes from fstat: these files are replaced
+// by renames, never written in place, so the open one keeps it; a shorter read is padded with zeros
+// so the archive stays readable. false: the connection is gone or was ended here
 async function DLZMOD_logsSend(res, file, name) {
   const fs = require("fs");
   let h;
@@ -180,7 +182,7 @@ function DLZMOD_logsStamp(d) {
 // nothing is read from the media now: the mixer records (DLZMOD_recBusy) or finishes a recording
 // file (DLZMOD_wavfinalize: after a power cut, at the start)
 function DLZMOD_recNoRead() {
-  return DLZMOD_recBusy(globalThis.getDataKey) || (DLZMOD_wavfinalize.running || 0) > 0;
+  return DLZMOD_recBusy(globalThis.getDataKey) || DLZMOD_media().finalizing > 0;
 }
 
 // the recordings folder a real folder and (when given) the file in it a real file, neither a link:
@@ -223,45 +225,52 @@ function DLZMOD_recFile(p, roots) {
 // the recordings of each mounted medium, newest first: {recording, media: [{medium, files: [{dir,
 // name, size, time}]}]}
 async function DLZMOD_recList(roots, busy) {
-  const fsp = require("fs").promises;
   const out = { recording: !!busy, media: [] };
   for (const [i, medium] of ["sd", "usb"].entries()) {
     const root = roots[i];
     if (!root || root === "-") continue;
     const files = [];
-    for (const dir of DLZMOD_REC_DIRS) {
-      let names;
-      if (!(await DLZMOD_recReal(root + "/" + dir))) continue;
-      try {
-        names = await fsp.readdir(root + "/" + dir);
-      } catch (e) {
-        continue;
-      }
-      for (const name of names) {
-        if (!DLZMOD_recShown(name)) continue;
-        try {
-          const st = await fsp.lstat(root + "/" + dir + "/" + name);
-          if (st.isFile()) files.push({ dir: dir, name: name, size: st.size, time: Math.round(st.mtimeMs) });
-        } catch (e) {}
-      }
-    }
+    for (const dir of DLZMOD_REC_DIRS) files.push(...(await DLZMOD_recDirFiles(root, dir)));
     files.sort((a, b) => b.time - a.time || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     out.media.push({ medium: medium, files: files });
   }
   return out;
 }
 
-// #26: every client's file lists again (stock's UPDATE_DIRS: the Media page and the sample browser
-// reload when shown), after a recording, a delete or a rename (patch.py). Stock sends it only when a
-// medium comes or goes, so a browser kept showing a recordings folder as it was. bus: server.js's
-// broadcaster (ee, null before the server runs). Calls while one waits make one message, at the
-// later of their times: a delete just after a recording stop must not send before the recording has
-// its final name. The message goes to the last broadcaster given (one from before the server ran is
-// null). Times on the monotonic clock: the mixer's clock jumps when NTP sets it after a start
+// one recordings folder's shown files: [{dir, name, size, time}]; none when it is no real folder or
+// cannot be read
+async function DLZMOD_recDirFiles(root, dir) {
+  const fsp = require("fs").promises;
+  const files = [];
+  let names;
+  if (!(await DLZMOD_recReal(root + "/" + dir))) return files;
+  try {
+    names = await fsp.readdir(root + "/" + dir);
+  } catch (e) {
+    return files;
+  }
+  for (const name of names) {
+    if (!DLZMOD_recShown(name)) continue;
+    try {
+      const st = await fsp.lstat(root + "/" + dir + "/" + name);
+      if (st.isFile()) files.push({ dir: dir, name: name, size: st.size, time: Math.round(st.mtimeMs) });
+    } catch (e) {
+      // gone since the folder was read (deleted, the stick pulled): not listed
+    }
+  }
+  return files;
+}
+
+// every client's file lists again (stock's UPDATE_DIRS) after a recording, a delete or a rename:
+// stock sends it only when a medium comes or goes. bus: server.js's broadcaster (null before the
+// server runs; the last one given is used). Calls while one waits make one message at the later of
+// their times: a delete just after a recording stop must not send before the recording has its final
+// name. Monotonic times: the mixer's clock jumps when NTP sets it after a start
 function DLZMOD_dirsChanged(bus, delay = 0) {
-  const s = DLZMOD_dirsChanged;
+  const { performance } = require("perf_hooks");
+  const s = DLZMOD_dirsState;
   if (bus) s.bus = bus;
-  const due = require("perf_hooks").performance.now() + delay;
+  const due = performance.now() + delay;
   if (s.timer && s.due >= due) return;
   clearTimeout(s.timer);
   s.due = due;
@@ -279,8 +288,7 @@ function DLZMOD_dirsChanged(bus, delay = 0) {
 // running downloads: cut off once the mixer records or finishes a recording (one check a second
 // while any runs)
 function DLZMOD_recWatch(res) {
-  const s = DLZMOD_recWatch;
-  s.running = s.running || new Set();
+  const s = DLZMOD_recWatchState;
   s.running.add(res);
   res.on("close", () => {
     s.running.delete(res);

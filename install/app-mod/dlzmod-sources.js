@@ -1,15 +1,19 @@
-// #24 any source on any stereo strip: the Setup page's Channel Source is one button (as Preset above
-// it) that opens the list of all 7 (6 without NDI), in place of Mackie's 2-3 buttons per strip, on
-// Mackie's Pro and Standard layouts (EZ shows no sources; patch.py "sources: ..."). A strip's source: <strip>.dlzmodSrc 0..6 (the pool id,
-// graph-mod/dlzmod-graph.js DLZMOD_srcPool, same order) or -1, "as Mackie's src says". A choice the
-// strip has in stock is set as Mackie's src (and dlzmodSrc -1), only another one as dlzmodSrc, so a
-// version without #24 or a snapshot from before it still finds a valid src. Any stock code that sets
-// src (the setup assistant) gives the strip that stock source (DLZMOD_srcSetHook). The pads channel
-// ("s.", which has no source in stock) gets the same button: Pads only (s.dlzmodSrc -1, the default)
-// or the pads with one of the 7 mixed in (the graph's DLZMOD_padSrc). Mackie's player panel shows
-// for it with the button, Keep Pads (s.dlzmodPads: off = the source alone), and a Trim and Mix-Minus
-// of their own (s.trim, s.mixminus: stock's pads channel has neither; the trim also on the knob next
-// to the screen, through a stand-in: DLZMOD_srcTrimKnobs).
+// Any source on any stereo strip, and the pads channel's mute.
+//
+// The Setup page's Channel Source is one button (as Preset above it) that opens the list of all 7
+// sources (6 without NDI), in place of Mackie's 2-3 buttons per strip, on the Pro and Standard layouts
+// (EZ shows no sources; patch.py "sources: ..."). A strip's source: <strip>.dlzmodSrc 0..6 (the pool
+// id, in the order of graph-mod/dlzmod-graph.js DLZMOD_srcPool) or -1, "as Mackie's src says". A
+// choice the strip has in stock is set as Mackie's src (dlzmodSrc -1), only another one as dlzmodSrc,
+// so a mod version without this or an older snapshot still finds a valid src. Stock code that sets
+// src (the setup assistant) gives the strip that stock source (DLZMOD_srcSetHook).
+// The pads channel ("s.", no source in stock) gets the same button: Pads only (s.dlzmodSrc -1, the
+// default) or the pads with one source mixed in (the graph's DLZMOD_padSrc). Mackie's player panel
+// shows for it, with Keep Pads (s.dlzmodPads: off = the source alone) and a Trim and Mix-Minus of its
+// own (s.trim, s.mixminus; the trim also on the knob next to the screen: DLZMOD_srcTrimKnobs).
+
+// the source list (DLZMOD_srcPopup) while it is open, so a second tap opens no second one
+var DLZMOD_srcPopupState = { open: null };
 
 // the pool, in the graph's order: [id as Mackie's getSources has it, label, icon]
 function DLZMOD_srcList() {
@@ -142,7 +146,7 @@ function DLZMOD_srcSync(panel, strip) {
 // Keep Pads: on (the default) the pads with their source, off the source alone; only with a source
 function DLZMOD_srcPadsSwitch(panel, anchors) {
   const w = new Switcher(panel, {
-    anchors, size: [76, 48], bgColors: [Color.buttonBg, Color.blue], knobMargin: 2, visible: !1,
+    anchors, size: [76, 48], bgColors: [Color.buttonBg, Color.blue], knobMargin: 2, visible: false,
     getState: function () {
       this.value = this.getVal ? this.getVal() : Data.get("s.dlzmodPads");
       this.enabled = DLZMOD_srcOf(SELECTED()) >= 0;
@@ -192,7 +196,7 @@ function DLZMOD_srcTrimKnobs(list, strip) {
 // the page's button: the source's icon on the left, its name, the arrow of Mackie's Preset button
 function DLZMOD_srcButton(page, anchors, h) {
   const b = new Button(page, {
-    anchors, size: [0, h], round: 6, colors: [Color.buttonBg, Color.blue2], triggerOnUp: !0,
+    anchors, size: [0, h], round: 6, colors: [Color.buttonBg, Color.blue2], triggerOnUp: true,
     textColor: Color.white, textStyle: { font: Font.font(500, "13pt"), margin: 3, dy: 19 },
     getState: function () {
       const strip = SELECTED();
@@ -214,16 +218,16 @@ function DLZMOD_srcButton(page, anchors, h) {
 // the list: one row per source, the strip's own lit, a tap sets it and closes
 function DLZMOD_srcPopup(page) {
   const strip = SELECTED();
-  if (!DLZMOD_srcStrip(strip) || DLZMOD_srcPopup.open) return;
+  if (!DLZMOD_srcStrip(strip) || DLZMOD_srcPopupState.open) return;
   const ids = (DLZMOD_srcPads(strip) ? [-1] : []).concat(DLZMOD_srcShown()), ROW = 52, TOP = 64, W = 460;
-  DLZMOD_srcPopup.open = new PopupWindow(app, {
+  DLZMOD_srcPopupState.open = new PopupWindow(app, {
     w: W, h: TOP + ids.length * ROW + 14, bgColor: Color.bgPopup,
     initWidgets: function () {
       const now = DLZMOD_srcOf(strip);
       ids.forEach((id, n) => {
-        const s = [id].concat(DLZMOD_srcLabel(strip, id, !0));
+        const s = [id].concat(DLZMOD_srcLabel(strip, id, true));
         new Button(this, {
-          anchors: [16, TOP + n * ROW], size: [W - 32, ROW - 6], round: 6, text: s[1], triggerOnUp: !0,
+          anchors: [16, TOP + n * ROW], size: [W - 32, ROW - 6], round: 6, text: s[1], triggerOnUp: true,
           colors: id === now ? [Util.hex2rgba(Color.main, 0.5), Color.main50] : [Color.buttonBgPopup, Color.main50],
           textColor: Color.white, textStyle: { font: Font.font(500, "14pt") },
           paintOverlay: function (t) {
@@ -237,12 +241,12 @@ function DLZMOD_srcPopup(page) {
         });
       });
       new Button(this, {
-        anchors: [null, 8, 8], size: [48, 48], text: $FA.times, triggerOnUp: !0, colors: [Color.bgPopup, Color.buttonBg],
+        anchors: [null, 8, 8], size: [48, 48], text: $FA.times, triggerOnUp: true, colors: [Color.bgPopup, Color.buttonBg],
         textColor: Color.white, textStyle: { font: Font.fa("26px") }, onPress: () => this.close(),
       });
     },
     onDestroy: function () {
-      DLZMOD_srcPopup.open = null;
+      DLZMOD_srcPopupState.open = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
@@ -257,15 +261,15 @@ function DLZMOD_srcPopup(page) {
 // knob, the full-size a fader), and no mute. As Mackie's LR on the XS (patch.py "pads: ..."): a mute
 // button in the Overview's strip, shown while the strip is selected there, its meter and fader marks
 // raised to make room. Not on the Aux page's copy of the strip (noMarks). An XS pads strip without a
-// knob (#23) has the screen fader's layout, which shows the button as well (DLZMOD_ctlScreen).
-// Keep this name: going back from a later version looks for it to tell whether the version gone back to
-// has the button (dlzmod-update, pads_unmute, #284).
+// knob (Knobs / Faders) has the screen fader's layout, which shows the button as well (DLZMOD_ctlScreen).
+// Keep this name: Go Back looks for it to tell whether the version gone back to has the button
+// (dlzmod-update, pads_unmute).
 function DLZMOD_padsMute(strip) {
   if (strip.type !== E_CH_TYPE.SAMPLE || strip.bMute || strip.noMarks) return;
   strip.bMute = new E1ToggleButton(strip, {
-    anchors: [1, null, null, strip.botHeight + 5, !0], size: [48, 38], colors: [Color.stripBg, Color.red],
+    anchors: [1, null, null, strip.botHeight + 5, true], size: [48, 38], colors: [Color.stripBg, Color.red],
     borderColors: [Color.red, Color.red], textColors: [Color.red, Color.black], border: 1.5, text: ICON_FONT.mute,
-    font: Font.svg("19px"), textStyle: { offsetY: 0 }, postfix: "mute", visible: !1,
+    font: Font.svg("19px"), textStyle: { offsetY: 0 }, postfix: "mute", visible: false,
   });
 }
 
@@ -274,14 +278,20 @@ function DLZMOD_padsMute(strip) {
 function DLZMOD_padsMuteLayout(strip) {
   if (strip.type !== E_CH_TYPE.SAMPLE || !strip.bMute || strip.noMarks) return;
   if (LITE_MODE && DLZMOD_ctlScreen(strip)) return;
-  const on = strip.isSelected() && app.curPage === E_PAGE.OVERVIEW, e = on ? 61 : 25, b = strip.botHeight;
-  for (const w of [strip.vu, strip.vu2]) if (w) w.anchors.bottom = b + e;
-  for (const w of [strip.mixPos, strip.mixPos2]) if (w) w.anchors.bottom = b + e - 4;
-  // a browser's fader (#157) clears the button too, as Mackie's does on LR and the virtual strips;
-  // unselected it stays where the full-size's other faders are (E1Slider's own bottom, b + 18)
-  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + (LITE_MODE ? 8 : 18) + (e - 25);
+  const on = strip.isSelected() && app.curPage === E_PAGE.OVERVIEW;
+  DLZMOD_padsMuteRaise(strip, on ? 61 : 25);
   strip.updateGeometry();
   on ? strip.bMute.show() : strip.bMute.hide();
+}
+
+// the pads strip's meters, fader marks and a browser's fader, e px above the strip's bottom
+function DLZMOD_padsMuteRaise(strip, e) {
+  const b = strip.botHeight;
+  for (const w of [strip.vu, strip.vu2]) if (w) w.anchors.bottom = b + e;
+  for (const w of [strip.mixPos, strip.mixPos2]) if (w) w.anchors.bottom = b + e - 4;
+  // a browser's fader clears the button too, as Mackie's does on LR and the virtual strips;
+  // unselected it stays where the full-size's other faders are (E1Slider's own bottom, b + 18)
+  if (strip.sl && strip.sl.visible) strip.sl.anchors.bottom = b + (LITE_MODE ? 8 : 18) + (e - 25);
 }
 
 // Mackie syncs the newly and the last selected strip on the Overview on the XS only (their layout

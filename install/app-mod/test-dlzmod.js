@@ -182,15 +182,15 @@ const reset = () => {
   ctx.EXTERNAL = false;
   ctx.VU_STRUCT = undefined;
   ctx.DLZMOD_netIdle();
-  ctx.DLZMOD_wifiList.popup = null;
-  ctx.DLZMOD_zonePicker.popup = null;
-  ctx.DLZMOD_clockPicker.popup = null;
-  ctx.DLZMOD_timeState.s = undefined;
+  ctx.DLZMOD_wifiUi.popup = null;
+  ctx.DLZMOD_timeUi.zonePopup = null;
+  ctx.DLZMOD_timeUi.clockPopup = null;
+  ctx.DLZMOD_timeUi.status = null;
   ctx.DLZMOD_setNetState(undefined);
   ctx.DLZMOD_setUpdateStatus(null);
-  ctx.DLZMOD_uploadFiles.busy = false;
-  ctx.DLZMOD_uploadPick.input = null;
-  ctx.DLZMOD_messageBar.bar = null;
+  ctx.DLZMOD_uploadState.busy = false;
+  ctx.DLZMOD_uploadState.input = null;
+  ctx.DLZMOD_headerState.bar = null;
   for (const k of Object.keys(ui)) ui[k].length = 0;
   for (const k of Object.keys(regs)) delete regs[k];
 };
@@ -351,7 +351,7 @@ test("meters: an error in the mod's meter code falls back to Mackie's own and is
   const lines = [];
   const log = ctx.console.log;
   ctx.console.log = (...a) => lines.push(a.join(" "));
-  ctx.DLZMOD_vuFailed.seen = {};
+  ctx.DLZMOD_meterState.failed = {};
   try {
     const bad = meter();
     ctx.DLZMOD_meterModeNow = () => {
@@ -369,7 +369,7 @@ test("meters: an error in the mod's meter code falls back to Mackie's own and is
     assert.strictEqual(lines.length, 2);
   } finally {
     ctx.console.log = log;
-    ctx.DLZMOD_vuFailed.seen = {};
+    ctx.DLZMOD_meterState.failed = {};
     delete ctx.DLZMOD_meterModeNow;
     delete ctx.DLZMOD_meterMarks;
   }
@@ -650,7 +650,7 @@ test("header hidden: a message shows in a bar over the tab bar for its time; a n
   try {
     a.topBar.showMessage("Saved: Show 1", undefined, 30);
     assert.deepStrictEqual(plain(ui.headerMsgs), [["Saved: Show 1", "main", 30]], "the header keeps it too, once");
-    const bar = ctx.DLZMOD_messageBar.bar;
+    const bar = ctx.DLZMOD_headerState.bar;
     assert.ok(bar._overlay && bar.ignoreEvents, "on the foreground layer; a tap goes to the tab below");
     assert.deepStrictEqual(a.mWidgets, [], "not a modal widget");
     assert.ok(bar.updates > 0, "drawn at once");
@@ -658,10 +658,10 @@ test("header hidden: a message shows in a bar over the tab bar for its time; a n
     assert.deepStrictEqual(barTexts(bar), [["Saved: Show 1", 475, 16,
       { color: "main", font: "600 13pt", align: "center", valign: "middle" }]]);
     a.topBar.showMessage("Loaded: Show 2", "red", 30);
-    const second = ctx.DLZMOD_messageBar.bar;
+    const second = ctx.DLZMOD_headerState.bar;
     assert.ok(bar.destroyed && second !== bar, "replaced");
     await tick(60);
-    assert.ok(second.destroyed && ctx.DLZMOD_messageBar.bar === null, "gone after its time");
+    assert.ok(second.destroyed && ctx.DLZMOD_headerState.bar === null, "gone after its time");
     assert.strictEqual(a.navBar.updates, 2, "the tab bar draws again after each (the device keeps a closed overlay drawn)");
     assert.strictEqual(a.fg, 0);
     const popup = new Widget(a, {});
@@ -684,18 +684,18 @@ test("message bar: stays through a page switch, which still closes a popup; gone
     const popup = new Widget(a, {});
     popup.setOverlay(true);
     a.topBar.showMessage("Loaded: Show 1", undefined, 1000);
-    const bar = ctx.DLZMOD_messageBar.bar;
+    const bar = ctx.DLZMOD_headerState.bar;
     a.closeModals();
     assert.ok(popup.destroyed, "the popup closed, as in stock");
-    assert.ok(!bar.destroyed && ctx.DLZMOD_messageBar.bar === bar, "the message still shows");
+    assert.ok(!bar.destroyed && ctx.DLZMOD_headerState.bar === bar, "the message still shows");
     a.navBar.visible = false;   // a full-screen page: drawn without the bar
     assert.deepStrictEqual(barTexts(bar), []);
     a.navBar.visible = true;
     ctx.DLZMOD_applyHeader();   // Hide header changed (also from a browser): its place moves
-    assert.ok(bar.destroyed && ctx.DLZMOD_messageBar.bar === null);
+    assert.ok(bar.destroyed && ctx.DLZMOD_headerState.bar === null);
     const before = bar.updates;
     a.topBar.showMessage("Saved: Show 1", undefined, 1000);
-    const again = ctx.DLZMOD_messageBar.bar;
+    const again = ctx.DLZMOD_headerState.bar;
     ctx.DLZMOD_repaintSoon();   // a popup closed: the cleared foreground layer took the bar along
     await tick(10);
     assert.ok(again.updates >= 2 && bar.updates === before, "drawn again");
@@ -715,7 +715,7 @@ test("header shown, or a full-screen page: the message stays Mackie's, no bar", 
     try {
       a.topBar.showMessage("Deleted: Show 1");
       assert.strictEqual(ui.headerMsgs.length, 1, JSON.stringify(o));
-      assert.strictEqual(ctx.DLZMOD_messageBar.bar, null, JSON.stringify(o));
+      assert.strictEqual(ctx.DLZMOD_headerState.bar, null, JSON.stringify(o));
     } finally {
       ctx.app = undefined;
     }
@@ -1119,21 +1119,21 @@ const relPage = (o = {}) => {
   reset();
   settings(o.data || {});
   ctx.EXTERNAL = !!o.external;
-  ctx.DLZMOD_setRelease.s = undefined;
-  ctx.DLZMOD_setRelease.asked = "";
-  ctx.DLZMOD_dot.all = [];
+  ctx.DLZMOD_releaseState.last = undefined;
+  ctx.DLZMOD_releaseState.asked = "";
+  ctx.DLZMOD_releaseState.dots = [];
   const pg = settingsPage();
   ctx.app = { pageSettings: { dlzmod: pg } };
   return pg;
 };
 // a state the server sends as the answer to the request just made (it echoes the request's ref)
-const relAnswer = (s) => Object.assign({}, s, { ref: ctx.DLZMOD_setRelease.ref });
+const relAnswer = (s) => Object.assign({}, s, { ref: ctx.DLZMOD_releaseState.ref });
 const relDone = () => {
   ctx.app = undefined;
   ctx.EXTERNAL = false;
-  ctx.DLZMOD_setRelease.s = undefined;
-  ctx.DLZMOD_setRelease.asked = "";
-  ctx.DLZMOD_dot.all = [];
+  ctx.DLZMOD_releaseState.last = undefined;
+  ctx.DLZMOD_releaseState.asked = "";
+  ctx.DLZMOD_releaseState.dots = [];
   ctx.DLZMOD_setUpdateStatus(null);
 };
 test("release: the Updates row and the left button follow what the check found", () => {
@@ -1175,7 +1175,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
   const pg = relPage();
   try {
     pg.about.check.onPress();
-    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "check", ref: ctx.DLZMOD_setRelease.ref }]);
+    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "check", ref: ctx.DLZMOD_releaseState.ref }]);
     ctx.DLZMOD_setRelease({ state: "checking" });
     assert.strictEqual(ui.popups.length, 0, "nothing while it checks");
     ctx.DLZMOD_setRelease(REL);
@@ -1189,7 +1189,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     } } };
     q.opts.buttons[0].onPress.call(fake);
     assert.ok(fake.parent.gone);
-    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "download", ref: ctx.DLZMOD_setRelease.ref }]);
+    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "download", ref: ctx.DLZMOD_releaseState.ref }]);
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "downloading" }));
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { state: "done" }));
     assert.strictEqual(ui.popups.length, 1, "on the mixer's screen the server asks Install itself");
@@ -1255,28 +1255,28 @@ test("release: only the answer to this page's check ends it, not a state already
     ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0" });
     ctx.DLZMOD_releaseSend("check");
     // an old "Up to date" arrives (e.g. after the page's reconnect): the check goes on
-    ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0", ref: ctx.DLZMOD_setRelease.ref - 1 });
+    ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0", ref: ctx.DLZMOD_releaseState.ref - 1 });
     ctx.DLZMOD_setRelease({ state: "current", installed: "v0.5.0", version: "v0.5.0" });
-    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "check");
+    assert.strictEqual(ctx.DLZMOD_releaseState.asked, "check");
     assert.ok(!ui.progress.at(-1).closed, "the spinner stays");
     assert.strictEqual(ui.popups.length, 0);
     // the answer that echoes the ref ends it, and the download is offered
     ctx.DLZMOD_setRelease(relAnswer(REL));
-    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "");
+    assert.strictEqual(ctx.DLZMOD_releaseState.asked, "");
     assert.ok(ui.progress.at(-1).closed);
     assert.strictEqual(ui.popups.length, 1, "Download's question");
     // a state after it was seen running (a check someone else started) ends it too
     ctx.DLZMOD_releaseSend("check");
     ctx.DLZMOD_setRelease({ state: "checking" });
     ctx.DLZMOD_setRelease({ state: "none" });
-    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "");
+    assert.strictEqual(ctx.DLZMOD_releaseState.asked, "");
     // the server started again while a download ran: its first state (no ref, a new run mark) ends it
     ctx.DLZMOD_setRelease({ state: "newer", version: "v0.5.1", run: 100 });
     ctx.DLZMOD_releaseSend("download");
     ctx.DLZMOD_setRelease({ state: "newer", version: "v0.5.1", run: 100 });
-    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "download", "the same server's old state: still waiting");
+    assert.strictEqual(ctx.DLZMOD_releaseState.asked, "download", "the same server's old state: still waiting");
     ctx.DLZMOD_setRelease({ state: "none", run: 200 });
-    assert.strictEqual(ctx.DLZMOD_setRelease.asked, "", "a new server's state ends it");
+    assert.strictEqual(ctx.DLZMOD_releaseState.asked, "", "a new server's state ends it");
     assert.ok(ui.progress.at(-1).closed, "no spinner left up until its timeout");
   } finally {
     ctx.DLZMOD_relIdle();
@@ -1291,7 +1291,7 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
     ui.progress.length = 0;
     ui.popups.length = 0;
     ctx.DLZMOD_usbPress();
-    assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "usb", ref: ctx.DLZMOD_setRelease.ref }]]);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "usb", ref: ctx.DLZMOD_releaseState.ref }]]);
     assert.strictEqual(ui.progress[0].text, "Copying the update from the USB stick…");
     ctx.DLZMOD_setRelease({ state: "copying", version: "v0.5.1" });
     assert.ok(!ui.progress[0].closed, "still copying: the spinner stays");
@@ -1380,8 +1380,8 @@ test("release: in a browser the download's end says where Install is", () => {
 test("release: a dot on the Mod tab while a new version is out that the Mod page has not shown yet", () => {
   const pg = relPage();
   try {
-    const dots = () => ctx.DLZMOD_dot.all.map((d) => d.visible);
-    assert.ok(ctx.DLZMOD_dot.all.length >= 1, "the Mod sub-tab has one");
+    const dots = () => ctx.DLZMOD_releaseState.dots.map((d) => d.visible);
+    assert.ok(ctx.DLZMOD_releaseState.dots.length >= 1, "the Mod sub-tab has one");
     assert.ok(dots().every((v) => !v), "none at first");
     pg.tabs[0].onToggleON();   // on another sub-tab
     ctx.DLZMOD_setRelease(REL);
@@ -1403,7 +1403,7 @@ test("release: a dot on the Mod tab while a new version is out that the Mod page
   relPage({ external: true });
   try {
     ctx.DLZMOD_setRelease(REL);
-    assert.ok(ctx.DLZMOD_dot.all.every((d) => !d.visible));
+    assert.ok(ctx.DLZMOD_releaseState.dots.every((d) => !d.visible));
   } finally {
     relDone();
   }
@@ -1501,7 +1501,7 @@ test("update upload: Yes sends the signature, then the package, and shows the mi
     ui.popups[0].yes();
     await tick(20);
     assert.strictEqual(ui.popups.at(-1).text, want, status + " " + JSON.stringify(o));
-    assert.strictEqual(ctx.DLZMOD_uploadFiles.busy, false, "the next one may go");
+    assert.strictEqual(ctx.DLZMOD_uploadState.busy, false, "the next one may go");
   }
 });
 test("update upload: one at a time from the page: a second one while the first is sent gets a message", async () => {
@@ -1515,10 +1515,10 @@ test("update upload: one at a time from the page: a second one while the first i
   assert.strictEqual(ui.popups.at(-1).kind, "message");
   assert.match(ui.popups.at(-1).text, /^An update is being sent to the mixer\.\nWait for its answer\./);
   // a question still open from before: its Yes sends nothing more
-  ctx.DLZMOD_uploadFiles.busy = false;
+  ctx.DLZMOD_uploadState.busy = false;
   ctx.DLZMOD_uploadFiles([TAR, SIGF]);
   const late = ui.popups.at(-1);
-  ctx.DLZMOD_uploadFiles.busy = true;
+  ctx.DLZMOD_uploadState.busy = true;
   late.yes();
   assert.strictEqual(ui.fetches.length, 1, "nothing sent twice");
   // Upload Update... pressed meanwhile: the message, no picker
@@ -1984,7 +1984,7 @@ test("popups: the Mod page repaints right after a popup closes, only while it is
   reset();
   settings();
   PopupWindow.prototype.onDestroy = mackieOnDestroy;   // as before the first Mod page
-  ctx.DLZMOD_hookPopups.done = false;
+  ctx.DLZMOD_popupHook.done = false;
   const pg = settingsPage();
   assert.notStrictEqual(PopupWindow.prototype.onDestroy, mackieOnDestroy, "the Mod page hooks every popup's end");
   ctx.app = { pageSettings: { dlzmod: pg } };
@@ -2576,7 +2576,7 @@ const MACKIE = { main: "#9CCC56", green: "#9CCC56", yellow: "#ffc909", red: "#ee
   purple: "#854d9e", orange: "#f9a42b", blue: "#64cbe5",
   channel: [null, "#ea1a5b", "#ffcc00"], vuGrad: [[0, "#9CCC56"], [0.85, "#ffc909"], [0.95, "#ee3524"]] };
 const withTheme = (sel, fn) => {
-  const keep = { Color: ctx.Color, Util: ctx.Util, set: ctx.Data.set, app: ctx.app }, f = ctx.DLZMOD_applyTheme;
+  const keep = { Color: ctx.Color, Util: ctx.Util, set: ctx.Data.set, app: ctx.app }, f = ctx.DLZMOD_themeState;
   ctx.Color = JSON.parse(JSON.stringify(MACKIE));
   ctx.Util = Object.assign({}, keep.Util);
   ctx.app = { updates: 0, update() {
@@ -2586,9 +2586,8 @@ const withTheme = (sel, fn) => {
   const done = () => {
     Object.assign(ctx, { Color: keep.Color, Util: keep.Util, app: keep.app });
     ctx.Data.set = keep.set;
-    for (const k of ["stock", "look", "id", "slots", "back", "accent", "ovBg", "taken", "slotOf", "sums"]) delete f[k];
-    ctx.DLZMOD_drawColor.map = null;
-    ctx.DLZMOD_outline.colors = null;
+    Object.assign(f, { stock: null, look: null, id: 0, slots: null, back: null, accent: null, ovBg: null, taken: null,
+      slotOf: null, sums: 0, map: null, outline: null });
   };
   let r;
   try {
@@ -2630,7 +2629,7 @@ test("theme: Mackie's look draws every palette colour as Mackie's; no outline; t
 test("theme: each palette value is its own, never one of Mackie's or a colour a theme swaps in the code", () => {
   reset();
   withTheme([0, 0, 0], (c) => {
-    const f = ctx.DLZMOD_applyTheme, values = f.slots.map((s) => s[0]);
+    const f = ctx.DLZMOD_themeState, values = f.slots.map((s) => s[0]);
     assert.strictEqual(new Set(values).size, values.length);
     const mackie = new Set(JSON.stringify(MACKIE).toLowerCase().match(/#[0-9a-f]{6}/g));
     const literals = new Set(ctx.DLZMOD_allLooks().flatMap((l) => Object.keys(l.literals)).map((k) => k.toLowerCase()));
@@ -2752,7 +2751,7 @@ test("theme: a change shows at once on the whole screen, back and forth, without
   });
   settings({ "dlzmod.theme": 1 });
   ctx.DLZMOD_themeChanged();
-  assert.strictEqual(ctx.DLZMOD_drawColor.map, null, "before a start set a look: nothing");
+  assert.strictEqual(ctx.DLZMOD_themeState.map, null, "before a start set a look: nothing");
 });
 test("theme: a theme that fails leaves Mackie's look, untouched", () => {
   reset();
@@ -2773,7 +2772,7 @@ test("theme: a theme that fails leaves Mackie's look, untouched", () => {
     ctx.DLZMOD_themes = () => null;   // a look that fails after the start: Mackie's
     try {
       look([1, 0, 0]);
-      assert.deepStrictEqual([draw(c.text), draw("#888888"), ctx.DLZMOD_outline.colors], [MACKIE.text, "#888888", null]);
+      assert.deepStrictEqual([draw(c.text), draw("#888888"), ctx.DLZMOD_themeState.outline], [MACKIE.text, "#888888", null]);
     } finally {
       ctx.DLZMOD_themes = themes;
     }
@@ -2829,11 +2828,11 @@ const rtaMsg = (dbs) => ({ "dlzmod.rta": Buffer.from(dbs.map((db) => Math.round(
 const rtaReset = () => {
   reset();
   settings({ "dlzmod.rta": 0, "dlzmod.spectrum": 1 });
-  ctx.DLZMOD_rtaShown.page = null;
-  ctx.DLZMOD_rtaShown.prefix = "";
+  ctx.DLZMOD_rtaState.page = null;
+  ctx.DLZMOD_rtaState.prefix = "";
   ctx.DLZMOD_rtaStop(true);
-  ctx.DLZMOD_rtaSmooth.code = undefined;
-  ctx.DLZMOD_rtaSmooth.levels = undefined;
+  ctx.DLZMOD_rtaState.smooth.code = undefined;
+  ctx.DLZMOD_rtaState.smooth.levels = undefined;
   delete ctx.wstream;
   Object.assign(ctx.DLZMOD_rtaAnim(), { busyAt: -1e9, at: 0, later: (f, ms) => (ui.later = ms, 1) });
 };
@@ -3195,7 +3194,7 @@ test("EQ spectrum: a touch counts as this step's frame; Mackie's touch handlers 
   const saved = ctx.Events;
   ctx.Events = { eventPointerDown(...a) { calls.push(["down", this === ctx.Events, ...a]); return "d"; },
     eventPointerMove() { calls.push(["move"]); }, eventPointerUp() { calls.push(["up"]); } };
-  ctx.DLZMOD_rtaHookTouch.done = false;
+  ctx.DLZMOD_rtaState.touchHooked = false;
   try {
     const pg = eqPage();
     ctx.DLZMOD_rtaShown(pg, true);
@@ -3216,7 +3215,7 @@ test("EQ spectrum: a touch counts as this step's frame; Mackie's touch handlers 
     assert.doesNotThrow(() => ctx.Events.eventPointerDown(1, 1, 0), "the wrapper never throws into Mackie's handler");
   } finally {
     ctx.Events = saved;
-    ctx.DLZMOD_rtaHookTouch.done = false;
+    ctx.DLZMOD_rtaState.touchHooked = false;
   }
 });
 test("EQ spectrum: a move under a pixel draws no frame but stays in the data, and is drawn once it adds up", () => {
@@ -3241,12 +3240,12 @@ test("EQ spectrum: touch handlers that cannot be wrapped leave the EQ page worki
   rtaReset();
   const saved = ctx.Events;
   ctx.Events = Object.freeze({ eventPointerDown() {}, eventPointerUp: 1 });
-  ctx.DLZMOD_rtaHookTouch.done = false;
+  ctx.DLZMOD_rtaState.touchHooked = false;
   try {
     assert.doesNotThrow(() => ctx.DLZMOD_rtaShown(eqPage(), true));
   } finally {
     ctx.Events = saved;
-    ctx.DLZMOD_rtaHookTouch.done = false;
+    ctx.DLZMOD_rtaState.touchHooked = false;
   }
 });
 test("EQ spectrum: while the screen program is behind, no frames of its own, the picture still moves", () => {
@@ -3291,11 +3290,11 @@ test("EQ spectrum: an error in it never reaches Mackie's meters (same parseVuDat
 });
 test("EQ spectrum: in the meters' colour of the look on screen, stronger with High contrast", () => {
   rtaReset();
-  const saved = ctx.DLZMOD_applyTheme.look;
+  const saved = ctx.DLZMOD_themeState.look;
   try {
-    ctx.DLZMOD_applyTheme.look = undefined;
+    ctx.DLZMOD_themeState.look = undefined;
     assert.strictEqual(ctx.DLZMOD_rtaColor(), "rgba(156, 204, 86, 0.85)", "Mackie's look");
-    ctx.DLZMOD_applyTheme.look = { colors: { green: "#3ab0e0" } };
+    ctx.DLZMOD_themeState.look = { colors: { green: "#3ab0e0" } };
     const pg = eqPage();
     ctx.DLZMOD_rtaShown(pg, true);
     ctx.DLZMOD_rtaSync(pg, "i.0.");
@@ -3305,7 +3304,7 @@ test("EQ spectrum: in the meters' colour of the look on screen, stronger with Hi
     ctx.DLZMOD_rtaVu(rtaMsg(Array(20).fill(-20)), 2000);
     assert.strictEqual(pg.eq.rtaStrokeColor, "rgba(58, 176, 224, 1)", "High contrast, at the next message");
   } finally {
-    ctx.DLZMOD_applyTheme.look = saved;
+    ctx.DLZMOD_themeState.look = saved;
   }
 });
 test("EQ spectrum: the bands as the curve's points, -60 dBFS at the bottom, nothing for silence", () => {
@@ -3405,19 +3404,19 @@ test("the pad editor's card: filled only in another colour than the page, its pa
     ctx.DLZMOD_padCard(t, 10, 10, 340, 480, 20);
     return calls;
   };
-  const color = ctx.Color, map = ctx.DLZMOD_drawColor.map;
+  const color = ctx.Color, map = ctx.DLZMOD_themeState.map;
   try {
     ctx.Color = { ...color, bg: "#000000", bgOld: "#222222" };
     assert.deepStrictEqual(card(), [["fRect", "#222222", 10, 10, 340, 480, 20]], "Mackie's look: filled");
     ctx.Color = { ...color, bg: "#031311", bgOld: "#031311" };
     assert.deepStrictEqual(card(), [["beginPath"], ["roundRect", 10, 10, 340, 480, 20]],
       "the page's colour: only the path, for the border");
-    ctx.DLZMOD_drawColor.map = { "#222222": "#000000" };
+    ctx.DLZMOD_themeState.map = { "#222222": "#000000" };
     ctx.Color = { ...color, bg: "#000000", bgOld: "#222222" };
     assert.strictEqual(card().length, 2, "a look that draws them the same");
   } finally {
     ctx.Color = color;
-    ctx.DLZMOD_drawColor.map = map;
+    ctx.DLZMOD_themeState.map = map;
   }
 });
 
@@ -3433,10 +3432,10 @@ test("a strip's name plate: left out over the strip's own colour, only in a full
   assert.strictEqual(need(strip, "#1a1a1a", false), true, "redrawn on its own it wipes its old contents");
   assert.strictEqual(need(strip, "#aaaaaa", true), true, "another colour: the selected strip's name plate");
   assert.strictEqual(need({ ...strip, _CACHING: true }, "#1a1a1a", true), true, "its own cache");
-  const map = ctx.DLZMOD_drawColor.map;
-  ctx.DLZMOD_drawColor.map = { "#1a1a1a": "#223344", "#000003": "#223344" };
+  const map = ctx.DLZMOD_themeState.map;
+  ctx.DLZMOD_themeState.map = { "#1a1a1a": "#223344", "#000003": "#223344" };
   assert.strictEqual(need(strip, "#000003", true), false, "two colours that a look draws the same");
-  ctx.DLZMOD_drawColor.map = map;
+  ctx.DLZMOD_themeState.map = map;
 });
 
 test("the Overview's background: not under the strips with a colour of their own", () => {
@@ -3467,10 +3466,10 @@ test("the Overview's background: not under the strips with a colour of their own
   assert.deepStrictEqual(fill([strip(0, "#1a1a1a"), strip(50, "#1a1a1a"), strip(764, "#1a1a1a")]), [[157, 0, 607, 504, "#000000"]],
     "overlapping strips, and nothing beyond the last one at the right edge");
   assert.strictEqual(fill([strip(0, "rgba(0,0,0,0.5)")]), false, "see-through: needs the page under it");
-  const map = ctx.DLZMOD_drawColor.map;
-  ctx.DLZMOD_drawColor.map = { "#1a1a1a": "#000000" };
+  const map = ctx.DLZMOD_themeState.map;
+  ctx.DLZMOD_themeState.map = { "#1a1a1a": "#000000" };
   assert.strictEqual(fill([strip(0, "#1a1a1a")]), false, "a look that gives it the page's colour");
-  ctx.DLZMOD_drawColor.map = map;
+  ctx.DLZMOD_themeState.map = map;
 });
 
 test("a widget's background: left out only under its page, only in a full redraw", () => {
@@ -3497,14 +3496,14 @@ test("a widget's background: left out only under its page, only in a full redraw
     fx.parent.bgColor = "#111111";
     assert.strictEqual(need(fx, true), true, "another colour under it");
   }
-  const map = ctx.DLZMOD_drawColor.map;
-  ctx.DLZMOD_drawColor.map = { "#000001": "#000000" };
+  const map = ctx.DLZMOD_themeState.map;
+  ctx.DLZMOD_themeState.map = { "#000001": "#000000" };
   fx.parent = { widgetName: "MainMixer", bgColor: "#000001" };
   fx.bgColor = "#000000";
   assert.strictEqual(need(fx, true), false, "the Overview's own colour, drawn as the strip's");
-  ctx.DLZMOD_drawColor.map = { "#000001": "#223344" };
+  ctx.DLZMOD_themeState.map = { "#000001": "#223344" };
   assert.strictEqual(need(fx, true), true, "the owner's own background: the strip stays");
-  ctx.DLZMOD_drawColor.map = map;
+  ctx.DLZMOD_themeState.map = map;
   assert.strictEqual(need({ parent: { widgetName: "Popup" } }, true), true);
   assert.strictEqual(need({}, true), true, "no parent");
   assert.strictEqual(need({ _CACHING: true, parent: { widgetName: "PageMedia" } }, true), true, "its own cache");
@@ -3533,11 +3532,11 @@ test("eq band 4: its knobs sit on the stand-ins, bands 1-3 and the HP filter on 
   const panel = () => ["eq.hp.freq", "eq.bX.freq", "eq.bX.gain", "eq.bX.q", "eqBand"].map((key) => ({ control: { key } }));
   const b4 = knobs(panel(), "i.1.", "b4");
   assert.deepStrictEqual(Array.from(b4, (e) => e.control.key), ["eq.hp.freq", "a.1.pan", "f.0.pan", "f.1.pan", "eqBand"]);
-  assert.deepStrictEqual(Array.from(ctx.DLZMOD_knobs.steps).slice(1), ["i.1.eq.b4.freq", "i.1.eq.b4.gain", "i.1.eq.b4.q"]);
-  assert.strictEqual(0 in ctx.DLZMOD_knobs.steps, false, "knob 1 stays the HP filter");
+  assert.deepStrictEqual(Array.from(ctx.DLZMOD_knobState.steps).slice(1), ["i.1.eq.b4.freq", "i.1.eq.b4.gain", "i.1.eq.b4.q"]);
+  assert.strictEqual(0 in ctx.DLZMOD_knobState.steps, false, "knob 1 stays the HP filter");
   const b3 = knobs(panel(), "i.1.", "b3");
   assert.deepStrictEqual(Array.from(b3, (e) => e.control.key), panel().map((e) => e.control.key));
-  assert.strictEqual(ctx.DLZMOD_knobs.steps.length, 0, "back on band 3 no knob steps band 4");
+  assert.strictEqual(ctx.DLZMOD_knobState.steps.length, 0, "back on band 3 no knob steps band 4");
 });
 
 test("knobs: a panel entry with stepKey sits on the stand-in of its place, the steps move the setting", () => {
@@ -4043,7 +4042,7 @@ test("ducking: the widgets show on the Ducking page only; a triggering mic's Duc
     } };
     const app = { panel: { data: null }, mixer: { setKnobs: () => calls.push("overview") } };
     Object.assign(ctx, { app, SET_KNOBS: (l) => (calls.push("set"), (app.panel.data = l)) });
-    ctx.DLZMOD_padKnobs.delay = 0;
+    ctx.DLZMOD_padKnobsState.delay = 0;
     const w = ctx.DLZMOD_duckWidgets(page);
     page.dlzmodDuck = w;
     const all = ctx.DLZMOD_duckAll(w);
@@ -4086,7 +4085,7 @@ test("ducking: the widgets show on the Ducking page only; a triggering mic's Duc
     ctx.Data.data = saved;
     Object.assign(ctx, { E1Switcher: before.E1Switcher, E1HSlider: before.E1HSlider, LITE_MODE: before.lite,
       app: before.app, SET_KNOBS: before.set });
-    ctx.DLZMOD_padKnobs.delay = 150;
+    ctx.DLZMOD_padKnobsState.delay = 150;
     delete ctx.E_PAD_CONTROL_MODE;
     ctx.Util.range = before.range;
     ctx.SwitchBox.prototype.show = sbShow;
@@ -4099,8 +4098,8 @@ test("ducking: the widgets show on the Ducking page only; a triggering mic's Duc
 test("pad editor: the knobs on the Ducking page (depth, threshold) and the Fade page (the pad's times), the Overview's otherwise (#18)", async () => {
   const before = { app: ctx.app, set: ctx.SET_KNOBS };
   const saved = Object.assign({}, ctx.Data.data);
-  const calls = [], delay = ctx.DLZMOD_padKnobs.delay;
-  ctx.DLZMOD_padKnobs.delay = 0;
+  const calls = [], delay = ctx.DLZMOD_padKnobsState.delay;
+  ctx.DLZMOD_padKnobsState.delay = 0;
   const app = { panel: { data: null }, mixer: { setKnobs: () => calls.push("overview") } };
   Object.assign(ctx, { app, SET_KNOBS: (l) => (calls.push("set"), (app.panel.data = l)),
     E_PAD_CONTROL_MODE: { MUTE: 1, FADE: 4, DUCKING: 5 }, VtoPadFadeOut: (v) => v * 1000 + 0.4,
@@ -4135,7 +4134,7 @@ test("pad editor: the knobs on the Ducking page (depth, threshold) and the Fade 
     ctx.DLZMOD_padKnobs(null); await tick(5);
     assert.deepStrictEqual(calls.slice(4), ["set"], "a page that set its own knobs meanwhile keeps them");
     // a moment later, so the page's own frame goes out first; of quick calls the last counts
-    ctx.DLZMOD_padKnobs.delay = 30;
+    ctx.DLZMOD_padKnobsState.delay = 30;
     calls.length = 0;
     app.panel.data = null;
     ctx.DLZMOD_padKnobs(5, "B.1.0.");
@@ -4148,7 +4147,7 @@ test("pad editor: the knobs on the Ducking page (depth, threshold) and the Fade 
     ctx.Data.data = saved;
     Object.assign(ctx, { app: before.app, SET_KNOBS: before.set });
     for (const k of ["E_PAD_CONTROL_MODE", "VtoPadFadeOut", "VtoPadFadeIn"]) delete ctx[k];
-    ctx.DLZMOD_padKnobs.delay = delay;
+    ctx.DLZMOD_padKnobsState.delay = delay;
   }
 });
 
@@ -4264,7 +4263,7 @@ test("sources: the list shows every source, the strip's lit; a tap sets it and c
     assert.ok(pop.closed, "closed");
     assert.deepStrictEqual([ctx.Data.data["p.2.src"], ctx.Data.data["p.2.dlzmodSrc"]], [2, 1]);
     assert.ok(page.updates > 0, "the page shows it");
-    assert.ok(!ctx.DLZMOD_srcPopup.open, "a new one can open");
+    assert.ok(!ctx.DLZMOD_srcPopupState.open, "a new one can open");
   });
 });
 
@@ -4323,7 +4322,7 @@ test("sources: the pads: Pads only first, the 7 mixed in, their own key only; th
     const list = [null, { title: () => "T", control: { key: "s.pan" } }, { control: { key: "s.fx.1.value" } }];
     const knobs = ctx.DLZMOD_srcTrimKnobs(list, pads);
     assert.strictEqual(knobs[0].control.key, "a.0.pan", "knob 1 on its stand-in");
-    assert.strictEqual(ctx.DLZMOD_knobs.steps[0], "s.trim", "which moves the pads' trim");
+    assert.strictEqual(ctx.DLZMOD_knobState.steps[0], "s.trim", "which moves the pads' trim");
     assert.strictEqual(knobs[1].control.key, "s.pan", "the rest as it was");
     assert.strictEqual(ctx.DLZMOD_srcTrimKnobs(list, srcStrip("xs", "p.0.")), list, "a stereo strip's list untouched");
     delete ctx.E_CH_TYPE.SAMPLE;
@@ -4437,12 +4436,12 @@ function limStage(selected) {
   ctx.VotCompRatio = (r) => (r - 1) / 19;
   ctx.deconvertVUgr = (c) => (255 - c) / 254;
   Object.assign(ctx.lang, { COMP: "Comp", PRESET: "Preset", DB: "dB", RELEASE: "Release" });
-  ctx.DLZMOD_limClass.cls = null;
+  ctx.DLZMOD_limState.cls = null;
   return rec;
 }
 function limUnstage() {
   LIM_GLOBALS.forEach((g) => delete ctx[g]);
-  ctx.DLZMOD_limClass.cls = null;
+  ctx.DLZMOD_limState.cls = null;
 }
 const strip = (type, ds) => ({ type, haveDS: () => ds });
 
@@ -4615,9 +4614,9 @@ test("sleep: asleep, a press only asks to wake (once a second) and a release goe
   ctx.performance = { now: () => mono };
   const keep = ctx.Data.data["dlzmod.sleep"];
   ui.cmds.length = 0;
-  ctx.DLZMOD_sleepTouch.sent = undefined;
-  ctx.DLZMOD_sleepTouch.woke = undefined;
-  ctx.DLZMOD_sleepTouch.down = false;
+  ctx.DLZMOD_sleepTouchState.sent = undefined;
+  ctx.DLZMOD_sleepTouchState.woke = undefined;
+  ctx.DLZMOD_sleepTouchState.down = false;
   try {
     ctx.Data.data["dlzmod.sleep"] = 1;
     assert.strictEqual(ctx.DLZMOD_sleepTouch("DOWN_10_10"), true);
@@ -4666,7 +4665,7 @@ test("button brightness: Settings' fourth knob on dlzmod.button, through the sta
     assert.strictEqual(knobs.length, 4);
     assert.deepStrictEqual(knobs.slice(0, 3).map((e) => e.control.key), list.map((e) => e.control.key), "Mackie's three as they were");
     assert.strictEqual(knobs[3].control.key, "f.1.pan", "knob 4 on its stand-in");
-    assert.strictEqual(ctx.DLZMOD_knobs.steps[3], "dlzmod.button", "which moves Button Brightness");
+    assert.strictEqual(ctx.DLZMOD_knobState.steps[3], "dlzmod.button", "which moves Button Brightness");
     const other = [{ control: { key: "x" } }];
     assert.strictEqual(ctx.DLZMOD_brightKnobs(other), other, "another list untouched");
   } finally {
@@ -4824,7 +4823,7 @@ test("knob panel in a browser: shows the page's knobs and follows their keys, ne
     assert.strictEqual(p.data.length, 4, "the XS: four boxes, as stock");
     assert.strictEqual(ui.sets.length, sets, "no K.0-4.* or anything else set on the hub");
     // the pad editor's knobs (#18) go to the panel in a browser too
-    const delay = ctx.DLZMOD_padKnobs.delay, set = ctx.SET_KNOBS;
+    const delay = ctx.DLZMOD_padKnobsState.delay, set = ctx.SET_KNOBS;
     let got;
     ctx.SET_KNOBS = (l) => (got = l);
     ctx.E_PAD_CONTROL_MODE = { MUTE: 1, FADE: 4, DUCKING: 5 };
@@ -4833,9 +4832,9 @@ test("knob panel in a browser: shows the page's knobs and follows their keys, ne
       assert.strictEqual(got && got[0].control.key, "B.1.0.ctrl.fade.out", "the Fade page's knobs in a browser");
     } finally {
       Object.assign(ctx, { SET_KNOBS: set });
-      ctx.DLZMOD_padKnobs.delay = delay;
-      ctx.DLZMOD_padKnobs.list = null;
-      ctx.DLZMOD_padKnobs.sig = null;
+      ctx.DLZMOD_padKnobsState.delay = delay;
+      ctx.DLZMOD_padKnobsState.list = null;
+      ctx.DLZMOD_padKnobsState.sig = null;
     }
   } finally {
     Object.assign(ctx, saved);
@@ -4915,9 +4914,9 @@ test("controls page: a row per control with its channel, its picker on a tap, Ba
       assert.deepStrictEqual([ctx.Data.data["dlzmod.controls"], back.enabled], ["", false],
         "stock again, nothing to undo");
       lrows[0].onPress();
-      assert.ok(ctx.DLZMOD_ctlPicker.popup, "a row's tap opens its picker");
-      ctx.DLZMOD_ctlPicker.popup.close();
-      assert.strictEqual(ctx.DLZMOD_ctlPicker.popup, null);
+      assert.ok(ctx.DLZMOD_ctlPickerState.popup, "a row's tap opens its picker");
+      ctx.DLZMOD_ctlPickerState.popup.close();
+      assert.strictEqual(ctx.DLZMOD_ctlPickerState.popup, null);
     });
   }
 }));
@@ -4926,7 +4925,7 @@ test("controls picker: a free channel set at once, a taken one asks to swap the 
   () => withRegKey(() => {
   const open = (n) => {
     ctx.DLZMOD_ctlPicker(n);
-    return ctx.DLZMOD_ctlPicker.popup;
+    return ctx.DLZMOD_ctlPickerState.popup;
   };
   try {
     ctlWith(true, "", () => {
@@ -4947,11 +4946,11 @@ test("controls picker: a free channel set at once, a taken one asks to swap the 
       };
       assert.deepStrictEqual([corner(4), corner(7), corner(0)], [["Knob 5"], [], []], "a taken one names its control");
       p.pickers[0].onPress();
-      assert.ok(p.closed && !ctx.DLZMOD_ctlPicker.popup, "its own channel: closed");
+      assert.ok(p.closed && !ctx.DLZMOD_ctlPickerState.popup, "its own channel: closed");
       assert.strictEqual(ctx.Data.data["dlzmod.controls"], "", "nothing set");
       open(0).pickers[7].onPress();
       assert.strictEqual(ctx.Data.data["dlzmod.controls"], "i.0=m", "LR is free: set at once");
-      assert.strictEqual(ctx.DLZMOD_ctlPicker.popup, null);
+      assert.strictEqual(ctx.DLZMOD_ctlPickerState.popup, null);
       ctx.Data.data["dlzmod.controls"] = "";
       p = open(0);
       p.pickers[4].onPress();
@@ -4992,7 +4991,7 @@ test("controls picker: a free channel set at once, a taken one asks to swap the 
       assert.ok(p.closed);
     });
   } finally {
-    if (ctx.DLZMOD_ctlPicker.popup) ctx.DLZMOD_ctlPicker.popup.close();
+    if (ctx.DLZMOD_ctlPickerState.popup) ctx.DLZMOD_ctlPickerState.popup.close();
   }
 }));
 
@@ -5229,8 +5228,8 @@ test("sources: the button shows the strip's source and icon, repaints on any sou
       const n = ui.windows.length;
       b.onPress();
       assert.strictEqual(ui.windows.length, n + 1, "the list");
-      ctx.DLZMOD_srcPopup.open.close();
-      assert.strictEqual(ctx.DLZMOD_srcPopup.open, null);
+      ctx.DLZMOD_srcPopupState.open.close();
+      assert.strictEqual(ctx.DLZMOD_srcPopupState.open, null);
       // the marks: left of the button; on the pads also Keep Pads (with its label), the trim, Mix-Minus
       const vis = (y) => ({ visible: true, y, geomCenterY: () => y + 20 });
       const panel = { dlzmodSrc: Object.assign(vis(39), { x: 100 }), dlzmodPads: vis(96), trim: vis(200),
@@ -5260,7 +5259,7 @@ test("sources: the button shows the strip's source and icon, repaints on any sou
       assert.deepStrictEqual(marksOf(mm), [[14, 300]]);
     } finally {
       Object.assign(ctx, { $MI: keep.mi, ICON_FONT: keep.icon });
-      if (ctx.DLZMOD_srcPopup.open) ctx.DLZMOD_srcPopup.open.close();
+      if (ctx.DLZMOD_srcPopupState.open) ctx.DLZMOD_srcPopupState.open.close();
     }
   });
 }));

@@ -1,10 +1,17 @@
-// #23: which level each channel knob (XS) or fader (full-size), and each knob next to the screen on
-// the Overview, controls (Settings, Knobs / Faders; the server moves the channel knobs' levels,
-// DLZMOD_ctlRemap in dlzmod-server.js; the Overview's knob list here, DLZMOD_ctlSideKnobs). The
-// levels a control can take, as the Overview names them (the channels, then the phones), and the
-// controls with the level each has in stock: the channel knobs or faders as printed on the mixer
-// (faderlink's table, notes/components/faderlink.md "Faders"), then the knobs next to the screen as
-// the Overview sets them (MainMixer's setKnobs: the phones, on the XS also 9/10 and 11/12).
+// Knobs / Faders: which level each channel knob (XS) or fader (full-size), and each knob next to the
+// screen on the Overview, controls. The server moves the channel knobs' levels (DLZMOD_ctlRemap in
+// dlzmod-server.js); the Overview's strips, knobs and the Channel page's row follow here.
+
+// the Overview strips DLZMOD_ctlScreen has seen (synced again on a change), and its one watch on the key
+var DLZMOD_ctlScreenState = { strips: new Set(), hooked: false };
+
+// the open channel picker (DLZMOD_ctlPicker), one at a time
+var DLZMOD_ctlPickerState = { popup: null };
+
+// The levels a control can take, as the Overview names them (the channels, then the phones). The
+// controls with their stock level (DLZMOD_ctlControls): the channel knobs or faders as printed on the
+// mixer (notes/components/faderlink.md "Faders"), then the knobs next to the screen as the Overview
+// sets them (MainMixer's setKnobs: the phones, on the XS also 9/10 and 11/12).
 function DLZMOD_ctlChannels() {
   // the phones by number, with a headphone before it (DLZMOD_ctlIcon)
   const ph = (n) => ["a." + n, String(n + 1)];
@@ -70,22 +77,23 @@ function DLZMOD_ctlSet(n, prefix) {
 // XS: a strip whose channel has no knob gets the fader on the screen (stock: the virtual strips and
 // LR), one with a knob not (patch.py, the strip's sync). The full-size keeps stock: a fader for every
 // channel, none on the screen. Strips seen here are synced again when the choice changes.
-// In a browser (#157) every Overview strip has it, with a control on the mixer or not: the virtual
+// In a browser every Overview strip has it, with a control on the mixer or not: the virtual
 // strips' layout and the same `<channel>.mix` write (DLZMOD_browserFader). Not the Aux page's copies.
 function DLZMOD_ctlScreen(strip) {
-  if (DLZMOD_external() && strip && strip.sl && !strip.noMarks) return !0;
+  if (DLZMOD_external() && strip && strip.sl && !strip.noMarks) return true;
   const stockScreen = strip.type === E_CH_TYPE.VIRTUAL || (!!LITE_MODE && strip.type === E_CH_TYPE.MASTER);
   const prefix = String(strip.prefix || "").replace(/\.$/, "");
   if (!LITE_MODE || !DLZMOD_ctlChannels().some((c) => c[0] === prefix)) return stockScreen;
-  (DLZMOD_ctlScreen.strips || (DLZMOD_ctlScreen.strips = new Set())).add(strip);
-  if (!DLZMOD_ctlScreen.hooked) {
-    DLZMOD_ctlScreen.hooked = !0;
-    Data.regWidget("dlzmod.controls", () => DLZMOD_ctlScreen.strips.forEach((s) => s.sync && s.sync(!0)));
+  const st = DLZMOD_ctlScreenState;
+  st.strips.add(strip);
+  if (!st.hooked) {
+    st.hooked = true;
+    Data.regWidget("dlzmod.controls", () => st.strips.forEach((s) => s.sync && s.sync(true)));
   }
   return !DLZMOD_ctlMap().slice(0, DLZMOD_ctlKnobs()).includes(prefix);
 }
 
-// #157: the fader a browser shows for a channel that has a control on the mixer (patch.py, the strip's
+// The fader a browser shows for a channel that has a control on the mixer (patch.py, the strip's
 // sync). A drag writes what one of Mackie's own faders writes, `Data.set("<channel>.mix", ...)`: the
 // key a knob or fader on the mixer moves, so the two follow each other's last move (neither has a
 // motor, so the other control stays where it is, as with stock's screen fader and a control). The
@@ -106,7 +114,7 @@ function DLZMOD_ctlColor(prefix) {
 // The Overview's knobs next to the screen (MainMixer's setKnobs, patch.py): one set to another level
 // than stock shows and moves that one. Not with the level's own key: a channel knob that stock has on
 // that level sends the same key, and the server takes it for that knob's (DLZMOD_ctlRemap). So through
-// the stand-ins of #238 (DLZMOD_knobs), and the steps go on the level here, on the mixer's own law
+// the stand-ins of DLZMOD_knobs, and the steps go on the level here, on the mixer's own law
 // (Data.get gives the level as the Overview's panel does, 0-1).
 function DLZMOD_ctlSideKnobs(list) {
   const ctls = DLZMOD_ctlControls(), k = DLZMOD_ctlKnobs(), map = DLZMOD_ctlMap();
@@ -125,7 +133,7 @@ function DLZMOD_ctlSideKnobs(list) {
   return DLZMOD_knobs(out);
 }
 
-// #259: the Overview's strips in the order of the channel knobs or faders (the first strip is what
+// The Overview's strips in the order of the channel knobs or faders (the first strip is what
 // knob or fader 1 has, ...), then the strips without one in stock order. A channel knob or fader on
 // a phones mix gets a phones strip in its place (DLZMOD_ctlPhonesStrips); phones strips without one
 // stay hidden. The order goes to Mackie's GenericMixer (its order, as arrange reads it): indexes into
@@ -176,7 +184,7 @@ function DLZMOD_ctlArrange(mixer) {
 function DLZMOD_ctlPhonesStrips(mixer) {
   try {
     if (mixer.DLZMOD_phonesDone) return;
-    mixer.DLZMOD_phonesDone = !0;
+    mixer.DLZMOD_phonesDone = true;
     const n = typeof chConfig === "object" && chConfig.aux > 0 ? chConfig.aux : LITE_MODE ? 2 : 4;
     const w0 = (mixer.widgets[0] && mixer.widgets[0].w) || (LITE_MODE ? _DimsLite.stripWidth : _Dims.stripWidth);
     for (let a = 0; a < n; a++) {
@@ -186,7 +194,7 @@ function DLZMOD_ctlPhonesStrips(mixer) {
       } });
       s.setAnchors(null, 0, null, 0);
       s.prefix = key;
-      s.DLZMOD_phones = !0;
+      s.DLZMOD_phones = true;
       s.isSelected = () => DLZMOD_ctlMarked() === a;
       s.select = () => {};
       s.ondown = () => IS_LOCKED() || DLZMOD_ctlMark(mixer, a);
@@ -229,7 +237,7 @@ function DLZMOD_ctlPhonesStrips(mixer) {
 function DLZMOD_ctlChOrder(sel, list) {
   try {
     if (!sel.DLZMOD_hooked) {
-      sel.DLZMOD_hooked = !0;
+      sel.DLZMOD_hooked = true;
       Data.regWidget("dlzmod.controls", () => sel.setStrips(sel.DLZMOD_all || []));
     }
     sel.DLZMOD_all = list.slice();
@@ -264,7 +272,7 @@ function DLZMOD_ctlMark(mixer, a) {
     if (DLZMOD_ctlMarked() === a) return;
     DLZMOD_ctlSel = { a: a, was: SELECTED(), m: mixer };
     // the strips' layout follows their selection (the screen fader's buttons)
-    mixer.widgets.forEach((w) => !w.DLZMOD_phones && w.sync && w.sync(!0));
+    mixer.widgets.forEach((w) => !w.DLZMOD_phones && w.sync && w.sync(true));
     mixer.update();
   } catch (e) {
     console.error("DLZMOD_ctlMark", e);
@@ -433,7 +441,7 @@ function DLZMOD_controlsPage(parent, y) {
   };
   const lRow = k > 5 ? 41 : 64, lTop = k > 5 ? 14 : 34;
   const left = new Widget(parent, {
-    anchors: [0, y, null, null, !0, !0], size: [430, 392], ...win,
+    anchors: [0, y, null, null, true, true], size: [430, 392], ...win,
     _constructor: function () {
       this.regKey(["dlzmod.controls"]);
       rows(this, 0, k, lTop, lRow, 170);
@@ -445,7 +453,7 @@ function DLZMOD_controlsPage(parent, y) {
   });
   const rRow = 52, rTop = 66;
   const right = new Widget(parent, {
-    anchors: [0, y, null, null, !0, !0], size: [390, 392], ...win,
+    anchors: [0, y, null, null, true, true], size: [390, 392], ...win,
     _constructor: function () {
       this.regKey(["dlzmod.controls"]);
       rows(this, k, ctls.length, rTop, rRow, 170);
@@ -483,7 +491,7 @@ function DLZMOD_controlsPage(parent, y) {
 //   one goes to
 // - swap: what each of the two controls will control, old and new; Swap, or Back to pick.
 function DLZMOD_ctlPicker(n) {
-  if (DLZMOD_ctlPicker.popup) return;
+  if (DLZMOD_ctlPickerState.popup) return;
   const ctls = DLZMOD_ctlControls();
   const chans = DLZMOD_ctlChannels();
   const ch = (p) => chans.find((c) => c[0] === p);
@@ -491,49 +499,12 @@ function DLZMOD_ctlPicker(n) {
   const COLS = 3, BW = 260, BH = 64, GAP = 10, TOP = 70;
   const rows = Math.ceil(chans.length / COLS);
   const W = COLS * BW + (COLS - 1) * GAP + 48, H = TOP + rows * (BH + GAP) + 84;
-  DLZMOD_ctlPicker.popup = new PopupWindow(app, {
+  const g = { n: n, ctls: ctls, ch: ch, holder: holder, COLS: COLS, BW: BW, BH: BH, GAP: GAP, TOP: TOP };
+  DLZMOD_ctlPickerState.popup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup, swap: null,
     initWidgets: function () {
-      this.pickers = chans.map((c, i) => new E1Button(this, {
-        anchors: [24 + (i % COLS) * (BW + GAP), TOP + (i / COLS | 0) * (BH + GAP)], size: [BW, BH],
-        text: DLZMOD_ctlName(c), textStyle: { font: Font.font(500, "15pt") },
-        icon: DLZMOD_ctlIcon(c[0]), ...DLZMOD_ctlIconParams(),
-        colors: [Color.buttonBg, Color.main], textColorON: Color.black,
-        getState: function () {
-          this.state = holder(c[0]) === n;
-        },
-        paintOverlay: function (t) {
-          t.fRect(DLZMOD_ctlColor(c[0]), 0, this.h - 5, this.w, 5);
-          const k = holder(c[0]);
-          if (k >= 0 && k !== n) t.drawText(ctls[k][0], this.w - 10, 15, { color: "#888888",
-            font: Font.font(500, "11pt"), align: "right", valign: "middle" });
-        },
-        onPress: () => {
-          const k = holder(c[0]);
-          if (k === n) return this.close();
-          if (k < 0) {
-            DLZMOD_ctlSet(n, c[0]);
-            return this.close();
-          }
-          this.view({ other: k, prefix: c[0], was: DLZMOD_ctlGet(n) });
-        },
-      }));
-      this.cancel = new E1Button(this, {
-        anchors: [null, null, 24, 20], size: [180, 50], text: lang.CANCEL,
-        onPress: () => this.close(),
-      });
-      this.back = new E1Button(this, {
-        anchors: [24, null, null, 20], size: [180, 50], text: "Back",
-        onPress: () => this.view(null),
-      });
-      this.ok = new E1Button(this, {
-        anchors: [null, null, 24, 20], size: [180, 50], text: "Swap",
-        colors: [Color.main, Color.main], textColor: Color.black, textColorON: Color.black,
-        onPress: () => {
-          DLZMOD_ctlSet(n, this.swap.prefix);
-          this.close();
-        },
-      });
+      this.pickers = chans.map((c, i) => DLZMOD_ctlPickerChannel(this, g, c, i));
+      DLZMOD_ctlPickerButtons(this, n);
       this.view(null);
     },
     view: function (swap) {
@@ -545,43 +516,104 @@ function DLZMOD_ctlPicker(n) {
       this.update();
     },
     onDestroy: function () {
-      DLZMOD_ctlPicker.popup = null;
+      DLZMOD_ctlPickerState.popup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      const sw = this.swap;
-      if (!sw) {
-        t.drawText(ctls[n][0] + " controls", this.w / 2 | 0, 36, { color: Color.white,
-          font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-        t.drawText("Taken by another control: you can swap the two.", 24, this.h - 45,
-          { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle" });
-        return;
+      if (this.swap) {
+        DLZMOD_ctlPickerPaintSwap(this, t, g);
+      } else {
+        DLZMOD_ctlPickerPaintPick(this, t, g);
       }
-      t.drawText("Swap " + ctls[n][0] + " and " + ctls[sw.other][0] + "?", this.w / 2 | 0, 36, { color: Color.white,
-        font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-      // in the sentence the phones by word (grey text: no room for a drawn headphone)
-      const word = (p) => (/^a\./.test(p) ? "Phones " : "") + ch(p)[1];
-      t.drawText(word(sw.prefix) + " is on " + ctls[sw.other][0] + " now: that one gets " + word(sw.was) +
-        " instead.", this.w / 2 | 0, 74, { color: "#888888", font: Font.font(500, "13pt"), align: "center", valign: "middle" });
-      [[ctls[n][0], sw.was, sw.prefix], [ctls[sw.other][0], sw.prefix, sw.was]].forEach(([name, from, to], i) => {
-        const y = 112 + i * 72;
-        t.drawText(name, 60, y + 27, { color: Color.white, font: Font.font(600, "16pt"), align: "left", valign: "middle" });
-        // both dark with the channel's colour along the bottom; the new one framed in it, white text
-        const box = (p, x, on) => {
-          const col = DLZMOD_ctlColor(p);
-          t.fRect(on ? col : Color.buttonBg, x, y, 240, 54);
-          t.fRect(Color.buttonBg, x + 2, y + 2, 236, 50);
-          t.fRect(col, x, y + 49, 240, 5);
-          DLZMOD_ctlDraw(t, p, DLZMOD_ctlName(ch(p), 12), Font.font(500, "14pt"), 19, x + 120, y + 25,
-            on ? Color.white : "#888888");
-        };
-        box(from, 230, !1);
-        t.drawText("→", 510, y + 27, { color: Color.white, font: Font.font(600, "20pt"), align: "center", valign: "middle" });
-        box(to, 550, !0);
-      });
     },
   });
 }
 
+// the pick view's button for channel c, the i-th in the grid (g: DLZMOD_ctlPicker's control n, its
+// lists and layout)
+function DLZMOD_ctlPickerChannel(popup, g, c, i) {
+  const n = g.n, ctls = g.ctls, holder = g.holder;
+  return new E1Button(popup, {
+    anchors: [24 + (i % g.COLS) * (g.BW + g.GAP), g.TOP + (i / g.COLS | 0) * (g.BH + g.GAP)], size: [g.BW, g.BH],
+    text: DLZMOD_ctlName(c), textStyle: { font: Font.font(500, "15pt") },
+    icon: DLZMOD_ctlIcon(c[0]), ...DLZMOD_ctlIconParams(),
+    colors: [Color.buttonBg, Color.main], textColorON: Color.black,
+    getState: function () {
+      this.state = holder(c[0]) === n;
+    },
+    paintOverlay: function (t) {
+      t.fRect(DLZMOD_ctlColor(c[0]), 0, this.h - 5, this.w, 5);
+      const k = holder(c[0]);
+      if (k >= 0 && k !== n) t.drawText(ctls[k][0], this.w - 10, 15, { color: "#888888",
+        font: Font.font(500, "11pt"), align: "right", valign: "middle" });
+    },
+    onPress: () => {
+      const k = holder(c[0]);
+      if (k === n) return popup.close();
+      if (k < 0) {
+        DLZMOD_ctlSet(n, c[0]);
+        return popup.close();
+      }
+      popup.view({ other: k, prefix: c[0], was: DLZMOD_ctlGet(n) });
+    },
+  });
+}
+
+// Cancel (pick view), Back and Swap (swap view) for control n
+function DLZMOD_ctlPickerButtons(popup, n) {
+  popup.cancel = new E1Button(popup, {
+    anchors: [null, null, 24, 20], size: [180, 50], text: lang.CANCEL,
+    onPress: () => popup.close(),
+  });
+  popup.back = new E1Button(popup, {
+    anchors: [24, null, null, 20], size: [180, 50], text: "Back",
+    onPress: () => popup.view(null),
+  });
+  popup.ok = new E1Button(popup, {
+    anchors: [null, null, 24, 20], size: [180, 50], text: "Swap",
+    colors: [Color.main, Color.main], textColor: Color.black, textColorON: Color.black,
+    onPress: () => {
+      DLZMOD_ctlSet(n, popup.swap.prefix);
+      popup.close();
+    },
+  });
+}
+
+function DLZMOD_ctlPickerPaintPick(popup, t, g) {
+  t.drawText(g.ctls[g.n][0] + " controls", popup.w / 2 | 0, 36, { color: Color.white,
+    font: Font.font(600, "18pt"), align: "center", valign: "middle" });
+  t.drawText("Taken by another control: you can swap the two.", 24, popup.h - 45,
+    { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle" });
+}
+
+function DLZMOD_ctlPickerPaintSwap(popup, t, g) {
+  const n = g.n, ctls = g.ctls, ch = g.ch, sw = popup.swap;
+  t.drawText("Swap " + ctls[n][0] + " and " + ctls[sw.other][0] + "?", popup.w / 2 | 0, 36, { color: Color.white,
+    font: Font.font(600, "18pt"), align: "center", valign: "middle" });
+  // in the sentence the phones by word (grey text: no room for a drawn headphone)
+  const word = (p) => (/^a\./.test(p) ? "Phones " : "") + ch(p)[1];
+  t.drawText(word(sw.prefix) + " is on " + ctls[sw.other][0] + " now: that one gets " + word(sw.was) +
+    " instead.", popup.w / 2 | 0, 74,
+    { color: "#888888", font: Font.font(500, "13pt"), align: "center", valign: "middle" });
+  [[ctls[n][0], sw.was, sw.prefix], [ctls[sw.other][0], sw.prefix, sw.was]].forEach(([name, from, to], i) => {
+    const y = 112 + i * 72;
+    t.drawText(name, 60, y + 27, { color: Color.white, font: Font.font(600, "16pt"), align: "left", valign: "middle" });
+    DLZMOD_ctlPickerBox(t, ch(from), from, 230, y, false);
+    t.drawText("→", 510, y + 27,
+      { color: Color.white, font: Font.font(600, "20pt"), align: "center", valign: "middle" });
+    DLZMOD_ctlPickerBox(t, ch(to), to, 550, y, true);
+  });
+}
+
+// a channel p (c: its entry) in the swap view: dark with its colour along the bottom; the new one
+// (on) framed in it, white text
+function DLZMOD_ctlPickerBox(t, c, p, x, y, on) {
+  const col = DLZMOD_ctlColor(p);
+  t.fRect(on ? col : Color.buttonBg, x, y, 240, 54);
+  t.fRect(Color.buttonBg, x + 2, y + 2, 236, 50);
+  t.fRect(col, x, y + 49, 240, 5);
+  DLZMOD_ctlDraw(t, p, DLZMOD_ctlName(c, 12), Font.font(500, "14pt"), 19, x + 120, y + 25,
+    on ? Color.white : "#888888");
+}

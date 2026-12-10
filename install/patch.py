@@ -59,7 +59,7 @@ ANCHOR_MISS = 65
 
 
 def version_notes(version, path=CHANGELOG_FILE):
-    """What changed in this version, for the popup after an update (#224): the version's `## vX.Y.Z`
+    """What changed in this version, for the popup after an update: the version's `## vX.Y.Z`
     section of CHANGELOG.md grouped as the release notes, without the title prefixes and issue
     numbers. Empty without the file or the section; a file it cannot read never stops the patch."""
     try:
@@ -95,7 +95,7 @@ def version_notes(version, path=CHANGELOG_FILE):
         notes = notes[:notes.rfind("\n", 0, NOTES_MAX)].rstrip()
     return notes
 
-# #333 the pads' colours past Mackie's 10: (swatch on the screen, pad lit, pad at rest), added to the
+# the pads' colours past Mackie's 10: (swatch on the screen, pad lit, pad at rest), added to the
 # end of Mackie's lists (a pad saves its index, B.x.n.color 0-9 in stock, so only ever add to the end).
 # At rest about half the lit colour, as Mackie's own pairs. Stock or an older mod finds no entry for
 # 10 and up: the screen draws the pad grey, the server sends no colour (notes/mod.md, "Pad Colours")
@@ -117,13 +117,13 @@ APP_PATCHES = [
         # startGUI builds the pages once the hub's INIT is in (dlzmod.theme with it); widgets copy
         # their colours when they are made
         "theme: palette set before the pages are built",
-        # #131: and no EQ page open yet (the hub may still have the one of a screen before a restart)
+        # and no EQ page open yet (the hub may still have the one of a screen before a restart)
         "function startGUI(t){",
-        # #52: and the browser's layout fitted to the window ($ENV.isNode is known by now)
+        # and the browser's layout fitted to the window ($ENV.isNode is known by now)
         "function startGUI(t){DLZMOD_applyTheme();DLZMOD_rtaShown(null,!1);DLZMOD_fitInit();",
     ),
     (
-        # #196: a full redraw paints the page, then the widgets; DLZMOD_bgNeeded leaves out a widget's
+        # a full redraw paints the page, then the widgets; DLZMOD_bgNeeded leaves out a widget's
         # background when its page has just painted that same colour under it
         "full redraw: starts",
         "_drawAll(t){this.clear(t),this.havePaint&&this.paint();",
@@ -148,7 +148,7 @@ APP_PATCHES = [
         "clear(t){this.alternativeClear?this.canvas.width=this.canvas.width:DLZMOD_fullRedraw||this.ctx.clearRect(0,0,this.w,this.h),!t&&this.clearFg()",
     ),
     (
-        # #243: the top sheet's clear is a job of its own on the GPU, a full layer, on every page; it
+        # the top sheet's clear is a job of its own on the GPU, a full layer, on every page; it
         # goes when the sheet is known to be empty (DLZMOD_fgClear)
         "top sheet: clear only when it may hold something",
         "this.fcanvas.width=this.fcanvas.width:this.fctx.clearRect(0,0,this.w,this.h),this.overlayBgColor&&",
@@ -173,14 +173,14 @@ APP_PATCHES = [
         "canvasWebsocket.onopen=()=>{DLZMOD_fgEmpty=!1,canvasWebsocketOpen=!0,",
     ),
     (
-        # #20: asleep, a touch on the dark screen does nothing but wake the mixer (DLZMOD_sleepTouch,
-        # #342); awake, the server hears of touches for the idle timer
+        # asleep, a touch on the dark screen does nothing but wake the mixer (DLZMOD_sleepTouch);
+        # awake, the server hears of touches for the idle timer
         "sleep: touches dropped while asleep",
         "canvasWebsocket.onmessage=t=>{let e=t.data;if(!e)return;",
         "canvasWebsocket.onmessage=t=>{let e=t.data;if(!e)return;if(DLZMOD_sleepTouch(e))return;",
     ),
     (
-        # #20: a seventh Control mode in the pad editor, Sleep (ctrl.mode "sleep"; the server's
+        # a seventh Control mode in the pad editor, Sleep (ctrl.mode "sleep"; the server's
         # DLZMOD_sleepCmd acts on it, stock's PADPRSD ignores a mode it does not know). Seven buttons
         # narrower than stock's six, so they fit the page (DLZMOD_padModeX)
         "sleep: the pad editor's Sleep mode, the buttons",
@@ -231,7 +231,7 @@ APP_PATCHES = [
         "groupIndex:i[a],triggerOnUp:!1,onToggle:()=>{this.sync(!0),DLZMOD_sleepBehavior(t),t.update()}",
     ),
     (
-        # #20: the brightness panel's three sliders closer together (stock: from 65, 125 apart), so
+        # the brightness panel's three sliders closer together (stock: from 65, 125 apart), so
         # Sleep After fits under them (DLZMOD_brightRow)
         "sleep: the brightness sliders closer together, the first",
         "let t=65;this.sl0=new E1HSlider(this,{anchors:[h,t,h,null]",
@@ -244,14 +244,14 @@ APP_PATCHES = [
         2,
     ),
     (
-        # #20, #331: Settings, System, the brightness panel: Button Brightness (DLZMOD_buttonRow), then
+        # Settings, System, the brightness panel: Button Brightness (DLZMOD_buttonRow), then
         # Sleep After and Sleep Now (DLZMOD_sleepRow) under the sliders, with the mod's mark
         "sleep: Button Brightness, Sleep After and Sleep Now on the brightness panel",
         'label:lang.DIM_BRIGHTNESS,key:"settings.brightness.dim"});',
         'label:lang.DIM_BRIGHTNESS,key:"settings.brightness.dim"}),DLZMOD_buttonRow(this,h),DLZMOD_sleepRow(this,h);',
     ),
     (
-        # #331: Settings' knob panel (Mackie's three brightness knobs): the fourth knob, unused there,
+        # Settings' knob panel (Mackie's three brightness knobs): the fourth knob, unused there,
         # on Button Brightness (DLZMOD_brightKnobs, through the stand-in: faderlink's table has no
         # dlzmod.button)
         "button brightness: the fourth knob on Settings",
@@ -279,26 +279,26 @@ APP_PATCHES = [
         "paint(t){let e=this.w/2|0;this.h,this.w,this.h;if(DLZMOD_bgNeeded(this)&&t.fRect(this.bgColor,0,0,this.w,this.h),this.bg&&t.drawImg(this.bg,0,0)",
     ),
     (
-        # #274: a child queued before its page in the same tick is left to the page's redraw (t: its
+        # a child queued before its page in the same tick is left to the page's redraw (t: its
         # place in the queue, s: the loop's end); after the loop, one the page did not paint after all
         "update queue: a child its page repaints anyway",
         "const e=this.updateQueue[t];e.visible&&e.internalUpdate(e._overlay?this.fctx:this.ctx)}this.updateQueue.length=0}",
         "const e=this.updateQueue[t];e.visible&&!DLZMOD_repaintedByParent(e,this.updateQueue,t,s)&&e.internalUpdate(e._overlay?this.fctx:this.ctx)}DLZMOD_paintLeftOut(this),this.updateQueue.length=0}",
     ),
     (
-        # #274: the card's fill only where it shows; its path stays for the border
+        # the card's fill only where it shows; its path stays for the border
         "pad editor: the card",
         't.fRect(Color.bgOld,e,e,this.ww,this.h-2*e,2*e),t.lineWidth=2,t.strokeStyle="#444",t.stroke()',
         'DLZMOD_padCard(t,e,e,this.ww,this.h-2*e,2*e),t.lineWidth=2,t.strokeStyle="#444",t.stroke()',
     ),
     (
-        # #245: the page's own paint under the strips with a colour of their own
+        # the page's own paint under the strips with a colour of their own
         "full redraw: the Overview's background",
         "this.arrange()}paint(t){super.paint(t)}},ChSelector",
         "this.arrange()}paint(t){DLZMOD_ovFill(this,t)||super.paint(t)}},ChSelector",
     ),
     (
-        # #245: in the strip's own colour; the channel selector's copy of the name (a) stays
+        # in the strip's own colour; the channel selector's copy of the name (a) stays
         "full redraw: a strip's name plate",
         "t.fRect(E,e,i,s,this.botHeight)",
         "(a||DLZMOD_plateNeeded(this,E))&&t.fRect(E,e,i,s,this.botHeight)",
@@ -333,7 +333,7 @@ APP_PATCHES = [
         "t.topBar.setVisible(!DLZMOD_headerHidden()),t.navBar.show(),t.panel.show(),e){case E_PAGE.EZASSISTANT:",
     ),
     (
-        # #23: on the XS the Overview's strips without a channel knob have the fader on the screen;
+        # on the XS the Overview's strips without a channel knob have the fader on the screen;
         # stock gives it to the virtual strips and LR by type, here by the knobs' choice
         # (DLZMOD_ctlScreen). The full-size keeps stock (no fader on the screen there)
         "controls: the screen fader for a channel without a knob",
@@ -341,7 +341,7 @@ APP_PATCHES = [
         "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show())",
     ),
     (
-        # #157: in a browser every Overview strip has the fader (DLZMOD_ctlScreen says so there), also
+        # in a browser every Overview strip has the fader (DLZMOD_ctlScreen says so there), also
         # the channels with a knob or fader on the mixer; its knob in the channel's colour like the
         # virtual strips'. Chained on the patch above; the mixer's own screen is not EXTERNAL
         "browser: a fader on every channel",
@@ -349,7 +349,7 @@ APP_PATCHES = [
         "DLZMOD_ctlScreen(this)&&(this.mixPos2.hide(),this.sl.show(),DLZMOD_browserFader(this))",
     ),
     (
-        # #157: the full-size's Automix branch of the same sync hides the meter and level marks but
+        # the full-size's Automix branch of the same sync hides the meter and level marks but
         # not the fader (stock never shows one there): a browser's fader would stay on top of the
         # Automix buttons. A no-op on the mixer's own screen; the XS never takes that branch
         "browser: no fader over the Automix buttons",
@@ -384,13 +384,13 @@ APP_PATCHES = [
     ),
     (
         # the Overview's knobs next to the screen: one set to another level shows and moves that one
-        # (DLZMOD_ctlSideKnobs, through the stand-ins of #238)
+        # (DLZMOD_ctlSideKnobs, through the knobs' stand-in keys)
         "controls: the Overview's knobs next to the screen",
         "SET_KNOBS(t)}initStrips(){",
         "SET_KNOBS(DLZMOD_ctlSideKnobs(t))}initStrips(){",
     ),
     (
-        # #259: the Overview's strips in the order of the channel knobs or faders, with a phones
+        # the Overview's strips in the order of the channel knobs or faders, with a phones
         # strip for one on a phones mix (DLZMOD_ctlPhonesStrips, DLZMOD_ctlArrange)
         "controls: the Overview's strips follow the knobs or faders",
         "masterStrips.push(e),allStrips.push(e),this.arrange()}",
@@ -473,7 +473,7 @@ APP_PATCHES = [
         'onPress:()=>{let t=Data.get("sd");!1&&t!==E_SD_STATUS.REMOVED&&new PopupConfirm',
     ),
     (
-        # #17: the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
+        # the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
         # which gives it half its width (DLZMOD_btNameRow); the name between the status and the
         # buttons (DLZMOD_btNamePaint); its state asked for when the tab is picked and when Settings
         # shows on that tab (DLZMOD_btNameAsk)
@@ -536,14 +536,14 @@ APP_PATCHES = [
         "if(DLZMOD_vuSet(e.vu2,l,T+1,o,a,e),",
     ),
     (
-        # #131 the sound behind the EQ curve, #59 the limiter's meters: the graph mod's levels come
+        # the sound behind the EQ curve and the limiter's meters: the graph mod's levels come
         # with every VU message
         "eq spectrum, limiter: their levels",
         "function parseVuData(t){function e(e,i){",
         "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);function e(e,i){",
     ),
     (
-        # #59 the master's gate (Mackie's own, hidden for the master): Strip.haveGate
+        # the master's gate (Mackie's own, hidden for the master): Strip.haveGate
         "master gate: the master has a gate",
         "haveGate(){return this.type!==E_CH_TYPE.MASTER}",
         "haveGate(){return!0}",
@@ -631,7 +631,7 @@ APP_PATCHES = [
         "this.hpf&&t.drawText(lang.HPF,26,this.hpf.geomCenterY()),DLZMOD_rtaLabel(this,t)}},PageGate=class",
     ),
     (
-        # #45: the server refuses the System Lock PIN and a factory reset from other devices; in a
+        # the server refuses the System Lock PIN and a factory reset from other devices; in a
         # browser Mackie's UI would lock or "reset" only itself, so there the buttons are not shown
         # (DLZMOD_external is known before the pages are built)
         "remote: no System Lock button in a browser",
@@ -639,7 +639,7 @@ APP_PATCHES = [
         "text:lang.SYSTEM_LOCK,visible:!DLZMOD_external(),",
     ),
     (
-        # #55: a red dot on the cogwheel while a new version is out that the Mod page has not shown
+        # a red dot on the cogwheel while a new version is out that the Mod page has not shown
         # yet (DLZMOD_dot; the mixer's own screen only)
         "updates: a dot on the cogwheel for a new version",
         "getVal:()=>app.curPage===E_PAGE.SETTINGS,onToggleON:()=>app.setPage(E_PAGE.SETTINGS),"
@@ -666,14 +666,14 @@ APP_PATCHES = [
         "text:lang.FACTORY_RESET,",
     ),
     (
-        # #26: a download button on the Media page, left of Sort, in a browser and in a recordings
+        # a download button on the Media page, left of Sort, in a browser and in a recordings
         # folder only (DLZMOD_mediaDownloadButton); e = the page's button style
         "media: download recordings in a browser",
         "this.bSort=new E1ToggleButton(this,{anchors:[316,-214,",
         "this.bDownload=DLZMOD_mediaDownloadButton(this,e),this.bSort=new E1ToggleButton(this,{anchors:[316,-214,",
     ),
     (
-        # #14: Settings, Recording / Routing: a fourth switch under Bypass Processing, Post-Fader and
+        # Settings, Recording / Routing: a fourth switch under Bypass Processing, Post-Fader and
         # One-Tap Record (DLZMOD_recDateRow), set back by the panel's reset button with them
         "recording: date and time in names, the switch",
         '["settings.rec.onetap",lang.ONETAP_RECORD,0]];this.sws2=[]',
@@ -693,13 +693,13 @@ APP_PATCHES = [
         'let e=Data.get("recState");e&&e!=E_REC_STATE.FULL&&t.drawText(lang.RECORDING_IN_PROGRESS+"*",this.w/2|0,24',
     ),
     (
-        # #193: the player's title line without "DLZ|Creator - " in front of recordings (DLZMOD_trackName)
+        # the player's title line without "DLZ|Creator - " in front of recordings (DLZMOD_trackName)
         "player: recording names without the artist",
         'let e=Data.get("player.name");if(e){',
         'let e=DLZMOD_trackName(Data.get("player.name"));if(e){',
     ),
     (
-        # #13: at every (re)connect, after the hub's INIT: a browser gives the mixer its time
+        # at every (re)connect, after the hub's INIT: a browser gives the mixer its time
         # (DLZMOD_connected; the server takes it forward only, without internet)
         "time: a browser's clock when it connects",
         'onConnect:function(){this.cmd("INIT")},',
@@ -707,8 +707,8 @@ APP_PATCHES = [
     ),
     (
         # the screen's frame timer (node has no requestAnimationFrame) waits 17 ms minus the time
-        # since the last frame by the wall clock: a clock set back (chrony after a time set ahead,
-        # #13) stopped every frame for as long as the jump [device: 91 s]. DLZMOD_frameNow never jumps
+        # since the last frame by the wall clock: a clock set back (chrony after a time set ahead)
+        # stops every frame for as long as the jump [device: 91 s]. DLZMOD_frameNow never jumps
         "time: the screen's frames on a clock that never jumps",
         "let i=Date.now(),s=Math.max(0,17-(i-lastTime))",
         "let i=DLZMOD_frameNow(),s=Math.max(0,17-(i-lastTime))",
@@ -722,15 +722,15 @@ APP_PATCHES = [
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),"
         '$NET.addCallback("DLZMOD_UPDATE_NOTE",(t=>DLZMOD_showUpdateNote(t))),'
         '$NET.addCallback("DLZMOD_UPDATE_STATUS",(t=>DLZMOD_setUpdateStatus(t))),'
-        # #65: an update waits for Install (asked on the mixer's own screen), and Install's answer
+        # an update waits for Install (asked on the mixer's own screen), and Install's answer
         '$NET.addCallback("DLZMOD_UPDATE_ASK",(t=>DLZMOD_askUpdate(t))),'
         '$NET.addCallback("DLZMOD_UPDATE_APPROVED",(t=>DLZMOD_updateApproved(t))),'
-        # #56: Go Back's answer (to the version before the last update)
+        # Go Back's answer (to the version before the last update)
         '$NET.addCallback("DLZMOD_UPDATE_REVERTED",(t=>DLZMOD_updateReverted(t))),'
-        # #57: the installer's backup on the card: its state, and Delete Backup's answer
+        # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
-        # #17: the Bluetooth name's state, and a rename's answer
+        # the Bluetooth name's state, and a rename's answer
         '$NET.addCallback("DLZMOD_BT_NAME_STATE",(t=>DLZMOD_setBtName(t))),'
         '$NET.addCallback("DLZMOD_BT_NAME_RESULT",(t=>DLZMOD_btNameResult(t))),'
         # the card is not in the mixer it was made for (sd-system/dlzmod-cardcheck): every start
@@ -739,14 +739,14 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_NET_STATE",(t=>DLZMOD_setNetState(t))),'
         '$NET.addCallback("DLZMOD_WIFI_LIST",(t=>DLZMOD_setWifiList(t))),'
         '$NET.addCallback("DLZMOD_NET_RESULT",(t=>DLZMOD_netResult(t))),'
-        # Time tab (#9): the zone set, the outcome of a change
+        # Time tab: the zone set, the outcome of a change
         '$NET.addCallback("DLZMOD_TIME_STATE",(t=>DLZMOD_setTimeState(t))),'
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
-        # #55: Check for Updates on the Mod page, and the check by itself: the latest release
+        # Check for Updates on the Mod page, and the check by itself: the latest release
         '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),',
     ),
-    # #25 the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
+    # the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
     # page's Reset
     (
         "eq, four bands: the defaults' frequencies",
@@ -758,7 +758,7 @@ APP_PATCHES = [
         '"FLAT";for(let s=0;s<3;s++){let a=`${e}${i}b${s+1}`;',
         '"FLAT";for(let s=0;s<4;s++){let a=`${e}${i}b${s+1}`;',
     ),
-    # #25 the EQ page: the band is built from its line in bandsConfig, in Mackie's spare band colour.
+    # the EQ page: the band is built from its line in bandsConfig, in Mackie's spare band colour.
     # The rest of the page counts three bands in these places
     (
         "eq, four bands: the page's band",
@@ -815,9 +815,9 @@ APP_PATCHES = [
         '"b3.type":"bell","b4.bypass":0,"b4.freq":DEFAULT_EQ_FREQS[3],"b4.gain":0,"b4.q":EQ_DEF_Q,'
         '"b4.slope":12,"b4.type":"bell","hp.bypass":1',
     ),
-    # #60 the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
-    # patches) under the Color button, and the computer send on the headphone's own USB pair (no
-    # longer one headphone at a time)
+    # the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
+    # patches) under the Color button, and the computer send on the headphone's own USB pair (stock:
+    # one headphone at a time)
     (
         "headphones: the state's Hear Solo",
         't[i+"send2ndi"]=0}for(let e=0;e<chConfig.fx;e++)',
@@ -847,7 +847,7 @@ APP_PATCHES = [
         "this.ndi&&this.ndi.visible&&t.drawText(lang.SEND_TO_NDI,this.ndi.geomCenterX(),this.ndi.y-10-2,{dy:18}),"
         "DLZMOD_hpSoloLabel(this,t),",
     ),
-    # #18 the pad editor's Ducking page (Pads, a pad in Control mode): the ducking settings
+    # the pad editor's Ducking page (Pads, a pad in Control mode): the ducking settings
     # (DLZMOD_duck*) in place of stock's text; built with the page's own widgets, shown by its sync
     # on the Ducking mode only
     (
@@ -868,13 +868,13 @@ APP_PATCHES = [
         "case E_PAD_CONTROL_MODE.DUCKING:DLZMOD_duckPaint(this,e)}",
     ),
     (
-        # #20: what the Sleep mode does, where stock writes each mode's text (i, s, n: its place, style)
+        # what the Sleep mode does, where stock writes each mode's text (i, s, n: its place, style)
         "sleep: the pad editor's Sleep mode, its text",
         "case E_PAD_CONTROL_MODE.DUCKING:DLZMOD_duckPaint(this,e)}",
         "case E_PAD_CONTROL_MODE.DUCKING:DLZMOD_duckPaint(this,e);break;"
         'case"sleep":e.drawText(wrapText(DLZMOD_sleepPadText(),52,24),i,s+80,{...n})}',
     ),
-    # #24 any source on any stereo strip (DLZMOD_src*): the key in the app's state, one source button
+    # any source on any stereo strip (DLZMOD_src*): the key in the app's state, one source button
     # in place of the 2-3 of each layout (Pro's Setup page and Standard's: the player panel, input2), the
     # mix-minus switch on every stereo strip and greyed out on a local source, and a virtual
     # channel's default icon by its source
@@ -991,7 +991,7 @@ APP_PATCHES = [
         'this.basic.icon.regKey(i+"src"),this.basic.icon.regKey(i+"dlzmodSrc"),this.player.mixMinus.regKey(i+"dlzmodSrc"),',
     ),
     (
-        # #333: the pad editor's swatches and the pads on the screen (B.x.n.color indexes this list)
+        # the pad editor's swatches and the pads on the screen (B.x.n.color indexes this list)
         "pad colours: more swatches",
         PAD_COLOR_LISTS[0],
         PAD_COLOR_LISTS[0][:-1] + "".join(f',"{c[0]}"' for c in PAD_COLORS) + "]",
@@ -1014,14 +1014,14 @@ APP_PATCHES = [
         "this.text=this.state?$FA.check:null}}))})),DLZMOD_padSwatches(this.bclrs),this.types=[];",
     ),
     (
-        # #52: stock reads a touch as pageX - offsetLeft, which ignores the canvas's centring
+        # stock reads a touch as pageX - offsetLeft, which ignores the canvas's centring
         # transform (and the mod's fit to a phone): from the canvas's box on the screen instead
         "phones: a touch lands where the finger is",
         "let l=n.pageX-e.offsetLeft,h=n.pageY-e.offsetTop;",
         "let[l,h]=DLZMOD_touchXY(n,e);",
     ),
     (
-        # #51: a browser gets the knob panel too, of the page it shows. Stock leaves it out (a 0-wide
+        # a browser gets the knob panel too, of the page it shows. Stock leaves it out (a 0-wide
         # Widget) because the panel also points the mixer's knobs (K.0-4.*) at its page; in a
         # browser the panel only shows (DLZMOD_panelShow), so its K.* writes never happen there
         "knob panel in the browser: the panel itself",
@@ -1055,7 +1055,7 @@ SERVER_PATCHES = [
     ),
     (
         # the save (the 3 s timer and the start's forced one): stock runs mv and sync -d unawaited and
-        # lets a slow save overlap the next (#355); DLZMOD_save runs one at a time, awaited, and logs a
+        # lets a slow save overlap the next; DLZMOD_save runs one at a time, awaited, and logs a
         # failure. The stock body stays as dead code
         "state save: one at a time, mv and sync awaited, failures logged (DLZMOD_save)",
         'async function Et(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
@@ -1071,13 +1071,13 @@ SERVER_PATCHES = [
     (
         # A() (REC_START): t is the recordings folder, y the file handed to dspserver; ce() is a
         # medium's mount point ("-" when empty), C()?w:x the XS / full-size folder name. No free name:
-        # no recording, but de() already made the medium writable, so it goes back read-only (#98)
+        # no recording, but de() already made the medium writable, so it goes back read-only
         "recording: free, unique names (DLZMOD_recName)",
         'let a=await le(t,"REC_[0-9]{4}");y=t+"/REC_"+"0".repeat(4-a.toString().length)+a+".wav"',
         'let a=await DLZMOD_recName(t,[ce("sd"),ce("usb")].map((m=>m+"/"+(C()?w:x))));if(!a)return void DLZMOD_roLater();y=t+"/"+a+".wav"',
     ),
     (
-        # #104: a kept sample gets RS_<n> above every RS_ in its folder (DLZMOD_sampleName). Folder
+        # a kept sample gets RS_<n> above every RS_ in its folder (DLZMOD_sampleName). Folder
         # unreadable: not stored, the recorder set back as stock's SAMPLE_REC_RESET does (the pad keeps
         # what it had; DLZMOD_roLater, started at the stop, then sees nothing busy)
         "samples: free, unique names (DLZMOD_sampleName)",
@@ -1096,9 +1096,9 @@ SERVER_PATCHES = [
         # each connection's send function says whether it comes from the mixer itself (127.0.0.1:
         # the device's screen); DLZMOD_net only takes changes from those (DLZMOD_isLocal). The
         # socket.io ones also say so (dlzmodSio): from the mixer itself only faderlink and dspserver
-        # come that way, the screen over TCP :89, so a level there is a knob or fader (#23). #45:
-        # another device only when paired (stamped dlzmodPaired), else it is dropped before anything
-        # of it runs. #342: DLZMOD_ctlWatch notes when faderlink's connection ends
+        # come that way, the screen over TCP :89, so a level there is a knob or fader.
+        # Another device only when paired (stamped dlzmodPaired), else it is dropped before anything
+        # of it runs. DLZMOD_ctlWatch notes when faderlink's connection ends
         "network: socket.io connections marked local or paired, others dropped",
         '};Xt(),e.on("message",(async e=>await la(e,t)))}',
         '};t.send.dlzmodLocal=DLZMOD_isLocal(e.handshake&&e.handshake.address);t.send.dlzmodSio=!0;'
@@ -1111,10 +1111,10 @@ SERVER_PATCHES = [
         'i=[];a.send.dlzmodLocal=DLZMOD_isLocal(e.remoteAddress),DLZMOD_screenConnect(a.send,e),e.setEncoding("utf8")',
     ),
     (
-        # #47: Mackie's file commands take paths and names from any client unchecked (notes/system.md,
+        # Mackie's file commands take paths and names from any client unchecked (notes/system.md,
         # "Access and security"; notes/mod.md). Every command passes DLZMOD_cmdAllowed first: file
         # commands only from the mixer's own screen, preset folders and names checked for everyone;
-        # a refused one answers false. #20: before it, a button or pad from the control surface that
+        # a refused one answers false. Before it, a button or pad from the control surface that
         # wakes the mixer, or a sleep pad, is dropped there (DLZMOD_sleepCmd)
         "files: commands checked (DLZMOD_cmdAllowed); sleep (DLZMOD_sleepCmd)",
         'let a=e.cmd;if("function"!=typeof pa[a])',
@@ -1126,25 +1126,25 @@ SERVER_PATCHES = [
         # plain key/value messages: no prototype keys; file paths dspserver opens only from the screen.
         # A refused key is also taken out of the message: after this loop stock passes the whole
         # message on to every socket.io client, dspserver included (entries() is a copy, so deleting
-        # while looping is safe). The same for a knob's stand-in key caught for a mod page (#238).
-        # Before it, a level from a channel knob or fader goes to the channel chosen for it (#23), and
-        # before that a control-surface key wakes a sleeping mixer (#20, DLZMOD_sleepKeys: a mute, solo
+        # while looping is safe). The same for a knob's stand-in key caught for a mod page.
+        # Before it, a level from a channel knob or fader goes to the channel chosen for it, and
+        # before that a control-surface key wakes a sleeping mixer (DLZMOD_sleepKeys: a mute, solo
         # or lock that wakes it is taken out)
         "files: data keys checked (DLZMOD_keyAllowed)",
         "for(const[a,i]of Object.entries(e))if(null!=a){",
         "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
     ),
     (
-        # #276: the pads' mute on the screen. Stock refuses s.mute from a client (the pads had no mute
-        # button) but still passes the message on, so dspserver muted the pads while the hub never kept
-        # it: lost at a restart or when dspserver reconnects, missing from snapshots. Only LR's solo
+        # the pads' mute on the screen. Stock refuses s.mute from a client (its pads have no mute
+        # button) but still passes the message on, so dspserver would mute the pads while the hub never
+        # keeps it: lost at a restart or when dspserver reconnects, missing from snapshots. Only LR's solo
         # stays refused. (A pad's own mute action already sets s.mute through setDataKey in stock.)
         "pads: the hub keeps the pads' mute",
         'if("m.solo"!=a&&"s.mute"!=a){',
         'if("m.solo"!=a){',
     ),
     (
-        # #23: the LEDs under a knob or fader follow the channel chosen for it. Every way stock sends
+        # the LEDs under a knob or fader follow the channel chosen for it. Every way stock sends
         # keys out (a client's message passed on, setDataKey, ra) also tells DLZMOD_ctlLeds, which
         # sends faderlink alone the chosen channel's mute, solo and colour under the control's keys
         "controls: LEDs after a client's message",
@@ -1167,9 +1167,9 @@ SERVER_PATCHES = [
         'try{await b("wavfinalizer "+t+"/"+e+" "+t+"/"+a)}',
         'try{await DLZMOD_wavfinalize(t+"/"+e,t+"/"+a)}',
     ),
-    # #98: stock remounts a medium read-write to record, rename, delete or finish half-written
+    # stock remounts a medium read-write to record, rename, delete or finish half-written
     # recordings at the start, but never back read-only (fe() only logs it), so a card with a
-    # recordings folder stayed writable until switched off. DLZMOD_roLater does the remount once
+    # recordings folder stays writable until switched off. DLZMOD_roLater does the remount once
     # nothing writes; every remount runs through one queue (DLZMOD_rw), so the last one asked wins
     (
         # de(): read-write "permanently" (recording, sample recorder, the start's finalizer)
@@ -1201,7 +1201,7 @@ SERVER_PATCHES = [
         'v("Changing  mount "+e+" back to  RO1"),DLZMOD_roLater(0),v("DONE RO")',
     ),
     (
-        # P(): every end of a recording (stop, a full or removed medium). #26: the file lists of every
+        # P(): every end of a recording (stop, a full or removed medium): the file lists of every
         # client again, once the recording has its final name (DLZMOD_dirsChanged; ee = stock's
         # broadcaster, the one its own UPDATE_DIRS goes through)
         "media: read-only after a recording (DLZMOD_roLater), file lists again",
@@ -1210,7 +1210,7 @@ SERVER_PATCHES = [
         "DLZMOD_dirsChanged(ee,3e3)}",
     ),
     (
-        # #26: after a delete or a rename every client's file list again (stock refreshes only the
+        # after a delete or a rename every client's file list again (stock refreshes only the
         # list of the one that asked)
         "media: file lists again after a delete",
         "async MEDIA_DELETE(e){let t=await he(e.path);return t&&kt(e.bankKey),t}",
@@ -1231,27 +1231,27 @@ SERVER_PATCHES = [
         # /srv is served as it is: the originals patch.py and apply-mod.sh keep there stay private
         "files: kept originals not served (DLZMOD_noOrig)",
         'a=e();return a.get("/app.js",',
-        # #45: other devices only with "Control from other devices" on and paired, and then only the
-        # UI's own files (not srv_data.json or the presets). #26: then the recordings, read only
-        # (DLZMOD_recHttp); ce() is a medium's mount point, "-" when empty. #114: a mod update sent
-        # to the SD card's dlzmod-update/ (DLZMOD_updateUpload). #136: the boot log copied to the SD
+        # other devices only with "Control from other devices" on and paired, and then only the
+        # UI's own files (not srv_data.json or the presets), then the recordings, read only
+        # (DLZMOD_recHttp); ce() is a medium's mount point, "-" when empty. A mod update sent
+        # to the SD card's dlzmod-update/ (DLZMOD_updateUpload). The boot log copied to the SD
         # card once a start has finished (DLZMOD_bootlogCopy; this setup runs once, at the start).
-        # #55: the check for a new release by itself, and where Download Update puts it (DLZMOD_releaseWatch);
-        # #220: the USB stick From USB Stick... copies from
+        # The check for a new release by itself, and where Download Update puts it
+        # (DLZMOD_releaseWatch), and the USB stick From USB Stick... copies from
         'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_remoteHttp);'
         'a.use(DLZMOD_recHttp((()=>[ce("sd"),ce("usb")])));a.use(DLZMOD_updateUpload((()=>ce("sd"))));'
         'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();'
         'return a.get("/app.js",',
     ),
     (
-        # #45: the socket.io handshake of another device needs the pairing cookie and the mixer's
+        # the socket.io handshake of another device needs the pairing cookie and the mixer's
         # own page as its origin (DLZMOD_allowRequest)
         "network: socket.io handshakes from other devices only when paired",
         "ct=new r(rt,{cookie:!1,allowEIO3:!0})",
         "ct=new r(rt,{cookie:!1,allowEIO3:!0,allowRequest:DLZMOD_allowRequest})",
     ),
     (
-        # #45: port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89)
+        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89)
         "network: port 89 on loopback only",
         "pt&&pt.listen(89);",
         "pt&&DLZMOD_listen89(pt,da);",
@@ -1266,32 +1266,32 @@ SERVER_PATCHES = [
         "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); Network panel (DLZMOD_NET); Bluetooth name (DLZMOD_BT_NAME)",
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
         "DLZMOD_UPDATE_NOTE_OK(){DLZMOD_updateNoteSeen()},"
-        # #65: Install for the update waiting on the card, from the mixer's own screen only (i = its send)
+        # Install for the update waiting on the card, from the mixer's own screen only (i = its send)
         "DLZMOD_UPDATE_APPROVE(e,t,a,i){DLZMOD_updateApprove(e,i)},"
-        # #56: Go Back to the version before the last update, the same way (i = its send)
+        # Go Back to the version before the last update, the same way (i = its send)
         "DLZMOD_UPDATE_REVERT(e,t,a,i){DLZMOD_updateRevert(e,i)},"
-        # #57: the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
+        # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'
         'DLZMOD_BACKUP_DELETE(e,t,a,i){DLZMOD_backupDelete(e,i,(()=>ce("sd")))},'
         # Network panel (Wi-Fi, SSH): answers go to this screen only (i = its send); not awaited,
         # so a 45 s Wi-Fi connect does not hold up the screen's other commands
         "DLZMOD_NET(e,t,a,i){DLZMOD_net(e,i)},"
-        # #17: the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
+        # the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
         # mixer's own screen only, DLZMOD_SCREEN_ONLY); answers to the sender only (i)
         "DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)},"
         "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)},"
-        # Time tab (#9): the time zone; answers to the sender only (i), changes from the screen and
+        # Time tab: the time zone; answers to the sender only (i), changes from the screen and
         # paired devices (DLZMOD_time)
         "DLZMOD_TIME(e,t,a,i){DLZMOD_time(e,i)},"
-        # #55: Check for Updates / Download Update on the Mod page, from the screen and paired
+        # Check for Updates / Download Update on the Mod page, from the screen and paired
         # devices (DLZMOD_release); not awaited, a download takes a while
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
-        # #20: Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
+        # Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
     ),
-    # #25 the fourth EQ band: its keys, with their conversions, in the two copies of Mackie's state
+    # the fourth EQ band: its keys, with their conversions, in the two copies of Mackie's state
     # defaults: flat, at 10 kHz. srv_data.json is merged over them, so a mixer that has run before
     # gets them too, and the graph's bindings have their values from the start
     (
@@ -1320,7 +1320,7 @@ SERVER_PATCHES = [
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);for(const[e,a]of Object.entries(t))",
     ),
-    # #60 Hear Solo per headphone (a.N.dlzmodSolo): in the two copies of Mackie's state defaults, on
+    # Hear Solo per headphone (a.N.dlzmodSolo): in the two copies of Mackie's state defaults, on
     # for headphone 1 only (as stock). srv_data.json is merged over them, so the graph's headphone
     # sources, which read the key, have their value from the start (a binding with a key not set
     # would never apply)
@@ -1334,7 +1334,7 @@ SERVER_PATCHES = [
         'e[a+"send2ndi"]=0}for(let t=0;t<n.fx;t++)',
         'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0}for(let t=0;t<n.fx;t++)',
     ),
-    # #18 the ducking settings (dlzmod.duck.*, DLZMOD_duckDefaults) in the two copies of Mackie's
+    # the ducking settings (dlzmod.duck.*, DLZMOD_duckDefaults) in the two copies of Mackie's
     # defaults, next to settings.rec.autoDucking: global settings like it, so the graph's ducking
     # blocks, which read them, have their values from the start, and snapshots leave them out
     (
@@ -1343,7 +1343,7 @@ SERVER_PATCHES = [
         'e["settings.rec.autoDucking"]=0,DLZMOD_duckDefaults(e),',
         2,
     ),
-    # #24 a stereo strip's own source (<strip>.dlzmodSrc, the graph's DLZMOD_src; -1: as Mackie's src
+    # a stereo strip's own source (<strip>.dlzmodSrc, the graph's DLZMOD_src; -1: as Mackie's src
     # says) in the two copies of Mackie's channel defaults, players and virtual channels: a graph
     # binding with a key not set never applies, and -1 keeps a mixer that has run before on its sources
     (
@@ -1371,7 +1371,7 @@ SERVER_PATCHES = [
         '{let t="s.";e[t+"dlzmodSrc"]=-1,e[t+"dlzmodPads"]=1,e[t+"mixminus"]=0,ne(t),ae(t),',
     ),
     (
-        # #333: the lit pads' colours (E_SAMPLE_COLORS, in both copies of the state's code); the
+        # the lit pads' colours (E_SAMPLE_COLORS, in both copies of the state's code); the
         # channels index it 1-10 and keep their 10
         "pad colours: lit",
         PAD_COLOR_LISTS[1],
@@ -1386,9 +1386,9 @@ SERVER_PATCHES = [
     ),
 ]
 
-# #131 the sound behind the EQ curve (graph-mod/dlzmod-graph.js): its meters, its buffer cleared at
+# the sound behind the EQ curve (graph-mod/dlzmod-graph.js): its meters, its buffer cleared at
 # the start of each cycle, and a tap right after each channel's EQ (after Mackie's "dynin" meter, on
-# the buffer(s) that meter reads). #59 the master's gate (Mackie's own block) and the limiter on the
+# the buffer(s) that meter reads). Then the master's gate (Mackie's own block) and the limiter on the
 # main out. Both models; only the XS has virtual channels (below)
 GRAPH_SPECTRUM_PATCHES = [
     (
@@ -1397,7 +1397,7 @@ GRAPH_SPECTRUM_PATCHES = [
         "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n",
     ),
     (
-        # #59 the master's gate: Mackie's own block, commented out in the graph (its keys m.gate.*
+        # the master's gate: Mackie's own block, commented out in the graph (its keys m.gate.*
         # are in every state: Mackie's defaults have the gate off)
         "master gate: Mackie's block switched on (its start)",
         "\n/*\n    masterL,\n    {\n        type: 'Gate',\n",
@@ -1409,7 +1409,7 @@ GRAPH_SPECTRUM_PATCHES = [
         "        vu: `vuMasterGate`,\n        right: masterR,\n    },\n",
     ),
     (
-        # #59 the limiter on the main out, right after the mix is copied into the master out
+        # the limiter on the main out, right after the mix is copied into the master out
         "limiter: on the master out",
         "    masterOuts[1], {type: 'CopyFrom', src: masterR},\n",
         "    masterOuts[1], {type: 'CopyFrom', src: masterR},\n    DLZMOD_limiter(masterOuts),\n",
@@ -1451,7 +1451,7 @@ GRAPH_SPECTRUM_PATCHES = [
         "\ngraph.push(DLZMOD_rtaAnalyser())\n\ncompileGraph(graph)\n",
     ),
     (
-        # #24: the media player's and NDI's buffers copied at the end of each cycle, for a strip that
+        # the media player's and NDI's buffers copied at the end of each cycle, for a strip that
         # reads them before they are filled (DLZMOD_srcHold)
         "sources: the media player and NDI held for the next cycle",
         "\ngraph.push(DLZMOD_rtaAnalyser())\n",
@@ -1460,7 +1460,7 @@ GRAPH_SPECTRUM_PATCHES = [
 ]
 
 GRAPH_HEADPHONE_PATCHES = [
-    # #60 the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
+    # the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
     # when its Hear Solo is on (a.N.dlzmodSolo, server patches; stock: headphone 1 only), and its
     # computer send goes to its own USB pair (DLZMOD_hpUsbOut; stock: all on USB 3/4). Each anchor
     # once for the left and once for the right
@@ -1483,7 +1483,7 @@ GRAPH_HEADPHONE_PATCHES = [
 ]
 
 GRAPH_DUCK_PATCHES = [
-    # #18 ducking (graph-mod/dlzmod-graph.js; the same mic loop and samples strip in both models'
+    # ducking (graph-mod/dlzmod-graph.js; the same mic loop and samples strip in both models'
     # graphs): the trigger mics mixed into the mod's buffer, where stock's one AutoDuckSource sat (on
     # mic 1), one AutoDuckSource on that buffer after the mics, and every AutoDuck on the settings
     (
@@ -1557,7 +1557,7 @@ def graph_duck_strip(what, first, prefix):
     )
 
 
-# #24 any source on any stereo strip (graph-mod/dlzmod-graph.js DLZMOD_src*): the strip's input,
+# any source on any stereo strip (graph-mod/dlzmod-graph.js DLZMOD_src*): the strip's input,
 # Mackie's global mix-minus flags, the NDI receiver's enable and every send's mute, rewritten on the
 # kind of the strip's source (pool id from <strip>.dlzmodSrc, else Mackie's src). Each model's own
 # expressions, so two lists; L and R (and reverb/delay) share one anchor, with its count
@@ -1707,7 +1707,7 @@ GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PA
         "        DLZMOD_rtaTap(5 + i, [workBuf, workBufR]),\n",
     ),
     (
-        # #25 the fourth EQ band: every list of bands, the 4 strips' and the master's 6 (L and R of
+        # the fourth EQ band: every list of bands, the 4 strips' and the master's 6 (L and R of
         # the main mix, the USB and the NDI mix-minus). Its keys: "eq, four bands" in the app and
         # server patches. Bypassed while its gain is 0, as Mackie's bands
         "eq, four bands: the graph",
@@ -1717,7 +1717,7 @@ GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PA
     ),
 ]
 
-# the full-size's graph: the spectrum, #60's headphones, #18's ducking, and #25's fourth band in its 9 lists of bands
+# the full-size's graph: the spectrum, the headphones, ducking, and the fourth EQ band in its 9 lists of bands
 GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_FULL_SRC_PATCHES + [
     graph_duck_strip("ducking: the players ducked", 5, "p"),
     (

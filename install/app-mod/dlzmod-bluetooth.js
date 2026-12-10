@@ -1,3 +1,5 @@
+// Settings, Bluetooth / Disk: the boot card's note and the Bluetooth name.
+
 // Settings → Bluetooth / Disk: the only SD slot holds the boot card, so its Format button is hidden
 // (server.js refuses FORMAT_SD too) and this note sits where the button was (centre 54 px above
 // the panel's bottom edge).
@@ -9,19 +11,22 @@ function DLZMOD_paintSdNote(t, panel) {
     { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
 }
 
-// #17 the Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the
+// The Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the
 // name phones see, between the status and the buttons, and Rename... on the left half of the
 // buttons' row (Unpair... keeps the right half). The state is the server's (dlzmod-server.js,
 // DLZMOD_btState: {name, stock, max, pending, asked, last, remote}), asked when Settings shows on its
 // Bluetooth / Disk tab and when that tab is picked; {} until it answers. A rename goes to Bluetooth
 // at the next start, once Bluetooth is on.
+// state: the server's answer (null: none yet); panel: Mackie's Bluetooth panel, which shows it
+var DLZMOD_btNameUi = { state: null, panel: null };
+
 function DLZMOD_btNameState() {
-  return DLZMOD_setBtName.s || {};
+  return DLZMOD_btNameUi.state || {};
 }
 
 function DLZMOD_setBtName(s) {
-  DLZMOD_setBtName.s = s && typeof s === "object" ? s : {};
-  const p = DLZMOD_btNameRow.panel;
+  DLZMOD_btNameUi.state = s && typeof s === "object" ? s : {};
+  const p = DLZMOD_btNameUi.panel;
   if (p && p.globalVisible()) p.update();
 }
 
@@ -31,7 +36,7 @@ function DLZMOD_btNameAsk() {
 
 // in the panel's constructor; bottom: the buttons' distance from the panel's bottom (Unpair's)
 function DLZMOD_btNameRow(panel, bottom) {
-  DLZMOD_btNameRow.panel = panel;
+  DLZMOD_btNameUi.panel = panel;
   panel.dlzmodRename = new E1Button(panel, {
     anchors: [30, null, null, bottom], size: [105, 50], text: "Rename...",
     onPress: () => DLZMOD_askBtName(),

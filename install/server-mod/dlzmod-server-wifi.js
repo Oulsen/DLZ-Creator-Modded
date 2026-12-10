@@ -1,13 +1,19 @@
+// Wi-Fi connect and forget, and SSH: on, off, and kept on after a restart (DLZMOD_NET changes).
+
 async function DLZMOD_wifiForgetQuiet(ssid, run, dir) {
+  const fs = require("fs");
   const uuid = DLZMOD_wifiSaved(dir)[ssid];
   if (uuid) await run("/usr/bin/nmcli", ["connection", "delete", "uuid", uuid]);
   try {
-    require("fs").unlinkSync(DLZMOD_wifiFile(ssid, dir));
-  } catch (e) {}
+    fs.unlinkSync(DLZMOD_wifiFile(ssid, dir));
+  } catch (e) {
+    // no keyfile: the network was not saved, or nmcli's delete already took it
+  }
   DLZMOD_syncDir(dir);
 }
 
 async function DLZMOD_wifiConnect(a, run, dir, result) {
+  const crypto = require("crypto");
   const ssid = String(a.ssid || "");
   const security = String(a.security || "");
   const psk = security === "open" ? "" : a.password;
@@ -19,7 +25,7 @@ async function DLZMOD_wifiConnect(a, run, dir, result) {
   if (!st.stick) return result(false, "No working Wi-Fi stick in the USB port");
   if (st.wifi === "unavailable") return result(false, "The Wi-Fi stick is not ready yet");
   await DLZMOD_wifiForgetQuiet(ssid, run, dir);
-  const uuid = require("crypto").randomUUID();
+  const uuid = crypto.randomUUID();
   const file = DLZMOD_wifiFile(ssid, dir);
   DLZMOD_writeDurable(file, DLZMOD_wifiKeyfile(ssid, security, psk, uuid), 0o600);
   await run("/usr/bin/nmcli", ["connection", "load", file]);
@@ -44,19 +50,22 @@ async function DLZMOD_wifiForget(ssid, run, dir, result) {
 // them too). RSA on this CPU can take a minute. Off stops and disables it, and drops both markers
 // (DLZMOD_sshPaths) first, so it stays off at the next start even if systemctl fails.
 async function DLZMOD_sshSet(a, run, result, sshdDir = "/etc/ssh/sshd_config.d", paths = DLZMOD_sshPaths()) {
+  const fs = require("fs");
   if (a.on) {
     if (!DLZMOD_sshPasswordOk(a.password)) return result(false, "An SSH password has 8 to 64 characters");
     const pw = await run("/usr/sbin/chpasswd", [], "root:" + a.password + "\n");
     if (!pw.ok) return result(false, "Could not set the password");
     await run("/bin/sync", []);
     try {
-      require("fs").unlinkSync(sshdDir + "/10-dlzmod.conf");
+      fs.unlinkSync(sshdDir + "/10-dlzmod.conf");
       DLZMOD_syncDir(sshdDir);
-    } catch (e) {}
+    } catch (e) {
+      // no such file: password login was never turned off on this card
+    }
     const keys = await run("/usr/bin/ssh-keygen", ["-A"], undefined, 180000);
     if (!keys.ok) return result(false, "Could not make the SSH host keys");
     try {
-      require("fs").writeFileSync(paths.on, "");
+      fs.writeFileSync(paths.on, "");
     } catch (e) {
       return result(false, "Could not start SSH");
     }
@@ -82,8 +91,9 @@ function DLZMOD_sshPaths(o = {}) {
 }
 
 function DLZMOD_unlinkQuiet(f) {
+  const fs = require("fs");
   try {
-    require("fs").unlinkSync(f);
+    fs.unlinkSync(f);
     return true;
   } catch (e) {
     return false;
@@ -92,7 +102,8 @@ function DLZMOD_unlinkQuiet(f) {
 
 // the keep marker removed and flushed (only when there was one: its folder may not exist)
 function DLZMOD_sshUnkeep(paths) {
-  if (DLZMOD_unlinkQuiet(paths.keep)) DLZMOD_syncDir(require("path").dirname(paths.keep));
+  const path = require("path");
+  if (DLZMOD_unlinkQuiet(paths.keep)) DLZMOD_syncDir(path.dirname(paths.keep));
 }
 
 function DLZMOD_sshUnmark(paths) {
@@ -104,12 +115,13 @@ function DLZMOD_sshUnmark(paths) {
 // while SSH is not running (it would start SSH at the next start). Off with SSH: DLZMOD_sshSet.
 async function DLZMOD_sshKeep(a, run, result, paths = DLZMOD_sshPaths()) {
   const fs = require("fs");
+  const path = require("path");
   if (!a.on) {
     DLZMOD_sshUnkeep(paths);
     return result(true, "SSH turns off at the next start");
   }
   if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn SSH on first");
-  fs.mkdirSync(require("path").dirname(paths.keep), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.dirname(paths.keep), { recursive: true, mode: 0o700 });
   DLZMOD_writeDurable(paths.keep, "", 0o600);
   result(true, "SSH stays on after a restart");
 }

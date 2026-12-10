@@ -1,28 +1,33 @@
-// Network panel: Wi-Fi (a USB stick) and SSH, both run by the server mod (DLZMOD_net in
-// dlzmod-server.js). The status comes from the server (DLZMOD_NET_STATE); the SSH switch shows it
-// and is no hub key, so nothing about it is sent to other clients or saved in srv_data.json.
+// The Network panel: Wi-Fi (a USB stick), SSH, the mixer name and diagnostic logging, run by the
+// server mod (DLZMOD_net in dlzmod-server.js). The status comes from the server (DLZMOD_NET_STATE);
+// the SSH switch shows it and is no hub key, so nothing about it reaches other clients or srv_data.json.
 // An SSH change sent from here counts as running at once (DLZMOD_sshSend), not only from the server's
 // next status, until its outcome or the popup's time-out (DLZMOD_netIdle). Another network change's
 // spinner drops that mark too; the server's sshBusy brings it back with the next status.
+
+// the server's last network status, the SSH change sent from here ("on", "off" or ""), and the
+// spinner popup with its time-out
+var DLZMOD_netUi = { status: null, sshSent: "", popup: null, timer: null };
+
 function DLZMOD_netState() {
-  const s = DLZMOD_netState.s || { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
+  const s = DLZMOD_netUi.status || { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
     sshBusy: "", unknown: true };
-  return DLZMOD_sshSend.busy && !s.sshBusy ? Object.assign({}, s, { sshBusy: DLZMOD_sshSend.busy }) : s;
+  return DLZMOD_netUi.sshSent && !s.sshBusy ? Object.assign({}, s, { sshBusy: DLZMOD_netUi.sshSent }) : s;
 }
 
 function DLZMOD_setNetState(s) {
-  DLZMOD_netState.s = s;
+  DLZMOD_netUi.status = s;
   const page = DLZMOD_page();
   if (page) {
     page.network.update();
     page.pair.update();
-    page.about.syncInstall();   // Diagnostic Logging's button (#302)
+    page.about.syncInstall();   // Diagnostic Logging's button
     page.about.update();
   }
 }
 
-// #302: Diagnostic Logging, from the server's network status (DLZMOD_diagFile in dlzmod-server.js);
-// "…" until the first status
+// Diagnostic Logging's label, from the server's network status (DLZMOD_diagFile in
+// dlzmod-server.js); "…" until the first status
 function DLZMOD_diagLabel() {
   const s = DLZMOD_netState();
   return s.unknown || s.remote ? "Diagnostics…" : s.diag ? "Diagnostics: On" : "Diagnostics: Off";
@@ -47,7 +52,7 @@ function DLZMOD_askDiag() {
   });
 }
 
-// Download Logs (#302, a browser): DLZDATA/dlzmod-logs as one .tar (dlzmod-server.js,
+// Download Logs (a browser): DLZDATA/dlzmod-logs as one .tar (dlzmod-server.js,
 // DLZMOD_logsHttp); a HEAD first, so a busy mixer or no logs get a message instead of a broken file
 function DLZMOD_downloadLogs() {
   const title = "Download Logs";
@@ -100,7 +105,7 @@ function DLZMOD_networkPanel(parent, x, y, w) {
   return new Widget(parent, {
     anchors: [x, y],
     size: [w, DLZMOD_panelH()],
-    opaque: !1,
+    opaque: false,
     paint: function () {},
     _constructor: function () {
       this.wifi = DLZMOD_wifiCard(this, 0, cw);
@@ -116,14 +121,14 @@ function DLZMOD_wifiCard(parent, x, w) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.networks = new E1Button(this, {
-        anchors: [0, 150, null, null, !0], size: [w - 48, 56], text: "Wi-Fi Networks...",
+        anchors: [0, 150, null, null, true], size: [w - 48, 56], text: "Wi-Fi Networks...",
         onPress: () => DLZMOD_wifiList(),
         getState: function () {
           const s = DLZMOD_netState();
           this.enabled = s.stick && s.wifi !== "unavailable";
         },
       });
-      // the mixer's network name (#17), not Wi-Fi's own but on the same network: asks for a new one
+      // the mixer's network name, not Wi-Fi's own but on the same network: asks for a new one
       this.rename = new E1Button(this, {
         anchors: [w - 24 - 160, 252], size: [160, 56], text: "Change...",
         onPress: () => DLZMOD_askMixerName(),
@@ -172,7 +177,7 @@ function DLZMOD_sshCard(parent, x, w) {
           this.value = v;
         },
         onToggleON: () => DLZMOD_confirmSsh(),
-        onToggleOFF: () => DLZMOD_sshSend(!1),
+        onToggleOFF: () => DLZMOD_sshSend(false),
       });
       this.keepOn = new Switcher(this, {
         anchors: [w - 24 - 72, 206], size: [72, 46], margin: 10,
@@ -185,11 +190,11 @@ function DLZMOD_sshCard(parent, x, w) {
         setVal: function (v) {
           this.value = v;
         },
-        onToggleON: () => DLZMOD_sshKeepSet(!0),
-        onToggleOFF: () => DLZMOD_sshKeepSet(!1),
+        onToggleON: () => DLZMOD_sshKeepSet(true),
+        onToggleOFF: () => DLZMOD_sshKeepSet(false),
       });
       this.password = new E1Button(this, {
-        anchors: [0, 300, null, null, !0], size: [w - 48, 56], text: "SSH Password...",
+        anchors: [0, 300, null, null, true], size: [w - 48, 56], text: "SSH Password...",
         onPress: () => DLZMOD_askSshPassword(),
         getState: function () {
           const s = DLZMOD_netState();
@@ -214,7 +219,7 @@ function DLZMOD_sshCard(parent, x, w) {
   });
 }
 
-// Mixer Name (#17): Mackie's keyboard, then the server turns the text into a hostname label (lower
+// Mixer Name: Mackie's keyboard, then the server turns the text into a hostname label (lower
 // case, hyphens; DLZMOD_hostClean) and says which name it set. Empty = the original name.
 function DLZMOD_askMixerName() {
   const s = DLZMOD_netState();
@@ -283,8 +288,8 @@ function DLZMOD_confirmSsh() {
 
 function DLZMOD_askSshPassword() {
   DLZMOD_askPassword("New root password for SSH (8 or more characters)", (pw) => {
-    if (pw.length < 8) return DLZMOD_netResult({ ok: !1, text: "An SSH password has 8 to 64 characters" });
-    DLZMOD_sshSend(!0, pw);
+    if (pw.length < 8) return DLZMOD_netResult({ ok: false, text: "An SSH password has 8 to 64 characters" });
+    DLZMOD_sshSend(true, pw);
   });
 }
 
@@ -292,8 +297,8 @@ function DLZMOD_askSshPassword() {
 function DLZMOD_sshSend(on, password) {
   if (on) DLZMOD_netBusy("Setting up SSH…\nThe first time takes up to a few minutes.", 240, $FA.lock);
   else DLZMOD_netBusy("Switching SSH off…", 60, $FA.lock);
-  DLZMOD_sshSend.busy = on ? "on" : "off";
-  $NET.cmd("DLZMOD_NET", on ? { op: "ssh", on: !0, password: password } : { op: "ssh", on: !1 });
+  DLZMOD_netUi.sshSent = on ? "on" : "off";
+  $NET.cmd("DLZMOD_NET", on ? { op: "ssh", on: true, password: password } : { op: "ssh", on: false });
   const page = DLZMOD_page();
   if (page) page.network.update();
 }
@@ -302,16 +307,16 @@ function DLZMOD_sshSend(on, password) {
 // or after seconds without one (the server restarted, the connection dropped): the popup is modal
 function DLZMOD_netBusy(text, seconds = 90, icon = $FA.wifi) {
   DLZMOD_netIdle();
-  DLZMOD_netBusy.popup = new PopupShowProgress(app, { title: "", text: text, icon: icon });
-  DLZMOD_netBusy.timer = setTimeout(() => DLZMOD_netResult({ ok: !1, text: "No answer from the mixer.\nTry again." }),
+  DLZMOD_netUi.popup = new PopupShowProgress(app, { title: "", text: text, icon: icon });
+  DLZMOD_netUi.timer = setTimeout(() => DLZMOD_netResult({ ok: false, text: "No answer from the mixer.\nTry again." }),
     seconds * 1000);
 }
 
 function DLZMOD_netIdle() {
-  const p = DLZMOD_netBusy.popup;
-  clearTimeout(DLZMOD_netBusy.timer);
-  DLZMOD_netBusy.popup = null;
-  DLZMOD_sshSend.busy = "";
+  const p = DLZMOD_netUi.popup;
+  clearTimeout(DLZMOD_netUi.timer);
+  DLZMOD_netUi.popup = null;
+  DLZMOD_netUi.sshSent = "";
   if (p) p.close();
 }
 
@@ -320,7 +325,7 @@ function DLZMOD_netIdle() {
 function DLZMOD_netResult(r) {
   DLZMOD_netIdle();
   const pg = DLZMOD_page();
-  if (r.ok && r.quiet && pg && pg.pair.globalVisible()) return pg.pair.revealPin(!0);   // else the popup
+  if (r.ok && r.quiet && pg && pg.pair.globalVisible()) return pg.pair.revealPin(true);   // else the popup
   showMessage(r.text, { title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
     font: Font.font(500, "17pt"), textDY: 32 });
   const page = DLZMOD_page();

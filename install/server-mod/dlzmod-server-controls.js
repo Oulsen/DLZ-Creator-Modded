@@ -1,5 +1,7 @@
-// #23: which level each channel knob (XS) or fader (full-size), and each knob next to the screen on
-// the Overview, controls. faderlink sends a knob or fader move as the level key of the control's stock
+// This part: Knobs / Faders (which level each control drives), the LEDs that follow them, Button
+// Brightness, and the mod pages' knobs.
+// Which level each channel knob (XS) or fader (full-size), and each knob next to the screen on the
+// Overview, controls. faderlink sends a knob or fader move as the level key of the control's stock
 // channel (its table, notes/components/faderlink.md "Faders"), over its socket.io connection; the
 // screen talks over TCP :89. The knobs next to the screen are the app's (MainMixer's knob list,
 // DLZMOD_ctlSideKnobs there): nothing to do here. dlzmod.controls (Settings, Knobs / Faders) holds the
@@ -8,7 +10,13 @@
 // next to the screen: the phones, on the XS also 9/10 and 11/12), and the levels a control can take;
 // a value that does not fit the model, or gives one level two controls, counts as stock. The app has
 // the same tables (dlzmod.js DLZMOD_ctlControls, ...Channels, ...Knobs, ...Map; test-dlzmod.js checks
-// they match on both models, #285).
+// they match on both models).
+
+// Made on first use: a hook may run before this part's lines do (setDataKey, DLZMOD_ctlLeds). The
+// last map DLZMOD_ctlMapOf worked out; per mod-page knob, where faderlink's copy stands ({at, was})
+var DLZMOD_ctlMapLast;
+var DLZMOD_knobCatchState;
+
 function DLZMOD_ctlStock(lite) {
   return lite ? ["i.0", "i.1", "p.0", "p.1", "s", "a.0", "a.1", "v.0", "v.1"]
     : ["i.0", "i.1", "i.2", "i.3", "p.0", "p.1", "p.2", "s", "m", "a.0", "a.1", "a.2", "a.3"];
@@ -40,9 +48,9 @@ function DLZMOD_ctlLocalSio(conn) {
   return !!(send && send.dlzmodLocal === true && send.dlzmodSio === true);
 }
 
-// Stock refuses LR's solo ("not supported"): LR has none. It refused Samples' mute too, but the mod
-// gives the pads a mute on the screen (#276) and the hub keeps it (patch.py), so a knob or fader on
-// the pads mutes them as well. var, not const: setDataKey (DLZMOD_ctlLeds) may run before this file's
+// Stock refuses LR's solo ("not supported"): LR has none. Samples' mute is not in the list: the mod
+// gives the pads a mute on the screen and the hub keeps it (patch.py), so a knob or fader on the pads
+// mutes them as well. var, not const: setDataKey (DLZMOD_ctlLeds) may run before this file's
 // lines do
 var DLZMOD_CTL_NONE = ["m.solo"];
 var DLZMOD_CTL_LED = ["mute", "solo", "colorhex"];
@@ -76,23 +84,7 @@ function DLZMOD_ctlLedOf(ch, what, get) {
 function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
     if (!msg || typeof msg !== "object" || !DLZMOD_ctlLocalSio(conn)) return;
-    const stock = DLZMOD_ctlStock(!!lite);
-    const map = DLZMOD_ctlMap(get("dlzmod.controls"), !!lite);
-    const moved = [], back = {}, olds = [];
-    for (const key of Object.keys(msg)) {
-      const m = /^(.+)\.(mix|mute|solo)$/.exec(key);
-      const n = m ? stock.indexOf(m[1]) : -1;
-      // a knob next to the screen on its own level sends that level's key too: not a channel knob's
-      if (n < 0 || n >= DLZMOD_ctlKnobs(!!lite) || map[n] === stock[n]) continue;
-      const to = map[n] + "." + m[2];
-      if (DLZMOD_CTL_NONE.includes(to)) back[key] = DLZMOD_ctlLedOf(map[n], m[2], get);
-      else moved.push([to, msg[key]]);
-      if (m[2] === "mix") {
-        back[to] = msg[key];
-        olds.push(key);
-      }
-      delete msg[key];
-    }
+    const { moved, back, olds } = DLZMOD_ctlRemapTake(msg, get, !!lite);
     for (const key of olds) if (!(key in back) && get(key) !== undefined) back[key] = get(key);
     for (const [key, value] of moved) msg[key] = value;
     DLZMOD_ctlFaderSend(back);
@@ -101,12 +93,35 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
   }
 }
 
+// takes the keys of moved channel knobs or faders out of msg: what goes to the chosen channels
+// (moved), what faderlink gets back (back), and the stock channels' levels moved away from (olds)
+function DLZMOD_ctlRemapTake(msg, get, lite) {
+  const stock = DLZMOD_ctlStock(lite);
+  const map = DLZMOD_ctlMap(get("dlzmod.controls"), lite);
+  const moved = [], back = {}, olds = [];
+  for (const key of Object.keys(msg)) {
+    const m = /^(.+)\.(mix|mute|solo)$/.exec(key);
+    const n = m ? stock.indexOf(m[1]) : -1;
+    // a knob next to the screen on its own level sends that level's key too: not a channel knob's
+    if (n < 0 || n >= DLZMOD_ctlKnobs(lite) || map[n] === stock[n]) continue;
+    const to = map[n] + "." + m[2];
+    if (DLZMOD_CTL_NONE.includes(to)) back[key] = DLZMOD_ctlLedOf(map[n], m[2], get);
+    else moved.push([to, msg[key]]);
+    if (m[2] === "mix") {
+      back[to] = msg[key];
+      olds.push(key);
+    }
+    delete msg[key];
+  }
+  return { moved, back, olds };
+}
+
 // faderlink's connection: the local socket.io one that sends btStatus, which faderlink does when the
 // hub gives it settings.bt.enabled, right after it connects; dspserver has no such message
 // (notes/components/faderlink.md). The LED keys go to it alone: to dspserver a mute is the sound.
 var DLZMOD_ctlFader = null;
 
-// #342: faderlink's connection ending (it crashed, or was stopped) clears DLZMOD_ctlFader, or the
+// faderlink's connection ending (it crashed, or was stopped) clears DLZMOD_ctlFader, or the
 // mixer could go to sleep with nothing left to wake it. Only when it is still the current one: a
 // restarted faderlink has taken the old one's place already. Asleep, the mixer wakes. A faderlink
 // that hangs with its connection up is not seen here: a press on the screen wakes the mixer then
@@ -144,12 +159,13 @@ function DLZMOD_ctlFaderSend(msg, fader = DLZMOD_ctlFader) {
 }
 
 // The controls' map for a dlzmod.controls value and model, and whether it moves any channel knob or
-// fader; the last one kept (#285: worked out once per choice, not for every message)
+// fader; the last one kept (worked out once per choice, not for every message)
 function DLZMOD_ctlMapOf(raw, lite) {
-  const id = (lite ? "x:" : "f:") + String(raw || ""), c = DLZMOD_ctlMapOf.last;
+  const id = (lite ? "x:" : "f:") + String(raw || ""), c = DLZMOD_ctlMapLast;
   if (c && c.id === id) return c;
   const stock = DLZMOD_ctlStock(lite), map = DLZMOD_ctlMap(raw, lite);
-  return (DLZMOD_ctlMapOf.last = { id, stock, map, moved: stock.slice(0, DLZMOD_ctlKnobs(lite)).some((s, n) => map[n] !== s) });
+  const moved = stock.slice(0, DLZMOD_ctlKnobs(lite)).some((s, n) => map[n] !== s);
+  return (DLZMOD_ctlMapLast = { id, stock, map, moved });
 }
 
 // The LEDs under a control (mute, solo, colour) show its chosen channel: faderlink gets that channel's
@@ -157,39 +173,46 @@ function DLZMOD_ctlMapOf(raw, lite) {
 // (all of them; back to stock: the stock values again), and when faderlink (re)connects. Called with
 // every message stock sends out, inside stock's own paths (setDataKey): an error of ours is caught.
 // A faderlink that restarts sends btStatus again and takes the place of the old connection. With no
-// channel knob or fader moved, an ordinary message's keys are not looked at (#285).
+// channel knob or fader moved, an ordinary message's keys are not looked at.
 function DLZMOD_ctlLeds(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
     // DLZMOD_CTL_LED still undefined: setDataKey ran before this file's lines did; nothing set yet
     if (!msg || typeof msg !== "object" || !DLZMOD_CTL_LED) return;
-    const fader = "btStatus" in msg && DLZMOD_ctlLocalSio(conn);
-    // a change of the choice: every control (back to stock too); faderlink (re)connected: the moved ones
-    const all = "dlzmod.controls" in msg;
-    if (!fader && !all && !DLZMOD_ctlFader) return;
-    const { stock, map, moved } = DLZMOD_ctlMapOf(get("dlzmod.controls"), !!lite);
-    if (!fader && !all && (!moved || !Object.keys(msg).some((k) => /\.(mute|solo|colorhex|color)$/.test(k)))) return;
-    if (fader) DLZMOD_ctlFader = conn;
-    if (!DLZMOD_ctlFader) return;
-    const out = {};
-    stock.slice(0, DLZMOD_ctlKnobs(!!lite)).forEach((s, n) => {
-      if (!all && map[n] === s) return;
-      for (const what of DLZMOD_CTL_LED) {
-        const own = (c) => c + "." + what in msg || (what === "colorhex" && c + ".color" in msg);
-        if (all || fader || own(s) || own(map[n])) out[s + "." + what] = DLZMOD_ctlLedOf(map[n], what, get);
-      }
-    });
-    // #20: asleep, the LEDs stay dark (waking sends them all, as the controls show them)
-    if (!DLZMOD_sleepState().on) DLZMOD_ctlFaderSend(out);
+    const out = DLZMOD_ctlLedsOut(msg, conn, get, !!lite);
+    // asleep, the LEDs stay dark (waking sends them all, as the controls show them)
+    if (out && !DLZMOD_sleepState().on) DLZMOD_ctlFaderSend(out);
   } catch (e) {
     console.error("dlzmod: controls:", e.message);
   } finally {
     DLZMOD_buttonOut(msg, conn, get);
-    // #20: asleep, what lights an LED goes dark again after it
+    // asleep, what lights an LED goes dark again after it
     DLZMOD_sleepOut(msg, get, lite);
   }
 }
 
-// #331 Button Brightness: Home, REC and AUTOMIX follow settings.brightness.button, which stock never
+// the LED keys faderlink gets for msg under the controls' stock keys, or null for none; takes
+// faderlink's connection when it (re)connects
+function DLZMOD_ctlLedsOut(msg, conn, get, lite) {
+  const fader = "btStatus" in msg && DLZMOD_ctlLocalSio(conn);
+  // a change of the choice: every control (back to stock too); faderlink (re)connected: the moved ones
+  const all = "dlzmod.controls" in msg;
+  if (!fader && !all && !DLZMOD_ctlFader) return null;
+  const { stock, map, moved } = DLZMOD_ctlMapOf(get("dlzmod.controls"), lite);
+  if (!fader && !all && (!moved || !Object.keys(msg).some((k) => /\.(mute|solo|colorhex|color)$/.test(k)))) return null;
+  if (fader) DLZMOD_ctlFader = conn;
+  if (!DLZMOD_ctlFader) return null;
+  const out = {};
+  stock.slice(0, DLZMOD_ctlKnobs(lite)).forEach((s, n) => {
+    if (!all && map[n] === s) return;
+    for (const what of DLZMOD_CTL_LED) {
+      const own = (c) => c + "." + what in msg || (what === "colorhex" && c + ".color" in msg);
+      if (all || fader || own(s) || own(map[n])) out[s + "." + what] = DLZMOD_ctlLedOf(map[n], what, get);
+    }
+  });
+  return out;
+}
+
+// Button Brightness: Home, REC and AUTOMIX follow settings.brightness.button, which stock never
 // changes (0.7: 88 %) and has no slider for. The GD32 turns it into 0.6 + 0.4 × value, clamped to
 // 0..1, and below -1.5 into off (notes/components/faderlink.md), so -1.5 + 2.5 × v gives v × 100 %:
 // dlzmod.button (0..1, the screen's slider) is the LEDs' own level, 0 off. Sent to faderlink alone,
@@ -229,7 +252,7 @@ function DLZMOD_buttonOut(msg, conn, get = globalThis.getDataKey) {
   }
 }
 
-// #238: a knob only drives keys in faderlink's own table, so a mod page points knob N at
+// The mod pages' knobs: a knob only drives keys in faderlink's own table, so a mod page points knob N at
 // DLZMOD_KNOB_KEYS[N] (listed there, on both models, used by neither audio graph; faderlink.md, "Knob
 // stand-ins"). Its changes are caught here: they stay out of the state, the broadcast and the save,
 // and the screen gets the steps (DLZMOD_knobStep), where the mod key's law is known. Counted in
@@ -242,19 +265,26 @@ function DLZMOD_buttonOut(msg, conn, get = globalThis.getDataKey) {
 const DLZMOD_KNOB_KEYS = ["a.0.pan", "a.1.pan", "f.0.pan", "f.1.pan"];
 const DLZMOD_KNOB_STEP = 0.0125;
 function DLZMOD_knobCatch(key, value, hub, get = globalThis.getDataKey, set = globalThis.setDataKey) {
-  const s = (DLZMOD_knobCatch.state = DLZMOD_knobCatch.state || DLZMOD_KNOB_KEYS.map(() => ({ at: 0.5, was: null })));
+  const s = (DLZMOD_knobCatchState = DLZMOD_knobCatchState || DLZMOD_KNOB_KEYS.map(() => ({ at: 0.5, was: null })));
   const taken = /^K\.([0-3])\.key$/.exec(key);
-  if (taken) {
-    const n = +taken[1];
-    if (value === DLZMOD_KNOB_KEYS[n] && get(key) !== value) {
-      s[n] = { at: 0.5, was: null };
-      set(value, 0.5);
-    }
-    return false;
-  }
+  if (taken) return DLZMOD_knobTaken(s, +taken[1], key, value, get, set);
   const n = DLZMOD_KNOB_KEYS.indexOf(key);
   if (n < 0 || !(hub && hub.send && hub.send.dlzmodLocal === true) || !Number.isFinite(value)) return false;
   if (get("K." + n + ".key") !== key) return false;
+  return DLZMOD_knobTurn(s, n, key, value, hub, set);
+}
+
+// a mod page takes knob n (K.n.key set to its key): faderlink's copy starts in the middle
+function DLZMOD_knobTaken(s, n, key, value, get, set) {
+  if (value === DLZMOD_KNOB_KEYS[n] && get(key) !== value) {
+    s[n] = { at: 0.5, was: null };
+    set(value, 0.5);
+  }
+  return false;
+}
+
+// knob n turned: the steps go to the screens; faderlink's copy goes back to the middle before an end
+function DLZMOD_knobTurn(s, n, key, value, hub, set) {
   const k = s[n];
   const late = k.was !== null && Math.abs(value - k.was) < Math.abs(value - k.at);
   if (!late) k.was = null;

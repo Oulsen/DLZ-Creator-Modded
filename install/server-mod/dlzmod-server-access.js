@@ -1,31 +1,34 @@
-// Network panel (Mod tab): Wi-Fi through a USB stick (NetworkManager) and SSH. The screen sends one
-// command, DLZMOD_NET {op, ...} (patched into server.js's command table); the answers go back to
-// that screen only: DLZMOD_NET_STATE (status), DLZMOD_WIFI_LIST (scan), DLZMOD_NET_RESULT (outcome
-// of an action, shown as a popup). Passwords never go on a command line (visible in ps), into a hub
-// key (sent to every client) or into a log line: the Wi-Fi password goes straight into a root-only
-// NetworkManager keyfile, the SSH password into chpasswd's stdin. (Stock logs incoming commands
-// only at VERBOSITY >= 2, which the mixer does not set.) Programs run without a shell (execFile),
-// so a network name is never parsed as a command.
-// Changes only from the mixer itself, also with pairing (#45): a paired phone must not set the root
-// password or pair more devices. server.js's socket.io (ua) and
-// TCP (da) connections stamp their send function with dlzmodLocal (patch.py): the device's screen
-// connects to 127.0.0.1. Others only get the status.
+// This part: who may do what. The mixer's own screen, paired devices and others; the command and key
+// checks every client message passes first.
+// server.js's socket.io (ua) and TCP (da) connections stamp their send function with dlzmodLocal
+// (patch.py): the mixer's own screen connects from loopback. A paired device is never local.
+// The Network panel (DLZMOD_net) takes changes only from the mixer itself; other devices, paired too,
+// only get the status: a paired phone must not set the root password or pair more devices.
+// Passwords (Wi-Fi, SSH) never go on a command line (visible in ps), into a hub key (sent to every
+// client) or into a log line: the Wi-Fi password goes straight into a root-only NetworkManager
+// keyfile, the SSH password into chpasswd's stdin. Stock logs incoming commands only at
+// VERBOSITY >= 2, which the mixer does not set. Programs run without a shell (execFile), so a
+// network name is never parsed as a command.
+
+// the refused keys' log line (DLZMOD_keyRefused): {at, held}, made on first use
+var DLZMOD_keyRefusedLog;
+
 function DLZMOD_isLocal(address) {
   return /^(127\.|::1$|::ffff:127\.)/.test(String(address || ""));
 }
 
-// #47 (notes/system.md, "Access and security"): stock's file commands take paths and names from any client and use them
-// as root without a check, so any device on the network could delete, move, write or read any file
-// (and undo the mod's patches). patch.py runs every command through DLZMOD_cmdAllowed and every
-// plain key through DLZMOD_keyAllowed first.
+// Stock's file commands take paths and names from any client and use them as root without a check,
+// so any device on the network could delete, move, write or read any file (and undo the mod's
+// patches; notes/system.md, "Access and security"). patch.py runs every command through
+// DLZMOD_cmdAllowed and every plain key through DLZMOD_keyAllowed first.
 // - deleting and renaming (recordings, presets, snapshots): from the mixer's own screen (the
-//   dlzmodLocal stamp) and from paired devices (dlzmodPaired, #48), recordings only inside the
+//   dlzmodLocal stamp) and from paired devices (dlzmodPaired), recordings only inside the
 //   recordings folders
 // - loading samples from a path, formatting the USB stick, a factory reset and restarting the screen
 //   (RESTART_GUI: a few in a row run evolve-app into systemd's start limit, the screen stays dark
 //   until a power cycle): only from the mixer's own screen
-// - installing a mod update (#65), going back (#56), deleting the installer's backup (#57) or a new
-//   Bluetooth name (#17): only from the mixer's own screen, always (also not paired devices)
+// - installing a mod update, going back, deleting the installer's backup or a new Bluetooth name:
+//   only from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
@@ -73,12 +76,22 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   const a = args && typeof args === "object" ? args : {};
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
+  return DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots);
+}
+
+// by who sends it: the mixer's own screen's commands, and what a paired device may delete or rename
+function DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) {
   if (!local && DLZMOD_SCREEN_ONLY.includes(cmd) && !(paired && DLZMOD_PAIRED_FILES.includes(cmd))) {
     return "only on the mixer's own screen";
   }
   if (paired && /^MEDIA_(DELETE|RENAME)$/.test(cmd) && !DLZMOD_inMedia(a.path, roots, DLZMOD_REC_DIRS)) {
     return "not in a recordings folder";
   }
+  return "";
+}
+
+// by what it names: preset folders, plain names, a track on the media
+function DLZMOD_cmdArgsRefusal(cmd, a, local, roots) {
   if (/^PRESET_/.test(cmd) && !DLZMOD_PRESET_TYPES.includes(a.type)) return "not a preset folder";
   // a snapshot file's keys are set by the server itself when it is loaded (SNAP_LOAD), past
   // DLZMOD_keyAllowed: other devices save snapshots with SNAP_SAVE (the server's own state), they
@@ -93,32 +106,38 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
 
 // plain key/value messages (stock stores and relays every key): no prototype keys; keys with a file
 // path dspserver opens or records to only from the screen; the System Lock PIN (`lock`: setting,
-// changing or removing it) only from the screen (#45: other devices still receive it, Mackie's web
-// UI needs it for its own lock screen); the theme and its colours (#21) only from the screen (the
-// mixer's own look; a browser shows it and follows a change); the channel the EQ spectrum measures
-// (#131, dlzmod.rta: the screen's EQ page) only from the screen; track names (multitrack file names)
-// from other devices plain
+// changing or removing it) only from the screen (other devices still receive it: Mackie's web UI
+// needs it for its own lock screen); the theme and its colours only from the screen (the mixer's own
+// look; a browser shows it and follows a change); the channel the EQ spectrum measures (dlzmod.rta:
+// the screen's EQ page) only from the screen; track names (multitrack file names) from other devices
+// plain
 function DLZMOD_keyAllowed(key, value, send) {
   const local = !!(send && send.dlzmodLocal === true);
-  if (key === "__proto__" || key === "constructor" || key === "prototype") return DLZMOD_keyRefused(key, "reserved name");
-  // #20: whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
-  if (key === "dlzmod.sleep") return DLZMOD_keyRefused(key, "the server's own");
-  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return DLZMOD_keyRefused(key, "a file name from another device");
+  const why = DLZMOD_keyRefusal(key, value, local);
+  return why ? DLZMOD_keyRefused(key, why) : true;
+}
+
+// "" = allowed, else why the key is refused
+function DLZMOD_keyRefusal(key, value, local) {
+  if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved name";
+  // whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
+  if (key === "dlzmod.sleep") return "the server's own";
+  if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return "a file name from another device";
   if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
-    return DLZMOD_keyRefused(key, "only from the mixer's own screen");
+    return "only from the mixer's own screen";
   }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
   if (!local && /^[ip]\.[^.]+\.name$/.test(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
-    return DLZMOD_keyRefused(key, "a name that is not a plain file name");
+    return "a name that is not a plain file name";
   }
-  return true;
+  return "";
 }
 
 // A refused key is dropped; one line says which and why, never its value. A phone can send many:
 // one line every 12 seconds, the refusals between only counted into the next line. Monotonic: a clock
 // set back (the Time tab, a first sync) must not silence it.
 function DLZMOD_keyRefused(key, why, now = DLZMOD_monoNow) {
-  const l = DLZMOD_keyRefused.log || (DLZMOD_keyRefused.log = { at: 0, held: 0 });
+  const l = DLZMOD_keyRefusedLog || (DLZMOD_keyRefusedLog = { at: 0, held: 0 });
   const t = now();
   if (t - l.at < 12000) {
     l.held++;

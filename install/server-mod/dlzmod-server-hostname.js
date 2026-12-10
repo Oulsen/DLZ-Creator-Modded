@@ -1,16 +1,18 @@
-// Mixer Name (#17): the network name (hostname), so <name>.local and the router's device list show
-// it. Only from the mixer's own screen, like every DLZMOD_NET change (DLZMOD_net refuses the rest).
+// Mixer Name: the network name (hostname), so <name>.local and the router's device list show it.
+// Only from the mixer's own screen, like every DLZMOD_NET change (DLZMOD_net refuses the rest).
 // Stock's first start (faderlink) sets the hostname once and writes /root/.sethostname; the mod never
 // touches that marker, so the name is never set back. Files written: /etc/hosts (here) and
 // /etc/hostname (hostnamectl). The default is the stock name per model: /root/.dlzlite is what tells
 // an XS from the full-size (read only, never written).
 function DLZMOD_hostPaths(o = {}) {
+  const os = require("os");
   return { hosts: o.hostsFile || "/etc/hosts", lite: o.liteFile || "/root/.dlzlite",
-    get: o.hostname || (() => require("os").hostname()) };
+    get: o.hostname || (() => os.hostname()) };
 }
 
 function DLZMOD_hostDefault(p = DLZMOD_hostPaths()) {
-  return require("fs").existsSync(p.lite) ? "mackie-dlz-creator-xs" : "mackie-dlz-creator";
+  const fs = require("fs");
+  return fs.existsSync(p.lite) ? "mackie-dlz-creator-xs" : "mackie-dlz-creator";
 }
 
 // what the owner typed turned into a hostname label: lower case, spaces and underscores to hyphens,
@@ -73,23 +75,48 @@ function DLZMOD_hostsNames(text) {
   return out;
 }
 
-// name = what the owner typed; empty = back to the stock name. The new name is checked before any
-// file or program is touched, and only the checked label ever reaches a file or an argument list.
-// Order: /etc/hosts first (a failure there changes nothing), then hostnamectl (writes /etc/hostname
-// and sets the running name; when it fails and the running name did not change, /etc/hosts goes
-// back), then avahi: avahi-daemon takes its name at its start, so it is restarted if it runs
-// (try-restart: never started by a rename; mDNS only; the dump has no avahi-set-host-name).
-// NetworkManager needs nothing: its DHCP client sends the system's name when it asks for a lease.
-// A browser paired at the old .local name has its cookie for that name only: it pairs again.
+// the label the owner's input stands for ({ name }), or why it cannot be one ({ why }); empty = the
+// stock name
+function DLZMOD_hostPick(typed, p) {
+  if (typeof typed !== "string") return { why: "Not a usable name.\nUse letters, digits and hyphens." };
+  const name = typed.trim() === "" ? DLZMOD_hostDefault(p) : DLZMOD_hostClean(typed);
+  if (!DLZMOD_hostValid(name)) return { why: "Not a usable name.\nUse letters, digits and hyphens." };
+  if (name === "localhost") return { why: "That name cannot be used." };
+  return { name: name };
+}
+
+// after a failed hostnamectl: it can fail after the name was set (a D-Bus timeout to hostnamed), so
+// /etc/hosts goes back only when the running name is not the new one. True when it went back
+function DLZMOD_hostBack(p, before, name) {
+  const fs = require("fs");
+  let now = "";
+  try {
+    now = String(p.get() || "").trim().toLowerCase();
+  } catch (e) {
+    // the running name unknown: taken as not changed
+  }
+  if (now === name) return false;
+  try {
+    DLZMOD_writeDurable(p.hosts, before, fs.statSync(p.hosts).mode & 0o777);
+  } catch (e) {
+    console.error("dlzmod: hostname, /etc/hosts not put back:", e.message);
+  }
+  return true;
+}
+
+// typed: what the owner typed, empty = the stock name; only the checked label reaches a file or an
+// argument list. /etc/hosts first (a failure there changes nothing), then hostnamectl (/etc/hostname
+// and the running name; /etc/hosts goes back if that fails and the name did not change), then
+// avahi-daemon, which takes its name at its start: try-restart (never starts it; the dump has no
+// avahi-set-host-name). NetworkManager's DHCP client sends the new name by itself. A browser paired
+// at the old .local name has its cookie for that name only: it pairs again.
 async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
   const fs = require("fs");
-  if (typeof typed !== "string") return result(false, "Not a usable name.\nUse letters, digits and hyphens.");
-  const raw = typed;
-  const name = raw.trim() === "" ? DLZMOD_hostDefault(p) : DLZMOD_hostClean(raw);
-  if (!DLZMOD_hostValid(name)) return result(false, "Not a usable name.\nUse letters, digits and hyphens.");
-  if (name === "localhost") return result(false, "That name cannot be used.");
+  const pick = DLZMOD_hostPick(typed, p);
+  if (pick.why) return result(false, pick.why);
+  const name = pick.name;
   const old = String(p.get() || "").trim().toLowerCase();
-  const back = raw.trim() === "";
+  const back = typed.trim() === "";
   const said = (extra) => (back ? "Back to the original name:\n" : "The mixer is now called\n") + name + ".local" + (extra || "");
   if (name === old) return result(true, said("\nThat is the name it already has."));
   let before;
@@ -111,21 +138,10 @@ async function DLZMOD_hostSet(typed, run, result, p = DLZMOD_hostPaths()) {
   const set = await run("/usr/bin/hostnamectl", ["set-hostname", name]);
   if (!set.ok) {
     console.error("dlzmod: hostnamectl:", set.err.split("\n")[0]);
-    // it can fail after the name was set (a D-Bus timeout to hostnamed): /etc/hosts then stays new
-    let now = "";
-    try {
-      now = String(p.get() || "").trim().toLowerCase();
-    } catch (e) {}
-    if (now !== name) {
-      try {
-        DLZMOD_writeDurable(p.hosts, before, fs.statSync(p.hosts).mode & 0o777);
-      } catch (e) {}
-      return result(false, "Could not change the name.");
-    }
+    if (DLZMOD_hostBack(p, before, name)) return result(false, "Could not change the name.");
   }
   const paired = "\nBrowsers paired at the old name pair again.";
   const mdns = await run("/bin/systemctl", ["try-restart", "avahi-daemon"]);
   if (!mdns.ok) return result(true, said("\nOther devices may see it only after a restart." + paired));
   result(true, said("\nThe router may show it after the next reconnect." + paired));
 }
-

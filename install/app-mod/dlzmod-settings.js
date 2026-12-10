@@ -1,3 +1,8 @@
+// The Mod page's frame: its sub-tabs, which panels each shows, and the repaint after a popup closes.
+
+// Mackie's PopupWindow.prototype.onDestroy is wrapped once (DLZMOD_hookPopups)
+var DLZMOD_popupHook = { done: false };
+
 function DLZMOD_page() {
   return typeof app !== "undefined" && app.pageSettings && app.pageSettings.dlzmod;
 }
@@ -10,15 +15,15 @@ function DLZMOD_repaintSoon() {
   setTimeout(() => {
     const page = DLZMOD_page();
     if (page && page.globalVisible()) page.update();
-    if (DLZMOD_messageBar.bar) DLZMOD_messageBar.bar.update();
+    if (DLZMOD_headerState.bar) DLZMOD_headerState.bar.update();
   }, 0);
 }
 
 // every popup ends in onDestroy (a button, close(), a tap outside it): Mackie's own runs first, then
 // the repaint
 function DLZMOD_hookPopups() {
-  if (DLZMOD_hookPopups.done) return;
-  DLZMOD_hookPopups.done = !0;
+  if (DLZMOD_popupHook.done) return;
+  DLZMOD_popupHook.done = true;
   const destroyed = PopupWindow.prototype.onDestroy;
   PopupWindow.prototype.onDestroy = function () {
     destroyed.call(this);
@@ -27,12 +32,11 @@ function DLZMOD_hookPopups() {
 }
 
 // Mod page under Settings, after About. Unlike Mackie's pages (829 x 392 with wide margins) it fills
-// the Settings area with 12 px margins: on the device the knob panel leaves Settings 938 px, and with
-// the header shown 464 px below the tab bar (measured in the sandbox), so 914 x 440. Sub-tabs in the
-// style of Settings' own tab bar sit above one of six pages of panels: Display (Screen + Meters),
-// Colors, Time, Network, Remote, Mod. Laid out for the header shown; with it hidden Mackie's centring (anchors) splits the
-// extra 30 px above and below. glesgui only has Proxima Nova Light/Regular/Semibold: use font weights
-// 300-600.
+// the Settings area with 12 px margins: the knob panel leaves Settings 938 x 464 below the tab bar
+// with the header shown (measured in the sandbox), so 914 x 440; with the header hidden Mackie's
+// centring (anchors) splits the extra 30 px above and below. Sub-tabs in the style of Settings' own
+// tab bar sit above one of six pages of panels. glesgui only has Proxima Nova Light/Regular/Semibold:
+// use font weights 300-600.
 function DLZMOD_settingsPage(parent, y) {
   DLZMOD_initKeys();
   DLZMOD_hookPopups();
@@ -44,9 +48,9 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);
   const top = 44 + 8;   // sub-tabs (44) and a gap, then the panels
   return new Widget(parent, {
-    anchors: [0, y, null, null, !0, !0],
+    anchors: [0, y, null, null, true, true],
     size: [914, top + DLZMOD_panelH()],
-    opaque: !1,
+    opaque: false,
     paint: function () {},   // only the tabs and panels, the page's black between them
     _constructor: function () {
       this.sub = 0;
@@ -55,12 +59,12 @@ function DLZMOD_settingsPage(parent, y) {
       const names = ["Display", "Colors", "Time", "Network", "Remote", "Mod"];
       const shown = DLZMOD_external() ? [0, 1, 2, 5] : [0, 1, 2, 3, 4, 5];
       this.tabs = shown.map((i, k) => new ToggleButton(this, {
-        anchors: [k * 153, 0], w: 149, h: 44, text: names[i], opaque: !1,
+        anchors: [k * 153, 0], w: 149, h: 44, text: names[i], opaque: false,
         colors: [Color.buttonBg, DLZMOD_accent()], textColor: Color.subNavButtonText, textColorON: Color.black,
         textStyle: { align: "left", valign: "middle", x: 7, y: 23, offsetX: 0, offsetY: 0, font: Font.font(600, "18px") },
         onToggleON: () => this.setSub(i), getVal: () => this.sub === i,
       }));
-      DLZMOD_dot(this.tabs[shown.indexOf(5)]);   // #55: a new version out
+      DLZMOD_dot(this.tabs[shown.indexOf(5)]);   // a new version out
       this.screen = DLZMOD_screenPanel(this, 0, top, 290);
       this.meters = DLZMOD_metersPanel(this, 290 + 12, top, 914 - 290 - 12);
       this.colours = DLZMOD_coloursPanel(this, 0, top, 914);
@@ -80,20 +84,20 @@ function DLZMOD_settingsPage(parent, y) {
     },
     setSub: function (i) {
       this.sub = i;
-      if (this.pair) this.pair.revealPin(!1);   // leaving or opening Remote Control hides the PIN
+      if (this.pair) this.pair.revealPin(false);   // leaving or opening Remote Control hides the PIN
       this.groups.forEach((g, j) => g.forEach((p) => p.setVisible(j === i)));
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
       if (i === 3 || i === 4) $NET.cmd("DLZMOD_NET", { op: "status" });
       if (i === 5) {
         $NET.cmd("DLZMOD_RELEASE", { op: "status" });
-        $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state (#302)
-        $NET.cmd("DLZMOD_BACKUP", {});   // the installer's backup (#57)
+        $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state
+        $NET.cmd("DLZMOD_BACKUP", {});   // the installer's backup
         DLZMOD_releaseSeen();
       }
       this.update();
     },
     onShow: function () {
-      this.pair.revealPin(!1);
+      this.pair.revealPin(false);
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
       $NET.cmd("DLZMOD_RELEASE", { op: "status" });
