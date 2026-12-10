@@ -263,8 +263,8 @@ cat > "$NT/node" << EOF
 #!/bin/bash
 case \$(cat "$NT/mode") in
   ok) exit 0 ;;
-  syntax) printf '%s:2\n} x\n^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n' "\$2" >&2; exit 1 ;;
-  long) { printf '%s:1\n' "\$2"; head -c 900000 /dev/zero | tr '\0' 'a'
+  syntax) printf '%s:2\n} x\n^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n' "\${@: -1}" >&2; exit 1 ;;
+  long) { printf '%s:1\n' "\${@: -1}"; head -c 900000 /dev/zero | tr '\0' 'a'
           printf '\n   ^\n\nSyntaxError: Unexpected token x\n    at wrapSafe (node:internal)\n\nNode.js v18\n'; } >&2; exit 1 ;;
   notfound) printf 'node:internal/modules/cjs/loader:1080\n  throw err;\n\nError: Cannot find module\n' >&2; exit 1 ;;
   nostart) echo "node: cannot start" >&2; exit 127 ;;
@@ -276,6 +276,15 @@ nc=$(sed -n "/^NODE_CHECK=\$(cat << 'NODE_CHECK_EOF'\$/,/^NODE_CHECK_EOF\$/p" "$
 cb=$(sed -n '/^check_bundles() {$/,/^}$/p' install/card-core.sh | sed "s#/usr/bin/node#$NT/node#g")
 [ -n "$nc" ] && [ -n "$cb" ] && ! grep -qw node <<< "$(sed "s#$NT/node##g" <<< "$nc" | grep -v '^ *#' | grep -v 'echo')" \
   && ok "the load check found in both, node only by its path" || bad "the load check: NODE_CHECK or check_bundles not found, or node called by name"
+# both run the same short program, not node --check (its ~800 KB of output is cut to 64 KB in a pipe)
+chkjs() { sed -n "/^ *$1='/,/^}'\$/p" | sed "1s/^ *$1='//"; }
+[ -n "$(chkjs CHK <<< "$nc")" ] && [ "$(chkjs CHK <<< "$nc")" = "$(chkjs chk <<< "$cb")" ] \
+  && ! grep -qF -- "$NT/node --check" <<< "$nc$cb" \
+  && ok "the load check: the same program in both, not node --check" || bad "the load check: the updater's and the installer's programs differ, or node --check is used"
+# no here-string or here-document: bash puts a large one (node's ~800 KB output) in a temp file, and
+# the update sandbox's /tmp is a 64k tmpfs (case 85c in update.sh shows it there)
+! grep -v '^ *#' <<< "$nc$cb" | grep -q '<<' && ok "the load check feeds node's output through a pipe, not a temp file" \
+  || bad "the load check uses a here-string or here-document: a large one does not fit the sandbox's /tmp"
 # long: node repeats the failing source line, for a bundle one minified line of ~800 KB; the timeout
 # stands for the updater's TimeoutStartSec (a check that takes minutes must fail here, not on the mixer)
 for m in ok syntax long notfound nostart killed; do

@@ -1141,16 +1141,27 @@ done < "$SB/seeds"
 # line in the report, and the update goes on without it, as before the check existed. $1: the stage
 NODE_CHECK=$(cat << 'NODE_CHECK_EOF'
 set -u
+# what node --check does (the file compiled as a CommonJS module), but only the reason is printed:
+# --check repeats the failing source line, a whole minified bundle (~800 KB), and into a pipe node 18
+# writes only its first 64 KB, so the SyntaxError line was lost [static, the card's node under qemu]
+CHK='const f = process.argv[1], src = require("fs").readFileSync(f, "utf8");
+try {
+  require("vm").compileFunction(src, ["exports", "require", "module", "__filename", "__dirname"], { filename: f });
+} catch (e) {
+  if (!(e instanceof SyntaxError)) throw e;
+  process.stderr.write(f + "\nSyntaxError: " + e.message + "\n");
+  process.exit(1);
+}'
 for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
     usr/local/share/evolve-a1/mixergraph.js; do
-  c=0; e=$(/usr/bin/node --check "$1/$f" 2>&1 > /dev/null) || c=$?
+  c=0; e=$(/usr/bin/node -e "$CHK" "$1/$f" 2>&1 > /dev/null) || c=$?
   [ "$c" != 0 ] || continue
   [ "$c" -le 128 ] || { echo "node --check /$f: exit $c"; exit "$c"; }
   case $c:$e in
     1:*$'\n'"SyntaxError: "*)
-      # by sed, not ${e#*...}: node repeats the failing source line, a whole minified bundle
-      # (~800 KB), and bash's shortest-prefix strip is quadratic in that length (minutes)
-      l=$(sed -n '/^SyntaxError: /{s/^SyntaxError: //;p;q;}' <<< "$e")
+      # by sed through a pipe: bash's ${e#*...} is quadratic in a long text, and a large here-string
+      # goes to a temp file, which the sandbox's 64k /tmp cannot hold
+      l=$(printf '%s\n' "$e" | sed -n 's/^SyntaxError: //p'); l=${l%%$'\n'*}
       echo "node --check /$f: the patched file does not load: SyntaxError: ${l:0:160}"
       exit 215 ;;
   esac
