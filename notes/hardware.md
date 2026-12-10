@@ -188,7 +188,10 @@ What is known about the chip that does USB audio to the PC, and where to pick th
 ### Full-size DLZ Creator
 
 One owner's full-size installed v0.1.0 and runs it [device: their install log, boot logs and a
-photo]; our own test mixer is an XS.
+photo]; our own test mixer is an XS. Another owner reports on Discord that a full-size runs the
+mod in December 2026, with USB 1/2 on channel 7/8 and USB 3/4 on 9/10 (Channel Source) and the other
+features working [device: owner's report, no logs]; the version was not named, v0.7.0 was the latest
+then [guess].
 
 - The installer reads it as `DLZ Creator full-size`, build 1731, GD32 marker
   `.gd32-loaded-firmware-evolve-154.bin` (the full-size firmware, no `/root/.dlzlite`); all 13 app and
