@@ -8,8 +8,9 @@ with them, they win.
 
 Tool configs at the repo root: `.editorconfig`, `ruff.toml`, `.shellcheckrc`, `eslint.config.js`.
 GitHub (`checks.yml`) runs today: the unit tests, `tests/hooks.js`, the syntax of every script, ShellCheck at error
-level, and busybox `sh -n` on the installer. It also reports ESLint, Ruff and ShellCheck warnings in `install/**`
-without failing (a count each, until it reaches 0 and the tool becomes a gate, #354).
+level, and busybox `sh -n` on the installer. It also fails on any Ruff finding and on ShellCheck
+warnings in `install/**`, and reports ESLint without failing (a count, until it reaches 0 and ESLint
+becomes a gate, #354).
 
 ## 0. Frozen: never reformat, rename or "clean up"
 
@@ -166,11 +167,10 @@ call today are listed in the refactor plan. Do not add to that list.
 - `local` is allowed in all three. Declare and assign on separate lines (`local v; v=$(cmd)`) so
   the status is not hidden.
 - *Reason: a global `_x` in one helper overwrites the caller's `_x`.*
-- Target state, which #354 PR 4 brings: the dash scripts say `# shellcheck shell=dash` and the
-  installer's say `# shellcheck shell=busybox`. That needs ShellCheck 0.10 or later, so the same PR
-  pins it in `checks.yml` (the runner's apt has 0.9). The frozen `dlzmod-emmc-ro` and
-  `dlzmod-cardcheck` get no directive: CI passes `-s dash` for them by path. Today ShellCheck reads
-  `#!/bin/sh` as strict POSIX, and the two sourced installer scripts say `shell=sh`.
+- The dash scripts say `# shellcheck shell=dash` on their second line and the installer's say
+  `# shellcheck shell=busybox`. That needs ShellCheck 0.10 or later: `checks.yml` pins 0.11 (the
+  runner's apt has 0.9). The frozen `dlzmod-emmc-ro` and `dlzmod-cardcheck` carry no directive and
+  pass as strict POSIX.
 - Enforced by: ShellCheck, the CI step that parses the installer with busybox.
 
 **S2. Errors are checked explicitly on the mixer.** Use `set -u` everywhere and
@@ -195,7 +195,8 @@ guard drop-ins stay byte for byte as they are.
 - Every other `Type=oneshot` states `TimeoutStartSec=` and the reason for it. systemd's default for
   oneshot is no timeout at all.
 - `infinity` is a valid choice where killing the unit halfway is worse than waiting. An example is
-  `dlzmod-grow-data`, if a resize cut off midway can leave DLZDATA damaged; #354 decides.
+  `dlzmod-grow-data`: a `mkfs.vfat` killed halfway leaves DLZDATA without its label, and no later
+  start repairs that.
 - Long-running units use `Type=exec`, `Restart=on-failure` and a `RestartSec=`.
 - Optional units use `Wants=` + `After=`, never `Requires=` on Mackie's units.
 - `DefaultDependencies=no` only through the updater's known `EARLY_CONF`.
@@ -205,8 +206,8 @@ guard drop-ins stay byte for byte as they are.
   Enforced by: `shape_ok` in `dlzmod-update`, review, the device review.
 
 **S6. Lint.** `.shellcheckrc` sets everything except the severity, which is CI's `-S` flag.
-- Today CI fails on errors for every script.
-- From #354 PR 4: it fails on warnings for `install/**` (the mixer's and the build's scripts).
+- CI fails on errors for every script, and on warnings for `install/**` (the mixer's, the
+  installer's and the build's scripts).
 - Everything else (`tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
 - Line length is not a ShellCheck check (C10).
 - Formatter (shfmt): **no**, because it would rewrite the frozen gate lines in `dlzmod-update`.

@@ -194,7 +194,7 @@ def number(s, lo, hi, what):
     try:
         v = float(s)
     except ValueError:
-        raise Fail("%s: %r is not a number" % (what, s))
+        raise Fail("%s: %r is not a number" % (what, s)) from None
     if not lo <= v <= hi:
         raise Fail("%s: %g is outside %g..%g" % (what, v, lo, hi))
     return v
@@ -216,7 +216,7 @@ def check():
     def run():
         try:
             rows.extend(rec.record(14))
-        except Exception as e:  # shown after the join, whatever it is
+        except Exception as e:  # noqa: BLE001 - not swallowed: raised again after the join, whatever it is
             err.append(e)
 
     t = threading.Thread(target=run)

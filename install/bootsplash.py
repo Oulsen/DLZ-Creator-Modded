@@ -21,7 +21,8 @@ BLOB_HDR = struct.Struct("<IHB9s")
 
 
 def unpack(path: str, outdir: str, raw: bool) -> None:
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     magic, version, r, g, b, _, num_blobs, num_pics, _, frame_ms, _ = FILE_HDR.unpack_from(data, 0)
     if magic != MAGIC_LE or version != VERSION:
         raise ValueError(f"not a bootsplash file (magic {magic!r}, version {version})")

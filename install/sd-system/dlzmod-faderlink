@@ -1,5 +1,6 @@
 #!/bin/sh
-# DLZ Creator Modded (#17): how faderlink.service starts faderlink on the card (its drop-in,
+# shellcheck shell=dash
+# DLZ Creator Modded: how faderlink.service starts faderlink on the card (its drop-in,
 # faderlink.service.d/dlzmod.conf). Normally Mackie's faderlink, as stock. Only when the owner gave
 # the mixer a Bluetooth name (Settings, Bluetooth / Disk: /var/lib/dlzmod/bt-name, written by the
 # server mod) and the module has not had it yet: a copy of faderlink with that name (dlzmod-btname,
@@ -41,6 +42,8 @@ shm() {
   rm -rf "$SHM" && mkdir -m 700 "$SHM" && [ -d "$SHM" ] && [ ! -L "$SHM" ] && [ -O "$SHM" ]
 }
 
+# (/run is always there: -m applies to the only folder made)
+# shellcheck disable=SC2174
 mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/ran"
 
 # one try per boot, before anything else (also before a rename asked for meanwhile: that one waits
@@ -49,6 +52,8 @@ if [ -e "$DIR/tried" ] || [ -L "$DIR/tried" ]; then rm -rf "$SHM"; keep; exec "$
 if [ -e "$ASK" ]; then
   rm -f "$MARK" && rm -f "$ASK" && sync /root /var/lib/dlzmod
 fi
+# (as above: -m applies to the only folder made)
+# shellcheck disable=SC2174
 if [ -f "$NAME" ] && [ ! -e "$MARK" ] && mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/tried"; then
   # at normal scheduling (the unit runs faderlink at real-time priority, which this would inherit);
   # at most 10 s: faderlink starts before basic.target, and this holds it back
