@@ -8,7 +8,8 @@ with them, they win.
 
 Tool configs at the repo root: `.editorconfig`, `ruff.toml`, `.shellcheckrc`, `eslint.config.js`.
 GitHub (`checks.yml`) runs today: the unit tests, `tests/hooks.js`, the syntax of every script, ShellCheck at error
-level, and busybox `sh -n` on the installer. The other linters are wired in by #354, PR 2.
+level, and busybox `sh -n` on the installer. It also fails on any Ruff or ESLint finding and on
+ShellCheck warnings in `install/**` and `tests/update.sh`.
 
 ## 0. Frozen: never reformat, rename or "clean up"
 
@@ -22,6 +23,7 @@ installs or updates on cards that are already out there.
 | The early-start drop-ins of `dlzmod-update` and `dlzmod-grow-data` | Must equal `EARLY_CONF` exactly | `shape_ok` in `dlzmod-update` |
 | In `dlzmod-update`: the `GUARDS=` block, the line `if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then` and every gate string in its list | Every *released* updater looks for them in a new copy of itself and refuses the update without them | `tests/update-checks.sh` (every released updater's gate) |
 | `%%DLZMOD_VERSION%%`, `"%%DLZMOD_NOTES%%"` | `patch.py` requires each exactly once | `patch.py` |
+| The first part of each mod, `install/app-mod/dlzmod.js` and `install/server-mod/dlzmod-server.js` (their names), and `DLZMOD_keys` in `dlzmod.js` | Every *released* updater refuses a package without these two files ("incomplete"); `apply-mod.sh` reads the hub keys' defaults from `dlzmod.js` alone | `dlzmod-update`'s list, `tests/update-checks.sh`, `install/app-mod/tests/header.js` ("apply-mod.sh finds DLZMOD_keys") |
 | Every `DLZMOD_` name used in a patch replacement | Mackie's patched code calls it | `tests/hooks.js` |
 | Hub keys (`dlzmod.*`), message names (`DLZMOD_*`), file paths on the card (`/var/lib/dlzmod*`, `DLZDATA/dlzmod-*`) | Saved in `srv_data.json` and on cards, and sent between processes and versions. A rename needs a migration | unit tests, review |
 
@@ -60,8 +62,9 @@ less. Nesting goes at most 4 levels deep. Past that, split by step and name the 
 *Reason: the kernel's "one or two screenfuls" and Google's "about 40 lines".* Enforced by: ESLint
 `complexity` 15, `max-depth` 4 and `max-lines-per-function` 80 (warnings). Ruff `C901` 15 and
 `PLR0915` 60. Shell by review.
-- The JS mods stay one file per runtime until `patch.py` can append several (#354, PR 8). Until
-  then, new code goes into the file's section for its feature, not at the end.
+- The app and server mods are each one script in a part per feature: `parts.txt` in their folder
+  lists the parts in the order `patch.py` joins them, with what each holds. New code goes into its
+  feature's part, a new feature into a new part listed there, not at the end of the last one.
 
 **C4. A mod failure falls back to stock.** A feature that breaks leaves Mackie's own behaviour, not
 a broken screen or a stopped boot. A safety check that cannot decide refuses: it fails closed, it
@@ -117,10 +120,12 @@ open branch and the frozen texts.* Enforced by:
 
 ## 2. JavaScript (the app, server and graph mods, the tests, the dev tools)
 
-**J1. Plain scripts, one file per runtime.** No modules, `import` or `export`. Targets: ES2022 for
+**J1. Plain scripts, one script per runtime.** No modules, `import` or `export`. Targets: ES2022 for
 the app and server mods (node 18 on the mixer, the app mod also in phone and laptop browsers) and
-ES2020 for the graph mod (dspserver's QuickJS 2021-03-27). *Reason: `patch.py` appends the file to
-Mackie's bundle.* Enforced by: ESLint `ecmaVersion`, `tests/patches.sh` (parse by the mixer's own node).
+ES2020 for the graph mod (dspserver's QuickJS 2021-03-27). The app and server mods' parts are one
+script: a part uses the other parts' top-level names as its own, and `eslint.config.js` gives each
+part those names. *Reason: `patch.py` appends the mod (the parts joined) to Mackie's bundle.*
+Enforced by: ESLint `ecmaVersion`, `tests/patches.sh` (parse by the mixer's own node).
 
 **J2. Hooks are one call.** A patch replacement adds a call such as `DLZMOD_x(args)` and, where
 needed, a `return`. The logic lives in the mod file, where it is tested. Long replacements are
@@ -165,11 +170,10 @@ call today are listed in the refactor plan. Do not add to that list.
 - `local` is allowed in all three. Declare and assign on separate lines (`local v; v=$(cmd)`) so
   the status is not hidden.
 - *Reason: a global `_x` in one helper overwrites the caller's `_x`.*
-- Target state, which #354 PR 4 brings: the dash scripts say `# shellcheck shell=dash` and the
-  installer's say `# shellcheck shell=busybox`. That needs ShellCheck 0.10 or later, so the same PR
-  pins it in `checks.yml` (the runner's apt has 0.9). The frozen `dlzmod-emmc-ro` and
-  `dlzmod-cardcheck` get no directive: CI passes `-s dash` for them by path. Today ShellCheck reads
-  `#!/bin/sh` as strict POSIX, and the two sourced installer scripts say `shell=sh`.
+- The dash scripts say `# shellcheck shell=dash` on their second line and the installer's say
+  `# shellcheck shell=busybox`. That needs ShellCheck 0.10 or later: `checks.yml` pins 0.11 (the
+  runner's apt has 0.9). The frozen `dlzmod-emmc-ro` and `dlzmod-cardcheck` carry no directive and
+  pass as strict POSIX.
 - Enforced by: ShellCheck, the CI step that parses the installer with busybox.
 
 **S2. Errors are checked explicitly on the mixer.** Use `set -u` everywhere and
@@ -194,7 +198,8 @@ guard drop-ins stay byte for byte as they are.
 - Every other `Type=oneshot` states `TimeoutStartSec=` and the reason for it. systemd's default for
   oneshot is no timeout at all.
 - `infinity` is a valid choice where killing the unit halfway is worse than waiting. An example is
-  `dlzmod-grow-data`, if a resize cut off midway can leave DLZDATA damaged; #354 decides.
+  `dlzmod-grow-data`: a `mkfs.vfat` killed halfway leaves DLZDATA without its label, and no later
+  start repairs that.
 - Long-running units use `Type=exec`, `Restart=on-failure` and a `RestartSec=`.
 - Optional units use `Wants=` + `After=`, never `Requires=` on Mackie's units.
 - `DefaultDependencies=no` only through the updater's known `EARLY_CONF`.
@@ -204,9 +209,9 @@ guard drop-ins stay byte for byte as they are.
   Enforced by: `shape_ok` in `dlzmod-update`, review, the device review.
 
 **S6. Lint.** `.shellcheckrc` sets everything except the severity, which is CI's `-S` flag.
-- Today CI fails on errors for every script.
-- From #354 PR 4: it fails on warnings for `install/**` (the mixer's and the build's scripts).
-- Everything else (`tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
+- CI fails on errors for every script, and on warnings for `install/**` (the mixer's, the
+  installer's and the build's scripts) and `tests/update.sh` (the updater's rehearsal).
+- Everything else (the rest of `tests/`, `dev/`, `.claude/`) keeps the error level until it is cleaned.
 - Line length is not a ShellCheck check (C10).
 - Formatter (shfmt): **no**, because it would rewrite the frozen gate lines in `dlzmod-update`.
 

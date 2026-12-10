@@ -34,7 +34,8 @@ def main() -> None:
     ap.add_argument("spl", help="u-boot-sunxi-with-spl.bin")
     ap.add_argument("output", help="image to write")
     size = ap.add_mutually_exclusive_group()
-    size.add_argument("--part-gib", type=int, help="partition size, image stays 2 MiB (default 16, max 32 for Windows format)")
+    size.add_argument("--part-gib", type=int,
+                      help="partition size, image stays 2 MiB (default 16, max 32 for Windows format)")
     size.add_argument("--part-mib", type=int, help="partition size; the image covers it, ready to format and fill")
     args = ap.parse_args()
 

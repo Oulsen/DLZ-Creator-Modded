@@ -1,0 +1,3 @@
+# The mod's top-level functions no unit test calls (tests/coverage.js checks this list both ways).
+# One per line: the target (app or server), the name, and after # why it cannot be called off the
+# mixer. A new function gets a test; only one that truly needs the mixer is listed here.

@@ -103,6 +103,7 @@ preflight() {
   done
   for f in check-rootfs.sh mkvisuals.sh logobbox.py bootsplash.py patch.py modversion.py \
       cpio-replace.py apply-mod.sh app-mod/dlzmod.js server-mod/dlzmod-server.js graph-mod/dlzmod-graph.js \
+      app-mod/parts.txt server-mod/parts.txt \
       sd-system/dlzmod-emmc-ro sd-system/dlzmod-grow-data sd-system/dlzmod-bootlog \
       sd-system/dlzmod-bootreport sd-system/dlzmod-bootreport.service \
       sd-system/dlzmod-netlog sd-system/dlzmod-netlog.service sd-system/dlzmod-glesgui \
@@ -121,6 +122,13 @@ preflight() {
       sd-system/weston-mackie.service.d/dlzmod.conf sd-system/faderlink.service.d/dlzmod.conf \
       sd-system/dlzmod-faderlink sd-system/dlzmod-btname; do
     [ -f "$TOOLS/$f" ] || missing="$missing $f"
+  done
+  # the app and server mods' parts, as their parts.txt lists them (patch.py joins them)
+  for d in app-mod server-mod; do
+    [ -f "$TOOLS/$d/parts.txt" ] || continue
+    while IFS= read -r f; do
+      [ -f "$TOOLS/$d/$f" ] || missing="$missing $d/$f"
+    done < <(awk '{ sub(/#.*/, ""); gsub(/[ \t\r]/, "") } NF' "$TOOLS/$d/parts.txt")
   done
   [ -n "$missing" ] && die "missing, nothing written:$missing"
   local channel
@@ -206,7 +214,7 @@ load_config() {
     case $key in
       SSH_PUBKEY|SSH_DROP_VENDOR_KEYS|SSH_PASSWORD_LOGIN)
         printf -v "$key" '%s' "$val" ;;
-      # Wi-Fi is set on the mixer's screen now (Mod page, Network): an older sd.env still builds
+      # Wi-Fi is set on the mixer's screen (Mod page, Network): an sd.env with these keys still builds
       WIFI_SSID|WIFI_PSK|WIFI_KEYMGMT)
         echo "note: $key in $1 is ignored, set Wi-Fi on the mixer's screen (Mod page, Network)" >&2 ;;
       *) echo "unknown key in $1: $key" >&2; exit 1 ;;
@@ -289,6 +297,8 @@ keep_data() {
 # with blockdev
 wait_for_part() {
   local i
+  # (i only counts the tries)
+  # shellcheck disable=SC2034
   for i in 1 2 3 4 5 6 7 8 9 10; do
     [ -b "$1" ] && return 0
     sleep 1
@@ -448,13 +458,55 @@ set_rec_default_sd() {
 # install_sd_system, apply_patches, patch_glesgui, set_mod_defaults: shared with the drop-in update on the card
 . "$TOOLS/apply-mod.sh"
 
+# The patched files must still load, so a mistake in them stops the install here, on the installer's
+# failure screen, instead of giving a card whose mixer screen stays blank. By the mixer's own node
+# (/usr/bin/node by its path, in a clean environment; the installer runs this in the eMMC's chroot).
+# Only a parse error (exit 1 and a "SyntaxError: " line, as node 18 prints it) stops the install; when
+# the check itself cannot run (no node there, it cannot start, a signal) the install goes on without
+# it, with one line in the log: the check must never be what leaves a
+# card unfinished. A PC build (build-sd.sh, no package.env) leaves it to tests/patches.sh, which uses
+# the dump's node: the PC's may be another version or none. The drop-in update runs the same check in
+# its sandbox (NODE_CHECK in sd-system/dlzmod-update)
+check_bundles() {
+  local f c e l chk
+  if [ ! -f "$TOOLS/../package.env" ]; then
+    echo "patched files: not checked by node here (a PC build: tests/patches.sh checks them)"
+    return 0
+  fi
+  # what node --check does (the file compiled as a CommonJS module), but only the reason is printed:
+  # --check repeats the failing source line, a whole minified bundle (~800 KB), and into a pipe node
+  # 18 writes only its first 64 KB, so the SyntaxError line would be lost (the same in NODE_CHECK)
+  chk='const f = process.argv[1], src = require("fs").readFileSync(f, "utf8");
+try {
+  require("vm").compileFunction(src, ["exports", "require", "module", "__filename", "__dirname"], { filename: f });
+} catch (e) {
+  if (!(e instanceof SyntaxError)) throw e;
+  process.stderr.write(f + "\nSyntaxError: " + e.message + "\n");
+  process.exit(1);
+}'
+  for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
+      usr/local/share/evolve-a1/mixergraph.js; do
+    c=0; e=$(env -i PATH=/usr/bin:/bin /usr/bin/node -e "$chk" "$MNT/$f" 2>&1 > /dev/null) || c=$?
+    if [ "$c" = 0 ]; then echo "patched file /$f: it loads (node --check)"; continue; fi
+    case $c:$e in
+      1:*$'\n'"SyntaxError: "*)
+        # by sed through a pipe: bash's ${e#*...} is quadratic in a long text, and a large here-string
+        # goes to a temp file; sed reads it all, so no SIGPIPE under pipefail
+        l=$(printf '%s\n' "$e" | sed -n 's/^SyntaxError: //p'); l=${l%%$'\n'*}
+        die "/$f: the patched file does not load (node --check: SyntaxError: ${l:0:160}), the card is not finished" ;;
+    esac
+    l=${e%%$'\n'*}
+    echo "patched file /$f: the load check could not run (exit $c: ${l:0:160}); going on without it"
+  done
+}
+
 # The keys the drop-in update accepts packages from (sd-system/dlzmod-update), fixed here for the
 # card's whole life: not in apply-mod.sh, so no update changes them. A release install trusts the
 # release key and its offline spare (release2) only; a dev-channel card (an installer built from a
 # dev package, or build-sd.sh, which says so with DLZMOD_CHANNEL=dev) trusts the dev key too: the
 # package's (mkpackage.sh put your own there when DLZMOD_SIGNING_KEYS had one), or for build-sd.sh
-# DLZMOD_DEV_PUB when set. Keys withdrawn since they were made (#63: the package's WITHDRAWN, the
-# release or dev key) are left out and go on the card's withdrawal list, which its updater checks
+# DLZMOD_DEV_PUB when set. Withdrawn keys (the package's WITHDRAWN: the release or dev key) are
+# left out and go on the card's withdrawal list, which its updater checks
 # and only ever adds to.
 install_update_keys() {
   local d=$MNT/usr/local/share/dlzmod-keys channel keys k src w gone=""
@@ -506,6 +558,7 @@ sync
 echo "bound to: $([ "$DLZMOD_MIXER_ID" = any ] && echo "any mixer (developer card)" || echo "this mixer's eMMC")"
 step 7 "mixer software changes"
 apply_patches
+check_bundles
 patch_glesgui
 set_rec_default_sd
 set_mod_defaults

@@ -12,7 +12,7 @@ Commands:
                               (1 = the screen itself failed)
   screen [options]            draw one screen; with --button, wait for a tap and print the button id
                               ("timeout" after --timeout seconds)
-  splash [options]            not the installer's: the drop-in update's screen (#96, dlzmod-update) in
+  splash [options]            not the installer's: the drop-in update's screen (dlzmod-update) in
                               the start screens' layout (--background, --line ok|wait, --warning,
                               --hint); the spinner turns until SIGTERM or --timeout; with
                               --then-when-gone PATH it switches to the --then-line lines once PATH
@@ -72,7 +72,8 @@ STALL_AFTER = 120   # serve: seconds without a new progress line before the scre
 
 class Glyphs:
     def __init__(self, path):
-        data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            data = f.read()
         if not data.startswith(b"DLZG1\n"):
             raise SystemExit(f"{path}: not a glyph atlas")
         nl = data.index(b"\n", 6)
@@ -97,7 +98,8 @@ class Logo:
     """Pre-rendered picture (mklogo.py): one size per screen height, BGRX on black."""
 
     def __init__(self, path):
-        data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            data = f.read()
         if not data.startswith(b"DLZL1\n"):
             raise SystemExit(f"{path}: not a logo file")
         nl = data.index(b"\n", 6)
@@ -168,7 +170,7 @@ class Screen:
         key = (size["px"], ch, fg, bg)
         rows = self.cache.get(key)
         if rows is None:
-            table = [self.pix(tuple(b + (f - b) * a // 255 for f, b in zip(fg, bg))) for a in range(256)]
+            table = [self.pix(tuple(b + (f - b) * a // 255 for f, b in zip(fg, bg, strict=False))) for a in range(256)]
             cell, cw = glyphs.cell(size, ch), size["w"]
             rows = []
             for r in range(size["h"]):
@@ -221,25 +223,30 @@ def write_png(scr, path):
                 + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
 
 
+def read_text(path):
+    with open(path) as f:
+        return f.read()
+
+
 def fb_geometry():
     base = "/sys/class/graphics/fb0"
-    bpp = int(open(f"{base}/bits_per_pixel").read())
+    bpp = int(read_text(f"{base}/bits_per_pixel"))
     if bpp != 32:
         raise SystemExit(f"fb0: {bpp} bpp, only 32 is supported")
-    stride = int(open(f"{base}/stride").read())
-    vw, vh = (int(v) for v in open(f"{base}/virtual_size").read().split(","))
+    stride = int(read_text(f"{base}/stride"))
+    vw, vh = (int(v) for v in read_text(f"{base}/virtual_size").split(","))
     w, h = vw, vh
-    modes = open(f"{base}/modes").read().split()
+    modes = read_text(f"{base}/modes").split()
     if modes:   # e.g. U:1024x600p-0: the visible part of a larger virtual buffer
         w, h = (int(v) for v in modes[0].split(":")[1].split("p")[0].split("x"))
-    pan_x, pan_y = (int(v) for v in open(f"{base}/pan").read().split(","))
+    pan_x, pan_y = (int(v) for v in read_text(f"{base}/pan").split(","))
     if pan_x:
         raise SystemExit(f"fb0: pan {pan_x},{pan_y} is not supported")
     return w, h, stride, pan_y * stride, vh * stride
 
 
 class WriteBuf(bytearray):
-    """Framebuffer through write() instead of mmap (the spike drew this way): flush() writes it out."""
+    """Framebuffer through write(), for a framebuffer that refuses mmap: flush() writes it out."""
 
     def __init__(self, fd, length):
         super().__init__(length)
@@ -252,7 +259,7 @@ class WriteBuf(bytearray):
 def open_screen(args):
     if args.fb == "/dev/fb0":
         w, h, stride, offset, length = fb_geometry()
-        f = open("/dev/fb0", "r+b")
+        f = open("/dev/fb0", "r+b")  # noqa: SIM115 - the caller keeps it open: WriteBuf writes through it
         try:
             buf = mmap.mmap(f.fileno(), length)
             buf.flush()
@@ -261,7 +268,7 @@ def open_screen(args):
     else:
         w, h = (int(v) for v in args.size.split("x"))
         stride, offset = w * 4, 0
-        f = open(args.fb, "w+b")
+        f = open(args.fb, "w+b")  # noqa: SIM115 - the caller keeps it open while the screen is in use
         f.truncate(stride * h)
         buf = mmap.mmap(f.fileno(), stride * h)
     return Screen(buf, w, h, stride, offset, args.rotate), f
@@ -270,12 +277,14 @@ def open_screen(args):
 def find_touch():
     """/dev/input/eventN of the touchscreen (Goodix on the XS), or None."""
     try:
-        blocks = open("/proc/bus/input/devices").read().split("\n\n")
+        with open("/proc/bus/input/devices") as f:
+            blocks = f.read().split("\n\n")
     except OSError:
         return None
     for b in blocks:
-        name = next((l.split("=", 1)[1].strip('"') for l in b.splitlines() if l.startswith("N: Name=")), "")
-        handlers = next((l.split("=", 1)[1].split() for l in b.splitlines() if l.startswith("H: Handlers=")), [])
+        rows = b.splitlines()
+        name = next((r.split("=", 1)[1].strip('"') for r in rows if r.startswith("N: Name=")), "")
+        handlers = next((r.split("=", 1)[1].split() for r in rows if r.startswith("H: Handlers=")), [])
         if "goodix" in name.lower() or "touchscreen" in name.lower():
             ev = [h for h in handlers if h.startswith("event")]
             if ev:
@@ -355,121 +364,188 @@ class Touch:
                 pending = None
 
 
-def draw(scr, glyphs, a):
-    W, H = scr.w, scr.h
-    m = max(8, W // 32)
-    body = glyphs.fit(H // 20)
-    title = glyphs.fit(H // 11)
-    small = glyphs.fit(H // 30)
-    cols = (W - 2 * m) // body["w"]
-    scr.rect(0, 0, W, H, BG)
-    scr.spin_at = None
-    y = m
-    logo_w = 0
+class Layout:
+    """One screen's measures: the margin, the three text sizes and how many characters fit in a row."""
+
+    def __init__(self, scr, glyphs):
+        self.scr, self.glyphs = scr, glyphs
+        self.W, self.H = scr.w, scr.h
+        self.m = max(8, self.W // 32)
+        self.body = glyphs.fit(self.H // 20)
+        self.title = glyphs.fit(self.H // 11)
+        self.small = glyphs.fit(self.H // 30)
+        self.cols = (self.W - 2 * self.m) // self.body["w"]
+        self.small_cols = (self.W - 2 * self.m) // self.small["w"]
+
+    def text(self, size, x, y, s, fg, bg=BG):
+        self.scr.text(self.glyphs, size, x, y, s, fg, bg)
+
+
+def draw_header(lay, a):
+    """The logo top right, then the brand, banner and title rows; returns the y below them."""
+    W, H, m, small, body, title = lay.W, lay.H, lay.m, lay.small, lay.body, lay.title
+    y, logo_w = m, 0
     if getattr(a, "logo_obj", None):
         z = a.logo_obj.pick(H)
-        scr.picture(W - m - z["w"], max(0, m - z["h"] // 6), z["w"], a.logo_obj.rows(z))
+        lay.scr.picture(W - m - z["w"], max(0, m - z["h"] // 6), z["w"], a.logo_obj.rows(z))
         logo_w = z["w"] + m // 2
     if getattr(a, "brand", None):
-        scr.text(glyphs, small, m, y, a.brand[:(W - 2 * m - logo_w) // small["w"]], GREY)
+        lay.text(small, m, y, a.brand[:(W - 2 * m - logo_w) // small["w"]], GREY)
         y += small["h"] + small["h"] // 3
     if a.banner:
-        scr.text(glyphs, body, m, y, a.banner[:cols], YELLOW)
+        lay.text(body, m, y, a.banner[:lay.cols], YELLOW)
         y += body["h"] + body["h"] // 3
     if a.title:
         colour = {"green": GREEN, "yellow": YELLOW, "red": RED}[a.title_colour]
-        scr.text(glyphs, title, m, y, a.title[:(W - 2 * m - logo_w) // title["w"]], colour)
+        lay.text(title, m, y, a.title[:(W - 2 * m - logo_w) // title["w"]], colour)
         y += title["h"] + body["h"] // 2
-    lines = []
-    if a.lines_file:
-        lines += [l.rstrip("\n") for l in open(a.lines_file, encoding="utf-8") if l.strip()]
-    lines += a.line or []
+    return y
+
+
+def footer_room(lay, a):
+    """(height kept free at the bottom, the credit's y): the credit goes right-aligned on the footer's
+    row, or on its own row above it when both do not fit side by side."""
+    small, m = lay.small, lay.m
     footer_h = small["h"] + m // 2 if a.footer else 0
     credit = getattr(a, "credit", None)
-    small_cols = (W - 2 * m) // small["w"]
-    credit_y = H - m // 2 - small["h"]   # the footer's row, right-aligned
+    credit_y = lay.H - m // 2 - small["h"]
     if credit:
-        if a.footer and len(a.footer) + 3 + len(credit) > small_cols:
-            credit_y -= small["h"]   # its own row, above the footer
+        if a.footer and len(a.footer) + 3 + len(credit) > lay.small_cols:
+            credit_y -= small["h"]
             footer_h += small["h"]
         elif not a.footer:
             footer_h = small["h"] + m // 2
-    bh = max(title["h"] + body["h"], H // 7)
-    bottom = (H - m - footer_h - bh - m // 2) if a.button else (H - m - footer_h)
-    if a.notice:   # closing message in title size at the bottom, so it does not read as one more check
-        state, _, txt = a.notice.partition("|")
-        ny = bottom - title["h"] - (body["h"] if a.notice_text else 0)
-        scr.text(glyphs, title, m, ny, txt[:(W - 2 * m) // title["w"]], STATES.get(state, ("", GREEN))[1])
-        if a.notice_text:
-            scr.text(glyphs, body, m, ny + title["h"], a.notice_text[:cols], WHITE)
-        bottom = ny - body["h"] // 2
+    return footer_h, credit_y
 
-    def room(y, reserve=0):   # content stops above the buttons and the footer
-        return y + body["h"] <= bottom - reserve
-    # the paragraphs say what to do next: their room is kept, lines that do not fit are dropped first
-    text_h = sum(body["h"] // 3 + len(wrap(p, cols)) * body["h"] for p in a.text or [])
-    for entry in lines:
+
+def draw_notice(lay, a, bottom):
+    """The closing message in title size at the bottom, so it does not read as one more check; returns
+    the new bottom of the content above it."""
+    title, body, m = lay.title, lay.body, lay.m
+    state, _, txt = a.notice.partition("|")
+    ny = bottom - title["h"] - (body["h"] if a.notice_text else 0)
+    lay.text(title, m, ny, txt[:(lay.W - 2 * m) // title["w"]], STATES.get(state, ("", GREEN))[1])
+    if a.notice_text:
+        lay.text(body, m, ny + title["h"], a.notice_text[:lay.cols], WHITE)
+    return ny - body["h"] // 2
+
+
+def status_lines(a):
+    lines = []
+    if a.lines_file:
+        with open(a.lines_file, encoding="utf-8") as f:
+            lines += [row.rstrip("\n") for row in f if row.strip()]
+    return lines + (a.line or [])
+
+
+def draw_lines(lay, a, y, bottom):
+    """The status lines, each with its state's icon; the "wait" line's icon is where the spinner turns.
+    The paragraphs say what to do next: their room is kept, lines that do not fit are dropped first."""
+    body, m = lay.body, lay.m
+    text_h = sum(body["h"] // 3 + len(wrap(p, lay.cols)) * body["h"] for p in a.text or [])
+    for entry in status_lines(a):
         state, _, txt = entry.partition("|")
         icon, colour = STATES.get(state, ("•", GREY))
-        for i, part in enumerate(wrap(txt, cols - 2)):
-            if not room(y, text_h):
+        for i, part in enumerate(wrap(txt, lay.cols - 2)):
+            if y + body["h"] > bottom - text_h:
                 break
             if i == 0:
-                scr.text(glyphs, body, m, y, icon, colour)
+                lay.text(body, m, y, icon, colour)
                 if state == "wait":
-                    scr.spin_at = (m, y, 2 * body["w"] - 5, body["h"])
-            scr.text(glyphs, body, m + 2 * body["w"], y, part, WHITE if state != "fail" else RED)
+                    lay.scr.spin_at = (m, y, 2 * body["w"] - 5, body["h"])
+            lay.text(body, m + 2 * body["w"], y, part, WHITE if state != "fail" else RED)
             y += body["h"]
+    return y
+
+
+def draw_paragraphs(lay, a, y, bottom):
+    body = lay.body
     for para in a.text or []:
         y += body["h"] // 3
-        for part in wrap(para, cols):
-            if not room(y):
+        for part in wrap(para, lay.cols):
+            if y + body["h"] > bottom:
                 break
-            scr.text(glyphs, body, m, y, part, WHITE)
+            lay.text(body, lay.m, y, part, WHITE)
             y += body["h"]
-    if a.progress is not None:
-        y += body["h"] // 2
-        bar_h = body["h"]
-        pct = max(0, min(100, a.progress))
-        bar_w = W - 2 * m - 6 * body["w"]   # room for " 100 %" on the right
-        scr.rect(m, y, bar_w, bar_h, GREY)
-        scr.rect(m + 2, y + 2, bar_w - 4, bar_h - 4, BG)
-        scr.rect(m + 2, y + 2, (bar_w - 4) * pct // 100, bar_h - 4, GREEN)
-        label = f"{pct} %"
-        scr.text(glyphs, body, W - m - len(label) * body["w"], y, label, WHITE)
-        y += bar_h + body["h"] // 3
-        if a.progress_text:   # wrapped like the paragraphs: a long step name must not run off the screen
-            for part in wrap(a.progress_text, cols)[:2]:
-                scr.text(glyphs, body, m, y, part, WHITE)
-                y += body["h"]
-        if getattr(a, "progress_text2", None):
-            scr.text(glyphs, body, m, y, a.progress_text2[:cols], GREY)
+    return y
+
+
+def draw_progress(lay, a, y):
+    """The bar with its percentage, then the step's text (two rows at most), the grey second line and
+    the stall line."""
+    W, m, body, cols = lay.W, lay.m, lay.body, lay.cols
+    y += body["h"] // 2
+    bar_h = body["h"]
+    pct = max(0, min(100, a.progress))
+    bar_w = W - 2 * m - 6 * body["w"]   # room for " 100 %" on the right
+    lay.scr.rect(m, y, bar_w, bar_h, GREY)
+    lay.scr.rect(m + 2, y + 2, bar_w - 4, bar_h - 4, BG)
+    lay.scr.rect(m + 2, y + 2, (bar_w - 4) * pct // 100, bar_h - 4, GREEN)
+    label = f"{pct} %"
+    lay.text(body, W - m - len(label) * body["w"], y, label, WHITE)
+    y += bar_h + body["h"] // 3
+    if a.progress_text:   # wrapped like the paragraphs: a long step name must not run off the screen
+        for part in wrap(a.progress_text, cols)[:2]:
+            lay.text(body, m, y, part, WHITE)
             y += body["h"]
-        if getattr(a, "stall", None):
-            scr.text(glyphs, body, m, y, a.stall[:cols], GREY)
-            y += body["h"]
+    if getattr(a, "progress_text2", None):
+        lay.text(body, m, y, a.progress_text2[:cols], GREY)
+        y += body["h"]
+    if getattr(a, "stall", None):
+        lay.text(body, m, y, a.stall[:cols], GREY)
+
+
+def draw_buttons(lay, a, footer_h, bh):
+    """The buttons in one row above the footer, the first one green; returns what a tap is tested
+    against and what the pressed look needs."""
+    W, H, m, title = lay.W, lay.H, lay.m, lay.title
     buttons = []
-    if a.button:
-        n = len(a.button)
-        gap = m
-        bw = (W - 2 * m - (n - 1) * gap) // n
-        by = H - m - footer_h - bh
-        for i, spec in enumerate(a.button):
-            bid, _, label = spec.partition("=")
-            bx = m + i * (bw + gap)
-            colour = GREEN if i == 0 else GREY
-            scr.rect(bx, by, bw, bh, colour)
-            scr.rect(bx + 3, by + 3, bw - 6, bh - 6, BUTTON_BG)
-            label = label[:(bw - 12) // title["w"]]
-            tx = bx + (bw - len(label) * title["w"]) // 2
-            ty = by + (bh - title["h"]) // 2
-            scr.text(glyphs, title, tx, ty, label, colour, BUTTON_BG)
-            buttons.append((bid, bx, by, bw, bh, colour, label, tx, ty, title))
+    n = len(a.button)
+    gap = m
+    bw = (W - 2 * m - (n - 1) * gap) // n
+    by = H - m - footer_h - bh
+    for i, spec in enumerate(a.button):
+        bid, _, label = spec.partition("=")
+        bx = m + i * (bw + gap)
+        colour = GREEN if i == 0 else GREY
+        lay.scr.rect(bx, by, bw, bh, colour)
+        lay.scr.rect(bx + 3, by + 3, bw - 6, bh - 6, BUTTON_BG)
+        label = label[:(bw - 12) // title["w"]]
+        tx = bx + (bw - len(label) * title["w"]) // 2
+        ty = by + (bh - title["h"]) // 2
+        lay.text(title, tx, ty, label, colour, BUTTON_BG)
+        buttons.append((bid, bx, by, bw, bh, colour, label, tx, ty, title))
+    return buttons
+
+
+def draw_footer(lay, a, credit_y):
+    small, m = lay.small, lay.m
     if a.footer:
-        scr.text(glyphs, small, m, H - m // 2 - small["h"], a.footer[:small_cols], GREY)
+        lay.text(small, m, lay.H - m // 2 - small["h"], a.footer[:lay.small_cols], GREY)
+    credit = getattr(a, "credit", None)
     if credit:
-        credit = credit[:small_cols]
-        scr.text(glyphs, small, W - m - len(credit) * small["w"], credit_y, credit, GREY)
+        credit = credit[:lay.small_cols]
+        lay.text(small, lay.W - m - len(credit) * small["w"], credit_y, credit, GREY)
+
+
+def draw(scr, glyphs, a):
+    """One installer screen, top to bottom in this order (later parts may draw over earlier ones);
+    returns its buttons."""
+    lay = Layout(scr, glyphs)
+    scr.rect(0, 0, lay.W, lay.H, BG)
+    scr.spin_at = None
+    y = draw_header(lay, a)
+    footer_h, credit_y = footer_room(lay, a)
+    bh = max(lay.title["h"] + lay.body["h"], lay.H // 7)
+    bottom = (lay.H - lay.m - footer_h - bh - lay.m // 2) if a.button else (lay.H - lay.m - footer_h)
+    if a.notice:
+        bottom = draw_notice(lay, a, bottom)
+    y = draw_lines(lay, a, y, bottom)
+    y = draw_paragraphs(lay, a, y, bottom)
+    if a.progress is not None:
+        draw_progress(lay, a, y)
+    buttons = draw_buttons(lay, a, footer_h, bh) if a.button else []
+    draw_footer(lay, a, credit_y)
     return buttons
 
 
@@ -546,7 +622,8 @@ def splash_draw(scr, glyphs, a):
     if a.background:
         if getattr(a, "background_data", None) is None:   # read once: its folder may be gone at a redraw
             try:
-                a.background_data = open(a.background, "rb").read()
+                with open(a.background, "rb") as f:
+                    a.background_data = f.read()
             except OSError:
                 a.background_data = b""
         data = a.background_data
@@ -556,7 +633,7 @@ def splash_draw(scr, glyphs, a):
     cw, ch = body["w"], body["h"]
     prefix = round(30 * k)
     room = (W - prefix) // cw - 2   # a long label (a dev build's) is cut, never drawn off the screen
-    lines = [(l.partition("|")[0], l.partition("|")[2][:room]) for l in (a.line or [])]
+    lines = [(e.partition("|")[0], e.partition("|")[2][:room]) for e in (a.line or [])]
     block = prefix + max((len(t) for _, t in lines), default=0) * cw
     x = (W - block) // 2
     top = (H - round(260 * k)) // 2 + round(206 * k)
@@ -620,7 +697,43 @@ def inside(pos, b):
     return bx <= pos[0] < bx + bw and by <= pos[1] < by + bh
 
 
-def main():
+def add_screen_parser(sub, name):
+    s = sub.add_parser(name)
+    s.add_argument("--banner")
+    s.add_argument("--title")
+    s.add_argument("--title-colour", choices=("green", "yellow", "red"), default="green")
+    s.add_argument("--line", action="append")
+    s.add_argument("--lines-file")
+    s.add_argument("--text", action="append")
+    s.add_argument("--progress", type=int)
+    s.add_argument("--progress-text")
+    s.add_argument("--button", action="append")
+    s.add_argument("--timeout", type=float)
+    s.add_argument("--notice", help="STATE|TEXT, closing message in title size above the footer")
+    s.add_argument("--notice-text")
+    s.add_argument("--footer")
+    s.add_argument("--next-title")
+    s.add_argument("--next-line", action="append")
+    s.add_argument("--next-footer")
+
+
+def add_splash_parser(sub):
+    s = sub.add_parser("splash",
+                       help="the start screens' layout with a spinner, until SIGTERM (the drop-in update, #96)")
+    s.add_argument("--background", help="raw BGRX, upright, the screen's size (dlz.png through ffmpeg)")
+    s.add_argument("--line", action="append", help="STATE|TEXT, STATE ok (✓) or wait (the spinner)")
+    s.add_argument("--warning", help="yellow line under the lines, at their size")
+    s.add_argument("--hint", help="grey line under the warning")
+    s.add_argument("--timeout", type=float, help="stop turning after this many seconds")
+    s.add_argument("--bootsplash-off", help="sysfs file the kernel bootsplash is switched off with, "
+                                            "written right before the first frame")
+    s.add_argument("--then-when-gone", metavar="PATH",
+                   help="when PATH is gone: the --then-line lines, no warning or hint, --then-timeout more seconds")
+    s.add_argument("--then-line", action="append", help="STATE|TEXT for the lines after PATH is gone")
+    s.add_argument("--then-timeout", type=float, default=20)
+
+
+def parse_args():
     ap = argparse.ArgumentParser(description="installer screens", add_help=True)
     ap.add_argument("--fb", default="/dev/fb0")
     ap.add_argument("--size", default="1024x600", help="PC testing with --fb FILE")
@@ -636,70 +749,55 @@ def main():
     sub.add_parser("probe")
     sub.add_parser("touch")
     for name in ("screen", "serve"):
-        s = sub.add_parser(name)
-        s.add_argument("--banner")
-        s.add_argument("--title")
-        s.add_argument("--title-colour", choices=("green", "yellow", "red"), default="green")
-        s.add_argument("--line", action="append")
-        s.add_argument("--lines-file")
-        s.add_argument("--text", action="append")
-        s.add_argument("--progress", type=int)
-        s.add_argument("--progress-text")
-        s.add_argument("--button", action="append")
-        s.add_argument("--timeout", type=float)
-        s.add_argument("--notice", help="STATE|TEXT, closing message in title size above the footer")
-        s.add_argument("--notice-text")
-        s.add_argument("--footer")
-        s.add_argument("--next-title")
-        s.add_argument("--next-line", action="append")
-        s.add_argument("--next-footer")
-    s = sub.add_parser("splash", help="the start screens' layout with a spinner, until SIGTERM (the drop-in update, #96)")
-    s.add_argument("--background", help="raw BGRX, upright, the screen's size (dlz.png through ffmpeg)")
-    s.add_argument("--line", action="append", help="STATE|TEXT, STATE ok (✓) or wait (the spinner)")
-    s.add_argument("--warning", help="yellow line under the lines, at their size")
-    s.add_argument("--hint", help="grey line under the warning")
-    s.add_argument("--timeout", type=float, help="stop turning after this many seconds")
-    s.add_argument("--bootsplash-off", help="sysfs file the kernel bootsplash is switched off with, "
-                                            "written right before the first frame")
-    s.add_argument("--then-when-gone", metavar="PATH",
-                   help="when PATH is gone: the --then-line lines, no warning or hint, --then-timeout more seconds")
-    s.add_argument("--then-line", action="append", help="STATE|TEXT for the lines after PATH is gone")
-    s.add_argument("--then-timeout", type=float, default=20)
-    a = ap.parse_args()
+        add_screen_parser(sub, name)
+    add_splash_parser(sub)
+    return ap.parse_args()
 
-    touch_path = find_touch() if a.touch == "auto" else (None if a.touch == "none" else a.touch)
-    if a.cmd == "touch":
-        print(f"touch {touch_path or 'none'}")
-        sys.exit(0 if touch_path else 4)
-    if a.cmd == "probe":   # opens and clears the screen for real, so a broken one shows up here
+
+def report_touch(a, touch_path):
+    """The touch and probe commands; probe opens and clears the screen for real, so a broken one shows
+    up here. Exits 4 when there is no touch."""
+    if a.cmd == "probe":
         scr, f = open_screen(a)
         scr.rect(0, 0, scr.w, scr.h, BG)
         scr.present()
         print(f"screen {scr.w}x{scr.h} stride {scr.stride} {'write' if isinstance(scr.fb, WriteBuf) else 'mmap'}")
-        print(f"touch {touch_path or 'none'}")
-        sys.exit(0 if touch_path else 4)
+    print(f"touch {touch_path or 'none'}")
+    sys.exit(0 if touch_path else 4)
 
-    glyphs = Glyphs(a.glyphs)
-    a.logo_obj = Logo(a.logo) if os.path.exists(a.logo) else None
-    if a.png and a.cmd in ("screen", "splash"):
-        signal.alarm(20)   # finish() waits for this: a hang must not keep the last screen away
-        w, h = fb_geometry()[:2] if a.fb == "/dev/fb0" else (int(v) for v in a.size.split("x"))
-        scr = Screen(bytearray(w * h * 4), w, h, w * 4, 0, 0)
-        if a.cmd == "splash":
-            splash_draw(scr, glyphs, a)
-            spinner(scr, 3)
-        else:
-            a.button = None
-            draw(scr, glyphs, a)
-        write_png(scr, a.png)
-        return
-    scr, f = open_screen(a)
+
+def draw_png(glyphs, a):
+    """A screen or the splash drawn off-screen into a PNG, upright, at the panel's size."""
+    signal.alarm(20)   # finish() waits for this: a hang must not keep the last screen away
+    w, h = fb_geometry()[:2] if a.fb == "/dev/fb0" else (int(v) for v in a.size.split("x"))
+    scr = Screen(bytearray(w * h * 4), w, h, w * 4, 0, 0)
     if a.cmd == "splash":
-        splash(scr, glyphs, a)
-        return
-    if a.cmd == "serve":
-        serve(scr, glyphs, a)
-        return
+        splash_draw(scr, glyphs, a)
+        spinner(scr, 3)
+    else:
+        a.button = None
+        draw(scr, glyphs, a)
+    write_png(scr, a.png)
+
+
+def press(scr, glyphs, a, b, is_main):
+    """The tapped button filled (its label stays); after the main button the next screen at once, not
+    after /init's work."""
+    _, bx, by, bw, bh, colour, label, tx, ty, font = b
+    scr.rect(bx + 3, by + 3, bw - 6, bh - 6, colour)
+    scr.text(glyphs, font, tx, ty, label, BG, colour)
+    scr.present()
+    if is_main and a.next_title:
+        time.sleep(0.15)
+        a.title, a.title_colour, a.line, a.lines_file = a.next_title, "green", a.next_line, None
+        a.text, a.button, a.footer, a.progress = None, None, a.next_footer, None
+        a.notice, a.notice_text = None, None   # the banner (dry run) stays
+        draw(scr, glyphs, a)
+        scr.present()
+
+
+def ask(scr, glyphs, a, touch_path):
+    """Draw the screen; with buttons, wait for a tap on one and print its id ("timeout" when none)."""
     buttons = draw(scr, glyphs, a)
     scr.present()
     shown = time.monotonic()
@@ -711,22 +809,31 @@ def main():
     touch = Touch(touch_path, scr.w, scr.h, a.rotate, a.touch == "auto")
     deadline = None if a.timeout is None else shown + a.timeout
     for down, up in touch.taps(deadline, shown):
-        for b in buttons:
-            if inside(down, b) and inside(up, b):
-                bid, bx, by, bw, bh, colour, label, tx, ty, font = b
-                scr.rect(bx + 3, by + 3, bw - 6, bh - 6, colour)   # pressed: filled, label stays
-                scr.text(glyphs, font, tx, ty, label, BG, colour)
-                scr.present()
-                if b is buttons[0] and a.next_title:   # the next screen now, not after /init's work
-                    time.sleep(0.15)
-                    a.title, a.title_colour, a.line, a.lines_file = a.next_title, "green", a.next_line, None
-                    a.text, a.button, a.footer, a.progress = None, None, a.next_footer, None
-                    a.notice, a.notice_text = None, None   # the banner (dry run) stays
-                    draw(scr, glyphs, a)
-                    scr.present()
-                print(b[0])
-                return
+        hit = next((b for b in buttons if inside(down, b) and inside(up, b)), None)
+        if hit is not None:
+            press(scr, glyphs, a, hit, hit is buttons[0])
+            print(hit[0])
+            return
     print("timeout")
+
+
+def main():
+    a = parse_args()
+    touch_path = find_touch() if a.touch == "auto" else (None if a.touch == "none" else a.touch)
+    if a.cmd in ("touch", "probe"):
+        report_touch(a, touch_path)
+    glyphs = Glyphs(a.glyphs)
+    a.logo_obj = Logo(a.logo) if os.path.exists(a.logo) else None
+    if a.png and a.cmd in ("screen", "splash"):
+        draw_png(glyphs, a)
+        return
+    scr, f = open_screen(a)   # f stays open while the screen is in use: WriteBuf writes through it
+    if a.cmd == "splash":
+        splash(scr, glyphs, a)
+    elif a.cmd == "serve":
+        serve(scr, glyphs, a)
+    else:
+        ask(scr, glyphs, a, touch_path)
 
 
 if __name__ == "__main__":

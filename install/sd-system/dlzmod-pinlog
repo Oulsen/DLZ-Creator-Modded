@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Pin log (#261, #287, #293, for #257). Runs at every start while Diagnostic Logging is on (Mod tab,
-# #302: dlzmod-pinlog.service, from basic.target; a dev card too) and writes to the journal, so the
-# syslog, the boot log on DLZDATA and the network log carry it, for the whole session:
+# Pin log, for the starts without sound (notes/mod.md, "The pin log"). Runs at every start while
+# Diagnostic Logging is on (Mod tab; dlzmod-pinlog.service, from basic.target) and writes to the
+# journal, so the syslog, the boot log on DLZDATA and the network log carry it, for the whole session:
 #
-# - the codec pins PH0-PH2 and PH12 (data, function, pull): the first state and every change, in the
-#   line format of #261/#287, so old and new logs compare line by line ("last (N changes)" still
-#   counts only these);
+# - the codec pins PH0-PH2 and PH12 (data, function, pull): the first state and every change, in a
+#   line format kept fixed, so logs of every version compare line by line ("last (N changes)" counts
+#   only these);
 # - every other GPIO pin of ports A-I: every change of its function, pull or drive, and of its level
 #   while it is an input, an output or an interrupt input (functions 0, 1, 6); a pin running another
 #   hardware function (the backlight's PWM, a UART, I2S at MHz rates) toggles all the time, its data
@@ -16,7 +16,7 @@
 #   each change.
 #   Drivers that come up after this unit (it starts early) are picked up by a rescan, every 5 s in
 #   the first 2 minutes, then every minute;
-# - every minute a "load" line for #8 (memory and processor over long sessions): per core 0-2 the
+# - every minute a "load" line (memory and processor over long sessions): per core 0-2 the
 #   average busy share and the highest second (sampled every second; core 3 is dspserver's, which
 #   spins there, so it always reads ~99 %), MemAvailable and the memory (RSS, MB) of dspserver, the
 #   node processes, glesgui and faderlink; then a "mem" line: MemFree, Cached, Shmem, SUnreclaim,
@@ -36,8 +36,8 @@
 # so the pin loop waits at most that long for it.
 #
 # dspserver makes PH0/PH1 outputs and PH2 an input with pull-up, pulses PH0 and raises PH1 around the
-# codec setup at its start, and gates a later AKM re-setup on PH2 (notes/components/dspserver.md,
-# #257). In both silent starts so far PH2 went low for ~12 ms about 1.2 s after the setup.
+# codec setup at its start, and gates a later AKM re-setup on PH2 (notes/components/dspserver.md).
+# In the silent starts logged, PH2 went low for ~12 ms about 1.2 s after the setup.
 #
 # How often it reads: it sleeps 1 ms between reads, but this kernel wakes sleepers only on its 4 ms
 # tick (CONFIG_HZ=250 without high-resolution timers), so a pin read comes about every 4 ms; a pulse
@@ -56,6 +56,7 @@
 # DLZ_PINLOG_MEM and DLZ_PINLOG_ROOT point it at a stand-in file and tree (tests/pinlog.sh).
 # Usage: dlzmod-pinlog            (the unit: until it is stopped)
 #        dlzmod-pinlog --once     (one reading and one snapshot, for tests/pinlog.sh)
+import contextlib
 import glob
 import mmap
 import os
@@ -85,7 +86,7 @@ SLOW = 5.0           # regulators (rarely change; the kernel also logs the ones 
 RESCAN_EARLY, RESCAN_LATE, EARLY = 5.0, 60.0, 120.0  # new screen/rail/sensor files: every 5 s for
 # the first 2 minutes of the unit (from ~11 s uptime), then every minute
 ALIVE = 3600.0       # seconds between "alive" lines (each with a snapshot)
-LOAD_SAMPLE = 1.0    # the mixer's load (#8): cores 0-2 sampled every second...
+LOAD_SAMPLE = 1.0    # the mixer's load: cores 0-2 sampled every second...
 LOAD_LINE = float(os.environ.get("DLZ_PINLOG_LOAD", 60.0))  # ...one line a minute (the test: sooner)
 MINUTE_IN = 60.0     # one more snapshot at this uptime, when a start has settled
 # the line budgets count per minute of uptime (fixed minutes, not a sliding one); the test makes the
@@ -237,7 +238,7 @@ def pin_changes(old, new):
 
 def level_mask(v):
     # per port, the data bits that are a pin's level, and always the codec pins (their line shows the
-    # data whatever the function, as in #261/#287)
+    # data whatever the function, in its fixed format)
     mask = []
     for i, p in enumerate(PORTS):
         b, bits = i * PW, 0
@@ -271,10 +272,8 @@ class Files:
     def add(self, name, path):
         if name in self.fds:
             return
-        try:
+        with contextlib.suppress(OSError):  # not there yet: the next scan tries again
             self.fds[name] = os.open(path, os.O_RDONLY)
-        except OSError:
-            pass
 
     def read(self):
         out = {}
@@ -374,7 +373,7 @@ class Sources:
 
 
 class Load:
-    # the whole mixer's load for #8 (memory and processor over long sessions): cores 0-2 sampled every
+    # the whole mixer's load (memory and processor over long sessions): cores 0-2 sampled every
     # second from /proc/stat (core 3 left out: dspserver spins there while it waits, ~99 % always; its
     # headroom is dev/dsp-headroom.sh's), and once a line period the average and the highest second
     # per core, MemAvailable and the memory (RSS) of Mackie's processes. Outside the line budgets
@@ -490,71 +489,78 @@ class Load:
         return "load %s, MemAvailable %s, RSS MB %s" % (", ".join(parts), self.mem_available(), self.rss())
 
 
-def main(once=False):
-    stopping = threading.Event()
-    if not once:  # from the very start: a stop during the first snapshot still ends with the end lines
-        signal.signal(signal.SIGTERM, lambda signum, frame: stopping.set())
-    fd = os.open(MEM, os.O_RDONLY | os.O_SYNC)
-    m = mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ, offset=PAGE)
-    try:  # optional: without it the snapshots say so, and the pins are still logged
-        i2s_page = memoryview(mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ,
-                                        offset=I2S_PAGE)).cast("I")
-        i2s_error = 0
-    except (OSError, ValueError) as e:  # refused, or (a stand-in file) past its end
-        i2s_page, i2s_error = None, getattr(e, "errno", None) or 0
-    os.close(fd)
-    # one 4-byte load per register (as dspserver reads them), all ports in one C loop
-    page = memoryview(m).cast("I")
-    block = page[PIO:PIO + len(PORTS) * PW]
-    gate, rst = dict(CCU)["bus_gate2"] // 4, dict(CCU)["bus_rst3"] // 4
+def codec_line(t, c, what):
+    # the codec line, in a format kept fixed, so logs of every version compare line by line
+    cfg0, cfg1, dat, pull = c
+    cfg = cfg0 | cfg1 << 32  # one 4-bit field per pin, PH0 upwards
+    pins = " ".join("PH%d=%d" % (p, (dat >> p) & 1) for p in CODEC_PINS)
+    fn = " ".join("f%d=%d" % (p, (cfg >> (4 * p)) & 7) for p in CODEC_PINS)
+    pl = " ".join("p%d=%d" % (p, (pull >> (2 * p)) & 3) for p in CODEC_PINS)
+    say(t, "%s %s | %s | %s" % (what, pins, fn, pl))
 
-    def read():
-        return block.tolist()
 
-    def clocks():
-        return {name: page[off // 4] for name, off in CCU}
+def report_skipped(budget, t, last):
+    # the window's summary line per kind; a codec kind with the codec line as it is now (last: the
+    # pin loop's last read; the poller's budget has no codec kinds and passes None)
+    for kind, n in budget.skipped.items():
+        if kind in ("codec", "PH12"):
+            codec_line(t, codec(last), "skipped %d %s changes in the minute from %d s (more than %d), now"
+                       % (n, kind, budget.win * WINDOW, budget.limit(kind)))
+        else:
+            say(t, "skipped %d %s lines in the minute from %d s (more than %d)"
+                % (n, kind, budget.win * WINDOW, budget.limit(kind)))
 
-    def i2s():
+
+def say_failure(what, e):
+    # one line about a failure in a long-running thread; if the journal's stream itself is gone (at a
+    # shutdown) there is nowhere left to say it
+    with contextlib.suppress(OSError, ValueError):
+        say(uptime(), "pinlog %s failed: %s" % (what, e))
+
+
+class Pages:
+    # the two pages of /dev/mem, mapped read-only, one 4-byte load per register (as dspserver reads them)
+    def __init__(self):
+        fd = os.open(MEM, os.O_RDONLY | os.O_SYNC)
+        try:
+            m = mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ, offset=PAGE)
+            try:  # optional: without it the snapshots say so, and the pins are still logged
+                self.i2s_page = memoryview(mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ,
+                                                     offset=I2S_PAGE)).cast("I")
+                self.i2s_error = 0
+            except (OSError, ValueError) as e:  # refused, or (a stand-in file) past its end
+                self.i2s_page, self.i2s_error = None, getattr(e, "errno", None) or 0
+        finally:
+            os.close(fd)
+        self.page = memoryview(m).cast("I")
+        self.block = self.page[PIO:PIO + len(PORTS) * PW]  # all ports, read in one C loop
+        self.gate, self.rst = dict(CCU)["bus_gate2"] // 4, dict(CCU)["bus_rst3"] // 4
+
+    def read(self):
+        return self.block.tolist()
+
+    def clocks(self):
+        return {name: self.page[off // 4] for name, off in CCU}
+
+    def i2s(self):
         # only an I2S whose bus clock is on and whose reset is released, before and after the read; a
         # read that met a change in between is dropped
-        regs = {}
+        page, regs = self.page, {}
         for n in range(3):
             bit = 1 << (12 + n)
-            ccu = (page[gate], page[rst])
+            ccu = (page[self.gate], page[self.rst])
             if not ccu[0] & bit or not ccu[1] & bit:
                 continue
-            got = {name: i2s_page[(0x400 * n + off) // 4] for name, off in I2S}
-            if (page[gate], page[rst]) == ccu:
+            got = {name: self.i2s_page[(0x400 * n + off) // 4] for name, off in I2S}
+            if (page[self.gate], page[self.rst]) == ccu:
                 regs[n] = got
         return regs
 
-    def line(t, c, what):
-        cfg0, cfg1, dat, pull = c
-        cfg = cfg0 | cfg1 << 32  # one 4-bit field per pin, PH0 upwards
-        pins = " ".join("PH%d=%d" % (p, (dat >> p) & 1) for p in CODEC_PINS)
-        fn = " ".join("f%d=%d" % (p, (cfg >> (4 * p)) & 7) for p in CODEC_PINS)
-        pl = " ".join("p%d=%d" % (p, (pull >> (2 * p)) & 3) for p in CODEC_PINS)
-        say(t, "%s %s | %s | %s" % (what, pins, fn, pl))
-
-    src = Sources()
-
-    def snapshot(t, v, why):
-        # t and v: the moment and the pin read that caused it; everything else is read now
-        say(t, "snapshot %s: pio %s" % (why, " ".join(
-            "%s=%s" % (p, ",".join("%x" % w for w in v[i * PW:(i + 1) * PW])) for i, p in enumerate(PORTS))))
-        say(t, "snapshot %s: sys %s (read at %.3f)" % (
-            why, " ".join("%s=%s" % kv for kv in sorted(src.now().items())), uptime()))
-        say(t, "snapshot %s: irq %s" % (why, " ".join("%s=%d" % kv for kv in src.irqs.all().items())))
-        say(t, "snapshot %s: sensors %s" % (why, " ".join("%s=%s" % kv for kv in src.temps.read().items())))
-        ccu = clocks()
-        say(t, "snapshot %s: clk %s audio_pll_locked=%d" % (why, " ".join(
-            "%s=%x" % kv for kv in ccu.items()), ccu["pll_audio"] >> 28 & 1))
-        if i2s_page is None:
-            say(t, "snapshot %s: i2s unmapped (error %d)" % (why, i2s_error))
-            return
-        first = i2s()
+    def i2s_streams(self):
+        # each I2S's registers and how many samples it moved in 10 ms: whether audio still streams
+        first = self.i2s()
         time.sleep(0.01)
-        again = i2s()
+        again = self.i2s()
         parts = []
         for n in range(3):
             if n not in first or n not in again:
@@ -564,225 +570,289 @@ def main(once=False):
             parts.append("i2s%d %s tx+%d rx+%d in 10ms" % (
                 n, regs, (again[n]["txcnt"] - first[n]["txcnt"]) & 0xFFFFFFFF,
                 (again[n]["rxcnt"] - first[n]["rxcnt"]) & 0xFFFFFFFF))
-        say(t, "snapshot %s: i2s %s" % (why, ", ".join(parts)))
+        return ", ".join(parts)
 
-    last = read()
-    t = uptime()
-    line(t, codec(last), "first")
-    snapshot(t, last, "first")
-    if once:
-        return
 
-    counts = {"codec": 0, "other": 0}  # codec-line changes (as in #261/#287), and every other change
+class Session:
+    # what the three threads share: the pages, the /sys and /proc sources, the stop flag, the queue of
+    # snapshots and the change counts (codec-line changes, and every other change)
+    def __init__(self, stopping, mem, src):
+        self.stopping, self.mem, self.src = stopping, mem, src
+        self.jobs = queue.Queue()
+        self.counts = {"codec": 0, "other": 0}
 
-    def flush(budget, t):
-        for kind, n in budget.skipped.items():
-            if kind in ("codec", "PH12"):
-                line(t, codec(last), "skipped %d %s changes in the minute from %d s (more than %d), now"
-                     % (n, kind, budget.win * WINDOW, budget.limit(kind)))
-            else:
-                say(t, "skipped %d %s lines in the minute from %d s (more than %d)"
-                    % (n, kind, budget.win * WINDOW, budget.limit(kind)))
 
-    # the snapshot worker: the pin loop only queues them, so it keeps reading at an edge
-    jobs = queue.Queue()
+def snapshot(s, t, v, why):
+    # t and v: the moment and the pin read that caused it; everything else is read now
+    src = s.src
+    say(t, "snapshot %s: pio %s" % (why, " ".join(
+        "%s=%s" % (p, ",".join("%x" % w for w in v[i * PW:(i + 1) * PW])) for i, p in enumerate(PORTS))))
+    say(t, "snapshot %s: sys %s (read at %.3f)" % (
+        why, " ".join("%s=%s" % kv for kv in sorted(src.now().items())), uptime()))
+    say(t, "snapshot %s: irq %s" % (why, " ".join("%s=%d" % kv for kv in src.irqs.all().items())))
+    say(t, "snapshot %s: sensors %s" % (why, " ".join("%s=%s" % kv for kv in src.temps.read().items())))
+    ccu = s.mem.clocks()
+    say(t, "snapshot %s: clk %s audio_pll_locked=%d" % (why, " ".join(
+        "%s=%x" % kv for kv in ccu.items()), ccu["pll_audio"] >> 28 & 1))
+    if s.mem.i2s_page is None:
+        say(t, "snapshot %s: i2s unmapped (error %d)" % (why, s.mem.i2s_error))
+    else:
+        say(t, "snapshot %s: i2s %s" % (why, s.mem.i2s_streams()))
 
-    def worker():
-        while True:
-            job = jobs.get()
-            if job is None:
-                return
-            try:
-                with Busy():
-                    snapshot(*job)
-            except Exception as e:  # a failed snapshot must not end the thread
-                try:
-                    say(uptime(), "pinlog snapshot %s failed: %s" % (job[2], e))
-                except Exception:
-                    pass
 
-    # the poller: /sys and /proc every 100 ms (regulators every 500 ms) and the rescans, off the pin
-    # loop, since a regulator read can wait for the PMIC's I2C
-    def poller():
-        budget = Budget({"sys": BUDGET["sys"]})
-        cached = src.slow.read()
-        irq_cached = src.irqs.watched()
-        sys_last = dict(src.fast.read(), **irq_cached, **cached)
-        t_slow = t_irq = t_scan = t_start = t_sample = t_load = uptime()
-        load = Load()
-        while not stopping.wait(FAST):
+def snapshot_worker(s):
+    # the pin loop only queues the snapshots, so it keeps reading at an edge
+    while True:
+        job = s.jobs.get()
+        if job is None:
+            return
+        try:
+            with Busy():
+                snapshot(s, *job)
+        # broad on purpose: this thread runs for the whole session, and an unforeseen error in one
+        # snapshot must not end the snapshots after it; the error is logged
+        except Exception as e:  # noqa: BLE001
+            say_failure("snapshot %s" % job[2], e)
+
+
+class Poller:
+    # /sys and /proc every 100 ms (the slower sources less often) and the rescans, off the pin loop,
+    # since a regulator read can wait for the PMIC's I2C
+    def __init__(self, s):
+        self.s, src = s, s.src
+        self.budget = Budget({"sys": BUDGET["sys"]})
+        self.cached = src.slow.read()
+        self.irq_cached = src.irqs.watched()
+        self.last = dict(src.fast.read(), **self.irq_cached, **self.cached)
+        self.t_slow = self.t_irq = self.t_scan = self.t_start = self.t_sample = self.t_load = uptime()
+        self.load = Load()
+
+    def read(self, t):
+        src = self.s.src
+        if t - self.t_sample >= LOAD_SAMPLE:
+            self.load.sample()
+            self.t_sample = t
+        if t - self.t_load >= LOAD_LINE:
+            say(t, self.load.line())
+            say(t, self.load.mem())
+            self.t_load = t
+        if t - self.t_scan >= (RESCAN_EARLY if t - self.t_start < EARLY else RESCAN_LATE):
+            src.scan()  # a driver that came up after this unit: its files from now on
+            self.t_scan = t
+        if t - self.t_slow >= SLOW:
+            self.cached = src.slow.read()
+            self.t_slow = t
+        if t - self.t_irq >= IRQ:
+            self.irq_cached = src.irqs.watched()
+            self.t_irq = t
+        return dict(src.fast.read(), **self.irq_cached, **self.cached)
+
+    def compare(self, t, now):
+        self.budget.roll(t, lambda t: report_skipped(self.budget, t, None))
+        last = self.last
+        diff = [k for k in sorted(set(now) | set(last)) if now.get(k) != last.get(k)]
+        if diff:
+            self.s.counts["other"] += 1
+            if self.budget.take("sys"):
+                say(t, "sys %s" % ", ".join("%s %s>%s" % (k, last.get(k, "-"), now.get(k, "-")) for k in diff))
+        self.last = now
+
+    def run(self):
+        while not self.s.stopping.wait(FAST):
             try:
                 t = uptime()
                 with Busy():
-                    if t - t_sample >= LOAD_SAMPLE:
-                        load.sample()
-                        t_sample = t
-                    if t - t_load >= LOAD_LINE:
-                        say(t, load.line())
-                        say(t, load.mem())
-                        t_load = t
-                    if t - t_scan >= (RESCAN_EARLY if t - t_start < EARLY else RESCAN_LATE):
-                        src.scan()  # a driver that came up after this unit: its files from now on
-                        t_scan = t
-                    if t - t_slow >= SLOW:
-                        cached = src.slow.read()
-                        t_slow = t
-                    if t - t_irq >= IRQ:
-                        irq_cached = src.irqs.watched()
-                        t_irq = t
-                    now = dict(src.fast.read(), **irq_cached, **cached)
-                budget.roll(t, lambda t: flush(budget, t))
-                diff = [k for k in sorted(set(now) | set(sys_last)) if now.get(k) != sys_last.get(k)]
-                if diff:
-                    counts["other"] += 1
-                    if budget.take("sys"):
-                        say(t, "sys %s" % ", ".join(
-                            "%s %s>%s" % (k, sys_last.get(k, "-"), now.get(k, "-")) for k in diff))
-                sys_last = now
-            except Exception as e:  # keep polling; one line about it
-                try:
-                    say(uptime(), "pinlog poll failed: %s" % e)
-                except Exception:
-                    pass
-        flush(budget, uptime())
+                    now = self.read(t)
+                self.compare(t, now)
+            # broad on purpose: the poller runs for the whole session, and an unforeseen error in one
+            # round must not end the sys and load lines after it; the error is logged
+            except Exception as e:  # noqa: BLE001
+                say_failure("poll", e)
+        report_skipped(self.budget, uptime(), None)
 
-    snapper = threading.Thread(target=worker, daemon=True)
-    poll = threading.Thread(target=poller, daemon=True)
-    snapper.start()
-    poll.start()
 
-    budget = Budget(BUDGET, PIN_BUDGET)
-    t_prev = t_alive = uptime()
-    cpu_alive = time.process_time()
-    reads, gap_max = 0, 0.0
-    minute_done = uptime() >= MINUTE_IN  # started later by hand: no "a minute in" snapshot
-    raw_last = raw_prev = last
-    mask = level_mask(last)
-    # a pin whose data changes used up its lines for the window is left out of the comparison until
-    # the window ends ("muted"): a pin toggling 120 times a second would otherwise send nearly every
-    # read through the change handling, which cost ~25 % of one core on the mixer [device]. Its
-    # toggles are still counted, one bit test per read, for the window's "skipped" line
-    muted = [0] * len(PORTS)
-    muted_pins = []  # (port index, bit, "PA14")
+def poller(s):
+    Poller(s).run()
 
-    def effective():
-        return [m & ~u for m, u in zip(mask, muted)]
 
-    mask_eff = effective()
-    last = masked(last, mask_eff)
+class PinLoop:
+    # the pin loop: reads the pin registers about every 4 ms, logs the changes within the budgets and
+    # queues the snapshots at the codec pins' edges, a minute in and every hour
+    def __init__(self, s, last, snapper, poll):
+        self.s, self.snapper, self.poll = s, snapper, poll
+        self.budget = Budget(BUDGET, PIN_BUDGET)
+        self.t_prev = self.t_alive = uptime()
+        self.cpu_alive = time.process_time()
+        self.reads, self.gap_max = 0, 0.0
+        self.minute_done = uptime() >= MINUTE_IN  # started later by hand: no "a minute in" snapshot
+        self.raw_last = self.raw_prev = last
+        self.mask = level_mask(last)
+        # a pin whose data changes used up its lines for the window is left out of the comparison until
+        # the window ends ("muted"): a pin toggling 120 times a second would otherwise send nearly every
+        # read through the change handling, which cost ~25 % of one core on the mixer [device]. Its
+        # toggles are still counted, one bit test per read, for the window's "skipped" line
+        self.muted = [0] * len(PORTS)
+        self.muted_pins = []  # (port index, bit, "PA14")
+        self.mask_eff = self.effective()
+        self.last = masked(last, self.mask_eff)
 
-    def flush_main(t):
-        nonlocal muted, muted_pins, mask_eff
-        flush(budget, t)
-        muted, muted_pins = [0] * len(PORTS), []
-        mask_eff = effective()
+    def effective(self):
+        return [m & ~u for m, u in zip(self.mask, self.muted, strict=True)]
 
-    def state(thread):
+    def unmute(self, t):
+        report_skipped(self.budget, t, self.last)
+        self.muted, self.muted_pins = [0] * len(PORTS), []
+        self.mask_eff = self.effective()
+
+    def mute(self, name):
+        i, n = PORTS.index(name[1]), int(name[2:])
+        if not self.muted[i] >> n & 1:
+            self.muted[i] |= 1 << n
+            self.muted_pins.append((i, 1 << n, name))
+            self.mask_eff = self.effective()
+
+    def state(self, thread):
         # at the end both are stopped on purpose; during the session a stopped one is a fault
-        return "running" if thread.is_alive() else "stopped" if stopping.is_set() else "GONE"
+        return "running" if thread.is_alive() else "stopped" if self.s.stopping.is_set() else "GONE"
 
-    def alive(t, what):
-        nonlocal t_alive, cpu_alive, reads, gap_max
-        span = t - t_alive
-        cpu = time.process_time() - cpu_alive
+    def alive(self, t, what):
+        span = t - self.t_alive
+        cpu = time.process_time() - self.cpu_alive
+        reads, counts = self.reads, self.s.counts
         say(t, "%s: %d reads in %.0f s, mean gap %.1f ms, longest %.1f ms, CPU %.1f s"
                " (%.2f %% of one core), %.1f MB in memory, %d changes so far, %d other, snapshot"
                " thread %s, poller %s"
-               % (what, reads, span, span / reads * 1000 if reads else 0.0, gap_max * 1000, cpu,
+               % (what, reads, span, span / reads * 1000 if reads else 0.0, self.gap_max * 1000, cpu,
                   cpu / span * 100 if span else 0.0, rss_mb(), counts["codec"], counts["other"],
-                  state(snapper), state(poll)))
-        t_alive, cpu_alive, reads, gap_max = t, time.process_time(), 0, 0.0
+                  self.state(self.snapper), self.state(self.poll)))
+        self.t_alive, self.cpu_alive, self.reads, self.gap_max = t, time.process_time(), 0, 0.0
 
-    def queue_snapshot(t, v, why, planned=False):
+    def queue_snapshot(self, t, v, why, planned=False):
         # the planned ones (a minute in, hourly) outside the edges' budget: a flapping pin cannot
         # take them away
-        if planned or budget.take("snapshot"):
-            jobs.put((t, v, why))
+        if planned or self.budget.take("snapshot"):
+            self.s.jobs.put((t, v, why))
 
-    try:
-        while not stopping.is_set():
-            t = uptime()
-            raw = read()
-            reads += 1
-            gap_max = max(gap_max, t - t_prev)
-            t_prev = t
-            if budget.win != int(t // WINDOW):
-                budget.roll(t, flush_main)  # unmutes: compare those pins from the previous read on
-                last = masked(raw_prev, mask_eff)
-            for i, bit, name in muted_pins:  # a muted pin's toggles, counted
-                if (raw[i * PW + 4] ^ raw_prev[i * PW + 4]) & bit:
-                    budget.skipped[name] = budget.skipped.get(name, 0) + 1
-                    counts["other"] += 1
-            raw_prev = raw
-            v = masked(raw, mask_eff)
-            if v != last and cfgs(raw) != cfgs(raw_last):
-                mask = level_mask(raw)  # a pin's function changed: which data bits count, anew
-                mask_eff = effective()
-                v = masked(raw, mask_eff)
-            if v != last:
-                c, c_last = codec(v), codec(last)
-                if c != c_last:
-                    counts["codec"] += 1
-                    kind = "codec" if any((a ^ b) & k for a, b, k in zip(c, c_last, CODEC)) else "PH12"
-                    if budget.take(kind):
-                        line(t, c, "change")
-                by_port = {}
-                for name, text in pin_changes(last, v):
-                    counts["other"] += 1
-                    if budget.take(name):
-                        by_port.setdefault(name[1], []).append("%s %s" % (name, text))
-                    elif text.startswith("d") and " " not in text and name != "PH12":
-                        # only its level changed and its lines are used up: mute it for the window
-                        i, n = PORTS.index(name[1]), int(name[2:])
-                        if not muted[i] >> n & 1:
-                            muted[i] |= 1 << n
-                            muted_pins.append((i, 1 << n, name))
-                            mask_eff = effective()
-                for p in sorted(by_port):
-                    say(t, "pins %s" % ", ".join(by_port[p]))
-                v = masked(raw, mask_eff)  # a pin muted just now: compare without it from here on
-                # edges only while the pin is set up as dspserver sets it: PH2 an input, PH1 an output
-                dat, dat_last = c[2], c_last[2]
-                f1, f1_last = c[0] >> 4 & 7, c_last[0] >> 4 & 7
-                f2, f2_last = c[0] >> 8 & 7, c_last[0] >> 8 & 7
-                last, raw_last = v, raw
-                if (dat ^ dat_last) & 4 and f2 == 0 and f2_last == 0:
-                    queue_snapshot(t, raw, "PH2 low" if not dat & 4 else "PH2 high again")
-                if dat & 2 and not dat_last & 2 and f1 == 1 and f1_last == 1:
-                    queue_snapshot(t, raw, "PH1 high (codec setup done)")
-            if t - t_alive >= ALIVE:
-                alive(t, "alive")
-                queue_snapshot(t, raw, "hourly", planned=True)  # this read, not the last changed one
-            if not minute_done and t >= MINUTE_IN:
-                minute_done = True
-                queue_snapshot(t, raw, "a minute in", planned=True)
-            time.sleep(STEP)
-    finally:
-        # at a shutdown the journal's stream may already be gone: then the end lines are lost, quietly.
+    def step(self):
+        t = uptime()
+        raw = self.s.mem.read()
+        self.reads += 1
+        self.gap_max = max(self.gap_max, t - self.t_prev)
+        self.t_prev = t
+        if self.budget.win != int(t // WINDOW):
+            self.budget.roll(t, self.unmute)  # unmutes: compare those pins from the previous read on
+            self.last = masked(self.raw_prev, self.mask_eff)
+        self.count_muted(raw)
+        self.raw_prev = raw
+        v = masked(raw, self.mask_eff)
+        if v != self.last and cfgs(raw) != cfgs(self.raw_last):
+            self.mask = level_mask(raw)  # a pin's function changed: which data bits count, anew
+            self.mask_eff = self.effective()
+            v = masked(raw, self.mask_eff)
+        if v != self.last:
+            self.changed(t, raw, v)
+        self.planned(t, raw)
+
+    def count_muted(self, raw):
+        prev, skipped = self.raw_prev, self.budget.skipped
+        for i, bit, name in self.muted_pins:
+            if (raw[i * PW + 4] ^ prev[i * PW + 4]) & bit:
+                skipped[name] = skipped.get(name, 0) + 1
+                self.s.counts["other"] += 1
+
+    def changed(self, t, raw, v):
+        c, c_last = codec(v), codec(self.last)
+        if c != c_last:
+            self.s.counts["codec"] += 1
+            kind = "codec" if any((a ^ b) & k for a, b, k in zip(c, c_last, CODEC, strict=True)) else "PH12"
+            if self.budget.take(kind):
+                codec_line(t, c, "change")
+        self.pin_lines(t, v)
+        self.last, self.raw_last = masked(raw, self.mask_eff), raw  # a pin muted just now: left out
+        self.edges(t, raw, c, c_last)
+
+    def pin_lines(self, t, v):
+        by_port = {}
+        for name, text in pin_changes(self.last, v):
+            self.s.counts["other"] += 1
+            if self.budget.take(name):
+                by_port.setdefault(name[1], []).append("%s %s" % (name, text))
+            elif text.startswith("d") and " " not in text and name != "PH12":
+                self.mute(name)  # only its level changed, and its lines are used up
+        for p in sorted(by_port):
+            say(t, "pins %s" % ", ".join(by_port[p]))
+
+    def edges(self, t, raw, c, c_last):
+        # edges only while the pin is set up as dspserver sets it: PH2 an input, PH1 an output
+        dat, dat_last = c[2], c_last[2]
+        f1, f1_last = c[0] >> 4 & 7, c_last[0] >> 4 & 7
+        f2, f2_last = c[0] >> 8 & 7, c_last[0] >> 8 & 7
+        if (dat ^ dat_last) & 4 and f2 == 0 and f2_last == 0:
+            self.queue_snapshot(t, raw, "PH2 low" if not dat & 4 else "PH2 high again")
+        if dat & 2 and not dat_last & 2 and f1 == 1 and f1_last == 1:
+            self.queue_snapshot(t, raw, "PH1 high (codec setup done)")
+
+    def planned(self, t, raw):
+        if t - self.t_alive >= ALIVE:
+            self.alive(t, "alive")
+            self.queue_snapshot(t, raw, "hourly", planned=True)  # this read, not the last changed one
+        if not self.minute_done and t >= MINUTE_IN:
+            self.minute_done = True
+            self.queue_snapshot(t, raw, "a minute in", planned=True)
+
+    def run(self):
+        try:
+            while not self.s.stopping.is_set():
+                self.step()
+                time.sleep(STEP)
+        finally:
+            self.finish()
+
+    def finish(self):
         # Snapshots still waiting are dropped (and counted), the one running may finish, the poller
         # ends, then the end lines come alone, never mixed with a snapshot's
+        s = self.s
         try:
-            stopping.set()
+            s.stopping.set()
             dropped = 0
             while True:
                 try:
-                    jobs.get_nowait()
+                    s.jobs.get_nowait()
                     dropped += 1
                 except queue.Empty:
                     break
-            jobs.put(None)
-            snapper.join(5.0)
-            poll.join(5.0)
+            s.jobs.put(None)
+            self.snapper.join(5.0)
+            self.poll.join(5.0)
             t = uptime()
             if dropped:
                 say(t, "%d snapshots dropped at the end" % dropped)
-            flush(budget, t)
-            alive(t, "alive at the end")
-            if not snapper.is_alive():
-                snapshot(t, read(), "at the end")
-            line(t, codec(last), "last (%d changes)" % counts["codec"])
+            report_skipped(self.budget, t, self.last)
+            self.alive(t, "alive at the end")
+            if not self.snapper.is_alive():
+                snapshot(s, t, s.mem.read(), "at the end")
+            codec_line(t, codec(self.last), "last (%d changes)" % s.counts["codec"])
         except OSError:
-            pass
+            pass  # at a shutdown the journal's stream may already be gone: the end lines are lost, quietly
+
+
+def main(once=False):
+    stopping = threading.Event()
+    if not once:  # from the very start: a stop during the first snapshot still ends with the end lines
+        signal.signal(signal.SIGTERM, lambda signum, frame: stopping.set())
+    mem = Pages()
+    s = Session(stopping, mem, Sources())
+    last = mem.read()
+    t = uptime()
+    codec_line(t, codec(last), "first")
+    snapshot(s, t, last, "first")
+    if once:
+        return
+    snapper = threading.Thread(target=snapshot_worker, args=(s,), daemon=True)
+    poll = threading.Thread(target=poller, args=(s,), daemon=True)
+    snapper.start()
+    poll.start()
+    PinLoop(s, last, snapper, poll).run()
 
 
 if __name__ == "__main__":

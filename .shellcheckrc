@@ -1,11 +1,10 @@
 # ShellCheck settings for the repo (docs/CODING-STANDARDS.md, S1 and S6). The severity is not a file
-# setting: CI passes -S. Today: error for every script. From #354 PR 4: warning for install/**, error
-# for the rest (tests/, dev/, .claude/) until they are cleaned.
+# setting: CI passes -S: warning for install/** and tests/update.sh, error for the rest (tests/,
+# dev/, .claude/) until they are cleaned. CI pins ShellCheck 0.11 (the dialect directives below need 0.10 or later).
 #
-# Dialect: from each script's shebang, which reads #!/bin/sh as strict POSIX. Target state (#354 PR 4,
-# which also pins ShellCheck 0.10 or later in checks.yml; the runner's apt has 0.9): the dash scripts
-# say `# shellcheck shell=dash` on their second line, the installer's `# shellcheck shell=busybox`,
-# and the frozen dlzmod-emmc-ro and dlzmod-cardcheck get `-s dash` from CI by path instead. Not set
+# Dialect: from each script's shebang, which reads #!/bin/sh as strict POSIX. The dash scripts say
+# `# shellcheck shell=dash` on their second line, the installer's `# shellcheck shell=busybox`. The
+# frozen dlzmod-emmc-ro and dlzmod-cardcheck carry no directive and pass as strict POSIX. Not set
 # here: a shell= line would apply to the bash scripts too.
 
 # follow `. file` to the sourced script, looked up next to the script that sources it

@@ -10,8 +10,10 @@ Where it lives: `install/card-core.sh` builds the card (used by the installer, `
 update package), `install/apply-mod.sh` places the mod's files (shared with the drop-in update),
 `install/patch.py` patches `server.js`, `app.js` and the XS audio graph (`mixergraph-dlzlite.js`) by
 string anchor (each patch has a label, e.g. "firmware:", "files:", "network:", "eq spectrum:"),
-`install/server-mod/dlzmod-server.js`, `install/app-mod/dlzmod.js` and `install/graph-mod/dlzmod-graph.js`
-hold the mod's own code that the patches call, `install/sd-system/` the units and udev rules.
+`install/server-mod/` and `install/app-mod/` (one script each, in parts per feature that `patch.py`
+joins in the order of the folder's `parts.txt`; the first parts are `dlzmod-server.js` and `dlzmod.js`)
+and `install/graph-mod/dlzmod-graph.js` hold the mod's own code that the patches call,
+`install/sd-system/` the units and udev rules.
 
 ## Units and rules on the card (`install/sd-system/`)
 
@@ -652,7 +654,7 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   and only while there is something to delete; its question says it is the internal memory as it was at the
   install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
   settings). Phones and browsers see the row, not the button.
-  - Server (`dlzmod-server.js`, `DLZMOD_backup*`): `DLZMOD_BACKUP` answers `DLZMOD_BACKUP_STATE` to
+  - Server (`dlzmod-server-backup.js`, `DLZMOD_backup*`): `DLZMOD_BACKUP` answers `DLZMOD_BACKUP_STATE` to
     anyone; `DLZMOD_BACKUP_DELETE` (in `DLZMOD_SCREEN_ONLY`, so not for paired devices either)
     answers `DLZMOD_BACKUP_RESULT`, then the new state. Both are entries in patch.py's existing
     handler table and callback list (no new anchor).
@@ -944,7 +946,7 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   The popup says it comes at the next start once Bluetooth is on, and that a phone paired before may
   show the old name until it pairs again. The panel asks for the state when its tab is picked and
   when Settings shows on that tab (`onShow`, no `setPage` then).
-- **Server** (`dlzmod-server.js`, `DLZMOD_bt*`): `DLZMOD_BT_NAME` answers `DLZMOD_BT_NAME_STATE` to
+- **Server** (`dlzmod-server-bluetooth.js`, `DLZMOD_bt*`): `DLZMOD_BT_NAME` answers `DLZMOD_BT_NAME_STATE` to
   anyone (`{name, stock, max, pending, asked, again, last, remote}`: pending = a request or no marker,
   asked = a request newer than this start's status file, again = pending and no
   `/run/dlzmod-faderlink/ran`, which `dlzmod-faderlink` writes at every start; another device's Rename stays grey);
@@ -1212,7 +1214,7 @@ power cuts); the mixer still to come]:
 
 Stock's save of `srv_data.json` (every 3 s when dirty) can overlap itself and crash `evolve-node`
 ([components/node-backend.md](components/node-backend.md), "State persistence"). The patch "state save"
-in `patch.py` makes the save function call `DLZMOD_save` (`dlzmod-server.js`); stock's body stays as
+in `patch.py` makes the save function call `DLZMOD_save` (`dlzmod-server-save.js`); stock's body stays as
 dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models, the same code. [static]
 
 - One save at a time: while one is in flight a due save is skipped and the dirty flag stays set, so
@@ -1224,7 +1226,7 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 - The forced save at the start (data created) is skipped if one is in flight, with the flag set.
 - The guard's state lives on `globalThis`, not in a top-level `const` (the start's save can run before
   the mod's part of the script has).
-- Tests: `install/server-mod/test-dlzmod-server.js`, "save: ...".
+- Tests: `install/server-mod/tests/save.js`, "save: ...".
 
 ## Diagnostic Logging (#302)
 

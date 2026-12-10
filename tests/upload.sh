@@ -83,7 +83,7 @@ old_kept() {
 
 echo "== the server (the dump's node: $(QEMU_LD_PREFIX=$DUMP LD_LIBRARY_PATH=$LIB/blas:$LIB/lapack:$LIB qemu-arm $DUMP/usr/bin/node --version))"
 QEMU_LD_PREFIX=$DUMP LD_LIBRARY_PATH=$LIB/blas:$LIB/lapack:$LIB qemu-arm $DUMP/usr/bin/node $HERE/upload-rig.js \
-  $REPO/install/server-mod/dlzmod-server.js $MP $ST $PORT > $W/server.log 2>&1 &
+  $REPO/install/server-mod $MP $ST $PORT > $W/server.log 2>&1 &
 SPID=$!
 for i in $(seq 1 120); do grep -q listening $W/server.log && break; sleep 0.5; done
 grep -q listening $W/server.log || { echo "the server did not start:"; cat $W/server.log; exit 1; }

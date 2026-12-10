@@ -39,7 +39,8 @@ def default_env(uboot: bytes) -> list:
 def main() -> None:
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    env = dict(e.split("=", 1) for e in default_env(open(sys.argv[1], "rb").read()))
+    with open(sys.argv[1], "rb") as f:
+        env = dict(e.split("=", 1) for e in default_env(f.read()))
     for override in sys.argv[3:]:
         name, value = override.split("=", 1)
         if name not in env:

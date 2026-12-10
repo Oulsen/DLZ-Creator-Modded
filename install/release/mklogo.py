@@ -1,6 +1,7 @@
 """Render our MODDED sticker with the version under it, laid out as the sticker on the card's start
 screens (mklayers.py, which no longer draws the version there, #97; no Mackie logo), for the installer
-screens: an installer image is always made fresh, so its version is always right. ui.py has no Pillow on the device, so it gets ready pixels.
+screens: an installer image is always made fresh, so its version is always right. ui.py has no Pillow on
+the device, so it gets ready pixels.
 
 Format: b"DLZL1\\n", one JSON line {"sizes": [{"for_h": screen height, "w", "h", "offset"}, ...]},
 then per size w*h pixels BGRX (straight on the black screen background), row-major.
@@ -17,8 +18,17 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from mklayers import (BOX_H, BOX_W, STICKER_CX, STICKER_TOP, VERSION_RIGHT, VERSION_TOP,  # noqa: E402
-                      _rotate_about, _sticker, _version)
+from mklayers import (  # noqa: E402
+    BOX_H,
+    BOX_W,
+    STICKER_CX,
+    STICKER_TOP,
+    VERSION_RIGHT,
+    VERSION_TOP,
+    _rotate_about,
+    _sticker,
+    _version,
+)
 from modversion import VERSION_FILE, read_version  # noqa: E402
 
 SCALES = {600: 0.85, 480: 0.7}   # screen height -> scale (1.0 = the start screens' layout size)

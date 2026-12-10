@@ -1,14 +1,15 @@
 #!/bin/sh
+# shellcheck shell=dash
 # ExecStartPre of dspserver (SD system): wait for server.js, then for glesgui's graphics.
 # - server.js (evolve-node) listening on port 80: dspserver connects to it once, right after its init
 #   ("Waiting for graphics... Done."), and does not retry: when it is done first, it never gets its
 #   state (no audio, mic dead, REC ignored) until a reboot. Normally the server wins by seconds;
 #   anything that slows the boot (the first-boot grow) flips the order.
-# - glesgui past its stops (#239): its graphics start runs `killall -STOP` on dspserver twice and
-#   -CONT ~8 s later, on every start. With the start order of #141 that can land in the middle of
+# - glesgui past its stops: its graphics start runs `killall -STOP` on dspserver twice and
+#   -CONT ~8 s later, on every start. With the mod's early-start order that can land in the middle of
 #   dspserver's chip init, and then the outputs can stay silent until another start. Started after
 #   the second stop nothing is stopped. glesgui opens the GPU only after it (the window's context), so
-#   its /dev/dri file is the sign.
+#   its /dev/dri file is the sign (the targets of its fd links, read in one readlink).
 # Gives up after 50 s in all and lets dspserver start anyway, as stock would (its unit allows 60 s).
 # Timed on /proc/uptime, not by counting turns: on a busy start each turn costs more than its sleep,
 # and running past the unit's limit would kill this script and fail the unit.
@@ -27,7 +28,7 @@ took() { e=$(elapsed); echo "$((e / 100)).$((e % 100 / 10)) s"; }
 
 graphics_up() {
   for p in $(pidof glesgui 2> /dev/null); do
-    ls -l "$PROC/$p/fd" 2> /dev/null | grep -q /dev/dri/ && return 0
+    readlink "$PROC/$p"/fd/* 2> /dev/null | grep -q /dev/dri/ && return 0
   done
   return 1
 }

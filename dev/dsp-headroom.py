@@ -39,7 +39,8 @@ def die(msg):
 
 
 def patch(stock, out):
-    b = bytearray(open(stock, 'rb').read())
+    with open(stock, 'rb') as f:
+        b = bytearray(f.read())
     if hashlib.sha256(b).hexdigest() != STOCK_SHA256:
         die(stock + ' is not the stock dspserver this patch was made for')
     phoff, = struct.unpack_from('<I', b, 0x1c)
@@ -78,10 +79,11 @@ def pid_of(path):
     for p in os.listdir('/proc'):
         if p.isdigit():
             try:
-                if open('/proc/%s/cmdline' % p, 'rb').read().split(b'\0')[0] == path.encode():
-                    return int(p)
+                with open('/proc/%s/cmdline' % p, 'rb') as f:
+                    if f.read().split(b'\0')[0] == path.encode():
+                        return int(p)
             except OSError:
-                pass
+                pass  # the process ended in between
     die(path + ' is not running')
 
 

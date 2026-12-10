@@ -1,11 +1,12 @@
 #!/bin/sh
+# shellcheck shell=dash
 # The syslog of the last starts of the SD system, for DLZDATA/dlzmod-logs/ (read in any card reader,
 # no SSH needed). Run by dlzmod-bootreport once its report of this start is in the log, so the copy
 # holds that report too. Writes only to /run (RAM): server.js copies the file to the card
-# (DLZMOD_bootlogCopy) through its queue of remounts, never a second mount of DLZDATA. #136: this
-# script used to mount DLZDATA itself ~10 s into the start, where starts hang (#81), and a start that
-# froze while it wrote left a broken FAT chain; now a start that hangs writes nothing to the card and
-# is in the copy of the next start that finishes. Only boots of the SD system are copied (their
+# (DLZMOD_bootlogCopy) through its queue of remounts, never a second mount of DLZDATA. Never a mount
+# of DLZDATA here: starts can hang ~10 s in, and a start that froze while writing to the FAT left a
+# broken FAT chain [device]; this way a start that hangs writes nothing to the card and is in the
+# copy of the next start that finishes. Only boots of the SD system are copied (their
 # sections contain the dlzmod-grow-data unit, which runs at every boot), not the device's own history
 # from the dump. Not dlzmod-emmc-ro: it runs so early that its lines can land before the kernel's
 # "Booting Linux" line, i.e. in the previous (stock) boot's section.
@@ -18,7 +19,7 @@ t0=$(date +%s%3N)
 BOOTS=4   # this start, finished, and the 3 before it (starts that hung among them)
 OUT=${DLZMOD_BOOTLOG_DIR:-/run/dlzmod-bootlog}
 SYSLOG=${DLZMOD_BOOTLOG_SYSLOG:-/var/log/syslog}
-# Diagnostic Logging (#302, Mod tab): while on, twice the syslog (the pin log's lines take room) and
+# Diagnostic Logging (Mod tab): while on, twice the syslog (the pin log's lines take room) and
 # a snapshot of the system (dlzmod-diagsnap) after the starts
 DIAG_ON=${DLZMOD_DIAG_FILE:-/var/lib/dlzmod/diag-on}
 DIAGSNAP=${DLZMOD_DIAGSNAP:-/usr/local/sbin/dlzmod-diagsnap}
@@ -34,8 +35,8 @@ raw=$(mktemp)
   [ -f "$SYSLOG.1" ] && tail -c "$SIZE" "$SYSLOG.1"
   tail -c "$SIZE" "$SYSLOG"
 } > "$raw"
-# One pass for the line ranges of the last SD boots, then sed copies them: linear. (Collecting the
-# sections in awk strings was quadratic and took 7 s on the device.)
+# One pass for the line ranges of the last SD boots, then sed copies them: linear (collecting the
+# sections in awk strings is quadratic, 7 s on the device)
 awk -v keep="$BOOTS" '
   /Booting Linux on physical CPU/ { n++; first[n] = NR }
   n && /dlzmod: grow DLZDATA|dlzmod-grow-data/ { sd[n] = 1 }

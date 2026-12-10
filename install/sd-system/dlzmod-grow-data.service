@@ -2,14 +2,18 @@
 Description=dlzmod: grow DLZDATA to the full card (first boot)
 After=local-fs.target dlzmod-emmc-ro.service
 # dspserver waits too: it needs server.js (evolve-node) listening before it finishes its init, or it
-# never loads its state (no audio, recording ignored). Delaying only evolve-node flipped that order
+# never loads its state (no audio, recording ignored). Delaying only evolve-node flips that order
 # on the first boot. Not faderlink: it is ordered Before=basic.target, which this unit is After
-# on a card without its drop-in (#141, no default dependencies), so Before=faderlink is a cycle there.
+# on a card without its early-start drop-in (no default dependencies), so Before=faderlink is a
+# cycle there.
 Before=evolve-node.service evolve-app.service dspserver.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# no limit (systemd's default for oneshot): a kill during mkfs.vfat leaves DLZDATA without its label,
+# which no later start repairs
+TimeoutStartSec=infinity
 ExecStart=/usr/local/sbin/dlzmod-grow-data
 
 [Install]

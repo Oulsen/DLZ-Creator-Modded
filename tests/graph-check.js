@@ -2,8 +2,8 @@
 // node): both graph files run in a stand-in for dspserver's prelude (createBuffer, configureVU,
 // stringRange and its flattenGraph, which keeps each nested list's current buffer to itself), and the
 // flat block lists are compared.
-//   node tests/graph-check.js <stock mixergraph-dlzlite.js> <patched one> <install/app-mod/dlzmod.js>
-//   node tests/graph-check.js <stock mixergraph.js> <patched one> <install/app-mod/dlzmod.js>
+//   node tests/graph-check.js <stock mixergraph-dlzlite.js> <patched one> <install/app-mod>
+//   node tests/graph-check.js <stock mixergraph.js> <patched one> <install/app-mod>
 // Checks (#131, graph-mod/dlzmod-graph.js), on both models' graphs:
 // - every block of Mackie's is there, in the same order, on the same buffer, with the same parameters
 // - the mod's blocks write only the mod's own buffers; nothing of Mackie's writes them
@@ -28,12 +28,13 @@
 // - #59: the master's gate is Mackie's commented-out block, in its place; the limiter sits on
 //   the master out only, right after the mix is copied there, and does nothing until its keys are set
 const fs = require("fs");
+const { modText } = require("./mod-parts.js");
 const vm = require("vm");
 const assert = require("assert");
 
 const [stockFile, patchedFile, appFile] = process.argv.slice(2);
 if (!appFile) {
-  console.error("usage: node graph-check.js <stock graph> <patched graph> <dlzmod.js>");
+  console.error("usage: node graph-check.js <stock graph> <patched graph> <the app mod's folder>");
   process.exit(2);
 }
 
@@ -178,7 +179,7 @@ check(withB4.filter((b) => b.type === "AutoDuckSource").length === 1 && duckSrc.
 // every dlzmod.duck key the graph binds is in the server's defaults: a binding with a key not set never
 // applies (an AutoDuckSource left at its -200 dB threshold would duck everything all the time)
 {
-  const srv = fs.readFileSync(require("path").join(__dirname, "..", "install", "server-mod", "dlzmod-server.js"), "utf8");
+  const srv = modText(require("path").join(__dirname, "..", "install", "server-mod"));
   const fn = /function DLZMOD_duckKeys\(\) \{[\s\S]*?\n\}/.exec(srv);
   const s = vm.createContext({});
   if (fn) vm.runInContext(fn[0], s);
@@ -254,6 +255,11 @@ function checkB4() {
     + (sizeBad.length ? ": " + sizeBad.join("; ") : ""));
   const bySize = { 7: sizes[0], 2: sizes[1], "-6": sizes[2] };
   const mics = stock.blocks.filter((b) => b.type === "Vocoder").map((b) => +/@fx\.ch == (\d+)/.exec(b.p.bypass)[1]);
+  // every mix of the keys the robot reads: the fx mic, on or off, the voice mode and the size's pitch
+  const combos = [];
+  for (const fxch of [-1, 0, 1, 2, 3]) for (const enabled of [0, 1]) for (const mode of [0, 1, 2]) {
+    for (const pitch of [7, 2, -6, 0.5, -9, 12, -12]) combos.push({ fxch, enabled, mode, pitch });
+  }
   const bad = [];
   for (const i of mics) {
     const at = patched.blocks.findIndex((b) => isRobot(b) && b.p.src === `(@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == 2) ? workBuf : zero`);
@@ -271,7 +277,7 @@ function checkB4() {
       bad.push(`mic ${i}: not the comb filter's four blocks between the voice effect and the telephone`);
       continue;
     }
-    for (const fxch of [-1, 0, 1, 2, 3]) for (const enabled of [0, 1]) for (const mode of [0, 1, 2]) for (const pitch of [7, 2, -6, 0.5, -9, 12, -12]) {
+    for (const { fxch, enabled, mode, pitch } of combos) {
       const K = { "fx.ch": fxch, "fx.voice.enabled": enabled, "fx.voice.mode": mode, "fx.voice.ch.pitch": pitch };
       const on = fxch === i && enabled && mode === 2;
       const s = bySize[pitch];
@@ -288,7 +294,7 @@ function checkB4() {
   patched.blocks = patched.blocks.filter((b) => !isRobot(b));
 }
 
-const app = fs.readFileSync(appFile, "utf8");
+const app = modText(appFile);
 const list = (fn) => {
   const m = new RegExp("function " + fn + "\\([^)]*\\) \\{\\s*return (\\[[^\\]]*\\])").exec(app);
   assert.ok(m, fn + " in the app mod");
@@ -400,6 +406,23 @@ const ours = (b) => writes(b).some((w) => OWN.has(w)) || String(b.p.vu || "").st
   }
   const MOD = /DLZMOD_(src|padSrcId|padRawBufs)\(/;
   const evSt = (e, K) => (e === undefined ? false : evS(e, K));   // a mute stock has not: never muted
+  // each key of rewritten block r against the stock expression teOf(key) (evaluated with evT), over
+  // its cases with the fixed keys: the cases run, and per differing key [key, its first differing case]
+  const keyDiffs = (r, teOf, fixed, evT) => {
+    let n = 0;
+    const bad = [];
+    for (const key of r.ks) {
+      const te = teOf(key);
+      for (const K of cases([...new Set([...keysOf(r.pb.p[key]), ...keysOf(te)])], fixed)) {
+        n++;
+        if (evP(r.pb.p[key], K) !== evT(te, K)) {
+          bad.push([key, K]);
+          break;
+        }
+      }
+    }
+    return { n, bad };
+  };
   const rewritten = [];   // { at, pb, sb, keys: [param names] }
   let srcBad = [], nCases = 0, pi = 0;
   const back = patched.blocks.map((b) => {
@@ -468,17 +491,10 @@ const ours = (b) => writes(b).some((w) => OWN.has(w)) || String(b.p.vu || "").st
           crossBad.push(`${S} ${r.pb.type}: ${tw.length} stock blocks of ${T} match`);
           continue;
         }
-        for (const key of r.ks) {
-          const te = String(tw[0].p[key]).split(`@${T}.`).join(`@${S}.`);
-          const fixed = { [`${S}.dlzmodSrc`]: k, [`${S}.src`]: v };
-          for (const K of cases([...new Set([...keysOf(r.pb.p[key]), ...keysOf(te)])], fixed)) {
-            nCross++;
-            if (evP(r.pb.p[key], K) !== evS(te, K)) {
-              crossBad.push(`${S} on ${pool[k]} (as ${T} src ${v}) ${r.pb.type} ${key} ${JSON.stringify(K)}`);
-              break;
-            }
-          }
-        }
+        const d = keyDiffs(r, (key) => String(tw[0].p[key]).split(`@${T}.`).join(`@${S}.`),
+          { [`${S}.dlzmodSrc`]: k, [`${S}.src`]: v }, evS);
+        nCross += d.n;
+        d.bad.forEach(([key, K]) => crossBad.push(`${S} on ${pool[k]} (as ${T} src ${v}) ${r.pb.type} ${key} ${JSON.stringify(K)}`));
       }
     }
   }
@@ -498,17 +514,10 @@ const ours = (b) => writes(b).some((w) => OWN.has(w)) || String(b.p.vu || "").st
         padsBad.push(`${r.pb.type} ${r.pb.p.dest}: ${tw.length} stock blocks of ${T} match`);
         continue;
       }
-      for (const key of r.ks) {
-        const te = remote ? String(tw[0].p[key]).split(`@${T}.`).join("@s.") : tw[0].p[key];
-        const fixed = { "s.dlzmodSrc": k, "s.src": v };
-        for (const K of cases([...new Set([...keysOf(r.pb.p[key]), ...keysOf(te)])], fixed)) {
-          nPads++;
-          if (evP(r.pb.p[key], K) !== evSt(te, K)) {
-            padsBad.push(`pads on ${pool[k]} ${r.pb.type} ${r.pb.p.dest} ${key} ${JSON.stringify(K)}`);
-            break;
-          }
-        }
-      }
+      const d = keyDiffs(r, (key) => (remote ? String(tw[0].p[key]).split(`@${T}.`).join("@s.") : tw[0].p[key]),
+        { "s.dlzmodSrc": k, "s.src": v }, evSt);
+      nPads += d.n;
+      d.bad.forEach(([key, K]) => padsBad.push(`pads on ${pool[k]} ${r.pb.type} ${r.pb.p.dest} ${key} ${JSON.stringify(K)}`));
     }
   }
   check(padBlocks.length > 0 && padsBad.length === 0,

@@ -24,6 +24,8 @@ bad() { echo "FAIL  $*"; fail=1; }
 [ -f "$DUMP/srv/app.js" ] && [ -f "$DUMP/srv/server.js" ] || { echo "no dump at $DUMP: wsl -d Ubuntu -u root -e bash install/mount-ro.sh"; exit 2; }
 L=$DUMP/usr/lib/arm-linux-gnueabihf
 dnode() { QEMU_LD_PREFIX=$DUMP LD_LIBRARY_PATH=$L/blas:$L/lapack:$L qemu-arm "$DUMP/usr/bin/node" "$@"; }
+# a mod folder's parts, in the order its parts.txt lists them (as patch.py joins them)
+parts() { awk -v d="$1" '{ sub(/#.*/, ""); gsub(/[ \t\r]/, "") } NF { print d "/" $0 }' "$1/parts.txt"; }
 dnode --version > /dev/null 2>&1 || { echo "the dump's node does not run (qemu-arm?)"; exit 2; }
 echo "node: the dump's $(dnode --version)"
 
@@ -48,7 +50,7 @@ while IFS= read -r m; do
 done <<< "$MARKERS"
 # the audio graph as dspserver builds it: Mackie's blocks as they were, the mod's on its own buffers
 if [ -f "$TMP/graph.js.orig" ]; then
-  if dnode tests/graph-check.js "$TMP/graph.js.orig" "$TMP/graph.js" install/app-mod/dlzmod.js > "$TMP/graph.check" 2>&1; then
+  if dnode tests/graph-check.js "$TMP/graph.js.orig" "$TMP/graph.js" install/app-mod > "$TMP/graph.check" 2>&1; then
     ok "graph.js: $(grep -c '^ok' "$TMP/graph.check") checks of the patched graph (tests/graph-check.js)"
   else
     bad "graph.js: $(grep -v '^ok' "$TMP/graph.check" | head -5)"
@@ -57,7 +59,7 @@ else
   bad "graph.js: no patched graph, tests/graph-check.js not run"
 fi
 if [ -f "$TMP/graph-full.js.orig" ]; then
-  if dnode tests/graph-check.js "$TMP/graph-full.js.orig" "$TMP/graph-full.js" install/app-mod/dlzmod.js > "$TMP/graph-full.check" 2>&1; then
+  if dnode tests/graph-check.js "$TMP/graph-full.js.orig" "$TMP/graph-full.js" install/app-mod > "$TMP/graph-full.check" 2>&1; then
     ok "graph-full.js: $(grep -c '^ok' "$TMP/graph-full.check") checks of the patched graph (tests/graph-check.js)"
   else
     bad "graph-full.js: $(grep -v '^ok' "$TMP/graph-full.check" | head -5)"
@@ -74,10 +76,10 @@ if [ -f "$TMP/app.js" ]; then
   fi
 fi
 # the Mackie names the app mod reaches into (classes, $NET, lang keys) exist in the stock app.js
-if dnode tests/names-check.js install/app-mod/dlzmod.js "$TMP/orig-app.js" > "$TMP/names.check" 2>&1; then
+if dnode tests/names-check.js install/app-mod "$TMP/orig-app.js" > "$TMP/names.check" 2>&1; then
   ok "$(sed -n 's/^ok *//p' "$TMP/names.check") (tests/names-check.js)"
 else
-  bad "app.js: Mackie names of dlzmod.js: $(grep -v '^ok' "$TMP/names.check" | head -5)"
+  bad "app.js: Mackie names of the app mod: $(grep -v '^ok' "$TMP/names.check" | head -5)"
 fi
 # #224: the patched app carries VERSION's CHANGELOG.md section, as patch.py groups it (not empty:
 # every version's section gets a bullet per finished issue)
@@ -98,12 +100,13 @@ p = Path(sys.argv[1])
 print(repr([patch.version_notes("v9.1.0", p), patch.version_notes("v9.2.0", p), patch.version_notes("v9.1.0", p.with_name("none.md"))]))' "$TMP/CHANGELOG.md" 2>/dev/null)
 want="['DLZ features\\n• D feat\\n\\nMod features\\n• M feat\\n\\nMod bugs fixed\\n• M bug\\n\\n• odd one', '', '']"
 [ "$got" = "$want" ] && ok "patch.py: the notes grouped as the release notes (fixed changelog)" || bad "patch.py notes: $got"
-# the mod's own files parse as they are, before they are appended
-for f in install/app-mod/dlzmod.js install/server-mod/dlzmod-server.js install/graph-mod/dlzmod-graph.js; do
+# the mod's own files parse as they are, before they are appended: each part alone too (a part ends
+# between two top-level statements)
+for f in $(parts install/app-mod) $(parts install/server-mod) install/graph-mod/dlzmod-graph.js; do
   dnode --check "$f" > "$TMP/f.check" 2>&1 && ok "$f parses" || bad "$f does not parse: $(head -3 "$TMP/f.check")"
 done
 # the Time tab's list: the function alone, from the app mod (the rest of it needs Mackie's UI)
-sed -n '/^function DLZMOD_zoneList() {$/,/^}$/p' install/app-mod/dlzmod.js > "$TMP/zones.js"
+parts install/app-mod | xargs cat | sed -n '/^function DLZMOD_zoneList() {$/,/^}$/p' > "$TMP/zones.js"
 echo 'for (const z of DLZMOD_zoneList()) {
   const off = (m) => new Intl.DateTimeFormat("en-GB", { timeZone: z.zone, timeZoneName: "longOffset" })
     .formatToParts(new Date(Date.UTC(2026, m, 15))).find((x) => x.type === "timeZoneName").value;

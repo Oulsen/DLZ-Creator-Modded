@@ -12,6 +12,7 @@
 # Run through the SSH wrapper (a confirmed command: python is not on its read-only list, and it
 # feeds no stdin, so the script goes along as base64):
 #   bash dev/tapprobe.sh 40 build/device-logs/196-baseline.csv
+import contextlib
 import glob
 import os
 import statistics
@@ -28,8 +29,10 @@ def find():
     pids = {}
     for d in glob.glob("/proc/[0-9]*"):
         try:
-            comm = open(d + "/comm").read().strip()
-            cmd = open(d + "/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
+            with open(d + "/comm") as f:
+                comm = f.read().strip()
+            with open(d + "/cmdline", "rb") as f:
+                cmd = f.read().replace(b"\0", b" ").decode(errors="replace")
         except OSError:
             continue
         for k, n in NAMES.items():
@@ -66,44 +69,45 @@ def plane_fb(f):
 
 def probe(dur):
     pids = find()
-    print("pids", " ".join("%s=%d" % kv for kv in sorted(pids.items())), "clk_tck", os.sysconf("SC_CLK_TCK"), flush=True)
+    print("pids", " ".join("%s=%d" % kv for kv in sorted(pids.items())), "clk_tck", os.sysconf("SC_CLK_TCK"),
+          flush=True)
     touch = os.open("/dev/input/event1", os.O_RDONLY | os.O_NONBLOCK)
-    state = open(STATE)
-    t0 = time.time()
-    print("t0 %.3f" % t0, flush=True)
-    last = {}
-    out = []
-    fb = plane_fb(state)
-    while True:
-        t = (time.time() - t0) * 1000
-        if t > dur * 1000:
-            break
-        try:
-            data = os.read(touch, 16 * 64)
-            for i in range(0, len(data) - 15, 16):
-                sec, usec, typ, code, val = struct.unpack("llHHi", data[i : i + 16])
-                if typ == 1 and code == 330:  # BTN_TOUCH
-                    out.append("%.1f,touch,%d" % ((sec + usec / 1e6 - t0) * 1000, val))
-        except BlockingIOError:
-            pass
-        vals = {}
-        try:
-            vals["app_w"] = io(pids["app"], "wchar")
-            vals["gles_r"] = io(pids["gles"], "rchar")
-            for k in pids:
-                vals[k + "_cpu"] = cpu(pids[k])
-        except (OSError, KeyError):
-            pass
-        for k, v in vals.items():
-            if last.get(k) != v:
-                if k in last:
-                    out.append("%.1f,%s,%d" % (t, k, v - last[k]))
-                last[k] = v
-        now = plane_fb(state)
-        if now != fb:
-            fb = now
-            out.append("%.1f,flip,1" % t)
-        time.sleep(0.004)
+    with open(STATE) as state:
+        t0 = time.time()
+        print("t0 %.3f" % t0, flush=True)
+        last = {}
+        out = []
+        fb = plane_fb(state)
+        while True:
+            t = (time.time() - t0) * 1000
+            if t > dur * 1000:
+                break
+            try:
+                data = os.read(touch, 16 * 64)
+                for i in range(0, len(data) - 15, 16):
+                    sec, usec, typ, code, val = struct.unpack("llHHi", data[i : i + 16])
+                    if typ == 1 and code == 330:  # BTN_TOUCH
+                        out.append("%.1f,touch,%d" % ((sec + usec / 1e6 - t0) * 1000, val))
+            except BlockingIOError:
+                pass
+            vals = {}
+            try:
+                vals["app_w"] = io(pids["app"], "wchar")
+                vals["gles_r"] = io(pids["gles"], "rchar")
+                for k in pids:
+                    vals[k + "_cpu"] = cpu(pids[k])
+            except (OSError, KeyError):
+                pass
+            for k, v in vals.items():
+                if last.get(k) != v:
+                    if k in last:
+                        out.append("%.1f,%s,%d" % (t, k, v - last[k]))
+                    last[k] = v
+            now = plane_fb(state)
+            if now != fb:
+                fb = now
+                out.append("%.1f,flip,1" % t)
+            time.sleep(0.004)
     print("\n".join(out))
 
 
@@ -115,13 +119,12 @@ def stats(v):
 
 def report(path):
     ev = []
-    for line in open(path):
-        p = line.strip().split(",")
+    with open(path) as f:
+        rows = [line.strip().split(",") for line in f]
+    for p in rows:
         if len(p) == 3:
-            try:
+            with contextlib.suppress(ValueError):  # a row that is not an event (a header, a cut-off line)
                 ev.append((float(p[0]), p[1], int(p[2])))
-            except ValueError:
-                pass
     ev.sort(key=lambda e: e[0])
     dur = (ev[-1][0] - ev[0][0]) / 1000 if ev else 1
     downs = [e[0] for e in ev if e[1] == "touch" and e[2] == 1]
@@ -173,7 +176,7 @@ def report(path):
     print("  touch -> app.js reacts       ", stats(react))
     print("  app.js reacts -> writes page ", stats(build))
     print("  noise: same wait, no touch   ", stats(idle))
-    gaps = [b - a for a, b in zip(flips, flips[1:])]
+    gaps = [b - a for a, b in zip(flips, flips[1:], strict=False)]  # each with the next
     print("flips %.1f/s, gap ms %s" % (len(flips) / dur, stats(gaps)))
     reads = [e[2] for e in ev if e[1] == "gles_r"]
     print("glesgui reads %.1f/s, %.0f KiB/s" % (len(reads) / dur, sum(reads) / 1024 / dur))

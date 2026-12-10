@@ -1,4 +1,5 @@
-# The checks that need no mixer, no dump and no Mackie files: the server mod's unit tests, the mod's
+# The checks that need no mixer, no dump and no Mackie files: the server mod's unit tests, that they
+# call every mod function (tests/coverage.js), the code patch.py adds as pinned (tests/golden.py), the mod's
 # hooks that patch.py puts into Mackie's code (tests/hooks.js), the build
 # tools' key guards (tests/guards.sh), the report of each start (tests/bootreport.sh), a dev card's
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
@@ -20,7 +21,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # the mixer runs Node 18 (evolve-node)
@@ -37,6 +38,18 @@ jobs:
 
       - name: App mod unit tests
         run: node install/app-mod/test-dlzmod.js
+
+      # a new mod function that no unit test calls fails here (tests/fixtures/uncalled.txt lists the
+      # accepted ones); it runs both unit test files again, under coverage
+      - name: Every mod function called by a unit test
+        run: node tests/coverage.js
+
+      # what patch.py puts into Mackie's files, as code without comments and layout: a refactor must
+      # leave it as pinned, a deliberate change runs `python3 tests/golden.py --update` in its PR
+      - name: Patched code as pinned
+        run: |
+          python3 tests/golden.py --self-test
+          python3 tests/golden.py
 
       # a hook renamed in the mod passes every syntax check and only throws on the mixer
       - name: The mod's hooks in Mackie's code exist in the mod
@@ -115,15 +128,26 @@ jobs:
           echo "shell scripts: $n checked, $f failed"
           [ "$f" = 0 ]
 
-      # ShellCheck (preinstalled on the runner) at error severity on every shell script: by shebang, and
-      # the sourced ones without one by name (*.sh). Excluded: SC2148 (no shebang: the sourced scripts
-      # install-card.sh, probe.sh, apply-mod.sh, vendor.sh and the test fixtures have none by design;
-      # the shell step above already parses them by both shells). Without a shebang ShellCheck reads a
-      # script as bash: the installer's two, which busybox sh runs, say `# shellcheck shell=sh` at the
-      # top. Warnings are not gated yet.
-      - name: ShellCheck (errors)
+      # ShellCheck pinned by checksum: the runner's apt has 0.9, which does not know the dialect
+      # directives the scripts carry (`shell=dash`, `shell=busybox`; .shellcheckrc)
+      - name: ShellCheck 0.11
         run: |
-          command -v shellcheck > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq shellcheck; }
+          v=0.11.0
+          sha=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/shellcheck.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$v/shellcheck-v$v.linux.x86_64.tar.xz"
+          echo "$sha  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/shellcheck-v$v/shellcheck" --version | grep -qx "version: $v"
+          echo "$RUNNER_TEMP/shellcheck-v$v" >> "$GITHUB_PATH"
+
+      # Every shell script by shebang, and the sourced ones without one by name (*.sh): errors
+      # everywhere, warnings too in install/ (what the mixer, the installer and the build run) and in
+      # tests/update.sh; the rest of tests/, dev/ and .claude/ keep the error level until they are cleaned. SC2148 (no shebang) is off: the
+      # sourced scripts have none by design and the shell step above parses them by both shells.
+      - name: ShellCheck (errors everywhere, warnings in install/)
+        run: |
+          shellcheck --version | grep -qx "version: 0.11.0"
           files=()
           while IFS= read -r p; do
             first=$(head -c 100 "$p" | head -n 1 | tr -d '\0')
@@ -136,6 +160,11 @@ jobs:
           echo "ShellCheck: ${#files[@]} scripts"
           [ "${#files[@]}" -gt 0 ]
           shellcheck -S error -e SC2148 "${files[@]}"
+          inst=()
+          for p in "${files[@]}"; do case $p in install/* | tests/update.sh) inst+=("$p") ;; esac; done
+          echo "ShellCheck warnings: ${#inst[@]} scripts in install/ and tests/update.sh"
+          [ "${#inst[@]}" -gt 0 ]
+          shellcheck -S warning -e SC2148 "${inst[@]}"
 
       # the installer runs under busybox sh as PID 1 (init) and in its own shell: parse its three
       # scripts with that very shell, which dash and bash do not match
@@ -176,3 +205,19 @@ jobs:
           done < <(git -c core.quotePath=off ls-files)
           echo "Python files: $n checked, $f failed"
           [ "$n" -gt 0 ] && [ "$f" = 0 ]
+
+      # ruff.toml selects the rules and names the extensionless scripts in extend-include
+      - name: Ruff
+        run: |
+          python3 -m pip install --quiet "ruff==0.17.6"
+          python3 -m ruff check .
+
+      # ESLint 10 needs Node 20.19 or later, the mixer's Node 18 above is only for the steps before this one
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # eslint.config.js is self-contained (no plugins, no package.json): errors are correctness rules,
+      # warnings are the size rules; both fail the step
+      - name: ESLint
+        run: npx --yes "eslint@10.16.0" . --max-warnings 0
