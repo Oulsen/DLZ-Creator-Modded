@@ -1,5 +1,7 @@
 # Changelog
 
+## v0.9.0
+
 ## v0.8.0
 
 - (DLZ FEATURE) See the mixer's knob levels on every page when controlling it from a phone or laptop, like on the mixer's own screen
