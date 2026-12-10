@@ -1,0 +1,260 @@
+// Update popup (the drop-in update, sd-system/dlzmod-update). Same round trip as Mackie's firmware
+// popup: when a screen has loaded (GUI_LOADED, patched) a result it has not shown yet is sent as
+// DLZMOD_UPDATE_NOTE; its OK comes back as DLZMOD_UPDATE_NOTE_OK and marks it shown, so a start
+// switched off before the OK shows it again. Files in dir (/var/lib/dlzmod-update):
+//   installed     "v0.1.0 (dev-b2f2852)", written by the install and every update (apply-mod.sh)
+//   shown         what the screen last confirmed (a fresh install writes it: no popup then)
+//   failed        sha256 of the update file that failed last (the updater removes it on success)
+//   shown-failed  the failure the screen last confirmed
+//   last-report   "update-N-v0.1.0-dev-b2f2852.txt", the updater's newest report in DLZDATA/dlzmod-logs
+// A failure comes first: it is newer than any install (a success removes "failed").
+// Pure part: f(name) is the file's first line or "" when missing.
+function DLZMOD_updateNoteFrom(f) {
+  const report = f("last-report");
+  if (f("failed") && f("failed") !== f("shown-failed")) return { ok: false, report: report };
+  if (f("installed") && f("installed") !== f("shown")) return { ok: true, version: f("installed") };
+  return null;
+}
+
+// for the Mod page, every start: the installed build ("" before the first install wrote it), the
+// last refusal ("" when the last update went in) and the update waiting for Install (null: none);
+// local: the mixer's own screen, the only one that can install it
+function DLZMOD_updateStatusFrom(f, local = false) {
+  const report = f("last-report") ? "dlzmod-logs/" + f("last-report") : "dlzmod-logs";
+  return {
+    installed: f("installed"),
+    failed: f("failed") ? "Last update not installed: see " + report + " on the card" : "",
+    pending: DLZMOD_updatePendingFrom(f),
+    revert: DLZMOD_updateRevertFrom(f),
+    local: local,
+  };
+}
+
+// #56: going back to the version before the last update (sd-system/dlzmod-update, go_back). The
+// updater writes "revertable": "<sha256 of its snapshot> <installed label in it>" ("-" for no other
+// version); Go Back writes that sha256 to "revert", and the next start puts the snapshot back, the
+// settings kept. Pure part: {sum, version, asked} or null
+function DLZMOD_updateRevertFrom(f) {
+  const m = /^([0-9a-f]{64}) (\S.*)$/.exec(f("revertable"));
+  if (!m || m[2] === "-") return null;
+  return { sum: m[1], version: m[2], asked: f("revert") === m[1] };
+}
+
+// Go Back (args {sum}) or its Cancel (args {sum, cancel: true}), from the mixer's own screen only (also
+// in DLZMOD_SCREEN_ONLY), as Install. Not while an update waits to be installed at the next start
+function DLZMOD_updateRevert(args, send, dir = "/var/lib/dlzmod-update") {
+  const reply = (cmd, data) => {
+    try {
+      send({ cmd: cmd, id: 0, data: data });
+    } catch (e) {}
+  };
+  const result = (ok, text) => reply("DLZMOD_UPDATE_REVERTED", { ok: ok, text: text });
+  const local = !!(send && send.dlzmodLocal === true);
+  if (!local) return result(false, "Going back can only be chosen\non the mixer's own screen.");
+  const f = DLZMOD_updateFile(dir);
+  const r = DLZMOD_updateRevertFrom(f);
+  const a = args && typeof args === "object" ? args : {};
+  if (!r || a.sum !== r.sum) return result(false, "There is no earlier version to go back to.");
+  const p = DLZMOD_updatePendingFrom(f);
+  if (!a.cancel && p && p.approved) {
+    return result(false, "Update " + p.version + " installs at the next start.\nGo back after it, if needed.");
+  }
+  try {
+    if (a.cancel) {
+      if (r.asked) {
+        require("fs").unlinkSync(dir + "/revert");
+        DLZMOD_syncDir(dir);
+      }
+    } else if (!r.asked) {
+      DLZMOD_writeDurable(dir + "/revert", r.sum + "\n", 0o644);
+    }
+  } catch (e) {
+    console.error("dlzmod: going back not saved:", e.message);
+    return result(false, "The choice could not be saved on the card.\nTry again.");
+  }
+  console.log("dlzmod: going back to " + r.version + (a.cancel ? " cancelled" : " chosen") + " on the screen");
+  result(true, a.cancel ? "Staying on " + (f("installed") || "this version") + "." :"Goes back to " + r.version + " at the next start.\nSwitch the mixer off and on.");
+  reply("DLZMOD_UPDATE_STATUS", DLZMOD_updateStatusFrom(f, local));
+}
+
+// #56: the mixer's own screen loaded, so this start got that far: the updater's count of starts after
+// an update that did not ("confirm") is over. Flushed: the mixer may be switched off right after
+function DLZMOD_startReached(dir = "/var/lib/dlzmod-update") {
+  const fs = require("fs");
+  try {
+    fs.unlinkSync(dir + "/confirm");
+  } catch (e) {
+    if (e.code !== "ENOENT") console.error("dlzmod: start after the update not noted:", e.message);
+    return;
+  }
+  console.log("dlzmod: the start after the update reached the screen");
+  DLZMOD_syncDir(dir);
+}
+
+// #65: an update is installed only after Install on the mixer's own screen. At every start the
+// updater checks a package in DLZDATA/dlzmod-update and, without an approval, leaves it and writes
+// "pending": "<record> <version>" (record: sha256 of the tar and its .sig together; version as in
+// "installed", checked). Install writes that record to "approved" (DLZMOD_updateApprove); the
+// updater installs at the next start only when the file is still the same. Pure part: {sum, version,
+// approved} or null.
+function DLZMOD_updatePendingFrom(f) {
+  const m = /^([0-9a-f]{64}) (\S.*)$/.exec(f("pending"));
+  return m ? { sum: m[1], version: m[2], approved: f("approved") === m[1] } : null;
+}
+
+// Install, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): any device on the network
+// could otherwise start an update file someone else put on the card. args.sum must be the pending
+// record the screen asked about. Flushed to the card (DLZMOD_writeDurable): the next step is
+// switching the mixer off. Then off and on by the switch on the back, not a restart from software,
+// which often hangs at the next start (#81). The answer and the new status go to this screen.
+function DLZMOD_updateApprove(args, send, dir = "/var/lib/dlzmod-update") {
+  const reply = (cmd, data) => {
+    try {
+      send({ cmd: cmd, id: 0, data: data });
+    } catch (e) {}
+  };
+  const result = (ok, text) => reply("DLZMOD_UPDATE_APPROVED", { ok: ok, text: text });
+  const local = !!(send && send.dlzmodLocal === true);
+  if (!local) return result(false, "Updates can only be installed\non the mixer's own screen.");
+  const f = DLZMOD_updateFile(dir);
+  const p = DLZMOD_updatePendingFrom(f);
+  const a = args && typeof args === "object" ? args : {};
+  if (!p || a.sum !== p.sum) return result(false, "This update is no longer waiting on the card.");
+  // #56: Go Back runs first at the next start and drops an approval, so not both at once
+  const r = DLZMOD_updateRevertFrom(f);
+  if (r && r.asked) {
+    return result(false, "Going back to " + r.version + " is chosen for the next start.\nChoose Don't Go Back first.");
+  }
+  try {
+    if (!p.approved) DLZMOD_writeDurable(dir + "/approved", p.sum + "\n", 0o644);
+  } catch (e) {
+    console.error("dlzmod: update approval not saved:", e.message);
+    return result(false, "The choice could not be saved on the card.\nTry again.");
+  }
+  console.log("dlzmod: update " + p.version + " approved on the screen");
+  result(true, "Ready to install " + p.version + ".\nSwitch the mixer off and on.");
+  reply("DLZMOD_UPDATE_STATUS", DLZMOD_updateStatusFrom(f, local));
+}
+
+function DLZMOD_updateFile(dir) {
+  const fs = require("fs");
+  return (name) => {
+    try {
+      return fs.readFileSync(dir + "/" + name, "utf8").split("\n")[0].trim();
+    } catch (e) {
+      return "";
+    }
+  };
+}
+
+// called first thing in GUI_LOADED; send is the loading screen's own channel. Also the card check's
+// failure (sd-system/dlzmod-cardcheck, before the FPGA loader): its screen text in /run, every start;
+// and the question for an update that waits for Install (DLZMOD_UPDATE_ASK), on the mixer's own
+// screen only, every time it loads until Install (Later only closes it)
+function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = "/run/dlzmod-cardcheck") {
+  try {
+    const card = DLZMOD_updateFile(require("path").dirname(cardNote))(require("path").basename(cardNote));
+    if (card) send({ cmd: "DLZMOD_CARD_NOTE", id: 0, data: card });
+  } catch (e) {
+    console.error("dlzmod: card note:", e.message);
+  }
+  try {
+    const f = DLZMOD_updateFile(dir);
+    const local = !!(send && send.dlzmodLocal === true);
+    // the mixer's own screen, for the question right after an upload (#207, DLZMOD_uploadAsk)
+    if (local) DLZMOD_updateNoteSend.screen = send;
+    if (local) DLZMOD_startReached(dir);
+    const status = DLZMOD_updateStatusFrom(f, local);
+    send({ cmd: "DLZMOD_UPDATE_STATUS", id: 0, data: status });
+    const note = DLZMOD_updateNoteFrom(f);
+    if (note) send({ cmd: "DLZMOD_UPDATE_NOTE", id: 0, data: note });
+    if (local && status.pending && !status.pending.approved) {
+      send({ cmd: "DLZMOD_UPDATE_ASK", id: 0, data: status.pending });
+    }
+    // #55: what the last check for a new release found (the screen's dot on the cogwheel)
+    if (local) send({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: DLZMOD_relPublic() });
+  } catch (e) {
+    console.error("dlzmod: update note:", e.message);
+  }
+}
+
+// #343: the mixer's screen from its connection, not only from GUI_LOADED (stock app.js sends that
+// once per run of the screen: after evolve-node alone restarts, the screen reconnects and sends no
+// more, so .screen stayed unset). Called from the TCP handler for each connection on port 89
+// (patch.py); only loopback ones count (stamped dlzmodLocal; the port listens on loopback only,
+// DLZMOD_listen89, and its only Mackie client is the screen). GUI_LOADED still sets it too. Another
+// local client (a tool over SSH, the sandbox's pair.js) is the newest while it is open; its close
+// hands back to the newest one still open, so the screen is not lost. The screen hears the release
+// state right away (as from GUI_LOADED, which a lone restart never sends): the update dot and its
+// online state then follow the network again (DLZMOD_relNetTick)
+function DLZMOD_screenConnect(send, socket) {
+  try {
+    if (!(send && send.dlzmodLocal === true)) return false;
+    const live = DLZMOD_screenConnect.live || (DLZMOD_screenConnect.live = []);
+    live.push(send);
+    DLZMOD_updateNoteSend.screen = send;
+    if (socket && typeof socket.once === "function") {
+      socket.once("close", () => {
+        const i = live.indexOf(send);
+        if (i >= 0) live.splice(i, 1);
+        if (DLZMOD_updateNoteSend.screen === send) DLZMOD_updateNoteSend.screen = live[live.length - 1] || null;
+      });
+    }
+    try {
+      send({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: DLZMOD_relPublic() });
+    } catch (e) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// the OK: what is there now counts as shown (atomic writes; a failure only means it shows again).
+// Flushed to the card right away, file and folder: the mixer is switched off by cutting the power,
+// and the card's root is ext4 in writeback mode with commit=10, so a write that is only in the page
+// cache is lost when the mixer is switched off soon after the OK (the popup came back
+// [device]; after waiting a minute it did not).
+function DLZMOD_updateNoteSeen(dir = "/var/lib/dlzmod-update") {
+  const fs = require("fs");
+  const f = DLZMOD_updateFile(dir);
+  const put = (name, value) => {
+    const tmp = dir + "/" + name + ".dlzmod-new";
+    const fd = fs.openSync(tmp, "w");
+    try {
+      fs.writeFileSync(fd, value + "\n");   // all of it (writeSync may write less)
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, dir + "/" + name);
+  };
+  // only what changed: any client can send the OK, and a burst of them must not mean a burst of
+  // synced writes on the card
+  let renamed = false;
+  try {
+    if (f("installed") && f("installed") !== f("shown")) {
+      put("shown", f("installed"));
+      renamed = true;
+    }
+    if (f("failed") && f("failed") !== f("shown-failed")) {
+      put("shown-failed", f("failed"));
+      renamed = true;
+    }
+  } catch (e) {
+    console.error("dlzmod: update note not marked shown:", e.message);
+  }
+  if (!renamed) return;
+  // the renames (also the first one when the second put failed): fsync of the folder (Linux; not
+  // possible on Windows, where the tests run)
+  try {
+    const d = fs.openSync(dir, "r");
+    try {
+      fs.fsyncSync(d);
+    } finally {
+      fs.closeSync(d);
+    }
+  } catch (e) {
+    if (process.platform !== "win32") console.error("dlzmod: update note folder not flushed:", e.message);
+  }
+}
+

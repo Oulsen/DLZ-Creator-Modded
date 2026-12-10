@@ -4,15 +4,18 @@
 // Mackie's code. node --check cannot see a name that is not defined: a hook renamed or removed in the
 // mod passes every syntax check and only throws on the mixer (in startGUI: no screen). Checks: every
 // DLZMOD_ name in each target's patch tables (APP_*, SERVER_*, GRAPH_* in patch.py) is defined at the
-// top level of that target's mod file (app-mod/dlzmod.js, server-mod/dlzmod-server.js,
+// top level of that target's mod (the parts of app-mod/ and server-mod/ as their parts.txt lists them,
 // graph-mod/dlzmod-graph.js, which the graph and graph-full targets share); that every table sits in
 // its own target's part of patch.py and no DLZMOD_ name is outside those parts (nothing skipped); and
 // controls that the check can fail.
 const fs = require("fs");
 const path = require("path");
+const { modText } = require("./mod-parts.js");
 
 const ROOT = path.join(__dirname, "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
+// a mod as patch.py appends it: a folder's parts joined, or the one file
+const mod = (f) => modText(path.join(ROOT, f));
 
 let ok = 0, bad = 0;
 const check = (cond, what) => {
@@ -35,8 +38,8 @@ const missing = (names, defs) => names.filter((n) => !defs.has(n));
 // patch.py's targets, in the order their tables appear: from the first table to the next target's
 // first, the last one up to TARGETS
 const TARGETS = [
-  ["app", "APP_", "install/app-mod/dlzmod.js"],
-  ["server", "SERVER_", "install/server-mod/dlzmod-server.js"],
+  ["app", "APP_", "install/app-mod"],
+  ["server", "SERVER_", "install/server-mod"],
   ["graph", "GRAPH_", "install/graph-mod/dlzmod-graph.js"],
 ];
 // split patch.py (comment lines out) at the first table of each target; returns null when the tables
@@ -67,7 +70,7 @@ if (s && !s.stray) {
   TARGETS.forEach(([name, , modFile], i) => {
     const names = used(s.parts[i]);
     check(names.length > 0, `${name}: no DLZMOD_ hooks found in its tables`);
-    const miss = missing(names, defined(read(modFile)));
+    const miss = missing(names, defined(mod(modFile)));
     check(miss.length === 0, `${name}: used by patch.py but not defined at the top of ${modFile}: ${miss.join(", ")}`);
     console.log(`${name}: ${names.length} hooks, ${names.length - miss.length} defined in ${modFile}`);
   });
@@ -112,14 +115,14 @@ function messageProblems(m) {
   return p;
 }
 
-const msgs = messages(read(TARGETS[0][2]), read(TARGETS[1][2]), py);
+const msgs = messages(mod(TARGETS[0][2]), mod(TARGETS[1][2]), py);
 check(msgs.cmdSent.length > 5 && msgs.evSent.length > 5, "messages: too few found (the patterns no longer match the mod's code)");
 for (const p of messageProblems(msgs)) check(false, "messages: " + p);
 console.log(`messages: ${msgs.cmdSent.length} commands and ${msgs.evSent.length} events, each with a sender and a receiver`);
 
 // a patch runs before the mod's part of the script: what it uses must be a function (or var), not let/const
 if (s && !s.stray) TARGETS.forEach(([name, , modFile], i) => {
-  const lex = lexical(read(modFile));
+  const lex = lexical(mod(modFile));
   // every DLZMOD_ name, the ALL-CAPS constants too (used() leaves those out)
   const lets = [...new Set(s.parts[i].match(/\bDLZMOD_\w+/g) || [])].filter((n) => lex.has(n));
   check(lets.length === 0, `${name}: used by patch.py but a top-level let/const in ${modFile} (not usable before the mod has run): ${lets.join(", ")}`);
@@ -157,7 +160,7 @@ check(split("APP_PATCHES = [\n]\nSERVER_PATCHES = [\n]\nAPP_LATE_PATCHES = [\n]\
 const sp = split("X = 'DLZMOD_early()'\nAPP_PATCHES = [\n]\nSERVER_PATCHES = [\n]\nGRAPH_PATCHES = [\n]\nTARGETS = {\n}");
 check(sp && used(sp.outside).join() === "DLZMOD_early", "control: a hook outside the tables is not seen");
 if (s && !s.stray)
-  check(missing(used(s.parts[0]), defined(read(TARGETS[1][2]))).length > 0,
+  check(missing(used(s.parts[0]), defined(mod(TARGETS[1][2]))).length > 0,
     "control: the app's hooks all pass against the server mod (the check cannot tell the files apart)");
 
 console.log(`hooks: ok ${ok}, FAIL ${bad}`);

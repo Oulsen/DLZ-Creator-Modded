@@ -93,7 +93,7 @@ likely FEL (unconfirmed, [hardware.md](hardware.md)).
 Where a setting belongs: ground rule 9 (stock place first, the Mod tab for the mod itself and first
 tests). The storage and widget pattern below is the same wherever the setting is drawn.
 
-The pattern, as used by "Hide header" (`install/app-mod/dlzmod.js`):
+The pattern, as used by "Hide header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
 
 - A setting is a hub key named `dlzmod.*`, stored like Mackie's own keys: the hub saves any key in
   `srv_data.json`, keeps unknown keys across restarts (it merges the saved file over its defaults)
@@ -181,7 +181,10 @@ Looked into and not doable on this hardware or within the ground rules:
 3. **Prototype on the device** over SSH (turned on from the Mod page), editing the card's copy live.
 4. **Fold it into `install/`** (app patches in `patch.py` / `app-mod/`, server code in `server-mod/`,
    units and rules in `sd-system/`), so a clean dump plus `card-core.sh` (used by `build-sd.sh`, the
-   installer and the update package) reproduces it. Keep originals as `*.orig`.
+   installer and the update package) reproduces it. Keep originals as `*.orig`. The app and server
+   mods are one script each, split into a part per feature: code goes into its feature's part
+   (`app-mod/parts.txt` and `server-mod/parts.txt` say what each part holds); a new part is a line
+   in that list, at the place it is appended.
 5. **Rebuild, flash, test**, then document the mod: what it changes, which files, the
    confidence of each assumption.
 

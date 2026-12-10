@@ -1,0 +1,287 @@
+// port 89 (the screen's connection) on loopback only, IPv4 and IPv6: app.js connects to
+// "localhost", which Node 18 resolves to ::1 first when the mixer has an IPv6 address. Stock
+// listened on every interface. Without IPv6 the ::1 listener only logs
+function DLZMOD_listen89(server, onConnection) {
+  server.listen(89, "127.0.0.1");
+  const v6 = require("net").createServer();
+  v6.on("connection", onConnection);
+  v6.on("error", (e) => console.error("dlzmod: port 89 on ::1:", e.message));
+  v6.listen(89, "::1");
+}
+
+function DLZMOD_nmDir() {
+  return "/etc/NetworkManager/system-connections";
+}
+
+// nmcli -t: fields split on ":", a ":" or "\" inside a value is escaped with "\"
+function DLZMOD_nmSplit(line) {
+  const out = [];
+  let cur = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === "\\" && i + 1 < line.length) cur += line[++i];
+    else if (c === ":") {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+// NetworkManager's SECURITY column: "open", "wpa-psk" (also WPA2/WPA3 mixed), "sae" (WPA3 only) or
+// "unsupported" (WEP, enterprise logins)
+function DLZMOD_wifiSecurity(sec) {
+  const s = (sec || "").trim();
+  if (!s || s === "--") return "open";
+  if (/802\.1X|WEP/.test(s)) return "unsupported";
+  if (/WPA[12]/.test(s)) return "wpa-psk";
+  if (/WPA3/.test(s)) return "sae";
+  return "unsupported";
+}
+
+// `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list`: one entry per name (its strongest
+// access point), the connected one first, then by signal; hidden networks (no name) left out.
+// known: names with a saved connection.
+function DLZMOD_wifiParseList(text, known = []) {
+  const by = new Map();
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    // a name with a line break in it (an access point can send one: nmcli escapes only ":" and "\")
+    // splits into lines that never have 4 fields, its own ":" being escaped: such rows are dropped,
+    // as are names with other control characters
+    const fields = DLZMOD_nmSplit(line);
+    const [inUse, ssid, signal, security] = fields;
+    if (fields.length !== 4 || !/^[ *]?$/.test(inUse) || !/^\d{1,3}$/.test(signal)) continue;
+    if (!ssid || /[\x00-\x1f\x7f]/.test(ssid)) continue;
+    const n = { ssid: ssid, signal: Number(signal) || 0, security: DLZMOD_wifiSecurity(security),
+      active: inUse === "*", known: known.includes(ssid) };
+    const old = by.get(ssid);
+    if (!old || n.signal > old.signal) by.set(ssid, Object.assign(n, { active: n.active || !!(old && old.active) }));
+    else if (n.active) old.active = true;
+  }
+  return [...by.values()].sort((a, b) => b.active - a.active || b.signal - a.signal || (a.ssid < b.ssid ? -1 : 1));
+}
+
+// WPA passphrase: 8-63 printable ASCII characters, or 64 hex digits
+function DLZMOD_wifiPskOk(psk) {
+  return typeof psk === "string" && (/^[\x20-\x7e]{8,63}$/.test(psk) || /^[0-9a-fA-F]{64}$/.test(psk));
+}
+
+// root password for SSH: 8-64 printable ASCII characters (what Mackie's keyboard can type)
+function DLZMOD_sshPasswordOk(pw) {
+  return typeof pw === "string" && /^[\x20-\x7e]{8,64}$/.test(pw);
+}
+
+// file for a saved network: the name in hex (any bytes, nothing to escape in a path)
+function DLZMOD_wifiFile(ssid, dir = DLZMOD_nmDir()) {
+  return dir + "/dlzmod-wifi-" + Buffer.from(ssid, "utf8").toString("hex") + ".nmconnection";
+}
+
+// NetworkManager keyfile. The name as a byte list (keyfile's form for any SSID, nothing to escape);
+// the password with GKeyFile escapes (backslash, and every space: leading and trailing ones would
+// be trimmed). security: "open", "wpa-psk" or "sae".
+function DLZMOD_wifiKeyfile(ssid, security, psk, uuid) {
+  const esc = (v) => v.replace(/\\/g, "\\\\").replace(/ /g, "\\s");
+  const lines = [
+    "[connection]",
+    "id=dlzmod-wifi-" + uuid.slice(0, 8),
+    "uuid=" + uuid,
+    "type=wifi",
+    "autoconnect=true",
+    "",
+    "[wifi]",
+    "mode=infrastructure",
+    "ssid=" + [...Buffer.from(ssid, "utf8")].join(";") + ";",
+    "",
+  ];
+  if (security !== "open") lines.push("[wifi-security]", "key-mgmt=" + security, "psk=" + esc(psk), "");
+  lines.push("[ipv4]", "method=auto", "", "[ipv6]", "addr-gen-mode=stable-privacy", "method=auto", "");
+  return lines.join("\n");
+}
+
+// runs a program without a shell; input goes to its stdin. Never rejects: {ok, out, err}.
+// evolve-node runs at nice -20 (and at real-time priority, SCHED_FIFO 20, on a card the #140 drop-in
+// has not reached) and children inherit it: they run as normal processes (chrt -o 0, and nice -n 20
+// on top of the inherited -20 gives nice 0), so ssh-keygen cannot hold up the screen or audio.
+function DLZMOD_run(file, args, input, timeout = 30000) {
+  return new Promise((resolve) => {
+    try {
+      const p = require("child_process").execFile("/usr/bin/chrt",
+        ["-o", "0", "/usr/bin/nice", "-n", "20", file].concat(args), { timeout: timeout },
+        (e, out, err) => resolve({ ok: !e, out: String(out || ""), err: String(err || (e && e.message) || "") }));
+      p.stdin.on("error", () => {});   // a child that exits before reading: no crash of the hub
+      p.stdin.end(input === undefined ? "" : input);
+    } catch (e) {
+      resolve({ ok: false, out: "", err: e.message });
+    }
+  });
+}
+
+// a file on the card's root that must survive a power cut right after (see DLZMOD_updateNoteSeen):
+// temp file, fsync, rename, fsync of the folder
+function DLZMOD_writeDurable(file, data, mode) {
+  const fs = require("fs");
+  const tmp = file + ".dlzmod-new";
+  const fd = fs.openSync(tmp, "w", mode);
+  try {
+    fs.fchmodSync(fd, mode);
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  DLZMOD_syncDir(require("path").dirname(file));
+}
+
+function DLZMOD_syncDir(dir) {
+  const fs = require("fs");
+  try {
+    const d = fs.openSync(dir, "r");
+    try {
+      fs.fsyncSync(d);
+    } finally {
+      fs.closeSync(d);
+    }
+  } catch (e) {
+    if (process.platform !== "win32") console.error("dlzmod: folder not flushed:", dir, e.message);
+  }
+}
+
+// saved networks: name -> uuid, from our keyfiles
+function DLZMOD_wifiSaved(dir = DLZMOD_nmDir()) {
+  const fs = require("fs");
+  const saved = {};
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch (e) {}
+  for (const f of names) {
+    const m = /^dlzmod-wifi-([0-9a-f]+)\.nmconnection$/.exec(f);
+    if (!m) continue;
+    try {
+      const u = /^uuid=(.+)$/m.exec(fs.readFileSync(dir + "/" + f, "utf8"));
+      if (u) saved[Buffer.from(m[1], "hex").toString("utf8")] = u[1].trim();
+    } catch (e) {}
+  }
+  return saved;
+}
+
+// status for the Network panel: stick present, Wi-Fi state, network name, address, SSH on, and an SSH
+// change still running ("on"/"off", DLZMOD_net), so the card still says so when the screen lost its own
+// mark (a reload, another network change)
+async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile(), host = DLZMOD_hostPaths()) {
+  const st = { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
+    sshBusy: DLZMOD_net.sshBusy || "", diag: require("fs").existsSync(diag), name: host.get(), nameDefault: DLZMOD_hostDefault(host) };
+  const dev = await run("/usr/bin/nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device", "status"]);
+  let wdev = "";
+  for (const line of dev.out.split("\n")) {
+    const [d, type, state] = DLZMOD_nmSplit(line);
+    if (type !== "wifi" || wdev) continue;
+    wdev = d;
+    st.stick = true;
+    // also "connected (externally)", "connected (local only)", "connected (site only)"
+    st.wifi = /^connecting/.test(state) ? "connecting" : /^connected/.test(state) ? "connected"
+      : state === "unavailable" || state === "unmanaged" ? "unavailable" : "disconnected";
+  }
+  if (st.wifi === "connected") {
+    const list = await run("/usr/bin/nmcli", ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"]);
+    const a = DLZMOD_wifiParseList(list.out).find((n) => n.active);
+    if (a) Object.assign(st, { ssid: a.ssid, signal: a.signal });
+    const ip = await run("/usr/bin/nmcli", ["-g", "IP4.ADDRESS", "device", "show", wdev]);
+    st.ip = (ip.out.split("\n")[0].split(" | ")[0] || "").replace(/\/\d+$/, "").trim();
+  }
+  st.ssh = (await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() === "active";
+  st.sshKeep = require("fs").existsSync(paths.keep);
+  return st;
+}
+
+// the command from the screen. One change at a time; status and scans may run alongside; a status
+// asked for while one is still running (a slow NetworkManager, the 3 s poll) is dropped.
+async function DLZMOD_net(args, send, opts = {}) {
+  const run = opts.run || DLZMOD_run;
+  const dir = opts.dir || DLZMOD_nmDir();
+  const paths = DLZMOD_sshPaths(opts);
+  const diag = opts.diagFile || DLZMOD_diagFile();
+  const host = DLZMOD_hostPaths(opts);
+  const reply = (cmd, data) => {
+    try {
+      send({ cmd: cmd, id: 0, data: data });
+    } catch (e) {}
+  };
+  // Diagnostic Logging's answers under its own title (#302), its failures included
+  const title = (args || {}).op === "diag" ? "Diagnostic Logging" : (args || {}).op === "hostname" ? "Mixer Name" : undefined;
+  const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title });
+  // the screen's status, with the Remote Control panel's (PIN included: only ever to the screen)
+  const state = async () => Object.assign(await DLZMOD_netState(run, paths, diag, host), { pair: DLZMOD_pairStatus() });
+  const a = args || {};
+  try {
+    // another device on the network: no network name, address or SSH state, and nothing run (its
+    // polls would otherwise crowd out the screen's, one status at a time)
+    if (a.op === "status" && !(send && send.dlzmodLocal === true)) {
+      return reply("DLZMOD_NET_STATE", { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
+        unknown: true, remote: true });
+    }
+    if (a.op === "status") {
+      if (DLZMOD_net.status) return;
+      DLZMOD_net.status = true;
+      try {
+        return reply("DLZMOD_NET_STATE", await state());
+      } finally {
+        DLZMOD_net.status = false;
+      }
+    }
+    if (!(send && send.dlzmodLocal === true)) {
+      if (a.op === "scan") return reply("DLZMOD_WIFI_LIST", { networks: [], error: "Only on the mixer's own screen" });
+      return result(false, "Network settings can only be changed\non the mixer's own screen.");
+    }
+    if (a.op === "scan") {
+      const r = await run("/usr/bin/nmcli", ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+        "--rescan", "yes"], undefined, 25000);
+      return reply("DLZMOD_WIFI_LIST", r.ok
+        ? { networks: DLZMOD_wifiParseList(r.out, Object.keys(DLZMOD_wifiSaved(dir))) }
+        : { networks: [], error: "No Wi-Fi networks found" });
+    }
+    if (DLZMOD_net.busy) return result(false, "Still busy with the last change, try again in a moment");
+    DLZMOD_net.busy = true;
+    try {
+      if (a.op === "connect") await DLZMOD_wifiConnect(a, run, dir, result);
+      else if (a.op === "forget") await DLZMOD_wifiForget(String(a.ssid || ""), run, dir, result);
+      else if (a.op === "ssh") {
+        DLZMOD_net.sshBusy = a.on ? "on" : "off";
+        await DLZMOD_sshSet(a, run, result, opts.sshdDir, paths);
+      } else if (a.op === "sshKeep") await DLZMOD_sshKeep(a, run, result, paths);
+      else if (a.op === "diag") await DLZMOD_diagSet(!!a.on, run, result, diag);
+      else if (a.op === "hostname") await DLZMOD_hostSet(a.name, run, result, host);
+      else if (a.op === "pair" && a.on) {
+        const r = DLZMOD_pairSet(true);
+        result(!!r, r ? "Control from other devices is on" : "Could not save the setting");
+      } else if (a.op === "pair") {
+        const r = DLZMOD_pairSet(false);
+        result(!!r, r ? "Control from other devices is off.\nAll devices are forgotten."
+          : "Off now, but the card could not save it:\npaired devices may come back after a restart.");
+      } else if (a.op === "pairForget") {
+        const r = DLZMOD_pairForget();
+        result(r === "saved", r === "removed"
+          ? "All devices are forgotten.\nThe card could not save the setting, so control\nfrom other devices is off."
+          : !r ? "Forgotten now, but the card could not save it:\nthey may come back after a restart."
+          : DLZMOD_pair().own ? "All devices are forgotten.\nYour own PIN stays." : "All devices are forgotten.\nThe PIN is new.");
+      } else if (a.op === "pairPin") {
+        const pin = typeof a.pin === "string" ? a.pin.trim() : "";
+        const why = DLZMOD_pairSetPin(pin);
+        // done: no popup on the screen (quiet), its Remote panel shows the new PIN
+        if (why) result(false, why);
+        else reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
+      } else result(false, "Unknown network action");
+    } finally {
+      DLZMOD_net.busy = false;
+      DLZMOD_net.sshBusy = "";
+    }
+    reply("DLZMOD_NET_STATE", await state());
+  } catch (e) {
+    console.error("dlzmod: network " + a.op + ":", e.message);
+    result(false, a.op === "diag" ? "Diagnostic logging could not be changed\n(the card could not save it)." : "That did not work (" + a.op + ")");
+  }
+}
+

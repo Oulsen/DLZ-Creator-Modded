@@ -1,5 +1,5 @@
-// Tests for dlzmod.js (the app mod): node install/app-mod/test-dlzmod.js
-// Loads the file in a vm context, as it runs once appended to app.js, with small stand-ins for the
+// Tests for the app mod (the parts parts.txt lists): node install/app-mod/test-dlzmod.js
+// Loads its parts as one script in a vm context, as they run once appended to app.js, with small stand-ins for the
 // Mackie UI globals it uses (Widget and its kinds, PopupWindow, TopBar, askConfirm, showMessage, showToast,
 // PopupConfirm, askInput, setKbdTitle, Data, $NET, app, Font, Color, $FA, lang, deconvertVU, VU_STRUCT,
 // E_CH_TYPE, VtoMix, modVuByDb, EXTERNAL) and for the browser
@@ -9,6 +9,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { modText } = require(path.join(__dirname, "..", "..", "tests", "mod-parts.js"));
 
 const ui = { buttons: [], popups: [], toasts: [], links: [], fetches: [], cmds: [], windows: [], progress: [],
   widgets: [], inputs: [], titles: [], destroyed: [], pickers: [], attached: [], sets: [], headerMsgs: [] };
@@ -168,9 +169,10 @@ const ctx = vm.createContext({
     body: { appendChild: (el) => ui.attached.push(el) },
   },
 });
-// the file name lets tests/coverage.js tell the mod files apart
+// the parts joined, as patch.py appends them; the first part's name lets tests/coverage.js tell the
+// mods apart
 const MOD_FILE = path.join(__dirname, "dlzmod.js");
-vm.runInContext(fs.readFileSync(MOD_FILE, "utf8"), ctx, { filename: MOD_FILE });
+vm.runInContext(modText(__dirname), ctx, { filename: MOD_FILE });
 const plain = (o) => o && JSON.parse(JSON.stringify(o));   // objects from the vm context
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 // a clean start, also after a test that failed halfway: no spinner or its timer, no open Wi-Fi list, no
@@ -3590,8 +3592,8 @@ const CTL_FULL = ["i.0", "i.1", "i.2", "i.3", "p.0", "p.1", "p.2", "s", "m", "a.
 test("controls and ducking: the server mod's copies match the app's, both models", () => {
   const srv = vm.createContext({ require, process, Buffer, setTimeout, clearTimeout, setImmediate, setInterval, clearInterval,
     console: { log() {}, error() {} } });
-  const srvFile = path.join(__dirname, "..", "server-mod", "dlzmod-server.js");
-  vm.runInContext(fs.readFileSync(srvFile, "utf8"), srv, { filename: srvFile });
+  const srvDir = path.join(__dirname, "..", "server-mod");
+  vm.runInContext(modText(srvDir), srv, { filename: path.join(srvDir, "dlzmod-server.js") });
   const raws = ["", undefined, "s=m,m=s", "i.0=p.0,p.0=i.0", "a.0=v.0,v.0=a.0", "i.2=m,m=i.2", "a.3=a.2,a.2=a.3",
     "i.0=p.0", "s=s", "x=y", "m=a.0,a.0=m", "v.1=i.0,i.0=v.1,p.1=a.1,a.1=p.1", "garbage,=,s="];
   for (const lite of [true, false]) {
@@ -3952,7 +3954,7 @@ const duckGraph = () => {
 };
 
 test("ducking: the same settings and defaults as the server's, all known to the app (#18)", () => {
-  const srv = fs.readFileSync(path.join(__dirname, "..", "server-mod", "dlzmod-server.js"), "utf8");
+  const srv = modText(path.join(__dirname, "..", "server-mod"));
   const fn = /function DLZMOD_duckKeys\(\) \{[\s\S]*?\n\}/.exec(srv);
   assert.ok(fn, "DLZMOD_duckKeys in the server mod");
   const s = vm.createContext({});

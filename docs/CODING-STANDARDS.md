@@ -23,6 +23,7 @@ installs or updates on cards that are already out there.
 | The early-start drop-ins of `dlzmod-update` and `dlzmod-grow-data` | Must equal `EARLY_CONF` exactly | `shape_ok` in `dlzmod-update` |
 | In `dlzmod-update`: the `GUARDS=` block, the line `if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then` and every gate string in its list | Every *released* updater looks for them in a new copy of itself and refuses the update without them | `tests/update-checks.sh` (every released updater's gate) |
 | `%%DLZMOD_VERSION%%`, `"%%DLZMOD_NOTES%%"` | `patch.py` requires each exactly once | `patch.py` |
+| The first part of each mod, `install/app-mod/dlzmod.js` and `install/server-mod/dlzmod-server.js` (their names), and `DLZMOD_keys` in `dlzmod.js` | Every *released* updater refuses a package without these two files ("incomplete"); `apply-mod.sh` reads the hub keys' defaults from `dlzmod.js` alone | `dlzmod-update`'s list, `tests/update-checks.sh`, `test-dlzmod.js` ("apply-mod.sh finds DLZMOD_keys") |
 | Every `DLZMOD_` name used in a patch replacement | Mackie's patched code calls it | `tests/hooks.js` |
 | Hub keys (`dlzmod.*`), message names (`DLZMOD_*`), file paths on the card (`/var/lib/dlzmod*`, `DLZDATA/dlzmod-*`) | Saved in `srv_data.json` and on cards, and sent between processes and versions. A rename needs a migration | unit tests, review |
 
@@ -61,8 +62,9 @@ less. Nesting goes at most 4 levels deep. Past that, split by step and name the 
 *Reason: the kernel's "one or two screenfuls" and Google's "about 40 lines".* Enforced by: ESLint
 `complexity` 15, `max-depth` 4 and `max-lines-per-function` 80 (warnings). Ruff `C901` 15 and
 `PLR0915` 60. Shell by review.
-- The JS mods stay one file per runtime until `patch.py` can append several (#354, PR 8). Until
-  then, new code goes into the file's section for its feature, not at the end.
+- The app and server mods are each one script in a part per feature: `parts.txt` in their folder
+  lists the parts in the order `patch.py` joins them, with what each holds. New code goes into its
+  feature's part, a new feature into a new part listed there, not at the end of the last one.
 
 **C4. A mod failure falls back to stock.** A feature that breaks leaves Mackie's own behaviour, not
 a broken screen or a stopped boot. A safety check that cannot decide refuses: it fails closed, it
@@ -118,10 +120,12 @@ open branch and the frozen texts.* Enforced by:
 
 ## 2. JavaScript (the app, server and graph mods, the tests, the dev tools)
 
-**J1. Plain scripts, one file per runtime.** No modules, `import` or `export`. Targets: ES2022 for
+**J1. Plain scripts, one script per runtime.** No modules, `import` or `export`. Targets: ES2022 for
 the app and server mods (node 18 on the mixer, the app mod also in phone and laptop browsers) and
-ES2020 for the graph mod (dspserver's QuickJS 2021-03-27). *Reason: `patch.py` appends the file to
-Mackie's bundle.* Enforced by: ESLint `ecmaVersion`, `tests/patches.sh` (parse by the mixer's own node).
+ES2020 for the graph mod (dspserver's QuickJS 2021-03-27). The app and server mods' parts are one
+script: a part uses the other parts' top-level names as its own, and `eslint.config.js` gives each
+part those names. *Reason: `patch.py` appends the mod (the parts joined) to Mackie's bundle.*
+Enforced by: ESLint `ecmaVersion`, `tests/patches.sh` (parse by the mixer's own node).
 
 **J2. Hooks are one call.** A patch replacement adds a call such as `DLZMOD_x(args)` and, where
 needed, a `return`. The logic lives in the mod file, where it is tested. Long replacements are

@@ -1,0 +1,46 @@
+# The server mod's parts, one file name per line, in the order install/patch.py joins them and
+# appends them to Mackie's /srv/server.js as one script (the unit tests, ESLint and the package read
+# this list too). One script, so a function in one part is hoisted for all of them; the order still
+# counts for the top-level const, let and calls that run as the script loads. Text after # is a comment.
+#
+# The first part keeps its name: every released updater refuses a package without
+# server-mod/dlzmod-server.js.
+
+# the header, recording names
+dlzmod-server.js
+# the update popup's round trip, approving an update, Go Back
+dlzmod-server-updates.js
+# who may do what: the mixer's own screen, command and key checks
+dlzmod-server-access.js
+# Knobs / Faders, the LEDs that follow them, Button Brightness, the mod pages' knobs
+dlzmod-server-controls.js
+# Sleep mode
+dlzmod-server-sleep.js
+# keys a snapshot or an older state lacks: EQ band 4, Hear Solo, sources, ducking
+dlzmod-server-defaults.js
+# a clock that never jumps, finishing recordings without a shell, media back to read-only
+dlzmod-server-media.js
+# the originals not served, Remote Control: pairing, PIN, cookies, the remote page
+dlzmod-server-remote.js
+# recordings and logs over the network, the recordings list
+dlzmod-server-files.js
+# Upload Update from a browser, Check for Updates, the download and the USB stick
+dlzmod-server-release.js
+# the last starts' boot log copied to the SD card
+dlzmod-server-bootlog.js
+# the installer's backup on the card
+dlzmod-server-backup.js
+# port 89 on loopback, the Network panel: Wi-Fi state and commands
+dlzmod-server-network.js
+# Mixer Name (the hostname)
+dlzmod-server-hostname.js
+# Bluetooth Name
+dlzmod-server-bluetooth.js
+# Wi-Fi connect and forget, SSH
+dlzmod-server-wifi.js
+# Diagnostic Logging
+dlzmod-server-diag.js
+# time zone and clock
+dlzmod-server-time.js
+# the state save
+dlzmod-server-save.js

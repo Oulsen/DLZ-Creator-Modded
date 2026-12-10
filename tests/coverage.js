@@ -11,13 +11,15 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { modText } = require("./mod-parts.js");
 
 const ROOT = path.join(__dirname, "..");
 const LIST_NAME = "tests/fixtures/uncalled.txt";
 const LIST = path.join(ROOT, LIST_NAME);
+// target, the mod's folder, its first part: the test files load the parts joined under that name
 const MODS = [
-  ["app", "install/app-mod/dlzmod.js"],
-  ["server", "install/server-mod/dlzmod-server.js"],
+  ["app", "install/app-mod", "dlzmod.js"],
+  ["server", "install/server-mod", "dlzmod-server.js"],
 ];
 const TESTS = ["install/app-mod/test-dlzmod.js", "install/server-mod/test-dlzmod-server.js"];
 
@@ -55,17 +57,18 @@ function runTests() {
   }
 }
 
-// the vm scripts are named by their absolute path (the test files pass it as filename)
+// the vm scripts are named by their first part's absolute path (the test files pass it as filename)
 const sameFile = (url, rel) => url.replace(/^file:\/\/\/?/, "").replace(/\\/g, "/").toLowerCase()
   .endsWith(rel.toLowerCase());
 
 // "target name" for every top-level function that no load of its file ever called
 function uncalled(scripts) {
   const out = [];
-  for (const [target, rel] of MODS) {
+  for (const [target, dir, first] of MODS) {
+    const rel = `${dir}/${first}`;
     const mine = scripts.filter((s) => sameFile(s.url, rel));
     if (!mine.length) throw new Error(`no coverage for ${rel}: did a test file stop passing it as filename?`);
-    const js = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    const js = modText(path.join(ROOT, dir));
     for (const def of topLevel(js)) {
       const hits = mine.flatMap((s) => s.functions).filter((f) => f.functionName === def.name
         && f.ranges[0].startOffset >= def.from && f.ranges[0].startOffset < def.to);

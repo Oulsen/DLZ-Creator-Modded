@@ -2,8 +2,8 @@
 // node): both graph files run in a stand-in for dspserver's prelude (createBuffer, configureVU,
 // stringRange and its flattenGraph, which keeps each nested list's current buffer to itself), and the
 // flat block lists are compared.
-//   node tests/graph-check.js <stock mixergraph-dlzlite.js> <patched one> <install/app-mod/dlzmod.js>
-//   node tests/graph-check.js <stock mixergraph.js> <patched one> <install/app-mod/dlzmod.js>
+//   node tests/graph-check.js <stock mixergraph-dlzlite.js> <patched one> <install/app-mod>
+//   node tests/graph-check.js <stock mixergraph.js> <patched one> <install/app-mod>
 // Checks (#131, graph-mod/dlzmod-graph.js), on both models' graphs:
 // - every block of Mackie's is there, in the same order, on the same buffer, with the same parameters
 // - the mod's blocks write only the mod's own buffers; nothing of Mackie's writes them
@@ -25,12 +25,13 @@
 // - #59: the master's gate is Mackie's commented-out block, in its place; the limiter sits on
 //   the master out only, right after the mix is copied there, and does nothing until its keys are set
 const fs = require("fs");
+const { modText } = require("./mod-parts.js");
 const vm = require("vm");
 const assert = require("assert");
 
 const [stockFile, patchedFile, appFile] = process.argv.slice(2);
 if (!appFile) {
-  console.error("usage: node graph-check.js <stock graph> <patched graph> <dlzmod.js>");
+  console.error("usage: node graph-check.js <stock graph> <patched graph> <the app mod's folder>");
   process.exit(2);
 }
 
@@ -175,7 +176,7 @@ check(withB4.filter((b) => b.type === "AutoDuckSource").length === 1 && duckSrc.
 // every dlzmod.duck key the graph binds is in the server's defaults: a binding with a key not set never
 // applies (an AutoDuckSource left at its -200 dB threshold would duck everything all the time)
 {
-  const srv = fs.readFileSync(require("path").join(__dirname, "..", "install", "server-mod", "dlzmod-server.js"), "utf8");
+  const srv = modText(require("path").join(__dirname, "..", "install", "server-mod"));
   const fn = /function DLZMOD_duckKeys\(\) \{[\s\S]*?\n\}/.exec(srv);
   const s = vm.createContext({});
   if (fn) vm.runInContext(fn[0], s);
@@ -218,7 +219,7 @@ function checkB4() {
   check(withB4.filter(usesB4).length === b3s.length, "band 4: nothing else reads its keys");
 }
 
-const app = fs.readFileSync(appFile, "utf8");
+const app = modText(appFile);
 const list = (fn) => {
   const m = new RegExp("function " + fn + "\\([^)]*\\) \\{\\s*return (\\[[^\\]]*\\])").exec(app);
   assert.ok(m, fn + " in the app mod");

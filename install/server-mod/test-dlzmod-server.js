@@ -1,17 +1,19 @@
-// Tests for dlzmod-server.js: node install/server-mod/test-dlzmod-server.js
-// Loads the file in a vm context, the way it runs once appended to server.js.
+// Tests for the server mod (the parts parts.txt lists): node install/server-mod/test-dlzmod-server.js
+// Loads its parts as one script in a vm context, the way they run once appended to server.js.
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const vm = require("vm");
+const { modText } = require(path.join(__dirname, "..", "..", "tests", "mod-parts.js"));
 
 // URL is a global of the hub's node as of every script it runs (DLZMOD_relGet needs it)
 const ctx = vm.createContext({ require, process, Buffer, URL, setTimeout, clearTimeout, setImmediate, setInterval,
   clearInterval, console: { log() {}, error() {} } });
-// the file name lets tests/coverage.js tell the mod files apart
+// the parts joined, as patch.py appends them; the first part's name lets tests/coverage.js tell the
+// mods apart
 const MOD_FILE = path.join(__dirname, "dlzmod-server.js");
-vm.runInContext(fs.readFileSync(MOD_FILE, "utf8"), ctx, { filename: MOD_FILE });
+vm.runInContext(modText(__dirname), ctx, { filename: MOD_FILE });
 // the mixer's own paths and uptime, swapped for stand-ins below; kept to test them as they are
 const REAL = { pairDir: ctx.DLZMOD_pairDir, clockFile: ctx.DLZMOD_clockFile, diagSys: ctx.DLZMOD_diagSys,
   run: ctx.DLZMOD_run, relGet: ctx.DLZMOD_relGet };
@@ -4710,7 +4712,7 @@ test("button brightness: the slider's level is the LEDs' own (0.6 + 0.4 × the G
   for (const bad of [undefined, null, "1", NaN, Infinity]) assert.strictEqual(ctx.DLZMOD_buttonLevel(bad), 0.7, String(bad));
   assert.strictEqual(ctx.DLZMOD_buttonLevel(-3), -2);
   assert.strictEqual(ctx.DLZMOD_buttonLevel(7), 1);
-  const app = fs.readFileSync(path.join(__dirname, "..", "app-mod", "dlzmod.js"), "utf8");
+  const app = modText(path.join(__dirname, "..", "app-mod"));
   assert.strictEqual(Number((/"dlzmod\.button": ([\d.]+)/.exec(app) || [])[1]), ctx.DLZMOD_BUTTON_DEFAULT,
     "the screen's default (DLZMOD_keys) is the server's");
 });

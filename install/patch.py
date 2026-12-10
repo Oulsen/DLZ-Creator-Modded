@@ -15,8 +15,9 @@ before it left, so an anchor may chain onto an earlier patch's replacement (it i
 that text, not in the original). Each anchor must occur exactly once there (or the number of times
 the patch names), otherwise nothing is written (a different firmware build needs its anchors checked)
 and the exit code is 65 (ANCHOR_MISS; any other failure exits 1). Our own code
-is appended afterwards: app-mod/dlzmod.js (with the mod version and its CHANGELOG.md section stamped in),
-server-mod/dlzmod-server.js or graph-mod/dlzmod-graph.js, the latter on both models' graphs.
+is appended afterwards: the app mod (the parts app-mod/parts.txt lists, with the mod version and its
+CHANGELOG.md section stamped in), the server mod (server-mod/parts.txt) or graph-mod/dlzmod-graph.js,
+the latter on both models' graphs. A mod's parts are joined in their listed order into one text.
 
 The patched server.js only ever runs from the SD card, where the only SD slot holds the boot card
 (FORMAT SD would wipe its bootloader and partition table) and Mackie updates must not be installed
@@ -25,6 +26,7 @@ Recordings get free, unique names (server-mod/dlzmod-server.js).
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -1726,13 +1728,44 @@ GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DU
     ),
 ]
 
-# target: (patches, appended mod file or None, stamp the mod version into it)
+# target: (patches, the appended mod: one .js file or the parts.txt that lists its parts, stamp the
+# mod version into it)
 TARGETS = {
-    "app": (APP_PATCHES, HERE / "app-mod" / "dlzmod.js", True),
-    "server": (SERVER_PATCHES, HERE / "server-mod" / "dlzmod-server.js", False),
+    "app": (APP_PATCHES, HERE / "app-mod" / "parts.txt", True),
+    "server": (SERVER_PATCHES, HERE / "server-mod" / "parts.txt", False),
     "graph": (GRAPH_PATCHES, HERE / "graph-mod" / "dlzmod-graph.js", False),
     "graph-full": (GRAPH_FULL_PATCHES, HERE / "graph-mod" / "dlzmod-graph.js", False),
 }
+
+
+def mod_parts(mod):
+    """The files a target appends, in order: the one .js file, or the parts its parts.txt lists (one
+    name per line, # starts a comment). A list that cannot be read or names something other than a
+    mod file next to it stops the patch: an app without some of its parts breaks the screen."""
+    if mod.suffix == ".js":
+        return [mod]
+    try:
+        lines = mod.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError) as e:
+        sys.exit(f"{mod.parent.name}/{mod.name}: not read ({e}); nothing written")
+    names = [n for n in (line.split("#", 1)[0].strip() for line in lines) if n]
+    for n in names:
+        if not re.fullmatch(r"dlzmod[A-Za-z0-9_-]*\.js", n) or names.count(n) != 1:
+            sys.exit(f"{mod.parent.name}/{mod.name}: not a mod part, or listed twice: {n!r}; nothing written")
+    if not names:
+        sys.exit(f"{mod.parent.name}/{mod.name}: lists no parts; nothing written")
+    return [mod.parent / n for n in names]
+
+
+def read_mod(parts):
+    """The parts joined, CRLF as LF: the text main() appends. A missing part stops the patch."""
+    text = []
+    for f in parts:
+        try:
+            text.append(f.read_bytes().decode("utf-8").replace("\r\n", "\n"))
+        except (OSError, ValueError) as e:
+            sys.exit(f"{f.parent.name}/{f.name}: not read ({e}); nothing written")
+    return "".join(text)
 
 
 def main():
@@ -1743,6 +1776,9 @@ def main():
     if len(args) != 2 or args[0] not in TARGETS:
         sys.exit(__doc__)
     patches, mod_js, stamp = TARGETS[args[0]]
+    # every part read before anything is written, also by --check: a missing one stops it here
+    parts = mod_parts(mod_js) if mod_js else []
+    mod = read_mod(parts)
     target = Path(args[1])
     orig = target.with_name(target.name + ".orig")
     if check:   # the stock file itself (or its kept original); nothing is written, not even .orig
@@ -1770,24 +1806,24 @@ def main():
             print(f"wrote {target} (original: {orig.name})")
         return
 
-    mod = mod_js.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    name = parts[0].name + (f" and {len(parts) - 1} more parts" if len(parts) > 1 else "")
     note = ""
     if stamp:
         version = read_version()
         if mod.count(VERSION_PLACEHOLDER) != 1:
-            sys.exit(f"{mod_js.name}: expected one {VERSION_PLACEHOLDER}; nothing written")
+            sys.exit(f"{name}: expected one {VERSION_PLACEHOLDER}; nothing written")
         mod = mod.replace(VERSION_PLACEHOLDER, version)
         if mod.count(NOTES_PLACEHOLDER) != 1:
-            sys.exit(f"{mod_js.name}: expected one {NOTES_PLACEHOLDER}; nothing written")
+            sys.exit(f"{name}: expected one {NOTES_PLACEHOLDER}; nothing written")
         notes = version_notes(version)
         mod = mod.replace(NOTES_PLACEHOLDER, json.dumps(notes))
         note = f" ({version}, notes: {notes.count(chr(8226))} items)"
     if check:
-        print(f"check ok: {len(patches)} anchors in {orig}, {mod_js.name}{note}")
+        print(f"check ok: {len(patches)} anchors in {orig}, {name}{note}")
         return
     src += "\n;" + mod
     write_atomic(target, src.encode("utf-8"))
-    print(f"appended {mod_js.name}{note}; wrote {target} (original: {orig.name})")
+    print(f"appended {name}{note}; wrote {target} (original: {orig.name})")
 
 
 if __name__ == "__main__":

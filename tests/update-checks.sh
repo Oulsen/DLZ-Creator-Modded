@@ -353,7 +353,11 @@ mkpkg() {
   rm -rf "$b"; mkdir -p "$b/r/pkg/mod/app-mod" "$b/r/pkg/mod/server-mod" "$b/r/pkg/mod/graph-mod" "$b/r/pkg/mod/keys" "$b/$top"
   local m=$b/r/pkg/mod
   for f in card-core.sh check-rootfs.sh apply-mod.sh patch.py modversion.py; do cp "install/$f" "$m/"; done
-  cp install/app-mod/dlzmod.js "$m/app-mod/"; cp install/server-mod/dlzmod-server.js "$m/server-mod/"
+  local d p
+  for d in app-mod server-mod; do   # each mod's parts.txt and its parts, as mkpackage.sh puts them in
+    cp "install/$d/parts.txt" "$m/$d/"
+    while IFS= read -r p; do cp "install/$d/$p" "$m/$d/"; done < <(awk '{ sub(/#.*/, ""); gsub(/[ \t\r]/, "") } NF' "install/$d/parts.txt")
+  done
   cp install/graph-mod/dlzmod-graph.js "$m/graph-mod/"
   cp -r install/sd-system "$m/sd-system"
   cp "$TK/release.pub" "$TK/release2.pub" "$TK/dev.pub" "$m/keys/"

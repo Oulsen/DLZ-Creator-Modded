@@ -1,0 +1,50 @@
+# The app mod's parts, one file name per line, in the order install/patch.py joins them and appends
+# them to Mackie's /srv/app.js as one script (the unit tests, ESLint and the package read this list
+# too). One script, so a function in one part is hoisted for all of them; the order still counts for
+# the top-level const, let and calls that run as the script loads. Text after # is a comment.
+#
+# The first part keeps its name: every released updater refuses a package without
+# app-mod/dlzmod.js, and install/apply-mod.sh reads DLZMOD_keys from that file alone.
+
+# the header, the mod's colour, the version and its notes, the Mod page's tabs, the hub keys' defaults
+dlzmod.js
+# themes and the owner's colours, meter colours and marks, the main meter's paint and dB scale
+dlzmod-theme.js
+# the sound behind the EQ curve (the spectrum, #131)
+dlzmod-spectrum.js
+# knobs on the mod's own pages, the mod's keys at the start, Hide header and its message bar
+dlzmod-header.js
+# Settings, Bluetooth / Disk: the boot card's note and the Bluetooth name
+dlzmod-bluetooth.js
+# the update popups, Go Back, the installer's backup, the card check's note, Check for Updates, Upload Update
+dlzmod-updates.js
+# the Mod page: its frame, sub-tabs and popup repaint
+dlzmod-settings.js
+# Knobs / Faders: which level each control moves
+dlzmod-controls.js
+# the Mod page's panels: Screen, Colours, Meters, About
+dlzmod-panels.js
+# the Time tab: time zone and clock
+dlzmod-time.js
+# the Network panel: Wi-Fi, SSH, mixer name, diagnostic logging, Download Logs
+dlzmod-network.js
+# Remote Control: pairing other devices, the PIN
+dlzmod-remote.js
+# the Wi-Fi network list
+dlzmod-wifi.js
+# the headphone page's switches and the pads' Ducking page
+dlzmod-audio.js
+# the Media page's download button, date and time in recording names
+dlzmod-media.js
+# Sleep mode, Button Brightness and Sleep After
+dlzmod-sleep.js
+# the player's title line, the mod's mark in stock screens, recordings to a computer
+dlzmod-download.js
+# paint saved in a full redraw
+dlzmod-paint.js
+# any source on any stereo strip, the pads channel's mute
+dlzmod-sources.js
+# the limiter on the main out
+dlzmod-limiter.js
+# phone and laptop browsers: touches, fit to the window, the knob panel
+dlzmod-browser.js

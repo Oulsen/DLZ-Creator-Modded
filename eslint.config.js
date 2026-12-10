@@ -4,6 +4,8 @@
 // mixer, and phone and laptop browsers), the server mod (appended to server.js, node 18), the graph
 // mod (appended to the mixer graph, dspserver's QuickJS of 2021-03-27). All three are plain scripts
 // sharing the bundle's global scope, so top-level names are hooks for patch.py and never "unused".
+const path = require("path");
+const { modParts, modText } = require("./tests/mod-parts.js");
 
 // Mackie's globals the mods call. Names only (they are what patch.py and the notes already name).
 const mackieApp = [
@@ -35,6 +37,12 @@ const browser = [...common, "window", "document", "navigator", "location", "loca
   "HTMLElement", "Event", "CustomEvent", "alert", "atob", "btoa", "WebSocket",
   "CanvasRenderingContext2D"];
 const g = (names, mode) => Object.fromEntries(names.map((n) => [n, mode]));
+// The app and server mods are each one script made of the parts their parts.txt lists, linted file by
+// file: the files of a mod's block, and the names its parts define at the top level as globals of
+// every part (writable: a part may set another part's state).
+const modFiles = (dir) => modParts(path.join(__dirname, dir)).map((f) => path.relative(__dirname, f).replace(/\\/g, "/"));
+const modNames = (dir) => [...modText(path.join(__dirname, dir)).matchAll(
+  /^(?:(?:async\s+)?function\s*\*?\s*|(?:var|let|const|class)\s+)([\w$]+)/gm)].map((m) => m[1]);
 
 const correctness = {
   "no-undef": "error",                 // a misspelt Mackie global passes node --check and throws on the mixer
@@ -67,15 +75,16 @@ const correctness = {
 module.exports = [
   { ignores: ["build/**", "dumps/**", "vendor/**", "**/node_modules/**"] },
   {
-    files: ["install/app-mod/dlzmod.js"],
+    files: modFiles("install/app-mod"),
     languageOptions: { ecmaVersion: 2022, sourceType: "script",
-      globals: { ...g(browser, "readonly"), ...g(mackieApp, "readonly") } },
+      globals: { ...g(browser, "readonly"), ...g(mackieApp, "readonly"), ...g(modNames("install/app-mod"), "writable") } },
     // Mackie's widget anchors leave holes for defaults: [x, y, , , !0, !0]
     rules: { ...correctness, "no-sparse-arrays": "off" },
   },
   {
-    files: ["install/server-mod/dlzmod-server.js"],
-    languageOptions: { ecmaVersion: 2022, sourceType: "script", globals: g(node, "readonly") },
+    files: modFiles("install/server-mod"),
+    languageOptions: { ecmaVersion: 2022, sourceType: "script",
+      globals: { ...g(node, "readonly"), ...g(modNames("install/server-mod"), "writable") } },
     rules: correctness,
   },
   {
