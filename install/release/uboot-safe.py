@@ -88,7 +88,8 @@ def check_uimage(img, off):
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    img = bytearray(open(sys.argv[1], "rb").read())
+    with open(sys.argv[1], "rb") as f:
+        img = bytearray(f.read())
     size, hok, dok = check_uimage(img, UIMAGE_OFFSET)
     if not (hok and dok):
         sys.exit("U-Boot uImage CRCs do not match before patching: refusing")
@@ -126,8 +127,10 @@ def main():
     _, hok, dok = check_uimage(img, UIMAGE_OFFSET)
     if not (hok and dok):
         sys.exit("CRCs wrong after patching: refusing")
-    open(sys.argv[2], "wb").write(img)
-    print(f"{sys.argv[2]}: defaults boot_targets=mmc0, preboot=echo safe, {GMAC_NODE} status fail; uImage CRCs recalculated")
+    with open(sys.argv[2], "wb") as f:
+        f.write(img)
+    print(f"{sys.argv[2]}: defaults boot_targets=mmc0, preboot=echo safe, {GMAC_NODE} status fail; "
+          "uImage CRCs recalculated")
 
 
 if __name__ == "__main__":

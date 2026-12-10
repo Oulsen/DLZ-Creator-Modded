@@ -26,6 +26,7 @@ from PIL import Image, ImageChops, ImageSequence
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "install", "installer"))
 import ui  # noqa: E402
+
 sys.path.insert(0, os.path.join(REPO, "install"))
 from modversion import read_version  # noqa: E402
 
@@ -90,8 +91,10 @@ SCREENS = [
     ("01b-checks-full-size", args(title="Checking your mixer", line=[
         "ok|DLZ Creator, evolve-node 3297 (build 1731)" if "DLZ Creator XS" in c else c for c in CHECKS]), None),
     ("02-ready", args(title="Ready to install", text=[
-        "This builds DLZ Creator Modded on this SD card from your mixer's own software. Everything on this card is erased.",
-        "The mixer's internal storage stays locked read-only and is never changed. Without the card the mixer keeps starting its normal software.",
+        "This builds DLZ Creator Modded on this SD card from your mixer's own software. "
+        "Everything on this card is erased.",
+        "The mixer's internal storage stays locked read-only and is never changed. "
+        "Without the card the mixer keeps starting its normal software.",
         "This takes about 10 to 15 minutes. Do not switch off or remove the card while it runs."],
         button=["accept=Install", "cancel=Cancel"], footer="No touch within 5 minutes = cancel"), None),
     ("03-starting", args(title="Installing", line=["ok|All checks passed", "wait|Starting the install", HINT],
@@ -99,7 +102,8 @@ SCREENS = [
     ("04-preparing", args(title="Installing", line=["ok|All checks passed", "wait|Preparing the card", HINT],
                           footer=WIP), None),
     ("05-copy", copy, 0),
-    ("06-compare", installing(["ok|Copied to the card, with a backup", "wait|Comparing the card with the mixer's own software"], 79,
+    ("06-compare", installing(["ok|Copied to the card, with a backup",
+                               "wait|Comparing the card with the mixer's own software"], 79,
                               "Step 2 of 3: 5.8 of 7.6 GB compared, about 1 min left",
                               "About 2 min left for the whole install"), 3),
     ("07-build", installing(built, 91, "Step 3 of 3: checking the mixer's software, less than a minute left"), 5),
@@ -108,8 +112,10 @@ SCREENS = [
     ("09-done", args(title="Installation done", line=[
         "ok|All checks passed", "ok|Copied to the card and compared with the mixer",
         "ok|Backup of the mixer saved on the card", "ok|Modded system built and made bootable"], text=[
-        "Switch on again with this card in to start DLZ Creator Modded. Without the card the mixer starts its normal software.",
-        "The backup is in DLZDATA/dlzmod-backup: copy it to a computer to keep it. It holds your settings, so keep it private.",
+        "Switch on again with this card in to start DLZ Creator Modded. "
+        "Without the card the mixer starts its normal software.",
+        "The backup is in DLZDATA/dlzmod-backup: copy it to a computer to keep it. "
+        "It holds your settings, so keep it private.",
         "On a computer, Windows may offer to format a part of this card: never click Format."],
         footer="Log: DLZDATA/dlzmod-logs/" + LOGF, **SAFE), None),
     ("10-stopped", args(title="Installation stopped", title_colour="red", line=[
@@ -117,9 +123,16 @@ SCREENS = [
         "info|step 4: MBR written, disk id 0xc79584c3 (eMMC: 9956aba0)",
         "info|card-core.sh: line 239: ... (exit 1)",
         "info|step 4: card-core.sh failed"], text=[
-        "The mixer itself was not changed. This card cannot start anything yet, so the mixer starts normally even with it inserted. To try again, flash the installer onto the card again."],
+        "The mixer itself was not changed. "
+        "This card cannot start anything yet, so the mixer starts normally even with it inserted. "
+        "To try again, flash the installer onto the card again."],
         footer="Log: DLZLOG/dlzmod-logs/" + LOGF, **SAFE), None),
 ]
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
 
 
 def too_long():
@@ -127,7 +140,7 @@ def too_long():
     install-card.sh, step in card-core.sh) and the copy/compare/backup lines, each with the longest time
     text. ui.py wraps a longer one onto a second row, but the screens here show one."""
     cols = (W - 2 * max(8, W // 32)) // glyphs.fit(H // 20)["w"]
-    src = {f: open(os.path.join(REPO, "install", *f.split("/")), encoding="utf-8").read()
+    src = {f: read_text(os.path.join(REPO, "install", *f.split("/")))
            for f in ("installer/install-card.sh", "card-core.sh")}
     names = re.findall(r'ic_bstep \d+ "([^"]+)"', src["installer/install-card.sh"]) \
         + re.findall(r'^step \d+ "([^"]+)"', src["card-core.sh"], re.M)
@@ -155,7 +168,7 @@ if CHECK:
         with Image.open(path) as im:
             return [f.convert("RGB") for f in ImageSequence.Iterator(im)]
 
-    src = "".join(open(os.path.join(REPO, "install", "installer", f), encoding="utf-8").read()
+    src = "".join(read_text(os.path.join(REPO, "install", "installer", f))
                   for f in ("init", "install-card.sh"))
     texts = set()
     for _, a, _ in SCREENS:   # the fields shown as text (not title_colour, brand, credit, ...)
@@ -173,7 +186,7 @@ if CHECK:
         else:
             new_f, old_f = frames(os.path.join(outdir, f)), frames(old)
             if len(new_f) != len(old_f) or any(n.size != o.size or ImageChops.difference(n, o).getbbox()
-                                               for n, o in zip(new_f, old_f)):
+                                               for n, o in zip(new_f, old_f, strict=True)):
                 stale.append(f"differs: {f}")
     stale += [f"not a screen any more: {f}" for f in sorted(os.listdir(target)) if f not in files]
     stale += too_long()
@@ -189,7 +202,8 @@ if not NO_SHEET:
     rows = (len(shots) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * (cw + gap) + gap, rows * (ch + gap) + gap), (60, 60, 60))
     for i, img in enumerate(shots):
-        sheet.paste(img.resize((cw, ch), Image.LANCZOS), (gap + (i % cols) * (cw + gap), gap + (i // cols) * (ch + gap)))
+        sheet.paste(img.resize((cw, ch), Image.LANCZOS),
+                    (gap + (i % cols) * (cw + gap), gap + (i // cols) * (ch + gap)))
     sheet.save(os.path.join(outdir, "00-sheet.png"))
 print(f"{len(shots)} screens + spinner.gif{'' if NO_SHEET else ' + 00-sheet.png'} in {outdir} at {W}x{H}")
 if too_long():

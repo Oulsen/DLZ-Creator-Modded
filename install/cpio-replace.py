@@ -16,10 +16,15 @@ def pad4(n):
     return (4 - n % 4) % 4
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def main():
     src, dst, member, new_file, mtime = sys.argv[1:]
-    data = open(src, "rb").read()
-    new = open(new_file, "rb").read()
+    data = read_bytes(src)
+    new = read_bytes(new_file)
     out = bytearray()
     pos = found = 0
     while True:
@@ -47,7 +52,8 @@ def main():
     if found != 1:
         sys.exit(f"{member}: found {found} times in {src}, expected once")
     out += data[pos:]
-    open(dst, "wb").write(out)
+    with open(dst, "wb") as f:
+        f.write(out)
 
 
 if __name__ == "__main__":

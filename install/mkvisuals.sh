@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=dash
 # Compose the modded boot visuals from the device's own originals and our pre-rendered layers
 # (mklayers.py): the Weston background /etc/dlz.png and the kernel bootsplash.
 # - logo: Mackie's, cut from the original dlz.png (logobbox.py) and scaled; it is never shipped

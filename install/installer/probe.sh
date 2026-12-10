@@ -1,6 +1,6 @@
-# shellcheck shell=sh
+# shellcheck shell=busybox
 # The backup ("dump") of a mixer the mod does not support, for analysis only, with a hardware report
-# next to it (notes/installer.md, design decision 9; #46). Sourced by /init after install-card.sh
+# next to it (notes/installer.md, design decision 9). Sourced by /init after install-card.sh
 # (ic_zst, ic_bk_check, ic_counts), once the eMMC is locked and mounted in the chroot.
 #
 # Needs: emmc sd (disk names), EMMC SD CH (as for install-card.sh), PKG, LOG, log(), src (the
@@ -40,6 +40,8 @@ pr_report() {
   echo "DLZ Creator Modded installer $VERSION ($BUILD): hardware report"
   echo "(read-only; without serial numbers, MAC addresses or passwords)"
   echo
+  # (src: set by /init, see "Needs" at the top)
+  # shellcheck disable=SC2154
   echo "mixer: ${src#source: }"
   echo "kernel: $(uname -r) ($(uname -v))"
   echo "device tree: model '$(tr -d '\000' < /proc/device-tree/model 2>/dev/null)', compatible '$(tr '\000' ' ' < /proc/device-tree/compatible 2>/dev/null)'"
@@ -53,7 +55,9 @@ pr_report() {
     echo "/$f:"
     grep -E '^(BOARD|BOARD_NAME|BOARDFAMILY|LINUXFAMILY|BRANCH|VERSION|ARCH|fdtfile|overlay_prefix|overlays)=' "$CH/$f" 2>/dev/null | sed 's/^/  /'
   done
-  echo "Mackie device trees in /boot/dtb: $(ls "$CH/boot/dtb/" 2>/dev/null | grep -i -E 'mackie|evolve|dlz' | tr '\n' ' ')"
+  # (no folder or nothing in it: the pattern itself, which matches no name)
+  echo "Mackie device trees in /boot/dtb: $(for _dt in "$CH/boot/dtb/"*; do printf '%s\n' "${_dt##*/}"; done \
+    | grep -i -E 'mackie|evolve|dlz' | tr '\n' ' ')"
   echo
   echo "regulators (as the kernel sees them: name, now, allowed range, state):"
   for r in /sys/class/regulator/regulator.*; do

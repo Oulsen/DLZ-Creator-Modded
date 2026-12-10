@@ -1,4 +1,5 @@
 #!/bin/busybox sh
+# shellcheck shell=busybox
 # DLZ Creator Modded installer, PID 1 of our initramfs on Mackie's own kernel (loaded read-only from
 # the eMMC by boot.scr): checks, screens, touch, then the real install or a dry run (notes/installer.md).
 #
@@ -82,6 +83,8 @@ finish() {  # ui screen options for the last screen (title, lines, text)
   safe_how="Use the switch on the back of the mixer"
   # card partitions card-core.sh mounted (in the chroot's /tmp) and its cleanup could not release
   if [ -n "$SD" ]; then
+    # (split into words on purpose: /proc/mounts writes a space in a path as \040)
+    # shellcheck disable=SC2013
     for mp in $(grep "^$SD" /proc/mounts | cut -d' ' -f2 | grep '^/emmc/tmp/'); do
       if umount "$mp" 2>/dev/null || mount -o remount,ro "$mp" 2>/dev/null; then
         log "card mount $mp released"
@@ -155,8 +158,8 @@ fail() {  # reason; what it says depends on how far the real install got (STAGE)
   finish --title "$stopped" --title-colour red --lines-file /tmp/fail-lines --text "$said"
 }
 
-# the log's number in folder $1: one past the highest install-N there (the names without a version,
-# from before v0.2.0, included), so the newest log has the highest number; sets N and LOGF
+# the log's number in folder $1: one past the highest install-N there (names without a version
+# included), so the newest log has the highest number; sets N and LOGF
 log_n() {
   local f
   N=1
@@ -200,7 +203,7 @@ done
 [ -n "$emmc" ] && [ -n "$sd" ] || fail "Internal storage or SD card not found (or more than one)"
 # the card's identity from here on: the guards (ic_guard, pr_guard) only write to this card, so a card
 # swapped while a screen waits for the OK is refused
-IC_CID=$(cat /sys/block/$sd/device/cid 2>/dev/null)
+IC_CID=$(cat "/sys/block/$sd/device/cid" 2>/dev/null)
 [ -n "$IC_CID" ] || fail "The SD card has no identity (CID)"
 
 # 3. lock the eMMC before anything is mounted (same script as the mod card), then verify it. The lock
@@ -208,14 +211,14 @@ IC_CID=$(cat /sys/block/$sd/device/cid 2>/dev/null)
 # loop it is read through (opened read-only, no discard or write-zeroes) and the plain snapshot over
 # it (install-card.sh, ic_snap_up and ic_ro_loop_ok)
 sh $PKG/mod/sd-system/dlzmod-emmc-ro >> "$LOG" 2>&1 || fail "Internal storage could not be locked read-only"
-for b in /dev/$emmc /dev/${emmc}p*; do
+for b in "/dev/$emmc" "/dev/$emmc"p*; do
   [ "$(blockdev --getro "$b")" = 1 ] || fail "$b is still writable"
 done
-for f in /sys/block/${emmc}boot*/force_ro; do
+for f in "/sys/block/$emmc"boot*/force_ro; do
   [ -e "$f" ] || continue
   [ "$(cat "$f")" = 1 ] || fail "${f%/force_ro} is still writable"
 done
-log "eMMC $emmc locked: $(blockdev --getro /dev/$emmc), boot areas: $(cat /sys/block/${emmc}boot*/force_ro 2>/dev/null | tr '\n' ' ')"
+log "eMMC $emmc locked: $(blockdev --getro "/dev/$emmc"), boot areas: $(cat "/sys/block/$emmc"boot*/force_ro 2>/dev/null | tr '\n' ' ')"
 
 # 4. log onto this installer card (FAT; ascii charset: iso8859-1 is a module on the eMMC)
 N=1
@@ -280,7 +283,7 @@ need_touch() {
 
 # A mixer the mod does not support (other model or firmware): a hardware report next to the log. If
 # its bootloader is one the installer's own boot is known to be safe next to (boards.txt), it can save
-# a backup of its internal storage onto this card, for analysis only (probe.sh, #46); otherwise it
+# a backup of its internal storage onto this card, for analysis only (probe.sh); otherwise it
 # stops here. Never returns
 unsupported() {
   # a mixer on the supported firmware is refused when its GD32 marker is missing or not the one its
@@ -300,7 +303,7 @@ unsupported() {
   add_line warn "Not supported by the mod: $model"
   [ -n "$LOGDIR" ] || fail "The log could not be saved on this card, so no backup is made"
   pr_dump_ready || fail "No backup possible: $PR_WHY"
-  add_line ok "A backup for analysis is possible ($(gb10 $(pr_need_mib)) GB free needed)"
+  add_line ok "A backup for analysis is possible ($(gb10 "$(pr_need_mib)") GB free needed)"
   show_checks
   need_touch
   if [ "$DRYRUN" = yes ]; then
@@ -347,16 +350,16 @@ IC_MODEL=${src#source: DLZ Creator }
 IC_MODEL=${IC_MODEL%%,*}
 # the card is bound to this mixer: the sha256 of its eMMC's CID (never the CID itself, it holds the
 # chip's serial number), checked by the card before every FPGA load (sd-system/dlzmod-cardcheck)
-IC_MIXER_ID=$(sha256sum < /sys/block/$emmc/device/cid 2>/dev/null | cut -d' ' -f1)
+IC_MIXER_ID=$(sha256sum < "/sys/block/$emmc/device/cid" 2>/dev/null | cut -d' ' -f1)
 [ ${#IC_MIXER_ID} = 64 ] || fail "The mixer's internal storage has no identity (CID)"
 add_line ok "$model"
 show_checks
 
-nparts=$(ls -d /sys/block/$emmc/${emmc}p* 2>/dev/null | wc -l)
-p1_start=$(cat /sys/block/$emmc/${emmc}p1/start)
-p1_size=$(cat /sys/block/$emmc/${emmc}p1/size)
-fstype=$(chroot /emmc /usr/sbin/blkid -p -o value -s TYPE /dev/${emmc}p1 2>>"$LOG")
-pttype=$(chroot /emmc /usr/sbin/blkid -p -o value -s PTTYPE /dev/$emmc 2>>"$LOG")
+nparts=$(ls -d "/sys/block/$emmc/$emmc"p* 2>/dev/null | wc -l)
+p1_start=$(cat "/sys/block/$emmc/${emmc}p1/start")
+p1_size=$(cat "/sys/block/$emmc/${emmc}p1/size")
+fstype=$(chroot /emmc /usr/sbin/blkid -p -o value -s TYPE "/dev/${emmc}p1" 2>>"$LOG")
+pttype=$(chroot /emmc /usr/sbin/blkid -p -o value -s PTTYPE "/dev/$emmc" 2>>"$LOG")
 log "eMMC layout: $nparts partition(s), p1 start=$p1_start size=$p1_size type=$fstype table=$pttype"
 [ "$nparts" = 1 ] && [ "$p1_start" = 8192 ] && [ "$fstype" = ext4 ] && [ "$pttype" = dos ] \
   || fail "Internal storage layout is not the expected one ($nparts partitions, start $p1_start, $fstype, $pttype)"
@@ -366,14 +369,14 @@ show_checks
 # the card must hold the copy of the eMMC up to the end of p1 plus a 64 MiB DLZDATA
 copy_mib=$(( (p1_start + p1_size + 2047) / 2048 ))
 need_mib=$(( copy_mib + 64 ))
-sd_sectors=$(cat /sys/block/$sd/size)
+sd_sectors=$(cat "/sys/block/$sd/size")
 sd_mib=$((sd_sectors / 2048))
 sd_gb=$(( (sd_sectors * 512 + 500000000) / 1000000000 ))   # decimal GB, rounded, as printed on cards
 log "SD $sd: $sd_mib MiB ($sd_gb GB), needs $need_mib MiB"
 # the card's maker, model and date for the known good cards list; never its serial or the full CID
 # (the log is meant to be shared)
 c=/sys/block/$sd/device
-log "SD $sd: maker $(cat $c/manfid 2>/dev/null), oem $(cat $c/oemid 2>/dev/null), name $(cat $c/name 2>/dev/null), date $(cat $c/date 2>/dev/null), hw/fw rev $(cat $c/hwrev 2>/dev/null)/$(cat $c/fwrev 2>/dev/null)"
+log "SD $sd: maker $(cat "$c/manfid" 2>/dev/null), oem $(cat "$c/oemid" 2>/dev/null), name $(cat "$c/name" 2>/dev/null), date $(cat "$c/date" 2>/dev/null), hw/fw rev $(cat "$c/hwrev" 2>/dev/null)/$(cat "$c/fwrev" 2>/dev/null)"
 # 16 GB minimum, 32 GB or more for recordings next to the ~7.7 GB system, 64 GB or more preferred.
 # Card sizes are decimal: "16/32/64 GB" cards are about 14.5-15 / 29-30 / 58-60 GiB, hence
 # 14000 / 28000 / 56000 MiB
@@ -477,6 +480,8 @@ if [ "$DRYRUN" != yes ]; then
   log "step 3-4: built in $(awk -v a="$t2" -v b="$t3b" 'BEGIN { printf "%.0f", b - a }') s"
   STAGE=bootloader   # a failure from here on may leave a card that starts but does not work
   ic_bootloader || fail "Making the card bootable failed (see the log)"
+  # (a value, not the loop keyword)
+  # shellcheck disable=SC1010
   STAGE=done
   t3=$(cut -d' ' -f1 /proc/uptime)
   log "install done in $(awk -v a="$t0" -v b="$t3" 'BEGIN { printf "%.0f", b - a }') s from the first write"
@@ -505,7 +510,7 @@ read_pass() {   # stdout: "PERCENT<TAB>TEXT" lines for ui serve
   while [ $done_mib -lt $copy_mib ]; do
     n=$CHUNK
     [ $((done_mib + n)) -gt $copy_mib ] && n=$((copy_mib - done_mib))
-    dd if=/dev/$emmc of=/dev/null bs=1048576 skip=$done_mib count=$n 2>/dev/null || { log "dd failed at $done_mib MiB"; return 1; }
+    dd if="/dev/$emmc" of=/dev/null bs=1048576 skip=$done_mib count=$n 2>/dev/null || { log "dd failed at $done_mib MiB"; return 1; }
     done_mib=$((done_mib + n))
     now=$(cut -d' ' -f1 /proc/uptime)
     eta=$(awk -v a="$start" -v b="$now" -v d=$done_mib -v t=$copy_mib 'BEGIN {

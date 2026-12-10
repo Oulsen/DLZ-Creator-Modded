@@ -37,7 +37,8 @@ def main():
             print(f"ui.py printed: {res.stdout.strip()}")
         if res.returncode not in (0, 3):
             sys.exit(f"ui.py failed ({res.returncode}): {res.stderr}")
-        img = Image.frombytes("RGBX", (w, h), open(raw, "rb").read(), "raw", "BGRX").convert("RGB")
+        with open(raw, "rb") as f:
+            img = Image.frombytes("RGBX", (w, h), f.read(), "raw", "BGRX").convert("RGB")
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
         img.rotate(180).save(out)
     print(out)

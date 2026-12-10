@@ -32,9 +32,9 @@ put_link() {
 # and are flushed before anything else changes
 install_sd_system() {
   local s=$TOOLS/sd-system u f sched=yes early=yes
-  # #140: an update checked by an updater from before the scheduling drop-ins (v0.2.0 and older) may
+  # an update checked by an updater that does not know the scheduling drop-ins (v0.2.0 and older) may
   # not place them (its allowlist): left out then, the new updater places them at the next start
-  # (read here, before install_update_unit below puts the new copy in); #141's early-start ones too
+  # (read here, before install_update_unit below puts the new copy in); the early-start ones too
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'glesgui.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || sched=no
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'dlzmod-update.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || early=no
   # the FPGA loader's gate first: its drop-in calls it (no FPGA load from a card in another mixer)
@@ -48,7 +48,7 @@ install_sd_system() {
   # and the eMMC locked whenever it appears, also after that unit ran (sd-system/60-dlzmod-emmc-ro.rules)
   put_file 644 "$s/60-dlzmod-emmc-ro.rules" "$MNT/etc/udev/rules.d/60-dlzmod-emmc-ro.rules"
   sync
-  # #140: Mackie's GUI and node processes at normal scheduling instead of real-time (they could starve
+  # Mackie's GUI and node processes at normal scheduling instead of real-time (they could starve
   # the rest of the start); dspserver stays real-time
   if [ "$sched" = yes ]; then
     for u in glesgui evolve-node evolve-app; do
@@ -57,7 +57,7 @@ install_sd_system() {
   else
     echo "scheduling drop-ins: this card's updater does not know them yet, its new copy places them at the next start"
   fi
-  # #141: the mod's own start steps no longer wait for basic.target (the FPGA load), so Mackie's node
+  # the mod's own start steps without waiting for basic.target (the FPGA load), so Mackie's node
   # processes, ordered after them, start when stock starts them
   if [ "$early" = yes ]; then
     for u in dlzmod-update dlzmod-grow-data; do
@@ -66,14 +66,14 @@ install_sd_system() {
   else
     echo "early-start drop-ins: this card's updater does not know them yet, its new copy places them at the next start"
   fi
-  # #96: Weston after the update step, so the screen keeps the update's message; left out, like the
+  # Weston after the update step, so the screen keeps the update's message; left out, like the
   # drop-ins above, when the card's updater does not allow it yet (the ones from before v0.3.0)
   if [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'weston-mackie.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update"; then
     put_file 644 "$s/weston-mackie.service.d/dlzmod.conf" "$MNT/etc/systemd/system/weston-mackie.service.d/dlzmod.conf"
   else
     echo "Weston drop-in: this card's updater does not allow it yet, it comes with the next update"
   fi
-  # #17: faderlink through dlzmod-faderlink (the Bluetooth name); left out, like the drop-ins above,
+  # faderlink through dlzmod-faderlink (the Bluetooth name); left out, like the drop-ins above,
   # when the card's updater does not allow it yet (the ones from before v0.8.0): the new copy places
   # it at the next start (FADERLINK_CONF). Its scripts come first, so the drop-in never points at a
   # missing one (it starts stock's faderlink then anyway)
@@ -89,12 +89,13 @@ install_sd_system() {
   for f in dlzmod-grow-data dlzmod-bootlog dlzmod-bootreport dlzmod-clock dlzmod-wait-hub dlzmod-netlog dlzmod-glesgui dlzmod-pinlog dlzmod-diagsnap; do
     put_file 755 "$s/$f" "$MNT/usr/local/sbin/$f"
   done
-  # dlzmod-pinlog: Diagnostic Logging (#302), idle without its marker as dlzmod-netlog without its file
+  # dlzmod-pinlog: Diagnostic Logging, idle without its marker as dlzmod-netlog without its file
   for f in dlzmod-grow-data dlzmod-bootreport dlzmod-netlog dlzmod-clock dlzmod-pinlog; do
     put_file 644 "$s/$f.service" "$MNT/etc/systemd/system/$f.service"
     put_link "/etc/systemd/system/$f.service" "$MNT/etc/systemd/system/multi-user.target.wants/$f.service"
   done
-  # #136: the boot log is no longer a step of the start (dlzmod-bootreport starts it at the end)
+  # the boot log is not a step of the start (dlzmod-bootreport starts it at the end): its unit
+  # without a multi-user link
   put_file 644 "$s/dlzmod-bootlog.service" "$MNT/etc/systemd/system/dlzmod-bootlog.service"
   rm -f "$MNT/etc/systemd/system/multi-user.target.wants/dlzmod-bootlog.service"
   # the update installs its own new copy itself, last, once everything else passed its checks
@@ -168,7 +169,7 @@ install_update_unit() {
 }
 
 # Our UI mods into /srv/app.js, the media/firmware guards into /srv/server.js, the EQ spectrum's
-# analyser (#131) and the fourth EQ band (#25) into the audio graphs: one firmware for both
+# analyser and the fourth EQ band into the audio graphs: one firmware for both
 # models, so both files, and the model's own one runs. patch.py patches from the kept *.orig every
 # time, so it can run again; it writes atomically.
 apply_patches() {
@@ -178,7 +179,7 @@ apply_patches() {
   python3 "$TOOLS/patch.py" graph-full "$MNT/usr/local/share/evolve-a1/mixergraph.js"
 }
 
-# #188: touch after a clock step back (sd-system/dlzmod-glesgui). A new card only: not in the update's
+# glesgui's touch after a clock step back (sd-system/dlzmod-glesgui). A new card only: not in the update's
 # sandbox (its stage is in RAM, glesgui is 42 MB); an updated card's updater runs the script at a
 # start without an update file. Leaves an unknown glesgui alone; a failure costs only the fix.
 patch_glesgui() {
@@ -186,7 +187,7 @@ patch_glesgui() {
 }
 
 # The Mod page's settings with their defaults in the hub state from the first boot. Without them the
-# hub learns a key only when the UI first sends it, and in the PC sandbox that was once a 0 at startup
+# hub learns a key only when the UI first sends it, and in the PC sandbox that can be a 0 at startup
 # (meter mode "Mackie" instead of the default "Both"). Defaults come from DLZMOD_keys() in
 # app-mod/dlzmod.js (one source); only missing keys are added, the rest of the file stays as it is.
 set_mod_defaults() {
