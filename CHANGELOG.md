@@ -2,6 +2,8 @@
 
 ## v0.9.0
 
+- (DLZ FEATURE) Robot voice on the pads
+
 ## v0.8.0
 
 - (DLZ FEATURE) See the mixer's knob levels on every page when controlling it from a phone or laptop, like on the mixer's own screen

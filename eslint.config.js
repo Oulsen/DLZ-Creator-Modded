@@ -21,9 +21,9 @@ const mackieApp = [
   "wstream",
 ];
 const mackieGraph = [
-  "NPL", "NVIRT", "T_HP", "T_LP", "VU_THRESHOLD", "btIn", "createBuffer", "graph", "lineIn", "mediaPlayer",
-  "mediaPlayerR", "ndiL", "ndiR", "playerInSource", "stringRange", "usbIn", "virtualInSource", "workBuf",
-  "workBufR", "zero",
+  "NPL", "NVIRT", "T_HP", "T_LP", "T_ROBOT", "VU_THRESHOLD", "btIn", "createBuffer", "graph", "lineIn",
+  "mediaPlayer", "mediaPlayerR", "ndiL", "ndiR", "playerInSource", "stringRange", "usbIn", "virtualInSource",
+  "workBuf", "workBufR", "zero",
 ];
 // in both node 18 and the browsers
 const common = ["console", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "queueMicrotask",

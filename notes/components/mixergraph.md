@@ -49,6 +49,13 @@ Bluetooth's +10 dB), `linMul` a linear factor (pan laws), `mute`, `bypass` [stat
 There is **no limiter** block. `Compressor` goes up to ratio 20, attack 1-500 ms, with dry/wet; the
 mod's limiter on the main out (#59) is one at ratio 20 and 1 ms. `Gate` / `EconomyGate`: threshold
 -40..0 dB, depth -100..0 dB [static, descriptors].
+The delays [static, descriptors and dspserver disassembly]: `Delay`, `SimpleDelay`, `Delay2` have
+only `time` (ms, 0-2000) and no feedback. `FeedbackDelay` has `time` (ms, 1-2000) and `feedback`
+(linear 0-1), no level or wet/dry: it works in place on its buffer, a ring of 2^17 samples, and
+outputs the delayed signal alone (y[n] = x[n-D] + feedback · y[n-D], D whole samples); the dry
+signal has to be mixed back by the graph, as Mackie's delay effect does with `GainWithLinMixTo`.
+After a change of `time` it outputs silence and refills the line without feedback for 4224
+samples (~88 ms), likely so a new time does not click.
 There is **no analyser** block either: `MaxMeter`/`MinMeter` give a level, and the debug `Measure`
 block appears only commented out in the graph. JUCE's `dsp::FFT` is linked into dspserver, but no
 block exposes it (the only "analysis" in the descriptors is a `Vocoder` parameter) [static]. The
@@ -143,9 +150,12 @@ headphone 1 and 2 mixes.
 - **Censor**: `Bleep.sample.mute` mutes every strip and silences all pads except the bleep pad;
   `censorBleep` adds a 1 kHz sine at -20 dB on the samples bus.
 - **Smart pad FX** on one mic (`fx.ch`): pitch shift, disguise (vocoder), telephone (HP 400 Hz /
-  LP 7 kHz), delay, reverb. `T_ROBOT` is defined but unused: robot mode is only the pitch shifter. A `Vocoder` with a square
-  excitation at a fixed pitch (65-150 Hz, the disguise's analysis and gains) after the pitch shifter
-  made speech unintelligible at every size [device, XS, #61's first try].
+  LP 7 kHz), delay, reverb. Stock's robot mode (`fx.voice.mode` 2 = `T_ROBOT`, size Small/Medium/Large
+  as `fx.voice.ch.pitch` 7/2/-6, set by server.js from the pad's `fx.voice.robotSize`) is only the
+  pitch shifter. The mod adds a comb filter after the voice effect: a `FeedbackDelay` of 5/8/12 ms
+  with feedback 0.82/0.74/0.63, mixed back onto the voice (#61, [../mod.md](../mod.md)) [static].
+  A `Vocoder` with a square excitation at a fixed pitch (65-150 Hz, the disguise's analysis and
+  gains) after the pitch shifter made speech unintelligible at every size [device, XS, #61's first try].
 - **Intercom / mix-minus**: matrix `ctrl.intercom.<dest>.<src>.enable`, dest/src `1`, `2`
   (headphone/mic pairs), `u` USB, `n` NDI, `b` Bluetooth. `X.X.enable` puts destination X in
   intercom mode: it then hears only the sources enabled for it, and mic X is taken off master and
@@ -196,4 +206,4 @@ headphone 1 and 2 mixes.
 - Headroom: answered by Q19 ([dspserver.md](dspserver.md)). Whether the full (non-"Economy")
   dynamics blocks are cheap enough: the master's `Gate` and the limiter's `Compressor` (#59) are the
   first; measure on the device.
-- Candidates that are issues: robot voice (#61), reassigning faders (#23).
+- Candidates that are issues: reassigning faders (#23).

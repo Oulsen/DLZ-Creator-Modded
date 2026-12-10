@@ -22,6 +22,9 @@
 //   stock choice (run, over all key values), each strip on any of the 7 sources as the stock strip
 //   that has that source, and the global mix-minus flags and the NDI receiver by the source's kind;
 //   the checks above see those blocks put back as stock's
+// - #61: the robot's comb filter after each mic's voice effect, only in robot mode on the fx mic, its
+//   delay, feedback and trim by size, the sizes' values stable and in level; the checks above see it
+//   taken out
 // - #59: the master's gate is Mackie's commented-out block, in its place; the limiter sits on
 //   the master out only, right after the mix is copied there, and does nothing until its keys are set
 const fs = require("fs");
@@ -217,6 +220,78 @@ function checkB4() {
   check(b3s.length > 0 && followed, `band 4: right after each of the ${b3s.length} band 3 blocks, the same block on its own keys`);
   check(withB4.filter(isB4).length === b3s.length, "band 4: no other block of it");
   check(withB4.filter(usesB4).length === b3s.length, "band 4: nothing else reads its keys");
+}
+
+// The robot voice: per mic with Mackie's voice effect (one disguise Vocoder each), right after that
+// effect's MixWet and before the telephone, a comb filter: the voice into the mod's buffer through
+// a DC filter, a FeedbackDelay there, the voice trimmed and the echo added at the same trim. Over
+// the keys, only robot mode on the fx mic feeds the delay, gives it feedback and changes the voice;
+// the sizes the server sets (pitch 7, 2, -6) pick their delay, feedback and trim; outside it the
+// delay holds Medium's time. The sizes' values keep the loop stable and the level in bounds.
+// Checked here, then taken out for the checks below
+{
+  const ROBOT = /@fx\.voice\.mode == 2\b/;
+  const isRobot = (b) => ROBOT.test(JSON.stringify(b.p));
+  const evalB = (expr, K) => vm.runInContext(`(function (K) { return (${String(expr).replace(/@([A-Za-z_][\w.]*\w)/g, (m, k) => `K(${JSON.stringify(k)})`)}) })`, patched.ctx)((k) => {
+    if (!(k in K)) throw new Error("no value for " + k);
+    return K[k];
+  });
+  const sizes = vm.runInContext("DLZMOD_robotSizes()", patched.ctx);
+  const trimOf = (fb) => vm.runInContext(`DLZMOD_robotTrim(${fb})`, patched.ctx);
+  const db = (x) => 20 * Math.log10(x);
+  const sizeBad = [];
+  if (JSON.stringify(sizes.map((s) => [s.name, s.pitch])) !== JSON.stringify([["Small", 7], ["Medium", 2], ["Large", -6]])) sizeBad.push("not Small 7, Medium 2, Large -6");
+  sizes.forEach((s, n) => {
+    const trim = trimOf(s.feedback);
+    const ring = (-60 * s.ms) / db(s.feedback);
+    const peak = db((2 - s.feedback) / (1 - s.feedback)) + trim;
+    const avg = 10 * Math.log10(1 + 1 / (1 - s.feedback ** 2)) + trim;
+    if (!(s.ms >= 5 && s.ms <= 15 && (n === 0 || s.ms > sizes[n - 1].ms))) sizeBad.push(`${s.name}: delay ${s.ms} ms`);
+    if (!(s.feedback >= 0.6 && s.feedback <= 0.85)) sizeBad.push(`${s.name}: feedback ${s.feedback}`);
+    if (!(ring >= 150 && ring <= 210)) sizeBad.push(`${s.name}: ring ${ring.toFixed(0)} ms`);
+    if (!(peak <= 8 && avg <= 0 && avg >= -6)) sizeBad.push(`${s.name}: peak ${peak.toFixed(1)} dB, average ${avg.toFixed(1)} dB`);
+  });
+  check(sizeBad.length === 0, "robot voice: Small, Medium, Large ring higher to lower (5-15 ms), feedback 0.6-0.85, the same ~180 ms ring, the trim keeps the average under the voice and a tone on the ring under +8 dB"
+    + (sizeBad.length ? ": " + sizeBad.join("; ") : ""));
+  const bySize = { 7: sizes[0], 2: sizes[1], "-6": sizes[2] };
+  const mics = stock.blocks.filter((b) => b.type === "Vocoder").map((b) => +/@fx\.ch == (\d+)/.exec(b.p.bypass)[1]);
+  // every mix of the keys the robot reads: the fx mic, on or off, the voice mode and the size's pitch
+  const combos = [];
+  for (const fxch of [-1, 0, 1, 2, 3]) for (const enabled of [0, 1]) for (const mode of [0, 1, 2]) {
+    for (const pitch of [7, 2, -6, 0.5, -9, 12, -12]) combos.push({ fxch, enabled, mode, pitch });
+  }
+  const bad = [];
+  for (const i of mics) {
+    const at = patched.blocks.findIndex((b) => isRobot(b) && b.p.src === `(@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == 2) ? workBuf : zero`);
+    const [dc, fd, gain, mix] = at < 0 ? [] : patched.blocks.slice(at, at + 4);
+    const before = patched.blocks[at - 1], after = patched.blocks[at + 4];
+    const shape = at > 0 && dc.type === "DCFilter" && dc.buf === "dlzmodRobot"
+      && fd.type === "FeedbackDelay" && fd.buf === "dlzmodRobot" && Object.keys(fd.p).sort().join() === "feedback,time"
+      && gain.type === "Gain" && gain.buf === "workBuf" && Object.keys(gain.p).join() === "gain"
+      && mix.type === "GainWithLinMixTo" && mix.buf === "workBuf" && mix.p.src === "buffer:dlzmodRobot" && mix.p.dest === "buffer:workBuf"
+      && Object.keys(mix.p).sort().join() === "dest,gain,src"
+      && before.type === "MixWet" && before.p.dest === "buffer:workBuf" && before.p.bypass.includes(`@fx.ch == ${i} && @fx.voice.enabled`)
+      && after.type === "CopyTo" && after.buf === "workBuf" && after.p.dest === "buffer:temp"
+      && patched.blocks.filter((b) => isRobot(b) && JSON.stringify(b.p).includes(`@fx.ch == ${i} &&`)).length === 4;
+    if (!shape) {
+      bad.push(`mic ${i}: not the comb filter's four blocks between the voice effect and the telephone`);
+      continue;
+    }
+    for (const { fxch, enabled, mode, pitch } of combos) {
+      const K = { "fx.ch": fxch, "fx.voice.enabled": enabled, "fx.voice.mode": mode, "fx.voice.ch.pitch": pitch };
+      const on = fxch === i && enabled && mode === 2;
+      const s = bySize[pitch];
+      const got = [evalB(dc.p.src, K).name, evalB(fd.p.time, K), evalB(fd.p.feedback, K), evalB(gain.p.gain, K), evalB(mix.p.gain, K)];
+      const want = [on ? "workBuf" : "zero", !on ? sizes[1].ms : s ? s.ms : got[1], on && s ? s.feedback : on ? got[2] : 0,
+        on && s ? trimOf(s.feedback) : on ? got[3] : 0, on && s ? trimOf(s.feedback) : on ? got[4] : -200];
+      const sane = got[1] >= 1 && got[1] <= 2000 && got[2] >= 0 && got[2] <= 0.85;
+      if (!sane || JSON.stringify(got) !== JSON.stringify(want)) bad.push(`mic ${i}, fx.ch ${fxch}, on ${enabled}, mode ${mode}, pitch ${pitch}: ${JSON.stringify(got)}`);
+    }
+  }
+  check(mics.length >= 2 && bad.length === 0 && withB4.filter(isRobot).length === 4 * mics.length && !stock.blocks.some(isRobot),
+    `robot voice: the comb filter on each of the ${mics.length} mics after the voice effect, only in robot mode on the fx mic, delay, feedback and trim by size`
+    + (bad.length ? ": " + bad.slice(0, 3).join("; ") : ""));
+  patched.blocks = patched.blocks.filter((b) => !isRobot(b));
 }
 
 const app = modText(appFile);

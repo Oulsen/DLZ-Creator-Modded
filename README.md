@@ -49,6 +49,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   (-1 dB to start) and release on the master's Limiter tab *(Channel, LR, Limiter)*
 - A noise gate on the main out, quiet between takes: Mackie's own gate, now also for the master
   *(Channel, LR, Gate)*
+- A robot voice for the smart pad effects: Robot (Small, Medium, Large) only shifted the pitch; now
+  the voice also rings, metallic and still easy to understand, Small ringing highest
+  *(Pads, Smart pad effect, Voice FX, Robot)*
 
 ### Recording
 
