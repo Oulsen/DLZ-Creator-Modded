@@ -212,35 +212,12 @@ jobs:
           python3 -m pip install --quiet "ruff==0.17.6"
           python3 -m ruff check .
 
-      # ESLint only reports until a refactor PR brings its count to 0, then it gates: it prints its
-      # findings and a count, adds a row to the job summary and exits 0 with findings; it fails only
-      # when it could not run (install, config error, crash), so a broken linter never reads as "0 findings".
-
       # ESLint 10 needs Node 20.19 or later, the mixer's Node 18 above is only for the steps before this one
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
 
       # eslint.config.js is self-contained (no plugins, no package.json): errors are correctness rules,
-      # warnings are the size rules. Exit 0 = clean, 1 = findings, 2 = config error or crash.
-      - name: ESLint (report only until its count reaches 0, then it gates)
-        run: |
-          v=10.16.0
-          rc=0
-          npx --yes "eslint@$v" . -f json -o "$RUNNER_TEMP/eslint.json" || rc=$?
-          [ "$rc" -le 1 ] || { echo "::error::ESLint did not run (exit $rc)"; exit 1; }
-          node - "$RUNNER_TEMP/eslint.json" "$v" <<'JS'
-          const fs = require("fs");
-          const results = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-          let errors = 0, warnings = 0;
-          for (const f of results) {
-            errors += f.errorCount;
-            warnings += f.warningCount;
-            for (const m of f.messages) {
-              console.log(`${f.filePath}:${m.line}:${m.column}: ${m.severity === 2 ? "error" : "warning"} ${m.ruleId || "parse"} ${m.message}`);
-            }
-          }
-          console.log(`ESLint ${process.argv[3]}: ${errors} errors, ${warnings} warnings`);
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            `| Tool | Version | Errors | Warnings |\n|---|---|---|---|\n| ESLint | ${process.argv[3]} | ${errors} | ${warnings} |\n\n`);
-          JS
+      # warnings are the size rules; both fail the step
+      - name: ESLint
+        run: npx --yes "eslint@10.16.0" . --max-warnings 0

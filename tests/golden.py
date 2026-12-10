@@ -49,12 +49,9 @@ def table_json(patches):
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
 
-def mod_files(entry):
-    """The mod files a TARGETS entry appends: one path, or a list of them appended in order."""
-    files = entry[1]
-    if files is None:
-        return []
-    return list(files) if isinstance(files, (list, tuple)) else [files]
+def mod_files(patch, entry):
+    """The mod files a TARGETS entry appends, in order: patch.py's own reading of its parts list."""
+    return patch.mod_parts(entry[1]) if entry[1] is not None else []
 
 
 def mod_text(files):
@@ -272,7 +269,7 @@ def fingerprints(patch):
     """{target: {"bytes": ..., "code": ...}} for every target in patch.py's TARGETS."""
     out = {}
     for name, entry in patch.TARGETS.items():
-        table, mod = table_json(entry[0]), mod_text(mod_files(entry))
+        table, mod = table_json(entry[0]), mod_text(mod_files(patch, entry))
         out[name] = {"bytes": sha(table, mod), "code": sha(table, code_text(mod))}
     return out
 
@@ -393,7 +390,7 @@ def self_test():
     expect(node_check(base, "the sample"), "the sample parses")
     patch = load_patch()
     for name, entry in patch.TARGETS.items():
-        mod = mod_text(mod_files(entry))
+        mod = mod_text(mod_files(patch, entry))
         text = code_text(mod)
         expect(node_check(text, name), f"{name}: the normalized mod parses")
         expect(len(text) < len(mod), f"{name}: comments dropped")

@@ -72,7 +72,7 @@ copy() {
 echo "== the server (the dump's node: $(QEMU_LD_PREFIX=$DUMP LD_LIBRARY_PATH=$LIB/blas:$LIB/lapack:$LIB qemu-arm $DUMP/usr/bin/node --version))"
 card 128
 QEMU_LD_PREFIX=$DUMP LD_LIBRARY_PATH=$LIB/blas:$LIB/lapack:$LIB qemu-arm $DUMP/usr/bin/node $HERE/bootlog-rig.js \
-  $REPO/install/server-mod/dlzmod-server.js $MP $RUN/syslog-last-boots.txt $W/uptime > $W/server.log 2>&1 &
+  $REPO/install/server-mod $MP $RUN/syslog-last-boots.txt $W/uptime > $W/server.log 2>&1 &
 SPID=$!
 for i in $(seq 1 120); do grep -q running $W/server.log && break; sleep 0.5; done
 grep -q running $W/server.log || { echo "the server did not start:"; cat $W/server.log; exit 1; }

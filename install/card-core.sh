@@ -103,6 +103,7 @@ preflight() {
   done
   for f in check-rootfs.sh mkvisuals.sh logobbox.py bootsplash.py patch.py modversion.py \
       cpio-replace.py apply-mod.sh app-mod/dlzmod.js server-mod/dlzmod-server.js graph-mod/dlzmod-graph.js \
+      app-mod/parts.txt server-mod/parts.txt \
       sd-system/dlzmod-emmc-ro sd-system/dlzmod-grow-data sd-system/dlzmod-bootlog \
       sd-system/dlzmod-bootreport sd-system/dlzmod-bootreport.service \
       sd-system/dlzmod-netlog sd-system/dlzmod-netlog.service sd-system/dlzmod-glesgui \
@@ -121,6 +122,13 @@ preflight() {
       sd-system/weston-mackie.service.d/dlzmod.conf sd-system/faderlink.service.d/dlzmod.conf \
       sd-system/dlzmod-faderlink sd-system/dlzmod-btname; do
     [ -f "$TOOLS/$f" ] || missing="$missing $f"
+  done
+  # the app and server mods' parts, as their parts.txt lists them (patch.py joins them)
+  for d in app-mod server-mod; do
+    [ -f "$TOOLS/$d/parts.txt" ] || continue
+    while IFS= read -r f; do
+      [ -f "$TOOLS/$d/$f" ] || missing="$missing $d/$f"
+    done < <(awk '{ sub(/#.*/, ""); gsub(/[ \t\r]/, "") } NF' "$TOOLS/$d/parts.txt")
   done
   [ -n "$missing" ] && die "missing, nothing written:$missing"
   local channel

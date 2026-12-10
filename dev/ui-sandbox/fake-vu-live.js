@@ -48,7 +48,7 @@
     // each band swinging on its own, plus the open EQ curve's gain at the band (read back from the
     // curve it draws, graphPoints: [x, y] pixels, 0 dB in the middle), as the mixer measures after the EQ
     if (Data.data["dlzmod.rta"]) {
-      const eq = DLZMOD_rtaShown.page && DLZMOD_rtaShown.page.eq;
+      const eq = DLZMOD_rtaState.page && DLZMOD_rtaState.page.eq;
       const gainAt = (f) => {
         const ps = eq && !eq.bypass && eq.graphPoints;
         if (!ps || !ps.length) return 0;

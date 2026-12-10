@@ -1,8 +1,8 @@
 // The Mackie names the app mod uses exist in Mackie's app.js (tests/patches.sh runs it with the dump's
 // node, against the stock app.js):
-//   node tests/names-check.js <install/app-mod/dlzmod.js> <the dump's stock app.js>
+//   node tests/names-check.js <install/app-mod> <the dump's stock app.js>
 // A class, helper or text key that a firmware build renames or drops passes every syntax check and only
-// throws (or shows nothing) on the mixer. Checked, for each name dlzmod.js does not bind itself (a
+// throws (or shows nothing) on the mixer. Checked, for each name the app mod does not bind itself (a
 // declaration, a parameter, a method) and that is no JavaScript or browser built-in:
 // - the names it reaches into: `new X(`, `X.member`, `extends X`, `instanceof X` (Color, Font, E1Button,
 //   $NET, E_PAGE, ...), the helpers it calls directly (`showToast(`, `SET_KNOBS(`) and the ALL-CAPS
@@ -13,6 +13,7 @@
 //   number: a trailing underscore) is skipped
 // Controls at the end show that the check can fail.
 const fs = require("fs");
+const { modText } = require("./mod-parts.js");
 
 // js[i] is a quote: the index after the string (a template's ${} skipped with its braces)
 function skipString(js, i) {
@@ -188,13 +189,13 @@ function problems(mod, app) {
 let fail = 0;
 const ok = (c, what) => { if (!c) { fail = 1; console.log("FAIL  " + what); } };
 if (process.argv.length >= 4) {
-  const mod = fs.readFileSync(process.argv[2], "utf8");
+  const mod = modText(process.argv[2]);
   const app = fs.readFileSync(process.argv[3], "utf8");
   const p = problems(mod, app);
-  ok(p.n.classes.length > 10 && p.n.keys.length > 5, "too few Mackie names found in dlzmod.js (the patterns no longer match)");
-  ok(p.classes.length === 0, `dlzmod.js uses names that app.js does not define: ${p.classes.join(", ")}`);
-  ok(p.keys.length === 0, `dlzmod.js uses lang keys that app.js's English table does not have: ${p.keys.join(", ")}`);
-  console.log(`ok    ${p.n.classes.length} Mackie names and ${p.n.keys.length} lang keys of dlzmod.js looked up in app.js`);
+  ok(p.n.classes.length > 10 && p.n.keys.length > 5, "too few Mackie names found in the app mod (the patterns no longer match)");
+  ok(p.classes.length === 0, `the app mod uses names that app.js does not define: ${p.classes.join(", ")}`);
+  ok(p.keys.length === 0, `the app mod uses lang keys that app.js's English table does not have: ${p.keys.join(", ")}`);
+  console.log(`ok    ${p.n.classes.length} Mackie names and ${p.n.keys.length} lang keys of the app mod looked up in app.js`);
 }
 
 // controls
