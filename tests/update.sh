@@ -1373,6 +1373,16 @@ refused dlzmod-vnoloadg "does not load (node --check"
 tidy
 fi
 
+if case_ "85c: the parse error inside a line of ~880 KB, as in a minified bundle (#346): refused at once, the report gives node's reason"; then
+tidy
+# node repeats the whole failing line: the reason must come through the sandbox's 64k /tmp and in seconds
+put $(craft dlzmod-vnoloadl "printf '\n' >> mod/app-mod/dlzmod.js; head -c 880000 /dev/zero | tr -c ';' ';' >> mod/app-mod/dlzmod.js; printf '} // does not parse\n' >> mod/app-mod/dlzmod.js"); run
+refused dlzmod-vnoloadl "does not load (node --check"
+said "node --check /srv/app.js: the patched file does not load: SyntaxError: Unexpected token" && ok "the report gives node's reason" \
+  || bad "the report: $(grep 'node --check' "$(last)" | head -1)"
+tidy
+fi
+
 if case_ "85b: the package's own scripts cannot change or skip the load check (#346): a node function and a PATH of their own in apply-mod.sh, the file that does not load still refused"; then
 tidy
 put $(craft dlzmod-vnoloadp "printf '\n} // does not parse\n' >> mod/app-mod/dlzmod.js; printf 'node() { return 0; }\nexport -f node\nPATH=/nonexistent:\$PATH\n' >> mod/apply-mod.sh"); run

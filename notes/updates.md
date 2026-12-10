@@ -201,12 +201,20 @@ The card applies those in place at startup, without a rebuild from the eMMC.
   (`LATER_COUNT=no`). Accepted: a resumed try whose put-back failed (`RESTORE INCOMPLETE`) keeps its
   marker, which carries its Install to the next start, as for any failed put-back.
 - **The load check** (`NODE_CHECK`; the installer's `check_bundles` does the same): the card's node
-  by its path, `/usr/bin/node --check`, in a clean environment. In the sandbox it runs after the
-  package's steps, in a shell of its own as 65533, once every process the steps left is killed, so
-  nothing the package's scripts set (PATH, a `node` function, an early exit) changes or skips it.
-  Only a parse error refuses: exit 1 and a `SyntaxError: ` line (node 18 prints the file and line,
-  the source line, then `SyntaxError: <what>` [static, under qemu]); the report gets the
-  `SyntaxError` line only (not the source line). A signal is `later` (above). Anything else means the
+  by its path, `/usr/bin/node -e` with a short fixed program, in a clean environment. In the sandbox
+  it runs after the package's steps, in a shell of its own as 65533, once every process the steps
+  left is killed, so nothing the package's scripts set (PATH, a `node` function, an early exit)
+  changes or skips it. The program does what `node --check` does (the file compiled as a CommonJS
+  module, `vm.compileFunction`; the same verdict on a broken long line, a broken short line, a
+  top-level `return` and the stock bundles [static, the card's node under qemu]), but prints only the
+  file and `SyntaxError: <what>`. `node --check` itself is not used: it repeats the failing source
+  line, in `app.js` the whole minified bundle (~880 KB), and into a pipe node 18 writes only the
+  first 64 KB of that and then its last line, so the `SyntaxError` line was lost and a file that does
+  not load counted as "could not run" [static, the card's node under qemu]. Only a parse error
+  refuses: exit 1 and a `SyntaxError: ` line; the report gets that line. It is taken out by `sed`
+  through a pipe, never `${e#*...}` (quadratic in a long text) or a here-string (a large one goes to
+  a temp file, and the sandbox's `/tmp` is 64k). `update.sh` case 85c holds the long line in the
+  real sandbox; `update-checks.sh` that both checks run the same program. A signal is `later` (above). Anything else means the
   check itself could not run (no node, 127; it cannot start in the sandbox; a missing file is exit 1
   without a `SyntaxError` line): one line in the report or the installer's log, "the load check
   could not run (exit N: <first line>); going on without it", and the update or install goes on as

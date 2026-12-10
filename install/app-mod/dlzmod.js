@@ -3485,7 +3485,8 @@ function DLZMOD_askMixerName() {
   const s = DLZMOD_netState();
   if (s.unknown || s.remote) return $NET.cmd("DLZMOD_NET", { op: "status" });
   DLZMOD_askPassword("New mixer name (empty: the original name)", (v) => {
-    DLZMOD_netBusy("Changing the mixer name…", 45, $FA.wifi);
+    // longer than the server's worst case: hostnamectl and avahi's restart, 30 s each (DLZMOD_run)
+    DLZMOD_netBusy("Changing the mixer name…", 70, $FA.wifi);
     $NET.cmd("DLZMOD_NET", { op: "hostname", name: typeof v === "string" ? v.trim() : "" });
   });
 }

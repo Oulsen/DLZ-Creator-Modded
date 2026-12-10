@@ -458,18 +458,31 @@ set_rec_default_sd() {
 # the dump's node: the PC's may be another version or none. The drop-in update runs the same check in
 # its sandbox (NODE_CHECK in sd-system/dlzmod-update)
 check_bundles() {
-  local f c e l
+  local f c e l chk
   if [ ! -f "$TOOLS/../package.env" ]; then
     echo "patched files: not checked by node here (a PC build: tests/patches.sh checks them)"
     return 0
   fi
+  # what node --check does (the file compiled as a CommonJS module), but only the reason is printed:
+  # --check repeats the failing source line, a whole minified bundle (~800 KB), and into a pipe node
+  # 18 writes only its first 64 KB, so the SyntaxError line was lost (the same in NODE_CHECK)
+  chk='const f = process.argv[1], src = require("fs").readFileSync(f, "utf8");
+try {
+  require("vm").compileFunction(src, ["exports", "require", "module", "__filename", "__dirname"], { filename: f });
+} catch (e) {
+  if (!(e instanceof SyntaxError)) throw e;
+  process.stderr.write(f + "\nSyntaxError: " + e.message + "\n");
+  process.exit(1);
+}'
   for f in srv/app.js srv/server.js usr/local/share/evolve-a1/mixergraph-dlzlite.js \
       usr/local/share/evolve-a1/mixergraph.js; do
-    c=0; e=$(env -i PATH=/usr/bin:/bin /usr/bin/node --check "$MNT/$f" 2>&1 > /dev/null) || c=$?
+    c=0; e=$(env -i PATH=/usr/bin:/bin /usr/bin/node -e "$chk" "$MNT/$f" 2>&1 > /dev/null) || c=$?
     if [ "$c" = 0 ]; then echo "patched file /$f: it loads (node --check)"; continue; fi
     case $c:$e in
       1:*$'\n'"SyntaxError: "*)
-        l=${e#*$'\n'SyntaxError: }; l=${l%%$'\n'*}
+        # by sed through a pipe: bash's ${e#*...} is quadratic in a long text, and a large here-string
+        # goes to a temp file; sed reads it all, so no SIGPIPE under pipefail
+        l=$(printf '%s\n' "$e" | sed -n 's/^SyntaxError: //p'); l=${l%%$'\n'*}
         die "/$f: the patched file does not load (node --check: SyntaxError: ${l:0:160}), the card is not finished" ;;
     esac
     l=${e%%$'\n'*}
