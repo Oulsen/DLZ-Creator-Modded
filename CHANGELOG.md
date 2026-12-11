@@ -2,6 +2,8 @@
 
 ## v0.9.0
 
+- (DLZ FEATURE) Use exFAT-formatted SD cards and USB sticks
+
 ## v0.8.0
 
 - (DLZ FEATURE) See the mixer's knob levels on every page when controlling it from a phone or laptop, like on the mixer's own screen

@@ -1042,6 +1042,18 @@ APP_PATCHES = [
 
 SERVER_PATCHES = [
     (
+        # lsblk's fstype decides INSERTED or NOTSUPPORTED; exFAT counts as a medium too. Stock mounts
+        # without -t (and adds flush for vfat only), so the kernel loads exfat.ko by itself
+        "media: exFAT cards count as inserted",
+        'let p=B&&"vfat"==c?J.INSERTED:',
+        "let p=B&&DLZMOD_mediaFs(c)?J.INSERTED:",
+    ),
+    (
+        "media: exFAT sticks count as inserted",
+        'l=I&&"vfat"==r?Z.INSERTED:',
+        "l=I&&DLZMOD_mediaFs(r)?Z.INSERTED:",
+    ),
+    (
         "media: refuse FORMAT_SD (the SD slot holds the boot card)",
         'FORMAT_SD:async e=>!!await Se("sd")||void 0',
         'FORMAT_SD:async e=>(console.error("dlzmod: FORMAT_SD refused, the SD slot holds the boot card"),void 0)',

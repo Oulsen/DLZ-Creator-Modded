@@ -158,12 +158,19 @@ function DLZMOD_recBusy(get) {
     !!get("sample.rec.file");
 }
 
-// mount points of the writable FAT media under /tmp/mnt in a /proc/mounts text
+// the file systems the mixer takes as media: stock's FAT, and exFAT (the usual format of large cards
+// and sticks). The kernel's exfat module loads itself on the first mount (fs-exfat alias); NTFS and
+// ext4 stay unsupported. Also the type column of /proc/mounts and lsblk's fstype
+function DLZMOD_mediaFs(type) {
+  return type === "vfat" || type === "exfat";
+}
+
+// mount points of the writable FAT and exFAT media under /tmp/mnt in a /proc/mounts text
 function DLZMOD_rwMedia(text) {
   const out = [];
   for (const line of text.split("\n")) {
     const f = line.split(" ");
-    if (f.length < 4 || f[2] !== "vfat" || !f[3].split(",").includes("rw")) continue;
+    if (f.length < 4 || !DLZMOD_mediaFs(f[2]) || !f[3].split(",").includes("rw")) continue;
     const m = f[1].replace(/\\([0-7]{3})/g, (x, o) => String.fromCharCode(parseInt(o, 8)));
     if (m.startsWith("/tmp/mnt/")) out.push(m);
   }

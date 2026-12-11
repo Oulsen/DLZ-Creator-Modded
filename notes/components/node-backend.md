@@ -72,6 +72,11 @@ All [static].
 - **Accepted media**: `lsblk -OJ`; a card/stick only counts as `INSERTED` when its `fstype` is
   `vfat`, anything else (exFAT, NTFS, ext4) shows as `NOTSUPPORTED`. Mounted under `/tmp/mnt/<dev>`
   with `ro,noatime` (+ `flush` for vfat), remounted `rw` when a recording starts.
+  The mod also accepts `exfat` (`DLZMOD_mediaFs`, two patches on the status line; NTFS/ext4 stay
+  `NOTSUPPORTED`). The mount has no `-t`, so mount(8) probes the type and the kernel loads
+  `exfat.ko` itself (`CONFIG_EXFAT_FS=m`, alias `fs-exfat`, `/sbin/modprobe` = kmod in the rootfs)
+  [static]; exFAT gets no `flush` (not an option there). FORMAT_* does not look at the type: an
+  exFAT card formatted on the mixer becomes FAT32 [static].
 - **Read-write remounts**: "permanent" (log `RW (Perm)`) at a recording or sample recording start,
   and at every start when a recordings folder exists (to finish `*.wav.unfinished` files with
   `wavfinalizer`); "temporary" (`RW (TEMP)`) for a rename or delete, with the back-to-read-only

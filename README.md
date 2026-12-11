@@ -53,6 +53,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 ### Recording
 
 - Recordings go to the SD card by default
+- exFAT SD cards and USB sticks work too, not only FAT32: large ones usually come as exFAT
 - Names that never repeat, numbered across SD card and USB: `REC_0003_otter`, optionally with the
   date and time when the clock was set this start *(Settings → Recording / Routing, Date & Time in Name)*
 - A sample recorded onto a pad never replaces an older one
