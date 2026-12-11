@@ -97,12 +97,14 @@ test("update upload: both files in place, older update files replaced, other fil
   assert.deepStrictEqual(ls(up2.dir), ["dlzmod-v0.2.0.tar", "dlzmod-v0.2.0.tar.sig"]);
   assert.strictEqual(fs.readFileSync(path.join(up2.dir, "dlzmod-v0.2.0.tar"), "utf8"), "new");
 });
-test("update upload: the medium must be in the mount table as a writable FAT one", () => {
+test("update upload: the medium must be in the mount table as a writable FAT or exFAT one", () => {
   const t = "/dev/mmcblk0p1 / ext4 rw 0 0\n/dev/mmcblk0p2 /tmp/mnt/mmcblk0p2 vfat rw,relatime 0 0\n" +
-    "/dev/sda1 /tmp/mnt/my\\040stick vfat rw 0 0\n/dev/sdb1 /tmp/mnt/sdb1 vfat ro,relatime 0 0\ntmpfs /tmp tmpfs rw 0 0\n";
+    "/dev/sda1 /tmp/mnt/my\\040stick vfat rw 0 0\n/dev/sdb1 /tmp/mnt/sdb1 vfat ro,relatime 0 0\ntmpfs /tmp tmpfs rw 0 0\n" +
+    "/dev/sdc1 /tmp/mnt/sdc1 exfat rw,noatime 0 0\n/dev/sdd1 /tmp/mnt/sdd1 ntfs rw 0 0\n";
   assert.ok(ctx.DLZMOD_uploadMounted(t, "/tmp/mnt/mmcblk0p2"));
+  assert.ok(ctx.DLZMOD_uploadMounted(t, "/tmp/mnt/sdc1"), "exFAT");
   assert.ok(ctx.DLZMOD_uploadMounted(t, "/tmp/mnt/my stick"), "octal escapes");
-  for (const r of ["/tmp/mnt/sdb1", "/tmp", "/", "/tmp/mnt/mmcblk0p", "/tmp/mnt/mmcblk0p2/", "/tmp/mnt/gone", ""]) {
+  for (const r of ["/tmp/mnt/sdb1", "/tmp/mnt/sdd1", "/tmp", "/", "/tmp/mnt/mmcblk0p", "/tmp/mnt/mmcblk0p2/", "/tmp/mnt/gone", ""]) {
     assert.ok(!ctx.DLZMOD_uploadMounted(t, r), r);
   }
 });

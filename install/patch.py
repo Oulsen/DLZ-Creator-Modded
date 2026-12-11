@@ -693,6 +693,14 @@ APP_PATCHES = [
         'let e=Data.get("recState");e&&e!=E_REC_STATE.FULL&&t.drawText(lang.RECORDING_IN_PROGRESS+"*",this.w/2|0,24',
     ),
     (
+        # the record button's release (stock does nothing for a greyed-out button: a format that is
+        # not supported, a full card)
+        "recording: a press on the greyed-out record button says why (DLZMOD_recButtonRefused)",
+        'IS_DISK_IN()){if(!this.disabled){let t=Data.get("recState");switch(t){case E_REC_STATE.READY:$NET.cmd(E_CMD.REC_START)',
+        'IS_DISK_IN()){if(this.disabled)DLZMOD_recButtonRefused();if(!this.disabled){let t=Data.get("recState");'
+        'switch(t){case E_REC_STATE.READY:$NET.cmd(E_CMD.REC_START)',
+    ),
+    (
         # the player's title line without "DLZ|Creator - " in front of recordings (DLZMOD_trackName)
         "player: recording names without the artist",
         'let e=Data.get("player.name");if(e){',
@@ -721,6 +729,7 @@ APP_PATCHES = [
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),",
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),"
         '$NET.addCallback("DLZMOD_UPDATE_NOTE",(t=>DLZMOD_showUpdateNote(t))),'
+        '$NET.addCallback("DLZMOD_REC_REFUSED",(t=>DLZMOD_showRecRefused(t))),'
         '$NET.addCallback("DLZMOD_UPDATE_STATUS",(t=>DLZMOD_setUpdateStatus(t))),'
         # an update waits for Install (asked on the mixer's own screen), and Install's answer
         '$NET.addCallback("DLZMOD_UPDATE_ASK",(t=>DLZMOD_askUpdate(t))),'
@@ -1042,6 +1051,18 @@ APP_PATCHES = [
 
 SERVER_PATCHES = [
     (
+        # lsblk's fstype decides INSERTED or NOTSUPPORTED; exFAT counts as a medium too. Stock mounts
+        # without -t (and adds flush for vfat only), so the kernel loads exfat.ko by itself
+        "media: exFAT cards count as inserted",
+        'let p=B&&"vfat"==c?J.INSERTED:',
+        "let p=B&&DLZMOD_mediaFs(c)?J.INSERTED:",
+    ),
+    (
+        "media: exFAT sticks count as inserted",
+        'l=I&&"vfat"==r?Z.INSERTED:',
+        "l=I&&DLZMOD_mediaFs(r)?Z.INSERTED:",
+    ),
+    (
         "media: refuse FORMAT_SD (the SD slot holds the boot card)",
         'FORMAT_SD:async e=>!!await Se("sd")||void 0',
         'FORMAT_SD:async e=>(console.error("dlzmod: FORMAT_SD refused, the SD slot holds the boot card"),void 0)',
@@ -1075,6 +1096,21 @@ SERVER_PATCHES = [
         "recording: free, unique names (DLZMOD_recName)",
         'let a=await le(t,"REC_[0-9]{4}");y=t+"/REC_"+"0".repeat(4-a.toString().length)+a+".wav"',
         'let a=await DLZMOD_recName(t,[ce("sd"),ce("usb")].map((m=>m+"/"+(C()?w:x))));if(!a)return void DLZMOD_roLater();y=t+"/"+a+".wav"',
+    ),
+    (
+        # A() (REC_START, the record key): the stock body goes on as dlzmod_A_stock, run by
+        # DLZMOD_recStart after its own look at the medium; ce() gives the medium's mount point, ee is
+        # stock's broadcaster. Told on screen when it refuses (dlzmod-server-recrefused.js)
+        "recording: a refused start says why (DLZMOD_recStart)",
+        'async function A(){let e=ce(O("settings.rec.toUSB")?"usb":"sd");await de(e);',
+        'async function A(){return DLZMOD_recStart(dlzmod_A_stock,ce(O("settings.rec.toUSB")?"usb":"sd"),ee)}'
+        'async function dlzmod_A_stock(){let e=ce(O("settings.rec.toUSB")?"usb":"sd");await de(e);',
+    ),
+    (
+        # the record key: told when One Tap Record has no medium to start on, or a full one
+        "recording: the record key with no usable medium says why (DLZMOD_recKey)",
+        'HWREC(e){if(!globalThis.getDataKey("lock"))if(1==e.val)',
+        'HWREC(e){DLZMOD_recKey(e,ee);if(!globalThis.getDataKey("lock"))if(1==e.val)',
     ),
     (
         # a kept sample gets RS_<n> above every RS_ in its folder (DLZMOD_sampleName). Folder

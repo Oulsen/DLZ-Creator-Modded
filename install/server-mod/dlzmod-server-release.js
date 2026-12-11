@@ -729,13 +729,13 @@ async function DLZMOD_syncFile(file) {
   }
 }
 
-// root is a FAT medium mounted read-write (anyRw: also read-only) in the kernel's mount table (text):
+// root is a FAT or exFAT medium mounted read-write (anyRw: also read-only) in the kernel's mount table (text):
 // never a folder that only looks like one (a medium gone, its mount point left on /tmp's tmpfs, which
 // is RAM)
 function DLZMOD_uploadMounted(text, root, anyRw) {
   return String(text).split("\n").some((line) => {
     const f = line.split(" ");
-    return f.length >= 4 && f[2] === "vfat" && (anyRw || f[3].split(",").includes("rw")) &&
+    return f.length >= 4 && DLZMOD_mediaFs(f[2]) && (anyRw || f[3].split(",").includes("rw")) &&
       f[1].replace(/\\([0-7]{3})/g, (x, o) => String.fromCharCode(parseInt(o, 8))) === root;
   });
 }

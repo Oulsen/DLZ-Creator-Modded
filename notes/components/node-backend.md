@@ -72,6 +72,11 @@ All [static].
 - **Accepted media**: `lsblk -OJ`; a card/stick only counts as `INSERTED` when its `fstype` is
   `vfat`, anything else (exFAT, NTFS, ext4) shows as `NOTSUPPORTED`. Mounted under `/tmp/mnt/<dev>`
   with `ro,noatime` (+ `flush` for vfat), remounted `rw` when a recording starts.
+  The mod also accepts `exfat` (`DLZMOD_mediaFs`, two patches on the status line; NTFS/ext4 stay
+  `NOTSUPPORTED`). The mount has no `-t`, so mount(8) probes the type and the kernel loads
+  `exfat.ko` itself (`CONFIG_EXFAT_FS=m`, alias `fs-exfat`, `/sbin/modprobe` = kmod in the rootfs)
+  [static]; exFAT gets no `flush` (not an option there). FORMAT_* does not look at the type: an
+  exFAT card formatted on the mixer becomes FAT32 [static].
 - **Read-write remounts**: "permanent" (log `RW (Perm)`) at a recording or sample recording start,
   and at every start when a recordings folder exists (to finish `*.wav.unfinished` files with
   `wavfinalizer`); "temporary" (`RW (TEMP)`) for a rename or delete, with the back-to-read-only
@@ -146,6 +151,27 @@ All [static].
   and points the pad (`<bank key>file`) at the file. The recording name's weak spots apply, except
   that `padStart` keeps working after `RS_9999` [static: server.js, search `SAMPLE_REC_STORE`].
   The mod's sample names: [../mod.md](../mod.md), "Sample names".
+- **Refused starts** (server.js, search `REC_START`, `HWREC`, `E_REC_STATE`; all [static]; the free-space
+  check is in `ye()`): nothing tells the owner why a recording does not start.
+  - The screen's record button (app.js, search `E_CMD.REC_START`): with no medium for the destination
+    it is the timer button (stock design, `REC_START` is never sent); a medium that is not supported
+    (`sd`/`usb` = 2) or `recState` FULL (5) greys it out, and its release does nothing; the red
+    state label already says DISK NOT READABLE or CARD FULL. Otherwise it sends `REC_START`.
+  - The record key (`HWREC`): with One Tap Record (`settings.rec.onetap`) and the destination
+    `INSERTED` it starts (READY), resumes (PAUSED) or pauses (ACTIVE); with no usable medium, or
+    FULL, nothing happens. Without One Tap it only toggles `hw_rec_ban` (the record panel) and
+    runs `ye()`.
+  - `A()` (the start itself): `ce()` gives the medium's mount point ("-" when there is none), the
+    read-write remount `de()` runs `mount -o remount,rw`: on a write-protected card it fails (util-linux
+    says "is write-protected") and `A()` throws before `recFile` is set. A throw from `REC_START`
+    goes to the command dispatcher; the record key calls `A()` without a catch, which in node 18
+    would end the process (a restart by systemd) [guess: not seen]. Nothing is sent to the UI in any case.
+  - `ye()` (free space; runs with the record panel shown, at a stop and from the record key): `df` of
+    the mount, time left = free / (1152 kB per s and channel, 2 or 14) minus 60 s; 0 sets `recState`
+    FULL (and stops a running take), so a card with under a minute free starts a take that ends at
+    once, with the label CARD FULL as the only sign. FULL is cleared when time is left again.
+  - The mod's message: [../mod.md](../mod.md), "Recording refused".
+  - The sample recorder (`SAMPLE_REC`) has its own remount and no such check; not covered.
 - The path goes to dspserver as key `recFile`; dspserver writes the WAV itself (see
   [dspserver.md](dspserver.md), split at 2 GB).
 - **Boot mute** [static]: when the state is loaded and the marker `/tmp/init-done` is missing (every
