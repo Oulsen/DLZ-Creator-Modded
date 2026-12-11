@@ -137,6 +137,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 - Recording no longer crashes after take 9,999, and new recordings no longer overwrite old ones
 - Nobody on the network, and no prepared SD card or USB stick, can change files on the mixer
+- When a recording can't start (no card, a full or write-protected card, a format the mixer can't
+  use), the screen now says why
 - Nobody on the network can control the mixer without a PIN
 - The SD card or USB stick no longer stays writable once it holds recordings (switching off could
   damage it)

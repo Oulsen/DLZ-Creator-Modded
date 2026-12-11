@@ -1,0 +1,78 @@
+// This part: a recording that cannot start says why on screen.
+
+// Stock refuses a recording without a word: no medium and an unsupported one leave the key press
+// unanswered, a full card stops the take at once (only the label says so), a medium that cannot be
+// written makes REC_START throw into the log. The screen (and any browser) gets DLZMOD_REC_REFUSED
+// {why, medium} and shows the text (dlzmod-media.js, DLZMOD_showRecRefused). why: "none" (no medium),
+// "unsupported" (a format the mixer does not take), "full", "protected" (the remount read-write is
+// refused: a write-protected card), "failed" (the remount or the start failed otherwise), "name" (no
+// free recording name). medium: "sd" or "usb", the destination Settings chose.
+
+// The destination's own problem from the hub's keys (get: server.js's data keys): "none" for a medium
+// that is not there, "unsupported" for one that is there but not accepted (hub values 0 removed,
+// 1 inserted, 2 not supported), "" when it is usable
+function DLZMOD_recMedium(dest, get) {
+  const s = get(dest);
+  return s === 2 ? "unsupported" : s === 1 ? "" : "none";
+}
+
+// true when less than a minute of recording is left on the medium: the margin stock itself calls
+// CARD FULL (its free-space check), 1152 kB per second and channel at 24 bit / 48 kHz. A df that fails
+// counts as room: stock starts then, as before. 3 s at most: the press waits for it, and a card that
+// hangs must not hold the start up for long
+async function DLZMOD_recFull(mount, channels) {
+  const r = await DLZMOD_run("/usr/bin/df", ["-k", mount], "", 3000);
+  if (!r.ok) return false;
+  const row = (r.out.split("\n")[1] || "").split(/\s+/);
+  const free = Number(row[3]);
+  return Number.isFinite(free) && free <= 60 * (1152e3 * channels / 8 / 1024);
+}
+
+// the reason a failed start gives: util-linux says "is write-protected" for a remount of a card
+// whose lock switch is on
+function DLZMOD_recStartError(e) {
+  return /write-protected/i.test(String(e && (e.stderr || e.message))) ? "protected" : "failed";
+}
+
+// every connection hears it; bus: server.js's broadcaster (the one UPDATE_DIRS goes through)
+function DLZMOD_recRefused(bus, why, dest) {
+  console.error("dlzmod: recording not started (" + why + ", " + dest + ")");
+  try {
+    if (bus && typeof bus.send === "function") bus.send({ cmd: "DLZMOD_REC_REFUSED", id: 0, data: { why, medium: dest } });
+  } catch (e) {
+    console.error("dlzmod: recording refused message:", e.message);
+  }
+}
+
+// REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
+// mount point). Looks before stock does anything, and after: a start that throws or returns without
+// a recording (no free name) is told too
+async function DLZMOD_recStart(stock, mount, bus) {
+  const get = (k) => globalThis.getDataKey(k);
+  const dest = get("settings.rec.toUSB") ? "usb" : "sd";
+  const why = DLZMOD_recMedium(dest, get) ||
+    (await DLZMOD_recFull(mount, get("settings.rec.mtk") ? 14 : 2) ? "full" : "");
+  if (why) return DLZMOD_recRefused(bus, why, dest);
+  try {
+    await stock();
+  } catch (e) {
+    // logged, not rethrown: the record key calls stock's start without a catch, and node 18 ends the
+    // whole server on an unhandled rejection
+    console.error("dlzmod: recording start:", e.message);
+    return DLZMOD_recRefused(bus, DLZMOD_recStartError(e), dest);
+  }
+  if (get("recState") !== 1) DLZMOD_recRefused(bus, "name", dest);
+}
+
+// The record key (patched into HWREC, before stock's own handling) when the mixer is not recording
+// and the key would start one (One Tap Record; without it the key only opens the record panel) but
+// stock does nothing: no usable medium, or one that is full (recState 5, set by stock's free-space
+// check). A usable one goes to DLZMOD_recStart. e: the command's data; bus as above
+function DLZMOD_recKey(e, bus, get = (k) => globalThis.getDataKey(k)) {
+  if (!e || e.val !== 1 || get("lock") || !get("settings.rec.onetap")) return;
+  const state = get("recState");
+  if (state !== 0 && state !== 5) return;
+  const dest = get("settings.rec.toUSB") ? "usb" : "sd";
+  const why = DLZMOD_recMedium(dest, get) || (state === 5 ? "full" : "");
+  if (why) DLZMOD_recRefused(bus, why, dest);
+}
