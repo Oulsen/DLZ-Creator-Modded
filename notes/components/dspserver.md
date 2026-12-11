@@ -562,6 +562,20 @@ The details of each measurement follow.
   comes after ~2 h 4 min. Multitrack + Stereo (`mtk=1`, `poly=1`): one 14-channel WAV, ~2 MB/s,
   split after ~17-18 min. The multitrack switch in the PC (USB) section of Settings is a different
   setting and does not change the disk format.
+- Write path [static, disassembly of the recorder's encode function, no live trace]: ffmpeg's libav
+  (`avcodec_send_frame`, then `av_write_frame` and `avio_flush` for **every packet**), one output file
+  per recorder channel entry, written as `*.unfinished` and renamed at the close (`av_write_trailer`,
+  then a global `sync()`). So each packet is one `write()` into the page cache (the file is opened with
+  `avio_open`, no `O_DIRECT`, no `fsync` while recording); nothing batches it into larger writes, and
+  the page cache (kernel default dirty limits, ~120 MB free RAM, so some 12-24 MB [guess]) is the only
+  buffer between the audio and the card. The return value of `av_write_frame` is not checked
+  there: a failed write (card full, card gone) is not logged and not counted. No overrun, xrun or
+  dropped-sample message exists in the binary; the recorder's only messages are the `MediaRecorder:`
+  errors (open, encoder, header, trailer, "Error while encoding buffers", the 2 GB split). Whether a
+  write that blocks on a slow card stalls the audio thread (a gap, or xruns for everything else) or only
+  a worker thread (a gap in the file only) was not decided from the code: **[guess]**, to be seen
+  on the mixer. The 2 GB split and the stop (`sync()` of the whole card)
+  are the moments a slow card is waited on for sure.
 
 ## Related
 
