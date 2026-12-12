@@ -373,7 +373,7 @@ def main():
     except (OSError, ValueError) as e:
         print("gapcheck: %s" % e, file=sys.stderr)
         return 2
-    if not out:
+    if not out[0]:
         print("gapcheck: no channel carries the tone; check the tone is playing and the level", file=sys.stderr)
         return 2
     return 1 if report(out[0], out[1]) else 0

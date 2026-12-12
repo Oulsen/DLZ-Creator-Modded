@@ -112,6 +112,31 @@ test("recording refused: a start that works says nothing; one that throws or rec
     ctx.DLZMOD_run = saved;
   }
 });
+test("recording refused: a second press while a start is on its way is dropped, the next one after it runs", async () => {
+  const saved = ctx.DLZMOD_run;
+  let release;
+  const slowDf = new Promise((r) => { release = r; });
+  ctx.DLZMOD_run = async () => {
+    await slowDf;
+    return { ok: true, out: "h\n/dev/x 9 1 999999999 1% /m\n", err: "" };
+  };
+  const undo = keysRig({ sd: 1, recState: 1 });
+  const { bus } = busRig();
+  let started = 0;
+  const stock = async () => { started++; };
+  try {
+    const first = ctx.DLZMOD_recStart(stock, "/m", bus);
+    await ctx.DLZMOD_recStart(stock, "/m", bus);
+    release();
+    await first;
+    assert.strictEqual(started, 1, "one take for two presses");
+    await ctx.DLZMOD_recStart(stock, "/m", bus);
+    assert.strictEqual(started, 2, "free again once the first start is done");
+  } finally {
+    undo();
+    ctx.DLZMOD_run = saved;
+  }
+});
 test("recording refused: the record key tells only when One Tap Record would start and cannot", () => {
   const press = (keys, e = { val: 1 }) => {
     const { sent, bus } = busRig();

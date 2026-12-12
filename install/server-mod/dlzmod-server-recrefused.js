@@ -44,10 +44,24 @@ function DLZMOD_recRefused(bus, why, dest) {
   }
 }
 
+// a start is being checked or run: recState stays READY until stock's start sets it, so a second
+// press (the record key, the screen, a browser) in that time would start a second take
+let DLZMOD_recStarting = false;
+
 // REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
 // mount point). Looks before stock does anything, and after: a start that throws or returns without
-// a recording (no free name) is told too
+// a recording (no free name) is told too. A press while one start is still on its way is dropped
 async function DLZMOD_recStart(stock, mount, bus) {
+  if (DLZMOD_recStarting) return;
+  DLZMOD_recStarting = true;
+  try {
+    await DLZMOD_recStartOnce(stock, mount, bus);
+  } finally {
+    DLZMOD_recStarting = false;
+  }
+}
+
+async function DLZMOD_recStartOnce(stock, mount, bus) {
   const get = (k) => globalThis.getDataKey(k);
   const dest = get("settings.rec.toUSB") ? "usb" : "sd";
   const why = DLZMOD_recMedium(dest, get) ||
