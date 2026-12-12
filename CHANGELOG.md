@@ -2,7 +2,7 @@
 
 ## v0.9.0
 
-- (DLZ FEATURE) Use exFAT-formatted SD cards and USB sticks
+- (DLZ FEATURE) Use exFAT-formatted USB sticks
 - (DLZ BUG) No message on screen when a recording can't start
 
 ## v0.8.0
