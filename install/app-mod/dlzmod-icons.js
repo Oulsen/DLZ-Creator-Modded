@@ -80,10 +80,27 @@ function DLZMOD_iconMore(popup, n) {
 
 // More...: the picker closes (Mackie's popups take the screen one at a time) and the search opens
 function DLZMOD_iconMoreOpen(popup) {
-  const prefix = popup.prefix;
+  const prefix = popup.prefix, back = DLZMOD_iconReopen(popup);
   popup.close();
   if (!DLZMOD_iconUi.names) $NET.cmd("DLZMOD_ICONS", {});
-  setTimeout(() => DLZMOD_iconSearch(prefix, ""), 0);
+  setTimeout(() => DLZMOD_iconSearch(prefix, "", back), 0);
+}
+
+// the picker again, opened as Mackie's Icon / Color button opens it (the selected strip: the picker
+// does not keep the one it got): Cancel and a chosen icon in the search go back to it, as a tap in the
+// picker leaves the picker open. A tap outside the search still closes it, as with Mackie's own
+// popups, and so does a channel selected meanwhile
+function DLZMOD_iconReopen(popup) {
+  const domain = popup.getDomain(), prefix = popup.prefix;
+  return () => setTimeout(() => {
+    const strip = SELECTED();
+    if (!strip || strip.prefix !== prefix) return;
+    try {
+      new PopupIconColor(domain, { strip: strip, prefix: prefix });
+    } catch (e) {
+      console.error("dlzmod: icon picker:", e);
+    }
+  }, 0);
 }
 
 // how well a name fits the typed words (all must fit), lower is better: 0 the whole name, 1 starts with
@@ -159,11 +176,11 @@ function DLZMOD_iconCellAt(x, y, row, count) {
 
 // The search popup: the field (a tap opens Mackie's keyboard, a computer's keyboard types into it in
 // a browser), the hint and the grid of icons that fit, scrolled by a drag or the wheel
-function DLZMOD_iconSearch(prefix, query) {
+function DLZMOD_iconSearch(prefix, query, back) {
   const G = DLZMOD_ICON_GRID;
   if (DLZMOD_iconUi.popup) DLZMOD_iconUi.popup.close();
   DLZMOD_iconUi.popup = new PopupWindow(app, {
-    w: G.W, h: G.H, bgColor: Color.bgPopup, prefix: prefix, query: query, found: [], row: 0,
+    w: G.W, h: G.H, bgColor: Color.bgPopup, prefix: prefix, query: query, back: back || null, found: [], row: 0,
     initWidgets: function () {
       this.grid = DLZMOD_iconGrid(this);
       this.field = new E1Button(this, {
@@ -172,7 +189,7 @@ function DLZMOD_iconSearch(prefix, query) {
       });
       new E1Button(this, {
         anchors: [null, null, G.X, 20], size: [210, 50], text: lang.CANCEL,
-        onPress: () => this.close(),
+        onPress: () => this.leave(),
       });
       this.refind();
     },
@@ -187,16 +204,22 @@ function DLZMOD_iconSearch(prefix, query) {
       this.field.text = this.query ? "Search: " + this.query : "Tap to search by name";
       this.update();
     },
+    // the keyboard's answer searches again; a cancelled keyboard brings this search back
     retype: function () {
-      const p = this.prefix, q = this.query;
+      const p = this.prefix, q = this.query, back = this.back;
       this.close();
       DLZMOD_askPassword("Search the icons by name, for example microphone", (v) => {
-        DLZMOD_iconSearch(p, typeof v === "string" ? v.trim() : "");
-      }, 40, q);
+        DLZMOD_iconSearch(p, typeof v === "string" ? v.trim() : "", back);
+      }, 40, q, () => DLZMOD_iconSearch(p, q, back));
     },
     pick: function (i) {
       DLZMOD_iconPick(this.prefix, this.found[i][1]);
+      this.leave();
+    },
+    // Cancel and a chosen icon: back to the picker it came from
+    leave: function () {
       this.close();
+      if (this.back) this.back();
     },
     scrollTo: function (row) {
       const r = Math.min(DLZMOD_iconMaxRow(this.found.length), Math.max(0, row));
@@ -234,8 +257,9 @@ function DLZMOD_iconGrid(popup) {
       const i = DLZMOD_iconCellAt(x, y, this.parent.row, this.parent.found.length);
       if (i >= 0) this.parent.pick(i);
     },
+    // Mackie's wheel delta is positive for up, as its own lists take it (vOffset - delta)
     onwheel: function (x, y, delta) {
-      this.parent.scrollTo(this.parent.row + (delta > 0 ? 1 : -1));
+      this.parent.scrollTo(this.parent.row + (delta > 0 ? -1 : 1));
     },
   });
 }

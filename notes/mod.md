@@ -629,7 +629,9 @@ their 10 [static].
   (`DLZMOD_askPassword`; a browser's computer keyboard types into it too, `PageKbd` hooks the
   keys), the hint "Browse the icons at fontawesome.com/v5/search (version 5, Regular)" and a grid of
   4 rows x 11, scrolled by a drag or the wheel. Empty search: every icon by name. A tap sets the
-  icon (`Data.set(prefix + "icon", glyph)`) and closes it. Ranking: the whole name, names starting
+  icon (`Data.set(prefix + "icon", glyph)`) and goes back to the picker, as Cancel does (a new
+  `PopupIconColor` as Mackie's Icon / Color button opens it); a cancelled keyboard brings the search
+  back. Ranking: the whole name, names starting
   with the words, a part of the name, anywhere; every word must fit.
 - **The names** come from the font on the mixer, not from the mod: the server (`dlzmod-server-icons.js`,
   `DLZMOD_ICONS`, answered to any client with `DLZMOD_ICONS_LIST`) reads the WOFF 1 once per start

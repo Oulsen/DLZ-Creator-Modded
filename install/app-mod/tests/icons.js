@@ -20,6 +20,7 @@ const rig = (data = {}) => {
   ctx.Color.buttonBg = "buttonBg";
   ctx.Color.black = "black";
   ctx.lang.CANCEL = "Cancel";
+  pickerDone();
 };
 // a canvas that records what is drawn
 const sheet = () => {
@@ -77,7 +78,7 @@ test("channel icons: the first row sits where Mackie's did, the next rows below,
 });
 test("channel icons: the picker's More... button is number n, opens the search and asks the server for the names", async () => {
   rig();
-  const popup = { prefix: "i.0.", close() {
+  const popup = { prefix: "i.0.", getDomain: () => "domain", close() {
     this.closed = true;
   } };
   const b = ctx.DLZMOD_iconMore(popup, 32);
@@ -89,6 +90,7 @@ test("channel icons: the picker's More... button is number n, opens the search a
   await tick(5);
   assert.ok(searchPopup(), "the search opens once the picker has closed");
   assert.strictEqual(searchPopup().prefix, "i.0.");
+  assert.strictEqual(typeof searchPopup().back, "function", "the way back to the picker");
   searchPopup().close();
   // the names are here already: not asked again
   ctx.DLZMOD_setIconNames({ names: NAMES });
@@ -193,6 +195,75 @@ test("channel icons: a tap on an icon sets the channel's icon key and closes the
   assert.strictEqual(q.closed, undefined);
   q.close();
 });
+// Mackie's picker as the tests see it: what it was opened with; the selected strip (both put back
+// after each test: other tests use SELECTED)
+const STOCK_SELECTED = ctx.SELECTED;
+const pickerDone = () => {
+  ctx.SELECTED = STOCK_SELECTED;
+  delete ctx.PopupIconColor;
+};
+const pickerRig = (prefix) => {
+  const opened = [];
+  ctx.PopupIconColor = function (domain, p) {
+    opened.push([domain, p.strip.name, p.prefix]);
+  };
+  ctx.SELECTED = () => ({ name: "strip of " + prefix, prefix: prefix });
+  return opened;
+};
+test("channel icons: Cancel and a chosen icon go back to the picker, opened as Mackie's button opens it", async () => {
+  rig({ "i.3.icon": "" });
+  const opened = pickerRig("i.3.");
+  ctx.DLZMOD_setIconNames({ names: NAMES });
+  const picker = { prefix: "i.3.", getDomain: () => "domain", close() {} };
+  ctx.DLZMOD_iconMoreOpen(picker);
+  await tick(5);
+  ui.buttons.find((b) => b.parent === searchPopup() && b.text === "Cancel").onPress();
+  assert.strictEqual(searchPopup(), null);
+  await tick(5);
+  assert.deepStrictEqual(opened, [["domain", "strip of i.3.", "i.3."]], "Cancel: the picker again");
+  ctx.DLZMOD_iconMoreOpen(picker);
+  await tick(5);
+  const p = searchPopup();
+  p.grid.ondown(29, 29);
+  p.grid.onup(29, 29);
+  assert.strictEqual(p.closed, true);
+  await tick(5);
+  assert.strictEqual(opened.length, 2, "a chosen icon: the picker again, showing it");
+  assert.deepStrictEqual(ui.sets.at(-1), ["i.3.icon", NAMES[0] && String.fromCodePoint(NAMES[0][1])]);
+  // a search opened without a picker behind it (no way back) just closes
+  const q = ctx.DLZMOD_iconSearch("i.3.", "");
+  q.leave();
+  await tick(5);
+  assert.strictEqual(opened.length, 2);
+  // another channel selected while the search was open: no picker for the wrong channel
+  ctx.DLZMOD_iconMoreOpen(picker);
+  await tick(5);
+  ctx.SELECTED = () => ({ name: "other", prefix: "i.4." });
+  searchPopup().leave();
+  await tick(5);
+  ctx.SELECTED = () => null;
+  ctx.DLZMOD_iconReopen(picker)();
+  await tick(5);
+  assert.strictEqual(opened.length, 2);
+  pickerDone();
+});
+test("channel icons: a picker that cannot open again is logged, not thrown", async () => {
+  rig();
+  pickerRig("i.0.");
+  ctx.PopupIconColor = function () {
+    throw new Error("gone");
+  };
+  const errs = [], err = ctx.console.error;
+  ctx.console.error = (...a) => errs.push(a.join(" "));
+  try {
+    ctx.DLZMOD_iconReopen({ prefix: "i.0.", getDomain: () => "d" })();
+    await tick(5);
+  } finally {
+    ctx.console.error = err;
+    pickerDone();
+  }
+  assert.ok(errs.some((e) => e.includes("icon picker") && e.includes("gone")), errs.join("|"));
+});
 test("channel icons: which icon a touch is on, by row, gaps and the end of the list", () => {
   const at = (x, y, row, count) => ctx.DLZMOD_iconCellAt(x, y, row, count);
   assert.strictEqual(at(0, 0, 0, 100), 0);
@@ -237,15 +308,16 @@ test("channel icons: a drag scrolls the grid by rows, the wheel by one, neither 
   assert.deepStrictEqual(ui.sets, [], "the end of a drag picks nothing");
   g.onmove(30, 10);   // a move without a touch before it
   assert.strictEqual(p.row, 0);
-  g.onwheel(0, 0, 120);
-  g.onwheel(0, 0, 120);
-  assert.strictEqual(p.row, 2);
+  // the wheel down (a negative delta, as Mackie's lists take it) scrolls down, up scrolls back
   g.onwheel(0, 0, -120);
+  g.onwheel(0, 0, -120);
+  assert.strictEqual(p.row, 2);
+  g.onwheel(0, 0, 120);
   assert.strictEqual(p.row, 1);
-  for (let i = 0; i < 20; i++) g.onwheel(0, 0, 120);
+  for (let i = 0; i < 20; i++) g.onwheel(0, 0, -120);
   assert.strictEqual(p.row, 6);
   const before = p.updates;
-  g.onwheel(0, 0, 120);
+  g.onwheel(0, 0, -120);
   assert.strictEqual(p.updates, before, "at the end: no repaint");
   // a tap after scrolling picks the icon in view
   g.ondown(30, 30);
@@ -275,6 +347,24 @@ test("channel icons: the field opens Mackie's keyboard with the search so far; i
   ui.inputs[1].accept(undefined);
   await tick(5);
   assert.strictEqual(searchPopup().query, "", "no text: every icon");
+  // a cancelled or closed keyboard brings the search back as it was, with its way back to the picker
+  const back = () => {};
+  ctx.DLZMOD_iconSearch("i.2.", "drum", back).field.onPress();
+  ui.inputs[2].cancel();
+  await tick(5);
+  assert.deepStrictEqual([searchPopup().query, searchPopup().prefix, searchPopup().back], ["drum", "i.2.", back]);
+  searchPopup().field.onPress();
+  ui.inputs[3].other();
+  await tick(5);
+  assert.strictEqual(searchPopup().query, "drum");
+  // an answer, then the keyboard's close after it: one search, not two
+  const before = ui.windows.length;
+  searchPopup().field.onPress();
+  ui.inputs[4].accept("guitar");
+  ui.inputs[4].cancel();
+  await tick(5);
+  assert.strictEqual(ui.windows.length, before + 1);
+  assert.strictEqual(searchPopup().query, "guitar");
   searchPopup().close();
 });
 test("channel icons: the search paints the title, the hint with the Font Awesome link, the icons and a scroll bar", () => {
