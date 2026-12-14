@@ -14,7 +14,8 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
   behind the EQ curve
 - **Routing your way:** any stereo source on any stereo channel, any channel on any knob or fader,
   every headphone mix to the computer
-- **Recordings that never overwrite each other**, on the SD card, to download over the network
+- **Recordings that never overwrite each other**, on the SD card, to download over the network, a recording
+  split into 2 GB pieces also as one file
 - **Safe updates** from the mixer's own screen, with Go Back to the version before
 
 Questions or stuck? Ask on [Discord](https://discord.gg/Qa2fjzVbGp) or in the
@@ -84,6 +85,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The pads channel can take one of those sources too, with or without the pads, with its own trim
   and mix-minus *(the pads channel, Setup)*
 - A mute button for the pads channel, on the screen and on a knob or fader set to the pads
+- More icons to choose from for each channel: a few dozen more in the icon picker, and **More...** searches
+  all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
+  https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
+  mixer) and type the name on the mixer *(channel, icon)*
 
 ### Knobs and faders
 

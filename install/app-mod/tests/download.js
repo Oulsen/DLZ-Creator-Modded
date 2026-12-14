@@ -133,3 +133,46 @@ test("recordings: busy, nothing there, a name the server does not list, no answe
   await run(page("sd:\\Live sets"));
   assert.deepStrictEqual(ui.fetches, [], "outside a recordings folder: not even asked");
 });
+test("recordings: a piece of a split recording also offers it as one file, from the server's joined list", async () => {
+  const dir = "DLZ_Creator_XS_Recordings";
+  const pieces = ["REC_0042_otter_1.wav", "REC_0042_otter_2.wav", "REC_0042_otter_3.wav"];
+  const files = pieces.map((name) => ({ dir, name, size: 2.1e9 })).concat(XS_FILES);
+  const joined = [{ dir, stem: "REC_0042_otter", name: "REC_0042_otter.wav", size: 6.3e9, pieces: 3, names: pieces }];
+  const withJoined = (list) => {
+    answer(files);
+    const f = ctx.fetch;
+    ctx.fetch = (...a) => f(...a).then((r) => ({ ok: r.ok, status: r.status, json: () => r.json().then((j) => {
+      j.media[0].joined = list;
+      return j;
+    }) }));
+  };
+  reset();
+  withJoined(joined);
+  await run(page(XS, pieces[1]));
+  const p = ui.popups[0];
+  assert.match(p.text, /^Download REC_0042_otter_2\.wav, or the 3 pieces\nof REC_0042_otter\.wav as one file \(6\.3 GB\), or all 5 recordings/);
+  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["This piece", "As one file", "All 5", "times"]);
+  assert.strictEqual(p.opts.w, 960, "four buttons fit");
+  const press = (b) => b.onPress.call({ parent: { destroy() {} } });
+  press(p.opts.buttons[1]);
+  await tick(20);
+  assert.deepStrictEqual(hrefs(), ["/dlzmod-rec/sd/DLZ_Creator_XS_Recordings/REC_0042_otter/joined"]);
+  assert.deepStrictEqual(ui.links.map((l) => l.download), ["REC_0042_otter.wav"], "named <stem>.wav");
+  assert.deepStrictEqual(ui.toasts, ["Downloading: REC_0042_otter.wav"]);
+  ui.links.length = 0;
+  press(p.opts.buttons[0]);
+  await tick(20);
+  assert.deepStrictEqual(hrefs(), ["/dlzmod-rec/sd/DLZ_Creator_XS_Recordings/REC_0042_otter_2.wav"], "the piece on its own");
+  // another recording of the folder: the question as before; nothing selected: all of the pieces, as listed
+  reset();
+  withJoined(joined);
+  await run(page(XS, "Band take.wav"));
+  assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), ["This one", "All 5", "times"]);
+  reset();
+  withJoined(joined);
+  await run(page());
+  assert.match(ui.popups[0].text, /^Download all 5 recordings/);
+  ui.popups[0].yes();
+  await tick(2200);
+  assert.strictEqual(ui.links.length, 5, "the pieces stay as listed, no joined one");
+});

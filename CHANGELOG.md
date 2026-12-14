@@ -3,6 +3,8 @@
 ## v0.9.0
 
 - (DLZ FEATURE) Use exFAT-formatted USB sticks
+- (DLZ FEATURE) Download recordings split into 2 GB pieces as one file
+- (DLZ FEATURE) More icons to choose from for each channel
 - (DLZ BUG) No message on screen when a recording can't start
 
 ## v0.8.0

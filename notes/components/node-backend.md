@@ -174,6 +174,27 @@ All [static].
   - The sample recorder (`SAMPLE_REC`) has its own remount and no such check; not covered.
 - The path goes to dspserver as key `recFile`; dspserver writes the WAV itself (see
   [dspserver.md](dspserver.md), split at 2 GB).
+- **Split recordings as one file** (#22, `dlzmod-server-join.js`; the recordings download itself is #26,
+  [../mod.md](../mod.md)): `GET /dlzmod-rec/<sd|usb>/<recordings folder>/<stem>/joined` sends the pieces
+  `<stem>_1.wav` .. `<stem>_N.wav` ([dspserver.md](dspserver.md), "Recordings") as one WAV named
+  `<stem>.wav`, joined while it streams: nothing is written on the mixer, nothing buffered beyond a
+  64 KB read. A group is N >= 2 pieces numbered without a gap (no leading zero), every piece but the
+  last at least 2e9 bytes, a margin under dspserver's 2 GiB (so an owner's own `foo_1.wav` / `foo_2.wav` is none), each a plain RIFF/WAVE
+  whose chunks are walked (fmt before data, data inside the file, a whole number of frames) with the same
+  fmt chunk in all. Anything else is a 404 for the joined route, the pieces stay downloadable on their
+  own. The header is generated: RIFF when the file stays under 4 GiB, else RF64 with a `ds64` chunk
+  (riff size, data size, sample count; the RIFF and data sizes `0xFFFFFFFF`), then fmt and the first
+  piece's LIST, then `data`; the audio of each piece follows in order, one zero byte after an odd length.
+  Content-Length is the header, the audio and that byte. Range, `If-Range`, `ETag` (from the pieces'
+  names, sizes and times) and HEAD are handled by the route itself, one range per request. Same rules as
+  the single download (`DLZMOD_recHttp`, behind the remote gate): pairing, 503 while recording, cut off
+  when a recording starts (`DLZMOD_recWatch`, and a check before each 64 KB read), pieces opened
+  without following links, a piece that changed since the plan ends the connection. The list
+  (`GET /dlzmod-rec`) carries each group as `joined` next to `files`, left out while recording (no
+  piece is read then). The browser's Media page offers it: [../mod.md](../mod.md), "Recordings to a
+  computer". Tests: `install/server-mod/tests/join.js`; the RIFF and RF64 outputs also read by
+  Python's `wave` / ffmpeg 4.4 in WSL [static, on synthetic files]. How players take the RF64 file
+  (Audacity, Reaper) is to confirm on the mixer's own recording [guess].
 - **Boot mute** [static]: when the state is loaded and the marker `/tmp/init-done` is missing (every
   boot), server.js sets `Bleep.sample.mute=9` and parks `settings.bt.enabled` at 0. The graph mutes
   every mic, player and virtual strip while that key is non-zero (each strip's `mute` also looks at

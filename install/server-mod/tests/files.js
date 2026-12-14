@@ -103,7 +103,7 @@ test("recordings: a linked recordings folder or file (an ext4 stick) is neither 
   // a junction needs no rights on Windows; Linux makes a plain symlink of it
   fs.symlinkSync(system, path.join(stick, "DLZ_Creator_XS_Recordings"), "junction");
   const roots = ["-", stick];
-  assert.deepStrictEqual(plain(await recList(roots, false)).media, [{ medium: "usb", files: [] }]);
+  assert.deepStrictEqual(plain(await recList(roots, false)).media, [{ medium: "usb", files: [], joined: [] }]);
   assert.strictEqual((await recCall({}, roots, "/dlzmod-rec/usb/DLZ_Creator_XS_Recordings/shadow")).status, 404);
   // a linked file in a real recordings folder (file links need rights on Windows: only where they can be made)
   const { sd, dir } = recMedia();
