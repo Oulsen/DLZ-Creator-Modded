@@ -14,7 +14,8 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
   behind the EQ curve
 - **Routing your way:** any stereo source on any stereo channel, any channel on any knob or fader,
   every headphone mix to the computer
-- **Recordings that never overwrite each other**, on the SD card, to download over the network
+- **Recordings that never overwrite each other**, on the SD card, to download over the network, a recording
+  split into 2 GB pieces also as one file
 - **Safe updates** from the mixer's own screen, with Go Back to the version before
 
 Questions or stuck? Ask on [Discord](https://discord.gg/Qa2fjzVbGp) or in the

@@ -48,18 +48,29 @@ function DLZMOD_download(page) {
         const one = files.find((x) => x.name === sel);
         if (!one) return showMessage(sel + "\ncannot be downloaded.", { title: title });
         const just = () => (DLZMOD_downloadFiles(f, [one]), showToast("Downloading: " + sel));
+        const group = DLZMOD_recGroup(m, f, sel);
         if (files.length === 1) return just();
         const style = { textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white],
           colors: [Color.confirm, Color.main] };
+        const cross = { text: $FA.times, textStyle: { font: Font.fa("36px") }, textColors: [Color.white, Color.white],
+          colors: [Color.deny, Color.red], onPress: function () { this.parent.destroy(); } };
+        // All in Mackie's blue, darkened like its confirm green, so the choices stand apart
+        const blue = Object.assign({}, style, { text: "All " + files.length, textColors: [Color.blue, Color.white],
+          colors: ["#1B455A", Color.blue], onPress: function () { this.parent.destroy(), all(); } });
+        const thisOne = Object.assign({ text: group ? "This piece" : "This one",
+          onPress: function () { this.parent.destroy(), just(); } }, style);
+        // a piece of a split recording: also all its pieces as one file, in between
+        if (group) {
+          const joinStyle = Object.assign({}, style, { colors: ["#6E5A12", DLZMOD_yellow()] });
+          const joined = () => (DLZMOD_downloadJoined(f, group), showToast("Downloading: " + group.name));
+          return askConfirm("Download " + sel + ", or the " + group.pieces + " pieces\nof " + group.name + " as one file (" +
+            DLZMOD_size(group.size) + "), or " + allText + "?\n" + several, { title: title, w: 960, buttons: [
+            thisOne, Object.assign({ text: "As one file", onPress: function () { this.parent.destroy(), joined(); } }, joinStyle),
+            blue, cross] });
+        }
         // three buttons of Mackie's fixed width: a wider popup
-        return askConfirm("Download " + sel + "\nor " + allText + "?\n" + several, { title: title, w: 760, buttons: [
-          Object.assign({ text: "This one", onPress: function () { this.parent.destroy(), just(); } }, style),
-          // All in Mackie's blue, darkened like its confirm green, so the two stand apart
-          Object.assign({}, style, { text: "All " + files.length, textColors: [Color.blue, Color.white],
-            colors: ["#1B455A", Color.blue], onPress: function () { this.parent.destroy(), all(); } }),
-          { text: $FA.times, textStyle: { font: Font.fa("36px") }, textColors: [Color.white, Color.white],
-            colors: [Color.deny, Color.red], onPress: function () { this.parent.destroy(); } },
-        ] });
+        return askConfirm("Download " + sel + "\nor " + allText + "?\n" + several, { title: title, w: 760,
+          buttons: [thisOne, blue, cross] });
       }
       if (!files.length) return showMessage("No recordings to download here.", { title: title });
       askConfirm("Download " + allText + "?\n" + several, { title: title }, all);
@@ -77,6 +88,21 @@ function DLZMOD_downloadFiles(f, files) {
     a.click();
     a.remove();
   }, i * 400));
+}
+
+// the server's joined recording (its list's "joined") that has the piece named sel, else undefined
+function DLZMOD_recGroup(m, f, sel) {
+  return ((m && m.joined) || []).find((g) => g.dir === f.dir && g.names.includes(sel));
+}
+
+// the split recording as one file: a download of the joined WAV (dlzmod-server-join.js)
+function DLZMOD_downloadJoined(f, g) {
+  const a = document.createElement("a");
+  a.href = "/dlzmod-rec/" + f.medium + "/" + encodeURIComponent(f.dir) + "/" + encodeURIComponent(g.stem) + "/joined";
+  a.download = g.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 // one decimal below 10, the unit the number rounds to: 9.96 MB is "10 MB", 999.6 MB "1.0 GB"

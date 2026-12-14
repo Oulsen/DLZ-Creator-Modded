@@ -26,6 +26,8 @@ dlzmod-server-recrefused.js
 dlzmod-server-remote.js
 # recordings and logs over the network, the recordings list
 dlzmod-server-files.js
+# a recording split into pieces, downloaded as one WAV
+dlzmod-server-join.js
 # Upload Update from a browser, Check for Updates, the download and the USB stick
 dlzmod-server-release.js
 # the last starts' boot log copied to the SD card

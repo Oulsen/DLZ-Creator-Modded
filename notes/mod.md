@@ -1117,7 +1117,11 @@ recording starts, the 503 while `wavfinalizer` runs, linked folders and files, t
   shortened before it reaches the button.
 - **What**: nothing (or a folder) selected asks "Download all N recordings (size)?"; a selected
   recording asks "This one" (green) or "All N" (Mackie's blue): Mackie's list cannot be unselected,
-  so all stays one tap away (only one recording there: it downloads at once). Each file goes to the
+  so all stays one tap away (only one recording there: it downloads at once). A selected piece of a
+  split recording (#22, `_1.wav` .. `_N.wav`, from the list's `joined`) asks "This piece", "As one
+  file" (the mod's yellow, a link to `/dlzmod-rec/<medium>/<folder>/<stem>/joined`, saved as
+  `<stem>.wav`) or "All N" on a wider popup (960); the pieces stay listed and downloadable as before
+  ([components/node-backend.md](components/node-backend.md), "Split recordings as one file"). Each file goes to the
   browser's downloads, 400 ms apart. Not one after
   another: a page cannot see a download finish, and saving into a folder (File System Access) needs
   HTTPS; the browser runs a few at a time per host and each one resumes on its own. Those take the
