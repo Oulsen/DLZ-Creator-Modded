@@ -103,6 +103,14 @@ All [static].
   and a card it must not repair would stay dirty and be checked at every start (seconds, before the
   mixer software). Owners clear the mark on a computer, recordings copied off first (README, "SD
   cards") [static + PC: the card's fsck.fat under qemu on test images].
+- **What a check costs** (#105, closed as not worth it). The card's `fsck.fat -n` (read-only) on a
+  test image formatted as DLZDATA (`mkfs.vfat -F 32`, 120 GB: 32 KiB clusters, 3.66 million of
+  them, a FAT of 14.6 MB twice), 88 % full with 2 GB recordings: ~27 MB of memory, the same when
+  empty, since it follows the cluster count (~55 MB for 256 GB); 0.13 s on a PC, on the mixer an
+  estimated 2-4 s per start [guess: 29 MB of FAT to read and 3.7 million entries on a Cortex-A7].
+  A check on demand while the mixer runs would need that memory out of the 80-110 MB available and
+  DLZDATA taken offline (not while recording), and could only say "check it on a computer", which
+  the sticky mark keeps true [PC: the card's fsck.fat under qemu-user, max RSS minus qemu's ~10 MB].
 - **Scan details**: a rescan runs when `/dev/disk/by-id` changes. Skipped (with their children):
   names starting with `mmcblk1`, mountpoint `/` or `/boot`, EFI partitions. Every other node with an
   `fstype` is a candidate; SD vs USB comes from lsblk `subsystems` (first `:mmc_host:platform` = SD,
