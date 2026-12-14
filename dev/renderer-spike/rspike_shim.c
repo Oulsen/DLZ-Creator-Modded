@@ -584,6 +584,18 @@ static void rec_free(void)
 	rec_len = rec_cap = 0;
 }
 
+/* a frame over the cap: logged, the trigger removed and counted, so it is not tried again each frame */
+static void rec_overflow(void)
+{
+	if (logf) {
+		fprintf(logf, "# recording frame %lu stopped: over 16 MB\n", frame_no);
+		fflush(logf);
+	}
+	rec_done++;
+	unlink(rec_go);
+	rec_free();
+}
+
 static void rec_end_frame(void)
 {
 	char path[256];
@@ -591,7 +603,7 @@ static void rec_end_frame(void)
 
 	if (!armed) {
 		if (rec) /* ran out of room during the frame */
-			rec_free();
+			rec_overflow();
 		return;
 	}
 	if (fr.draws < rec_min_draws) {
@@ -600,7 +612,7 @@ static void rec_end_frame(void)
 	}
 	rec_put(RSPIKE_TAG_END, NULL, 0);
 	if (!armed) { /* ran out of room */
-		rec_free();
+		rec_overflow();
 		return;
 	}
 	uint32_t frame32 = (uint32_t)frame_no; /* the header's frame: this one, as in the log */

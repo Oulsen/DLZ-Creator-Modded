@@ -6,7 +6,8 @@
 # Steps that change the mixer (push, mode, rec, replay, clean) need the user's yes for that step
 # (mixer-ssh skill); status and fetch only read.
 #   push                 the shim, the replay tool and the shader check to /dev/shm
-#   mode stock|fast|flat glesgui restarted with the shim and that shader
+#   mode stock|fast      glesgui restarted with the shim and that shader (never flat live:
+#                        it froze the mixer; flat stays in rspike_replay, off screen)
 #   status               glesgui's state and restarts, the log's last lines
 #   rec                  record the next big frame (have the Overview on screen)
 #   fetch <dir>          rspike.log and the recordings to the PC
@@ -30,7 +31,7 @@ push)
 			"/dev/shm/$f from base64 (${#b64} chars), then its sha256 (expect $sum)"
 	done ;;
 mode)
-	case ${2:-} in stock|fast|flat) ;; *) echo "mode stock|fast|flat" >&2; exit 2 ;; esac
+	case ${2:-} in stock|fast) ;; *) echo "mode stock|fast (flat live starves the mixer)" >&2; exit 2 ;; esac
 	write "mkdir -p $D && printf '[Service]\\nEnvironment=LD_PRELOAD=/dev/shm/rspike_shim.so\\nEnvironment=RSPIKE_SHADER=$2\\nEnvironment=MESA_SHADER_CACHE_DISABLE=true\\n' > $D/rspike.conf && systemctl daemon-reload && systemctl restart glesgui && sleep 3 && systemctl is-active glesgui && tail -n 3 /dev/shm/rspike.log" ;;
 status)
 	read_ "systemctl show glesgui --property=ActiveState --property=NRestarts --property=MainPID; tail -n 5 /dev/shm/rspike.log; ls -l /dev/shm" ;;
@@ -47,5 +48,5 @@ replay)
 clean)
 	write "rm -f $D/rspike.conf && rmdir --ignore-fail-on-non-empty $D && systemctl daemon-reload && systemctl restart glesgui && sleep 3 && systemctl is-active glesgui && rm -f /dev/shm/rspike* && ls /dev/shm" ;;
 *)
-	sed -n '2,16p' "$0" >&2; exit 2 ;;
+	sed -n '2,17p' "$0" >&2; exit 2 ;;
 esac
