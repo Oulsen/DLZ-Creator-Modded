@@ -139,6 +139,14 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - **Filesystems**: vfat built in; `exfat.ko` and `ntfs.ko` (rw) available as modules; CIFS and NFSD
   as modules [static]. Userland has `mkfs.vfat`/`mkfs.ext*` but no `mkfs.exfat`, no Samba, no NFS
   server, no BlueZ [static].
+- **A network drive (SMB) would fit, at a cost** (#112, parked in Later: the browser download
+  covers copying recordings off). Samba 4.15 from jammy armhf adds 16 packages the image lacks
+  (~13 MB download, ~58 MB installed, roughly 30 MB trimmed to `smbd` [guess]); its memory under
+  qemu-user, guest mappings only: ~7 MB private idle, ~6 MB private and ~17.5 MB PSS with two
+  computers connected [PC, not hardware]. Not measured: CPU while copying during a recording (SMB3
+  signing/encryption in software) and Windows 11's signing requirement. ksmbd (out of tree, 5.4+)
+  would need kernel headers the image lacks and runs in the kernel next to the audio. A standalone
+  Samba has no lockout, so it needs its own generated password, not the remote PIN.
 - **USB gadget**: kernel has `USB_GADGET` and MUSB dual-role (`musb-sunxi` module), but the DTB has
   no OTG node and the PC port is not wired to Linux as far as known [static]/[guess]. A "show up as a
   USB drive on the PC" mode is therefore not available on the PC cable.
