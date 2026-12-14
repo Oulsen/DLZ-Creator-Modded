@@ -10,7 +10,7 @@
 #   status               glesgui's state and restarts, the log's last lines
 #   rec                  record the next big frame (have the Overview on screen)
 #   fetch <dir>          rspike.log and the recordings to the PC
-#   replay <args...>     rspike_replay /dev/shm/rspike-rec-0.bin <args>
+#   replay <n> <args...> rspike_replay /dev/shm/rspike-rec-<n>.bin <args>
 #   clean                drop-in gone, glesgui restarted stock, /dev/shm/rspike* removed
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -42,8 +42,8 @@ fetch)
 	for n in 0 1 2; do $SSH get /dev/shm/rspike-rec-$n.bin "$out/rspike-rec-$n.bin" 2>/dev/null || true; done
 	ls -l "$out" ;;
 replay)
-	shift
-	write "MESA_SHADER_CACHE_DISABLE=true /dev/shm/rspike_replay /dev/shm/rspike-rec-0.bin $*" ;;
+	n=${2:?replay <n> <args>}; shift 2
+	write "MESA_SHADER_CACHE_DISABLE=true /dev/shm/rspike_replay /dev/shm/rspike-rec-$n.bin $*" ;;
 clean)
 	write "rm -f $D/rspike.conf && rmdir --ignore-fail-on-non-empty $D && systemctl daemon-reload && systemctl restart glesgui && sleep 3 && systemctl is-active glesgui && rm -f /dev/shm/rspike* && ls /dev/shm" ;;
 *)
