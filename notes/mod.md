@@ -721,6 +721,32 @@ that choice and the whole screen shows it at once: the screen is the preview, no
 - **Only from the mixer's screen**: the server refuses the three keys from other devices (the
   mixer's own look); a browser shows the tab, cannot pick, and follows a change at once.
 
+## Recording refused (#15)
+
+A recording that cannot start says why in the header's message line (red, 5 s; `showToast`, so the
+message bar shows it while the header is hidden), on the mixer's screen and in browsers alike. Node
+backend facts: [components/node-backend.md](components/node-backend.md), "Refused starts".
+
+- **Texts** ("SD card" or "USB stick", the destination Settings → Recording chose): "Not recording: no
+  SD card", "…: SD card format not supported", "…: the SD card is full", "…: the SD card is
+  write-protected", "…: the SD card cannot be written to" (any other failed start), "…: no free file
+  name" (`DLZMOD_recName` found none).
+- **Server** (`dlzmod-server-recrefused.js`): `A()` is patched to `DLZMOD_recStart`, which looks
+  before stock does anything: medium missing or not supported (the hub's `sd`/`usb`), or under a
+  minute left (`df` on the mount, stock's own CARD FULL margin; a failing `df` counts as room). Then
+  it runs stock's start; a throw (the remount) or a start that leaves `recState` not ACTIVE is told
+  too, and logged. A throw is no longer passed on (the record key has no catch). `HWREC` runs
+  `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
+  The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
+  broadcaster, and to the log.
+- **App** (`dlzmod-recrefused.js`): `DLZMOD_showRecRefused` makes the text. A press on the greyed-out
+  record button (unsupported format, full card), which stock leaves unanswered, is told on the
+  screen itself (`DLZMOD_recButtonRefused`, patched into the button's release).
+- **Not covered**: the timer button without a medium (stock's design: the button is a timer then),
+  the sample recorder, a card that fills up during a take (stock stops it: label CARD FULL).
+- Tested: unit tests only; the mixer's no card, full card, write-protected card are not yet
+  [static].
+
 ## Time zone (#9)
 
 - **Why**: FAT keeps local times, and the kernel converts file times with its own offset, which

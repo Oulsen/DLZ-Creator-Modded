@@ -20,6 +20,8 @@ dlzmod-server-sleep.js
 dlzmod-server-defaults.js
 # a clock that never jumps, finishing recordings without a shell, media back to read-only
 dlzmod-server-media.js
+# a recording that cannot start says why on screen
+dlzmod-server-recrefused.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
 # recordings and logs over the network, the recordings list

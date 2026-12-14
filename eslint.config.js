@@ -11,7 +11,8 @@ const { modParts, modText } = require("./tests/mod-parts.js");
 const mackieApp = [
   "$CFG", "$ENV", "$F", "$FA", "$MI", "$NET", "Button", "Color", "Data", "E1Button", "E1HSlider",
   "E1Switcher", "E1ToggleButton", "EXTERNAL", "E_CH_TYPE", "E_PAD_CONTROL_MODE", "E_PAD_MODE", "E_PAGE",
-  "Events", "Font", "HAVE_NDI", "ICON_FONT", "IS_DEMO", "IS_LOCKED", "LITE_MODE", "PAINT_WINDOW_BG",
+  "Events", "Font", "HAVE_NDI", "ICON_FONT", "IS_DEMO", "IS_DEST_USB", "IS_LOCKED", "IS_SD_BAD", "IS_USB_BAD", "LITE_MODE",
+  "PAINT_WINDOW_BG",
   "PageComp", "PopupConfirm", "PopupShowProgress", "PopupWindow", "SELECT", "SELECTED", "SET_KNOBS",
   "SwitchBox", "Switcher", "ToggleButton", "TopBar", "UI_IS_PRO", "Util", "VU_STRUCT", "VotCompAttack",
   "VotCompRatio", "VotCompRelease", "VotCompThresh", "VtoCompAttack", "VtoCompRatio", "VtoCompRelease",

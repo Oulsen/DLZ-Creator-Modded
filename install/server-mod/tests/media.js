@@ -13,7 +13,7 @@ const MOUNTS = [
   "/dev/sda1 /tmp/mnt/sda1 vfat ro,noatime,flush 0 0",
   "/dev/sdb1 /tmp/mnt/my\\040stick vfat rw,noatime 0 0",
   "/dev/sdc1 /media/other vfat rw 0 0",
-  "/dev/sdd1 /tmp/mnt/sdd1 exfat rw 0 0",
+  "/dev/sdd1 /tmp/mnt/sdd1 ntfs rw 0 0",
 ].join("\n") + "\n";
 const roRig = (keys = {}, fail = () => "") => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dlzro-")), "mounts");
@@ -31,9 +31,15 @@ const roRig = (keys = {}, fail = () => "") => {
   return { file, calls, keys };
 };
 
-test("read-only: only the writable FAT media under /tmp/mnt", () => {
+test("read-only: only the writable FAT and exFAT media under /tmp/mnt", () => {
   assert.deepStrictEqual(plain(ctx.DLZMOD_rwMedia(MOUNTS)), ["/tmp/mnt/mmcblk0p2", "/tmp/mnt/my stick"]);
+  const ex = "/dev/sde1 /tmp/mnt/sde1 exfat rw,noatime 0 0\n/dev/sdf1 /tmp/mnt/sdf1 exfat ro,noatime 0 0\n";
+  assert.deepStrictEqual(plain(ctx.DLZMOD_rwMedia(ex)), ["/tmp/mnt/sde1"]);
   assert.deepStrictEqual(plain(ctx.DLZMOD_rwMedia("")), []);
+});
+test("media file systems: FAT and exFAT, nothing else", () => {
+  for (const t of ["vfat", "exfat"]) assert.strictEqual(ctx.DLZMOD_mediaFs(t), true, t);
+  for (const t of ["ntfs", "ext4", "msdos", "exFAT", "", undefined, null]) assert.strictEqual(ctx.DLZMOD_mediaFs(t), false, String(t));
 });
 test("read-only: not while recording, paused, saving or a sample take is recorded, to keep or being stored", () => {
   const busy = (k) => ctx.DLZMOD_recBusy((x) => k[x]);
