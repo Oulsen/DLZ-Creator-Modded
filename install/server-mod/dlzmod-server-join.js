@@ -1,11 +1,12 @@
 // A recording that dspserver split into pieces, downloaded as one WAV: the pieces are joined while
 // they stream, nothing is written on the mixer.
 
-// minPiece: the size every piece but the last has at least (dspserver closes a piece a little over
-// 2 GiB), so an owner's own "foo_1.wav" / "foo_2.wav" is not taken for a split recording. A
+// minPiece: the size every piece but the last has at least, so an owner's own "foo_1.wav" /
+// "foo_2.wav" is not taken for a split recording. dspserver closes a piece at about 2 GiB (a little
+// over, read from the binary, not yet seen on the mixer): 2e9 holds a piece closed just under 2^31 too. A
 // variable so the unit tests can use small files. riffMax: the RIFF size from which the file is RF64
 // (a RIFF size of 0xFFFFFFFF means unknown), lowered by the tests to reach RF64 without 4 GiB
-var DLZMOD_JOIN = { minPiece: 2 ** 31, riffMax: 0xFFFFFFFF, chunk: 65536 };
+var DLZMOD_JOIN = { minPiece: 2e9, riffMax: 0xFFFFFFFF, chunk: 65536 };
 
 // the names of one stem's pieces in order, or null: "<stem>_1.wav" .. "<stem>_N.wav", N >= 2, no
 // gap, no number twice, no leading zero. files: [{name, size}] of one folder

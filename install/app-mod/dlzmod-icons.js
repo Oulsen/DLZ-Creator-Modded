@@ -78,21 +78,23 @@ function DLZMOD_iconMore(popup, n) {
   });
 }
 
-// More...: the picker closes (Mackie's popups take the screen one at a time) and the search opens
+// More...: the picker closes (Mackie's popups take the screen one at a time) and the search opens in
+// the same turn, so no frame is drawn without a popup and its dimmed background between the two
 function DLZMOD_iconMoreOpen(popup) {
   const prefix = popup.prefix, back = DLZMOD_iconReopen(popup);
   popup.close();
   if (!DLZMOD_iconUi.names) $NET.cmd("DLZMOD_ICONS", {});
-  setTimeout(() => DLZMOD_iconSearch(prefix, "", back), 0);
+  DLZMOD_iconSearch(prefix, "", back);
 }
 
 // the picker again, opened as Mackie's Icon / Color button opens it (the selected strip: the picker
 // does not keep the one it got): Cancel and a chosen icon in the search go back to it, as a tap in the
 // picker leaves the picker open. A tap outside the search still closes it, as with Mackie's own
-// popups, and so does a channel selected meanwhile
+// popups, and so does a channel selected meanwhile. Right after the search closed, in the same turn (no
+// frame without a popup in between)
 function DLZMOD_iconReopen(popup) {
   const domain = popup.getDomain(), prefix = popup.prefix;
-  return () => setTimeout(() => {
+  return () => {
     const strip = SELECTED();
     if (!strip || strip.prefix !== prefix) return;
     try {
@@ -100,7 +102,7 @@ function DLZMOD_iconReopen(popup) {
     } catch (e) {
       console.error("dlzmod: icon picker:", e);
     }
-  }, 0);
+  };
 }
 
 // how well a name fits the typed words (all must fit), lower is better: 0 the whole name, 1 starts with

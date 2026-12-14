@@ -179,7 +179,7 @@ All [static].
   `<stem>_1.wav` .. `<stem>_N.wav` ([dspserver.md](dspserver.md), "Recordings") as one WAV named
   `<stem>.wav`, joined while it streams: nothing is written on the mixer, nothing buffered beyond a
   64 KB read. A group is N >= 2 pieces numbered without a gap (no leading zero), every piece but the
-  last at least 2^31 bytes (so an owner's own `foo_1.wav` / `foo_2.wav` is none), each a plain RIFF/WAVE
+  last at least 2e9 bytes, a margin under dspserver's 2 GiB (so an owner's own `foo_1.wav` / `foo_2.wav` is none), each a plain RIFF/WAVE
   whose chunks are walked (fmt before data, data inside the file, a whole number of frames) with the same
   fmt chunk in all. Anything else is a 404 for the joined route, the pieces stay downloadable on their
   own. The header is generated: RIFF when the file stays under 4 GiB, else RF64 with a `ds64` chunk

@@ -126,9 +126,11 @@ test("join: a group is _1 .. _N without a gap, N at least 2, every piece but the
     assert.deepStrictEqual(plain(ctx.DLZMOD_joinStems([{ name: "x_1.wav", size: 1000 }, { name: "x_2.wav", size: 1 },
       { name: "y_1.wav", size: 1 }, { name: "y_2.wav", size: 1 }, { name: "z.wav", size: 1 }])), ["x"]);
   });
-  assert.strictEqual(ctx.DLZMOD_JOIN.minPiece, 2 ** 31, "the real limit: 2 GiB");
-  assert.strictEqual(names([{ name: "a_1.wav", size: 2 ** 31 - 1 }, { name: "a_2.wav", size: 5 }], "a"), null);
-  assert.ok(names([{ name: "a_1.wav", size: 2 ** 31 }, { name: "a_2.wav", size: 5 }], "a"));
+  assert.strictEqual(ctx.DLZMOD_JOIN.minPiece, 2e9, "the real floor: a margin under 2 GiB");
+  assert.strictEqual(names([{ name: "a_1.wav", size: 2e9 - 1 }, { name: "a_2.wav", size: 5 }], "a"), null);
+  assert.ok(names([{ name: "a_1.wav", size: 2e9 }, { name: "a_2.wav", size: 5 }], "a"));
+  assert.ok(names([{ name: "a_1.wav", size: 2 ** 31 - 1 }, { name: "a_2.wav", size: 5 }], "a"), "a piece closed just under 2 GiB");
+  assert.ok(names([{ name: "a_1.wav", size: 2 ** 31 + 4096 }, { name: "a_2.wav", size: 5 }], "a"), "a little over");
 });
 
 const parseHeader = (b) => {

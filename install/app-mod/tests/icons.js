@@ -87,8 +87,7 @@ test("channel icons: the picker's More... button is number n, opens the search a
   b.onPress();
   assert.strictEqual(popup.closed, true, "the picker closes");
   assert.deepStrictEqual(ui.cmds, [["DLZMOD_ICONS", {}]]);
-  await tick(5);
-  assert.ok(searchPopup(), "the search opens once the picker has closed");
+  assert.ok(searchPopup(), "the search opens in the same turn as the picker closes: no frame without a popup");
   assert.strictEqual(searchPopup().prefix, "i.0.");
   assert.strictEqual(typeof searchPopup().back, "function", "the way back to the picker");
   searchPopup().close();
@@ -216,11 +215,9 @@ test("channel icons: Cancel and a chosen icon go back to the picker, opened as M
   ctx.DLZMOD_setIconNames({ names: NAMES });
   const picker = { prefix: "i.3.", getDomain: () => "domain", close() {} };
   ctx.DLZMOD_iconMoreOpen(picker);
-  await tick(5);
   ui.buttons.find((b) => b.parent === searchPopup() && b.text === "Cancel").onPress();
   assert.strictEqual(searchPopup(), null);
-  await tick(5);
-  assert.deepStrictEqual(opened, [["domain", "strip of i.3.", "i.3."]], "Cancel: the picker again");
+  assert.deepStrictEqual(opened, [["domain", "strip of i.3.", "i.3."]], "Cancel: the picker again, in the same turn");
   ctx.DLZMOD_iconMoreOpen(picker);
   await tick(5);
   const p = searchPopup();
