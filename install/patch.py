@@ -753,7 +753,9 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
         # Check for Updates on the Mod page, and the check by itself: the latest release
-        '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),',
+        '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),'
+        # the channel icons' names for the picker's More... search
+        '$NET.addCallback("DLZMOD_ICONS_LIST",(t=>DLZMOD_setIconNames(t))),',
     ),
     # the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
     # page's Reset
@@ -1047,6 +1049,28 @@ APP_PATCHES = [
         "setData(t){if(!EXTERNAL){LITE_MODE&&",
         "setData(t){if(EXTERNAL)return DLZMOD_panelShow(this,t);if(!EXTERNAL){LITE_MODE&&",
     ),
+    # channel icons: Mackie's picker gets 3 rows of icons, a taller popup with the colour row moved
+    # down, and More... (the search) as its last button
+    (
+        "channel icons: a taller picker",
+        'this.widgetName="PopupIconColor",this.setOverlay(!0),this.clickBlockModal=!0,this.bgColor=Color.bgPopup,this.w=780,this.h=320,',
+        'this.widgetName="PopupIconColor",this.setOverlay(!0),this.clickBlockModal=!0,this.bgColor=Color.bgPopup,this.w=780,this.h=DLZMOD_iconPopupH(),',
+    ),
+    (
+        "channel icons: more buttons, in rows",
+        'e.unshift(["",""]),e.forEach(((i,s)=>{this.bIcons.push(new ToggleButton(this,{anchors:[-60*(e.length-1)/2+60*s|0,-56,null,null,!0,!0],',
+        'e.unshift(["",""]),DLZMOD_iconFill(e),e.forEach(((i,s)=>{this.bIcons.push(new ToggleButton(this,{anchors:DLZMOD_iconAnchors(s),',
+    ),
+    (
+        "channel icons: More...",
+        ",this.bclrs=[];let i=Color.channel;",
+        ",DLZMOD_iconMore(this,e.length),this.bclrs=[];let i=Color.channel;",
+    ),
+    (
+        "channel icons: the colour row below the icons",
+        "anchors:[60*(s-i.length/2+.5)|0,80,null,null,!0,!0],size:[56,56],colors:[e||Color.bgPopup,e||Color.bgPopup],groupIndex:0==s?0:s,",
+        "anchors:[60*(s-i.length/2+.5)|0,DLZMOD_iconColorY(),null,null,!0,!0],size:[56,56],colors:[e||Color.bgPopup,e||Color.bgPopup],groupIndex:0==s?0:s,",
+    ),
 ]
 
 SERVER_PATCHES = [
@@ -1323,6 +1347,8 @@ SERVER_PATCHES = [
         # Check for Updates / Download Update on the Mod page, from the screen and paired
         # devices (DLZMOD_release); not awaited, a download takes a while
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
+        # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
+        "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
         # Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",

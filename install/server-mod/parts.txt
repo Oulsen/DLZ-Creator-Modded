@@ -48,3 +48,5 @@ dlzmod-server-diag.js
 dlzmod-server-time.js
 # the state save
 dlzmod-server-save.js
+# the channel icons' names for the picker's search
+dlzmod-server-icons.js

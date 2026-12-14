@@ -50,3 +50,5 @@ dlzmod-sources.js
 dlzmod-limiter.js
 # phone and laptop browsers: touches, fit to the window, the knob panel
 dlzmod-browser.js
+# channel icons: more in Mackie's own picker, and More... to search them all
+dlzmod-icons.js

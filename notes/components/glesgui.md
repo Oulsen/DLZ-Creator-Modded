@@ -9,7 +9,8 @@ A **dumb Canvas2D renderer**: the UI logic lives in `/srv/app.js`, glesgui only 
 - C++, stripped; GLFW 3.4 (Wayland/X11/EGL backends), NanoVG on GLES2, libhv HTTP/WebSocket
   server, nlohmann::json. libstdc++ linked statically. Window title "EvolveGUI".
 - Compiled-in assets: fonts (Proxima Nova, Noto SC/KR, FontAwesome 5 Pro, MaterialIcons) and
-  the DLZ_XS / DLZ_Creator PNGs.
+  the DLZ_XS / DLZ_Creator PNGs. FA 5 Pro Solid and Regular, 1852 glyphs each, same as
+  `/srv/fonts/fa/*.woff` (the mod's channel icons: [mod.md](../mod.md), "Channel icons").
 - Input: **FIFO `/tmp/glesgui`** (it calls `mkfifo`), newline-separated JSON. Each frame is a JSON
   array of `{obj, call, args}` followed by `{"obj":"ctx","call":"drawFrame","args":[]}`.
   Implements Canvas2D calls (`fillStyle`, `strokeStyle`, `textAlign`, gradients, `drawSVG` ...);

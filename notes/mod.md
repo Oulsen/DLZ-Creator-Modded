@@ -607,6 +607,39 @@ their 10 [static].
   `colorhex` to undefined, which the hub's JSON leaves out, so the pad's LED keeps the colour it had.
   Nothing throws; picking a colour again fixes it [static].
 
+## Channel icons (#230, #375)
+
+- **What a channel icon is** [static]: a glyph of a font, not a picture. The picker (`PopupIconColor`,
+  about 780 x 320, one row) builds its buttons from `StripIcons` (10 Font Awesome 5 Pro glyphs, drawn in Regular: `Font.fa`, weight 400)
+  plus the default (`""`: the channel's own, by its source). A channel stores the glyph character
+  itself in `<prefix>icon` (`srv_data.json`, snapshots, channel presets, the backup); `getChannelIconFont`
+  picks the font by code point (U+E900 to U+E9E1 the UI's SvgIcons, else Font Awesome). The hub's
+  setter for the key is the plain one for every key: no type or length check [static], so any glyph
+  is stored and shown, also on a mixer without the mod.
+- **The font** [static]: glesgui has Font Awesome 5 Pro 5.15.3, Solid and Regular, compiled in, 1852
+  glyphs each; the browser loads `/srv/fonts/fa/fa-solid-900.woff`, the same 1852 glyphs. The `.ttf`
+  next to it is an older 936-glyph subset and unused. No brand logos (that is another font). The
+  picker is the same on the XS and the full-size; `LITE_MODE` only changes the default icon list.
+- **What the mod adds** (`dlzmod-icons.js`, patch.py "channel icons: ...", 4 anchors in the class):
+  the picker gets 3 rows of 11: Mackie's default and 10 as they were, then the mod's chosen icons
+  (`DLZMOD_ICON_EXTRAS`: one line each, [name, glyph], 21 at most), the last button **More...**; the
+  popup is 388 px high (colour row moved down) [sandbox]. A selected icon that is not in the rows
+  highlights nothing there, as in stock.
+- **More...** opens a search popup (`DLZMOD_iconSearch`): a field that opens Mackie's keyboard
+  (`DLZMOD_askPassword`; a browser's computer keyboard types into it too, `PageKbd` hooks the
+  keys), the hint "Browse the icons at fontawesome.com/v5/search (version 5, Regular)" and a grid of
+  4 rows x 11, scrolled by a drag or the wheel. Empty search: every icon by name. A tap sets the
+  icon (`Data.set(prefix + "icon", glyph)`) and closes it. Ranking: the whole name, names starting
+  with the words, a part of the name, anywhere; every word must fit.
+- **The names** come from the font on the mixer, not from the mod: the server (`dlzmod-server-icons.js`,
+  `DLZMOD_ICONS`, answered to any client with `DLZMOD_ICONS_LIST`) reads the WOFF 1 once per start
+  (stdlib and zlib: the tables inflated, the `post` table's glyph names, the `cmap`'s Unicode
+  format 4 subtable; 18 icons such as plus and infinity refer to the standard glyph order's names by index, which the mod's reader carries) and keeps the list. The Solid font gives 1852 names, one per glyph (Regular has the same names at the same code points), all private
+  use (U+E000 up) [static, PC]. The mod ships no Font Awesome name list or metadata. A font that
+  cannot be read leaves the search with a message and the rows as they are.
+- Own images instead of glyphs: dropped (#230): no channel draws pictures today, it would be a new
+  upload and write path, and the mixer has little free memory.
+
 ## Mod settings (Settings → DLZ Creator Modded)
 
 Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / Colors / Time / Mod); layout and how to add a setting:

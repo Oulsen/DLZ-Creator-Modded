@@ -85,6 +85,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The pads channel can take one of those sources too, with or without the pads, with its own trim
   and mix-minus *(the pads channel, Setup)*
 - A mute button for the pads channel, on the screen and on a knob or fader set to the pads
+- More icons to choose from for each channel: a few dozen more in the icon picker, and **More...** searches
+  all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
+  https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
+  mixer) and type the name on the mixer *(channel, icon)*
 
 ### Knobs and faders
 
