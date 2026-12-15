@@ -31,6 +31,16 @@ function DLZMOD_hookPopups() {
   };
 }
 
+// every 3 s: the status of the panel on screen. Remote Control needs only its own part (the PIN changes
+// after each pairing), not Wi-Fi and SSH; Time, the time now. Nothing while the mixer sleeps, when the
+// page counts as visible but the screen is off
+function DLZMOD_pagePoll(page) {
+  if (Data.get("dlzmod.sleep")) return;
+  if (page.network.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status" });
+  if (page.pair.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
+  if (page.time.globalVisible()) $NET.cmd("DLZMOD_TIME", { op: "status" });
+}
+
 // Mod page under Settings, after About. Unlike Mackie's pages (829 x 392 with wide margins) it fills
 // the Settings area with 12 px margins: the knob panel leaves Settings 938 x 464 below the tab bar
 // with the header shown (measured in the sandbox), so 914 x 440; with the header hidden Mackie's
@@ -75,19 +85,15 @@ function DLZMOD_settingsPage(parent, y) {
       this.groups = [[this.screen, this.meters], [this.colours], [this.time], [this.network], [this.pair],
         [this.about]];
       this.setSub(0);
-      // the Network and Remote Control panels' status, every 3 s while one is on screen (the PIN
-      // changes after each pairing); the Time panel's (the time now)
-      setInterval(() => {
-        if (this.network.globalVisible() || this.pair.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status" });
-        if (this.time.globalVisible()) $NET.cmd("DLZMOD_TIME", { op: "status" });
-      }, 3000);
+      setInterval(() => DLZMOD_pagePoll(this), 3000);
     },
     setSub: function (i) {
       this.sub = i;
       if (this.pair) this.pair.revealPin(false);   // leaving or opening Remote Control hides the PIN
       this.groups.forEach((g, j) => g.forEach((p) => p.setVisible(j === i)));
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
-      if (i === 3 || i === 4) $NET.cmd("DLZMOD_NET", { op: "status" });
+      if (i === 3) $NET.cmd("DLZMOD_NET", { op: "status" });
+      if (i === 4) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
       if (i === 5) {
         $NET.cmd("DLZMOD_RELEASE", { op: "status" });
         $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state

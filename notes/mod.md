@@ -926,6 +926,12 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
 
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
+- **The poll** (every 3 s while the tab is open, not while the mixer sleeps): the Remote tab asks for its
+  own part alone (`only: "pair"`), which starts no program. The Network tab's answer keeps what
+  `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
+  kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
+  change, and every time while the Wi-Fi connects or the stick is not ready. Asking them at every poll
+  made cores 0-2 ~5 points busier each, ~14 % of one core together [device].
 - **Changes only from the mixer itself**, also for paired devices (#45): a phone must not set the
   root password or pair more devices. server.js's socket.io and TCP
   connections stamp their send function with `dlzmodLocal` (peer 127.0.0.1 or ::1); the screen

@@ -9,14 +9,20 @@
 // spinner popup with its time-out
 var DLZMOD_netUi = { status: null, sshSent: "", popup: null, timer: null };
 
+// what shows until the server's first status
+function DLZMOD_netUnknown() {
+  return { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false, sshBusy: "", unknown: true };
+}
+
 function DLZMOD_netState() {
-  const s = DLZMOD_netUi.status || { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
-    sshBusy: "", unknown: true };
+  const s = DLZMOD_netUi.status || DLZMOD_netUnknown();
   return DLZMOD_netUi.sshSent && !s.sshBusy ? Object.assign({}, s, { sshBusy: DLZMOD_netUi.sshSent }) : s;
 }
 
+// s.only "pair": the Remote Control part alone (that tab's poll), the rest stays as it was
 function DLZMOD_setNetState(s) {
-  DLZMOD_netUi.status = s;
+  DLZMOD_netUi.status = s && s.only === "pair"
+    ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { pair: s.pair }) : s;
   const page = DLZMOD_page();
   if (page) {
     page.network.update();

@@ -2,8 +2,10 @@
 // other parts share: DLZMOD_run, DLZMOD_writeDurable, DLZMOD_syncDir.
 
 // what the network command is doing: a status (one at a time), a change (one at a time) and, during an
-// SSH change, which one ("on"/"off"), so the panel still shows it after a reload of the screen
-var DLZMOD_netRun = { status: false, busy: false, sshBusy: "" };
+// SSH change, which one ("on"/"off"), so the panel still shows it after a reload of the screen. probe:
+// the last answers of nmcli and systemctl (DLZMOD_netProbeKept); changes: how many have finished
+var DLZMOD_netRun = { status: false, busy: false, sshBusy: "", probe: null, changes: 0 };
+var DLZMOD_NET_PROBE_MS = 30000;   // asked again at least this often while the Network tab is open
 
 // port 89 (the screen's connection) on loopback only, IPv4 and IPv6: app.js connects to
 // "localhost", which Node 18 resolves to ::1 first when the mixer has an IPv6 address. Stock
@@ -199,14 +201,9 @@ function DLZMOD_netWifiDevice(out, st) {
   return wdev;
 }
 
-// status for the Network panel: stick present, Wi-Fi state, network name, address, SSH on, and an SSH
-// change still running ("on"/"off"), so the card still says so when the screen lost its own mark (a
-// reload, another network change)
-async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile(), host = DLZMOD_hostPaths()) {
-  const fs = require("fs");
-  const st = { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
-    sshBusy: DLZMOD_netRun.sshBusy || "", diag: fs.existsSync(diag), name: host.get(),
-    nameDefault: DLZMOD_hostDefault(host) };
+// the part of the status that programs answer: stick present, Wi-Fi state, network name, address, SSH on
+async function DLZMOD_netProbe(run) {
+  const st = { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false };
   const dev = await run("/usr/bin/nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device", "status"]);
   const wdev = DLZMOD_netWifiDevice(dev.out, st);
   if (st.wifi === "connected") {
@@ -217,18 +214,67 @@ async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag
     st.ip = (ip.out.split("\n")[0].split(" | ")[0] || "").replace(/\/\d+$/, "").trim();
   }
   st.ssh = (await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() === "active";
+  return st;
+}
+
+// the network interfaces as the kernel has them, read without starting a program: different after a
+// stick goes in or out, a connect, a disconnect or a new address
+function DLZMOD_netLinks(dir = "/sys/class/net") {
+  const fs = require("fs");
+  const read = (file) => {
+    try {
+      return fs.readFileSync(file, "utf8").trim();
+    } catch (e) {
+      return "";   // an interface that went meanwhile: its missing values are a difference too
+    }
+  };
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).sort();
+  } catch (e) {
+    // no /sys (the PC sandbox): the addresses alone
+  }
+  const addresses = Object.entries(require("os").networkInterfaces())
+    .map(([name, list]) => [name, (list || []).filter((a) => a.family === "IPv4").map((a) => a.address)]);
+  return JSON.stringify([names.map((n) => [n, read(dir + "/" + n + "/operstate"), read(dir + "/" + n + "/carrier_changes")]),
+    addresses]);
+}
+
+// DLZMOD_netProbe for the panel's poll: its programs cost ~14 % of a core at every 3 s [device], so the
+// last answer stands while the interfaces are the same, for DLZMOD_NET_PROBE_MS at most. Asked every
+// time while a change runs and while the Wi-Fi is on its way (connecting, a stick not ready), and an
+// answer from before or during a change is not kept
+async function DLZMOD_netProbeKept(run, links = DLZMOD_netLinks, now = DLZMOD_monoNow) {
+  const r = DLZMOD_netRun, at = links(), changes = r.changes;
+  if (!r.busy && r.probe && r.probe.links === at && now() - r.probe.at < DLZMOD_NET_PROBE_MS) return r.probe.st;
+  const st = await DLZMOD_netProbe(run);
+  const settled = !st.stick || st.wifi === "connected" || st.wifi === "disconnected";
+  r.probe = settled && !r.busy && r.changes === changes ? { st: st, links: at, at: now() } : null;
+  return st;
+}
+
+// status for the Network panel: DLZMOD_netProbe's, and an SSH change still running ("on"/"off"), so
+// the card still says so when the screen lost its own mark (a reload, another network change)
+async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile(), host = DLZMOD_hostPaths(),
+  probe = DLZMOD_netProbe) {
+  const fs = require("fs");
+  const st = { sshBusy: DLZMOD_netRun.sshBusy || "", diag: fs.existsSync(diag), name: host.get(),
+    nameDefault: DLZMOD_hostDefault(host) };
+  Object.assign(st, await probe(run));
   st.sshKeep = fs.existsSync(paths.keep);
   return st;
 }
 
 // the status: another device on the network gets no network name, address or SSH state, and nothing
 // is run for it (its polls would otherwise crowd out the screen's, one status at a time); the
-// screen's is dropped while one is still running (a slow NetworkManager, the 3 s poll)
-async function DLZMOD_netStatus(local, reply, state) {
+// screen's is dropped while one is still running (a slow NetworkManager, the 3 s poll). only "pair":
+// the Remote Control panel's poll, its own part alone, which starts no program
+async function DLZMOD_netStatus(a, local, reply, state) {
   if (!local) {
     return reply("DLZMOD_NET_STATE", { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
       unknown: true, remote: true });
   }
+  if (a.only === "pair") return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
   if (DLZMOD_netRun.status) return;
   DLZMOD_netRun.status = true;
   try {
@@ -288,7 +334,8 @@ async function DLZMOD_netChange(a, o, result, reply) {
 // DLZMOD_net's programs and files: the mixer's own, or the tests' stand-ins in opts
 function DLZMOD_netOpts(opts) {
   return { run: opts.run || DLZMOD_run, dir: opts.dir || DLZMOD_nmDir(), paths: DLZMOD_sshPaths(opts),
-    diag: opts.diagFile || DLZMOD_diagFile(), host: DLZMOD_hostPaths(opts), sshdDir: opts.sshdDir };
+    diag: opts.diagFile || DLZMOD_diagFile(), host: DLZMOD_hostPaths(opts), sshdDir: opts.sshdDir,
+    probe: (run) => DLZMOD_netProbeKept(run, opts.links, opts.now) };
 }
 
 // the command from the screen. One change at a time; status and scans may run alongside
@@ -305,11 +352,12 @@ async function DLZMOD_net(args, send, opts = {}) {
   const title = (args || {}).op === "diag" ? "Diagnostic Logging" : (args || {}).op === "hostname" ? "Mixer Name" : undefined;
   const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title });
   // the screen's status, with the Remote Control panel's (PIN included: only ever to the screen)
-  const state = async () => Object.assign(await DLZMOD_netState(o.run, o.paths, o.diag, o.host), { pair: DLZMOD_pairStatus() });
+  const state = async () => Object.assign(await DLZMOD_netState(o.run, o.paths, o.diag, o.host, o.probe),
+    { pair: DLZMOD_pairStatus() });
   const a = args || {};
   const local = !!(send && send.dlzmodLocal === true);
   try {
-    if (a.op === "status") return await DLZMOD_netStatus(local, reply, state);
+    if (a.op === "status") return await DLZMOD_netStatus(a, local, reply, state);
     if (!local) {
       if (a.op === "scan") return reply("DLZMOD_WIFI_LIST", { networks: [], error: "Only on the mixer's own screen" });
       return result(false, "Network settings can only be changed\non the mixer's own screen.");
@@ -322,6 +370,8 @@ async function DLZMOD_net(args, send, opts = {}) {
     } finally {
       DLZMOD_netRun.busy = false;
       DLZMOD_netRun.sshBusy = "";
+      DLZMOD_netRun.probe = null;
+      DLZMOD_netRun.changes++;
     }
     reply("DLZMOD_NET_STATE", await state());
   } catch (e) {

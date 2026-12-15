@@ -195,7 +195,7 @@ test("Remote Control panel: a shown PIN hides itself after 30 s; hiding it earli
     f.restore();
   }
 });
-test("Mod page: the Network and Remote status every 3 s, only while one of them is on screen; the Time panel's too", () => {
+test("Mod page: the Network and Remote status every 3 s, only while one of them is on screen and the mixer is awake; the Time panel's too", () => {
   reset();
   settings();
   const f = fakeTimers();
@@ -208,11 +208,17 @@ test("Mod page: the Network and Remote status every 3 s, only while one of them 
   const poll = f.intervals[0];
   assert.strictEqual(poll.ms, 3000);
   const net = [["DLZMOD_NET", { op: "status" }]], time = [["DLZMOD_TIME", { op: "status" }]];
-  for (const [tab, asks] of [[0, []], [1, []], [2, time], [3, net], [4, net], [5, []]]) {
+  const pair = [["DLZMOD_NET", { op: "status", only: "pair" }]];
+  for (const [tab, asks] of [[0, []], [1, []], [2, time], [3, net], [4, pair], [5, []]]) {
     pg.tabs[tab].onToggleON();
     ui.cmds.length = 0;
     poll.fn();
     assert.deepStrictEqual(ui.cmds, asks, "tab " + tab);
+    ctx.Data.data["dlzmod.sleep"] = 1;
+    ui.cmds.length = 0;
+    poll.fn();
+    assert.deepStrictEqual(ui.cmds, [], "asleep, tab " + tab);
+    ctx.Data.data["dlzmod.sleep"] = 0;
   }
   pg.tabs[3].onToggleON();
   pg.visible = false;

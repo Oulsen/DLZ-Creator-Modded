@@ -48,8 +48,10 @@ const pendingDir = (sum = SUM_A, version = "v0.2.0 (dev-c0e3084)") => {
 };
 const SCAN = " :Studio 5G:82:WPA2\n :Studio 5G:61:WPA2\n*:Home\\:Net:74:WPA2 WPA3\n :Cafe:51:\n" +
   " ::30:WPA2\n :Office:40:WPA2 802.1X\n :New:35:WPA3\n";
+let fakeNets = 0;
 function fakeNet(o = {}) {
   const calls = [];
+  const links = "fake " + fakeNets++;   // interfaces of its own: no status kept from another fake
   const run = async (file, args, input, timeout) => {
     calls.push({ file, args: [...args], input, timeout });
     const a = args.join(" ");
@@ -66,7 +68,7 @@ function fakeNet(o = {}) {
   const hd = tmpDir("host");
   fs.writeFileSync(path.join(hd, "hosts"), o.hosts === undefined ? HOSTS_XS : o.hosts);
   if (o.xs !== false) fs.writeFileSync(path.join(hd, "dlzlite"), "");
-  return { run, calls, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on"),
+  return { run, calls, links: () => links, diagFile: o.diagFile || path.join(tmpDir("diag"), "lib", "diag-on"),
     hostsFile: path.join(hd, "hosts"), liteFile: path.join(hd, "dlzlite"), hostname: o.hostname || (() => o.host || "mackie-dlz-creator-xs") };
 }
 // faderlink's /etc/hosts of the XS (the name on the 127.0.1.1 line and the ::1 line)

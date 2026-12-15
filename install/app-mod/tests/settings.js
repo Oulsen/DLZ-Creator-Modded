@@ -26,8 +26,8 @@ test("Mod page: a tab shows its own panels; Time, Network, Remote and Mod ask fo
   assert.deepStrictEqual(shown(), ["screen", "meters"], "Display first");
   assert.deepStrictEqual(ui.cmds, []);
   const net = [["DLZMOD_NET", { op: "status" }]], time = [["DLZMOD_TIME", { op: "status" }]];
-  const rel = [["DLZMOD_RELEASE", { op: "status" }]];
-  for (const [i, panels, asks] of [[1, ["colours"], []], [2, ["time"], time], [3, ["network"], net], [4, ["pair"], net],
+  const rel = [["DLZMOD_RELEASE", { op: "status" }]], pair = [["DLZMOD_NET", { op: "status", only: "pair" }]];
+  for (const [i, panels, asks] of [[1, ["colours"], []], [2, ["time"], time], [3, ["network"], net], [4, ["pair"], pair],
     [5, ["about"], rel.concat(net, [["DLZMOD_BACKUP", {}]])], [0, ["screen", "meters"], []]]) {
     ui.cmds.length = 0;
     pg.tabs[i].onToggleON();
