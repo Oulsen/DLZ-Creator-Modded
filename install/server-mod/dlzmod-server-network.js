@@ -201,24 +201,28 @@ function DLZMOD_netWifiDevice(out, st) {
   return wdev;
 }
 
-// the part of the status that programs answer: stick present, Wi-Fi state, network name, address, SSH on
+// the part of the status that programs answer (st): stick present, Wi-Fi state, network name, address, SSH
+// on. ok: nmcli answered every time (a failure looks like no stick); not systemctl, whose is-active also
+// fails for an SSH that is off
 async function DLZMOD_netProbe(run) {
   const st = { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false };
   const dev = await run("/usr/bin/nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device", "status"]);
   const wdev = DLZMOD_netWifiDevice(dev.out, st);
+  let ok = dev.ok;
   if (st.wifi === "connected") {
     const list = await run("/usr/bin/nmcli", ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"]);
     const a = DLZMOD_wifiParseList(list.out).find((n) => n.active);
     if (a) Object.assign(st, { ssid: a.ssid, signal: a.signal });
     const ip = await run("/usr/bin/nmcli", ["-g", "IP4.ADDRESS", "device", "show", wdev]);
     st.ip = (ip.out.split("\n")[0].split(" | ")[0] || "").replace(/\/\d+$/, "").trim();
+    ok = ok && list.ok && ip.ok;
   }
   st.ssh = (await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() === "active";
-  return st;
+  return { st: st, ok: ok };
 }
 
-// the network interfaces as the kernel has them, read without starting a program: different after a
-// stick goes in or out, a connect, a disconnect or a new address
+// the network interfaces as the kernel has them, read without starting a program. key: different after a
+// stick goes in or out, a connect, a disconnect or a new address; wireless: one of them is Wi-Fi
 function DLZMOD_netLinks(dir = "/sys/class/net") {
   const fs = require("fs");
   const read = (file) => {
@@ -236,21 +240,24 @@ function DLZMOD_netLinks(dir = "/sys/class/net") {
   }
   const addresses = Object.entries(require("os").networkInterfaces())
     .map(([name, list]) => [name, (list || []).filter((a) => a.family === "IPv4").map((a) => a.address)]);
-  return JSON.stringify([names.map((n) => [n, read(dir + "/" + n + "/operstate"), read(dir + "/" + n + "/carrier_changes")]),
-    addresses]);
+  const states = names.map((n) => [n, read(dir + "/" + n + "/operstate"), read(dir + "/" + n + "/carrier_changes")]);
+  return { key: JSON.stringify([states, addresses]),
+    wireless: names.some((n) => ["phy80211", "wireless"].some((f) => fs.existsSync(dir + "/" + n + "/" + f))) };
 }
 
 // DLZMOD_netProbe for the panel's poll: its programs cost ~14 % of a core at every 3 s [device], so the
 // last answer stands while the interfaces are the same, for DLZMOD_NET_PROBE_MS at most. Asked every
-// time while a change runs and while the Wi-Fi is on its way (connecting, a stick not ready), and an
-// answer from before or during a change is not kept
+// time while a change runs, after a failure and while the Wi-Fi is on its way (connecting, a stick not
+// ready, or one the kernel has and NetworkManager not yet), and an answer from before or during a
+// change is not kept
 async function DLZMOD_netProbeKept(run, links = DLZMOD_netLinks, now = DLZMOD_monoNow) {
   const r = DLZMOD_netRun, at = links(), changes = r.changes;
-  if (!r.busy && r.probe && r.probe.links === at && now() - r.probe.at < DLZMOD_NET_PROBE_MS) return r.probe.st;
-  const st = await DLZMOD_netProbe(run);
-  const settled = !st.stick || st.wifi === "connected" || st.wifi === "disconnected";
-  r.probe = settled && !r.busy && r.changes === changes ? { st: st, links: at, at: now() } : null;
-  return st;
+  if (!r.busy && r.probe && r.probe.key === at.key && now() - r.probe.at < DLZMOD_NET_PROBE_MS) return r.probe;
+  const { st, ok } = await DLZMOD_netProbe(run);
+  const settled = st.stick ? st.wifi === "connected" || st.wifi === "disconnected" : !at.wireless;
+  const probe = { st: st, key: at.key, at: now() };
+  r.probe = ok && settled && !r.busy && r.changes === changes ? probe : null;
+  return probe;
 }
 
 // status for the Network panel: DLZMOD_netProbe's, and an SSH change still running ("on"/"off"), so
@@ -260,7 +267,7 @@ async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag
   const fs = require("fs");
   const st = { sshBusy: DLZMOD_netRun.sshBusy || "", diag: fs.existsSync(diag), name: host.get(),
     nameDefault: DLZMOD_hostDefault(host) };
-  Object.assign(st, await probe(run));
+  Object.assign(st, (await probe(run)).st);
   st.sshKeep = fs.existsSync(paths.keep);
   return st;
 }

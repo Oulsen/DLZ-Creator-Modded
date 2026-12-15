@@ -32,10 +32,10 @@ function DLZMOD_hookPopups() {
 }
 
 // every 3 s: the status of the panel on screen. Remote Control needs only its own part (the PIN changes
-// after each pairing), not Wi-Fi and SSH; Time, the time now. Nothing while the mixer sleeps, when the
-// page counts as visible but the screen is off
+// after each pairing), not Wi-Fi and SSH; Time, the time now. Nothing on the mixer's own
+// screen while it sleeps: off, but the page still counts as visible
 function DLZMOD_pagePoll(page) {
-  if (Data.get("dlzmod.sleep")) return;
+  if (!DLZMOD_external() && Data.get("dlzmod.sleep")) return;
   if (page.network.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status" });
   if (page.pair.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
   if (page.time.globalVisible()) $NET.cmd("DLZMOD_TIME", { op: "status" });

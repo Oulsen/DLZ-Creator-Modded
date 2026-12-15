@@ -51,7 +51,7 @@ const SCAN = " :Studio 5G:82:WPA2\n :Studio 5G:61:WPA2\n*:Home\\:Net:74:WPA2 WPA
 let fakeNets = 0;
 function fakeNet(o = {}) {
   const calls = [];
-  const links = "fake " + fakeNets++;   // interfaces of its own: no status kept from another fake
+  const links = { key: "fake " + fakeNets++, wireless: !o.nostick };   // its own: no status kept from another fake
   const run = async (file, args, input, timeout) => {
     calls.push({ file, args: [...args], input, timeout });
     const a = args.join(" ");

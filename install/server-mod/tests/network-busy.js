@@ -26,7 +26,7 @@ test("net status: 'connected (externally)' counts as connected; a status while o
 });
 // a mixer whose interfaces (links) and clock (ms) the test moves; asked: how often programs ran since the last look
 const pollRig = (o = {}) => {
-  const f = fakeNet(o), rig = { links: f.links(), ms: 0, o: o };
+  const f = fakeNet(o), rig = { links: f.links(), ms: 0, o: o, opts: f };
   const opts = Object.assign(f, { links: () => rig.links, now: () => rig.ms, dir: tmpDir("poll") });
   rig.status = async () => {
     const sent = [], before = f.calls.length;
@@ -52,7 +52,7 @@ test("net status: programs only after 30 s or when the interfaces change; the mi
   }
   rig.ms = 30000;
   assert.strictEqual((await rig.status()).asked, true, "30 s old");
-  rig.links = "b";
+  rig.links = { key: "b", wireless: true };
   assert.strictEqual((await rig.status()).asked, true, "a stick, a connect, an address");
   assert.strictEqual((await rig.status()).asked, false);
 });
@@ -66,11 +66,29 @@ test("net status: asked every time while the Wi-Fi is on its way, and again afte
     const last = await rig.status();
     assert.deepStrictEqual([last.asked, last.data.wifi], [false, "disconnected"]);
   }
+  const plugged = pollRig({ nostick: true });
+  await plugged.status();
+  assert.strictEqual((await plugged.status()).asked, false, "no stick: kept");
+  plugged.links = { key: "stick", wireless: true };
+  await plugged.status();
+  assert.strictEqual((await plugged.status()).asked, true, "the kernel has the stick, NetworkManager not yet");
   const rig = pollRig();
   assert.strictEqual((await rig.status()).data.ssh, false);
   rig.o.ssh = true;
   await rig.net({ op: "forget", ssid: "Cafe" });
   assert.strictEqual((await rig.status()).data.ssh, true, "the change's own status, kept since");
+});
+test("net status: an nmcli that fails is asked again at the next poll", async () => {
+  for (const what of ["device status", "--rescan no", "device show wlan0"]) {
+    const rig = pollRig({ nostick: false }), run = rig.opts.run;
+    let failing = true;
+    rig.opts.run = (file, args, ...rest) => (failing && args.join(" ").endsWith(what)
+      ? Promise.resolve({ ok: false, out: "", err: "timeout" }) : run(file, args, ...rest));
+    await rig.status();
+    failing = false;
+    const next = await rig.status();
+    assert.deepStrictEqual([next.asked, next.data.ssid, next.data.ip], [true, "Home:Net", "192.168.1.42"], what);
+  }
 });
 test("net status: an answer from before a change finished is not kept", async () => {
   const f = fakeNet(), kept = ctx.DLZMOD_netRun;
@@ -90,11 +108,13 @@ test("net links: the interfaces' state, different after a carrier change; no fol
   fs.mkdirSync(path.join(dir, "wlan0"));
   fs.writeFileSync(file("operstate"), "up\n");
   fs.writeFileSync(file("carrier_changes"), "1\n");
-  const one = ctx.DLZMOD_netLinks(dir);
-  assert.strictEqual(ctx.DLZMOD_netLinks(dir), one);
+  const one = ctx.DLZMOD_netLinks(dir).key;
+  assert.deepStrictEqual(plain(ctx.DLZMOD_netLinks(dir)), { key: one, wireless: false });
   fs.writeFileSync(file("carrier_changes"), "3\n");
-  assert.notStrictEqual(ctx.DLZMOD_netLinks(dir), one, "down and up again between two looks");
-  assert.strictEqual(typeof ctx.DLZMOD_netLinks(path.join(dir, "none")), "string");
+  assert.notStrictEqual(ctx.DLZMOD_netLinks(dir).key, one, "down and up again between two looks");
+  fs.mkdirSync(file("phy80211"));
+  assert.strictEqual(ctx.DLZMOD_netLinks(dir).wireless, true);
+  assert.strictEqual(ctx.DLZMOD_netLinks(path.join(dir, "none")).wireless, false);
 });
 test("net status for Remote Control: its part alone, no program run; another device gets the empty one", async () => {
   const f = fakeNet(), sent = [], phone = [];

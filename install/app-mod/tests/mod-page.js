@@ -218,6 +218,11 @@ test("Mod page: the Network and Remote status every 3 s, only while one of them 
     ui.cmds.length = 0;
     poll.fn();
     assert.deepStrictEqual(ui.cmds, [], "asleep, tab " + tab);
+    const external = ctx.EXTERNAL;
+    ctx.EXTERNAL = true;
+    poll.fn();
+    ctx.EXTERNAL = external;
+    assert.deepStrictEqual(ui.cmds, asks, "a browser's screen stays on, tab " + tab);
     ctx.Data.data["dlzmod.sleep"] = 0;
   }
   pg.tabs[3].onToggleON();
