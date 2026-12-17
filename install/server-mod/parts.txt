@@ -20,10 +20,14 @@ dlzmod-server-sleep.js
 dlzmod-server-defaults.js
 # a clock that never jumps, finishing recordings without a shell, media back to read-only
 dlzmod-server-media.js
+# a recording that cannot start says why on screen
+dlzmod-server-recrefused.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
 # recordings and logs over the network, the recordings list
 dlzmod-server-files.js
+# a recording split into pieces, downloaded as one WAV
+dlzmod-server-join.js
 # Upload Update from a browser, Check for Updates, the download and the USB stick
 dlzmod-server-release.js
 # the last starts' boot log copied to the SD card
@@ -44,3 +48,5 @@ dlzmod-server-diag.js
 dlzmod-server-time.js
 # the state save
 dlzmod-server-save.js
+# the channel icons' names for the picker's search
+dlzmod-server-icons.js

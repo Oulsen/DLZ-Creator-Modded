@@ -31,6 +31,19 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
     ctx.DLZMOD_setNetState(undefined);
   }
 });
+test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
+  try {
+    ctx.DLZMOD_setNetState(undefined);
+    ctx.DLZMOD_setNetState({ only: "pair", pair: { on: true, pin: "482915" } });
+    assert.deepStrictEqual([ctx.DLZMOD_netState().pair.pin, ctx.DLZMOD_netState().unknown], ["482915", true]);
+    ctx.DLZMOD_setNetState({ stick: true, wifi: "connected", ssid: "Home", ssh: true, pair: { on: true, pin: "482915" } });
+    ctx.DLZMOD_setNetState({ only: "pair", pair: { on: true, pin: "730164" } });
+    assert.deepStrictEqual(plain(ctx.DLZMOD_netState()),
+      { stick: true, wifi: "connected", ssid: "Home", ssh: true, pair: { on: true, pin: "730164" } });
+  } finally {
+    ctx.DLZMOD_setNetState(undefined);
+  }
+});
 test("Network: an SSH change counts as running at once, until its outcome; another change drops the mark, the server's brings it back", () => {
   reset();
   settings();

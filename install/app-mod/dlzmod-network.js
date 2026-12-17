@@ -9,14 +9,20 @@
 // spinner popup with its time-out
 var DLZMOD_netUi = { status: null, sshSent: "", popup: null, timer: null };
 
+// what shows until the server's first status
+function DLZMOD_netUnknown() {
+  return { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false, sshBusy: "", unknown: true };
+}
+
 function DLZMOD_netState() {
-  const s = DLZMOD_netUi.status || { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
-    sshBusy: "", unknown: true };
+  const s = DLZMOD_netUi.status || DLZMOD_netUnknown();
   return DLZMOD_netUi.sshSent && !s.sshBusy ? Object.assign({}, s, { sshBusy: DLZMOD_netUi.sshSent }) : s;
 }
 
+// s.only "pair": the Remote Control part alone (that tab's poll), the rest stays as it was
 function DLZMOD_setNetState(s) {
-  DLZMOD_netUi.status = s;
+  DLZMOD_netUi.status = s && s.only === "pair"
+    ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { pair: s.pair }) : s;
   const page = DLZMOD_page();
   if (page) {
     page.network.update();
@@ -238,8 +244,9 @@ function DLZMOD_sshKeepSet(on) {
 
 // Mackie's full-screen keyboard (askInput) for a password; the title says what it is for. Its
 // keyboard takes 36 characters (maxInput, made for names): 64 here (or longest), Mackie's limit back
-// after. text: what the field starts with (empty for a password)
-function DLZMOD_askPassword(title, onValue, longest = 64, text = "") {
+// after. text: what the field starts with (empty for a password); onCancel: run when the keyboard is
+// cancelled or closed without an answer
+function DLZMOD_askPassword(title, onValue, longest = 64, text = "", onCancel = null) {
   const pg = app.pageKbd;
   const kbd = pg && pg.kbd;
   const max = kbd ? kbd.maxInput : 0;
@@ -266,10 +273,20 @@ function DLZMOD_askPassword(title, onValue, longest = 64, text = "") {
   setKbdTitle(title);
   // the keyboard calls this before it closes its page (accept: onValue, then close → pageBack); a
   // popup opened right away went with the page [device]: run it once the page is back
+  // a cancel or close runs onCancel once, after the page is back too; a page hidden some other way
+  // does not: something else has the screen then
+  let answered = false;
+  const cancelled = () => {
+    reset();
+    if (answered || !onCancel) return;
+    answered = true;
+    setTimeout(onCancel, 0);
+  };
   askInput(text, (v) => {
+    answered = true;
     reset();
     setTimeout(() => onValue(v), 0);
-  }, reset, reset);
+  }, cancelled, cancelled);
 }
 
 // Switching SSH on asks first, in the style of Mackie's confirmations (the red button as in "Forget

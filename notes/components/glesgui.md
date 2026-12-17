@@ -9,7 +9,8 @@ A **dumb Canvas2D renderer**: the UI logic lives in `/srv/app.js`, glesgui only 
 - C++, stripped; GLFW 3.4 (Wayland/X11/EGL backends), NanoVG on GLES2, libhv HTTP/WebSocket
   server, nlohmann::json. libstdc++ linked statically. Window title "EvolveGUI".
 - Compiled-in assets: fonts (Proxima Nova, Noto SC/KR, FontAwesome 5 Pro, MaterialIcons) and
-  the DLZ_XS / DLZ_Creator PNGs.
+  the DLZ_XS / DLZ_Creator PNGs. FA 5 Pro Solid and Regular, 1852 glyphs each, same as
+  `/srv/fonts/fa/*.woff` (the mod's channel icons: [mod.md](../mod.md), "Channel icons").
 - Input: **FIFO `/tmp/glesgui`** (it calls `mkfifo`), newline-separated JSON. Each frame is a JSON
   array of `{obj, call, args}` followed by `{"obj":"ctx","call":"drawFrame","args":[]}`.
   Implements Canvas2D calls (`fillStyle`, `strokeStyle`, `textAlign`, gradients, `drawSVG` ...);
@@ -114,7 +115,7 @@ has this fault, as has the conclusion that the largest stage is in app.js. Measu
   sum fits the 70 ms: 0.6 Mpixel × ~25 instructions at 408 MHz is ~37 ms for one screen's coverage, more with overdraw
   [guess: cycles per instruction, overdraw and how many of the PP cores work are not measured]. So what costs is the
   per-pixel work of the common solid fill. Idea, untested: a shorter path in the shader text for solid fills without a
-  scissor, a patch of a text in glesgui. Turning `EDGE_AA` off is a one-constant route but would lose edge smoothing.
+  scissor, a patch of a text in glesgui (measured for #241: 61 → 55 ms, "Replacement renderer" below). Turning `EDGE_AA` off is a one-constant route but would lose edge smoothing.
 - **Edge smoothing off, timed** (#196) [device, XS, 2026-11-04, a copy in `/dev/shm` (`/run` is `noexec`) with one byte
   changed: the `1` for `0x1d408` at `0x161dc`, file `0x61dc`, 31 taps, 35 pages against 46]: the page's GPU job 75 → **56 ms**,
   touch → page on screen 208 → **193 ms**, by size under 20 KiB 169 → 185, 20-40 KiB 210 → 190, over 40 KiB 236 → 210 (the
@@ -269,12 +270,50 @@ stage is stuck or busy, the screen's path is just long. Work on it: #196.
   a one-constant patch beside #188's, ~5-8 ms (each poll may be an X round trip). Cheaper frames
   allow more than the spectrum's 10 fps (`DLZMOD_rtaTick`). `/etc/weston.ini` is not on the
   updater's allowlist; `weston-mackie.service.d:dlzmod.conf` is (a route for a config of the mod's own).
-- **Replacement renderer, open again**: first rejected because it could win part of 41 ms at most, but that figure
-  came from the probe's fault (see "Tap to screen"): glesgui read → flip is 154 ms. It would have to read the same
-  FIFO and serve 8011 (so `app.js` stays), match ~100 Canvas2D calls and Mackie's fonts, satisfy dspserver's wait for
-  `Xwayland` and `glesgui` processes, keep its own persistent picture for partial frames, turn the picture for the
-  upside-down panel, and fall back to stock glesgui, because the screen is the mixer's only UI. Estimates [guess]:
-  ~90-140 ms touch → page on screen, the low end only if the page's 75 ms GPU job shrinks.
+- **Replacement renderer: measured, not worth it** (#241, closed). The question was whether a purpose-built renderer
+  could bring the page's GPU job to ~25 ms (touch → screen about halved). It cannot with the same look; batching
+  inside stock glesgui gets most of the GPU win (#379).
+  - **Live, the Overview** (`rspike_shim.so` in glesgui, the frame's `glFinish` wait) [device, XS, dev card, 40 s of
+    tab switches per run]: ~800 NanoVG draws per full frame (255 stencil passes, ~76 % plain fills without a clip),
+    GPU **60-62 ms** stock; other tabs ~380-390 draws (~60 ms) and 100-230 draws (50-55 ms). The *fast* shader (plain
+    fills without a clip skip the scissor maths): **55-56 ms**, same picture. glesgui's CPU per full frame 32-40 ms,
+    of which the GL calls' submit 25-30 ms.
+  - **Replayed, one Overview frame** (799 draws; `rspike_replay` off screen on lima's render node `renderD129`, 20
+    reps, median `glFinish` wait; ~20 % above live, the live glesgui shares the GPU) [device]:
+
+    | variant | GPU ms | pixels differing from stock |
+    |---|---|---|
+    | stock | 74 (min 69) | – |
+    | `--shader fast` | 69 | 0 |
+    | `--batch` (475 plain fills merged into runs, per-vertex colour, a one-line shader; 362 calls) | **42-44** | 5 of 614400, by 1 step |
+    | `--batch --shader fast` | 43 | – |
+    | `--shader flat` (every fragment one colour: a floor, wrong picture) | 19 | – |
+    | `--batch --shader flat` | 23 | – |
+
+  - **What it means**: the draw count is not the cost (799 flat draws take 19 ms): the stock NanoVG shader on the
+    plain fills is, and a separate cheap program for them takes it. Batching ≈ Overview 60 → ~35 ms live
+    [computed from the replay's ratio], ~25 ms off every page change, picture the same. A renderer that keeps the
+    look lands at about the same GPU time (the floor with the wrong picture is 19 replayed, ~15 live); it would only
+    add the Xwayland hop (30-35 ms, "Native Wayland, timed" above) and part of glesgui's CPU, for a rewrite of ~100
+    Canvas2D calls (arcs, curves, gradients, `drawImage` of the compiled-in PNGs, `drawSVG`), Mackie's commercial
+    fonts (from the owner's binary, or free fonts and another look), its own picture for partial frames, the turn for
+    the upside-down panel, process names for dspserver's `pidof` waits, and a fallback to stock glesgui.
+  - **A cheaper frame can freeze the mixer**: glesgui runs `SCHED_FIFO` 20 at nice −20 (`glesgui.service`). With the
+    *flat* shader live the screen went white and within ~15 s cores 0-2 starved: dspserver's watchdog warnings,
+    "websocket no pong" between dspserver, faderlink and glesgui, SSH timing out in the banner exchange; only a
+    power cycle helped [device]. Why flat spins is not known [guess: frames that cost the GPU nothing let the
+    real-time loop run without a wait]. Anything that makes glesgui's frames cheaper (#379) needs its own frame pacing
+    and a fallback to stock. A restart of glesgui alone brings a few of dspserver's watchdog lines, as at every start
+    (~33 s) [device].
+  - **The GPU**: Mali-400 MP2 (`pp0`, `pp1`) at 408 MHz [static, Mackie's DTB, `gpu@1c40000`]; no timer queries in
+    lima [device, the replay prints it].
+  - **The tools** (`dev/renderer-spike/`, built on the PC, never on a card; RAM only on the dev card;
+    `onmixer.sh` has the steps): `rspike_shim.so`, an `LD_PRELOAD` for glesgui in a `/run` drop-in with the Mesa
+    shader cache off, logs one line per frame to `/dev/shm/rspike.log` (draws, stencil passes, fast-path draws, CPU,
+    submit, `glFinish` wait), `RSPIKE_SHADER=fast|flat` swaps the shader, `touch /dev/shm/rspike-rec.go` records the
+    next frame of 300+ draws (vertex data, uniforms, state, texture sizes; no texture contents), at most 16 MB.
+    `rspike_replay` replays a recording off screen (stock, `fast`, `flat`, `--batch`, `--clear`, `--compare`);
+    `selftest/run.sh` runs both under qemu. Never `mode flat` live again.
 - **Before/after for #196**: same two captures each time: 40 s with ~16 tab switches (Overview
   included), then 20 s on a channel's EQ page with EQ and spectrum on, music in, ~10 taps.
 - **Baseline for #196** [device, XS, dev card at `1b20f09` (#236; `update-39` in `dlzmod-logs`),

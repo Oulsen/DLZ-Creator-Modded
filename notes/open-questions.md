@@ -64,7 +64,9 @@ journalctl -b -u dspserver | grep -i i2c    # Q6: does it look for the i2c scrip
     module firmware offer? On a phone, the mixer's Bluetooth settings show it (media audio / calls).
     Software and chip both say sink only, no connect-out to speakers or headsets. If it ever
     matters: list the module's commands by disassembling faderlink's BT message builder.
-26. How does dspserver name the parts of a recording split at 2 GB?
+26. How does dspserver name the parts of a recording split at 2 GB? Answered [static, #22]: `<stem>_1.wav`,
+    `<stem>_2.wav`, ... with a complete WAV each; details in components/dspserver.md, "Recordings". Left: a
+    gap on a slow card at the reopen [guess], to hear on the mixer.
 37. Bluetooth name (#17, `components/faderlink.md`, "Device name"): where does the module keep the
     name (its own flash?) and how often may it be written; does it take a name longer than Mackie's
     (the mod allows at most the stock length: 16 XS, 13 full-size); which characters does it show

@@ -607,6 +607,41 @@ their 10 [static].
   `colorhex` to undefined, which the hub's JSON leaves out, so the pad's LED keeps the colour it had.
   Nothing throws; picking a colour again fixes it [static].
 
+## Channel icons (#230, #375)
+
+- **What a channel icon is** [static]: a glyph of a font, not a picture. The picker (`PopupIconColor`,
+  about 780 x 320, one row) builds its buttons from `StripIcons` (10 Font Awesome 5 Pro glyphs, drawn in Regular: `Font.fa`, weight 400)
+  plus the default (`""`: the channel's own, by its source). A channel stores the glyph character
+  itself in `<prefix>icon` (`srv_data.json`, snapshots, channel presets, the backup); `getChannelIconFont`
+  picks the font by code point (U+E900 to U+E9E1 the UI's SvgIcons, else Font Awesome). The hub's
+  setter for the key is the plain one for every key: no type or length check [static], so any glyph
+  is stored and shown, also on a mixer without the mod.
+- **The font** [static]: glesgui has Font Awesome 5 Pro 5.15.3, Solid and Regular, compiled in, 1852
+  glyphs each; the browser loads `/srv/fonts/fa/fa-solid-900.woff`, the same 1852 glyphs. The `.ttf`
+  next to it is an older 936-glyph subset and unused. No brand logos (that is another font). The
+  picker is the same on the XS and the full-size; `LITE_MODE` only changes the default icon list.
+- **What the mod adds** (`dlzmod-icons.js`, patch.py "channel icons: ...", 4 anchors in the class):
+  the picker gets 3 rows of 11: Mackie's default and 10 as they were, then the mod's chosen icons
+  (`DLZMOD_ICON_EXTRAS`: one line each, [name, glyph], 21 at most), the last button **More...**; the
+  popup is 388 px high (colour row moved down) [sandbox]. A selected icon that is not in the rows
+  highlights nothing there, as in stock.
+- **More...** opens a search popup (`DLZMOD_iconSearch`): a field that opens Mackie's keyboard
+  (`DLZMOD_askPassword`; a browser's computer keyboard types into it too, `PageKbd` hooks the
+  keys), the hint "Browse the icons at fontawesome.com/v5/search (version 5, Regular)" and a grid of
+  4 rows x 11, scrolled by a drag or the wheel. Empty search: every icon by name. A tap sets the
+  icon (`Data.set(prefix + "icon", glyph)`) and goes back to the picker, as Cancel does (a new
+  `PopupIconColor` as Mackie's Icon / Color button opens it); a cancelled keyboard brings the search
+  back. Ranking: the whole name, names starting
+  with the words, a part of the name, anywhere; every word must fit.
+- **The names** come from the font on the mixer, not from the mod: the server (`dlzmod-server-icons.js`,
+  `DLZMOD_ICONS`, answered to any client with `DLZMOD_ICONS_LIST`) reads the WOFF 1 once per start
+  (stdlib and zlib: the tables inflated, the `post` table's glyph names, the `cmap`'s Unicode
+  format 4 subtable; 18 icons such as plus and infinity refer to the standard glyph order's names by index, which the mod's reader carries) and keeps the list. The Solid font gives 1852 names, one per glyph (Regular has the same names at the same code points), all private
+  use (U+E000 up) [static, PC]. The mod ships no Font Awesome name list or metadata. A font that
+  cannot be read leaves the search with a message and the rows as they are.
+- Own images instead of glyphs: dropped (#230): no channel draws pictures today, it would be a new
+  upload and write path, and the mixer has little free memory.
+
 ## Mod settings (Settings → DLZ Creator Modded)
 
 Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / Colors / Time / Mod); layout and how to add a setting:
@@ -720,6 +755,32 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   and Mackie's other colour lists (channels, auxes, samples) are never themed.
 - **Only from the mixer's screen**: the server refuses the three keys from other devices (the
   mixer's own look); a browser shows the tab, cannot pick, and follows a change at once.
+
+## Recording refused (#15)
+
+A recording that cannot start says why in the header's message line (red, 5 s; `showToast`, so the
+message bar shows it while the header is hidden), on the mixer's screen and in browsers alike. Node
+backend facts: [components/node-backend.md](components/node-backend.md), "Refused starts".
+
+- **Texts** ("SD card" or "USB stick", the destination Settings → Recording chose): "Not recording: no
+  SD card", "…: SD card format not supported", "…: the SD card is full", "…: the SD card is
+  write-protected", "…: the SD card cannot be written to" (any other failed start), "…: no free file
+  name" (`DLZMOD_recName` found none).
+- **Server** (`dlzmod-server-recrefused.js`): `A()` is patched to `DLZMOD_recStart`, which looks
+  before stock does anything: medium missing or not supported (the hub's `sd`/`usb`), or under a
+  minute left (`df` on the mount, stock's own CARD FULL margin; a failing `df` counts as room). Then
+  it runs stock's start; a throw (the remount) or a start that leaves `recState` not ACTIVE is told
+  too, and logged. A throw is no longer passed on (the record key has no catch). `HWREC` runs
+  `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
+  The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
+  broadcaster, and to the log.
+- **App** (`dlzmod-recrefused.js`): `DLZMOD_showRecRefused` makes the text. A press on the greyed-out
+  record button (unsupported format, full card), which stock leaves unanswered, is told on the
+  screen itself (`DLZMOD_recButtonRefused`, patched into the button's release).
+- **Not covered**: the timer button without a medium (stock's design: the button is a timer then),
+  the sample recorder, a card that fills up during a take (stock stops it: label CARD FULL).
+- Tested: unit tests only; the mixer's no card, full card, write-protected card are not yet
+  [static].
 
 ## Time zone (#9)
 
@@ -865,6 +926,13 @@ that choice and the whole screen shows it at once: the screen is the preview, no
 
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
+- **The poll** (every 3 s while the tab is open, not on a sleeping mixer's own screen): the Remote tab asks for its
+  own part alone (`only: "pair"`), which starts no program. The Network tab's answer keeps what
+  `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
+  kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
+  change, and every time after a failed `nmcli` and while the Wi-Fi connects or the stick is not ready
+  (or not listed by NetworkManager yet). Asking them at every poll
+  made cores 0-2 ~5 points busier each, ~14 % of one core together [device].
 - **Changes only from the mixer itself**, also for paired devices (#45): a phone must not set the
   root password or pair more devices. server.js's socket.io and TCP
   connections stamp their send function with `dlzmodLocal` (peer 127.0.0.1 or ::1); the screen
@@ -1091,7 +1159,11 @@ recording starts, the 503 while `wavfinalizer` runs, linked folders and files, t
   shortened before it reaches the button.
 - **What**: nothing (or a folder) selected asks "Download all N recordings (size)?"; a selected
   recording asks "This one" (green) or "All N" (Mackie's blue): Mackie's list cannot be unselected,
-  so all stays one tap away (only one recording there: it downloads at once). Each file goes to the
+  so all stays one tap away (only one recording there: it downloads at once). A selected piece of a
+  split recording (#22, `_1.wav` .. `_N.wav`, from the list's `joined`) asks "This piece", "As one
+  file" (the mod's yellow, a link to `/dlzmod-rec/<medium>/<folder>/<stem>/joined`, saved as
+  `<stem>.wav`) or "All N" on a wider popup (960); the pieces stay listed and downloadable as before
+  ([components/node-backend.md](components/node-backend.md), "Split recordings as one file"). Each file goes to the
   browser's downloads, 400 ms apart. Not one after
   another: a page cannot see a download finish, and saving into a folder (File System Access) needs
   HTTPS; the browser runs a few at a time per host and each one resumes on its own. Those take the

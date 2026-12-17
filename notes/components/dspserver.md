@@ -555,13 +555,35 @@ The details of each measurement follow.
 
 - Recordings: the file named by the hub key `recFile` (see [node-backend.md](node-backend.md)).
   `MediaRecorder` splits at **2 GB** on its own ("File size limit reached (2GBs), thus recording
-  will be split"), independent of the filesystem; formats `.wav .bwf`. How the split parts are named
-  is not known yet.
+  will be split"), independent of the filesystem; formats `.wav .bwf`.
+- Split pieces (Q26, #22) [static, build 1731, the piece opener and finalizer near that message]: a
+  recording that splits becomes `<stem>_1.wav`, `<stem>_2.wav`, ... (the first piece is renamed to
+  `_1` at the first split); one that never splits has no suffix. With the mod's names:
+  `REC_0042_otter_1.wav`. Each piece is a complete WAV of its own (fmt extensible 24-bit/48 kHz,
+  `LIST/INFO`, `data`), a little over 2 GiB. The audio FIFO's read position carries over, so no sample
+  is lost or repeated by design [static]; a gap on a slow card while the next piece opens is open
+  [guess]. Stock lists each piece as its own Media entry and sorts by name, not by number (`_10`
+  before `_2`, from ~3 h of multitrack). The mod joins them for a download:
+  [node-backend.md](node-backend.md), "Split recordings as one file".
 - Recording format [device]: 48 kHz, 24-bit, `WAVE_FORMAT_EXTENSIBLE`, a `LIST` chunk before
   `data`. Disk Recording = Stereo (`settings.rec.mtk=0`): 2 channels, 288 KB/s, so the 2 GB split
   comes after ~2 h 4 min. Multitrack + Stereo (`mtk=1`, `poly=1`): one 14-channel WAV, ~2 MB/s,
   split after ~17-18 min. The multitrack switch in the PC (USB) section of Settings is a different
   setting and does not change the disk format.
+- Write path [static, disassembly of the recorder's encode function, no live trace]: ffmpeg's libav
+  (`avcodec_send_frame`, then `av_write_frame` and `avio_flush` for **every packet**), one output file
+  per recorder channel entry, written as `*.unfinished` and renamed at the close (`av_write_trailer`,
+  then a global `sync()`). So each packet is one `write()` into the page cache (the file is opened with
+  `avio_open`, no `O_DIRECT`, no `fsync` while recording); nothing batches it into larger writes, and
+  the page cache (kernel default dirty limits, ~120 MB free RAM, so some 12-24 MB [guess]) is the only
+  buffer between the audio and the card. The return value of `av_write_frame` is not checked
+  there: a failed write (card full, card gone) is not logged and not counted. No overrun, xrun or
+  dropped-sample message exists in the binary; the recorder's only messages are the `MediaRecorder:`
+  errors (open, encoder, header, trailer, "Error while encoding buffers", the 2 GB split). Whether a
+  write that blocks on a slow card stalls the audio thread (a gap, or xruns for everything else) or only
+  a worker thread (a gap in the file only) was not decided from the code: **[guess]**, to be seen
+  on the mixer. The 2 GB split and the stop (`sync()` of the whole card)
+  are the moments a slow card is waited on for sure.
 
 ## Related
 

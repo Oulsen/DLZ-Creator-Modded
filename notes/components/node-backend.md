@@ -72,6 +72,11 @@ All [static].
 - **Accepted media**: `lsblk -OJ`; a card/stick only counts as `INSERTED` when its `fstype` is
   `vfat`, anything else (exFAT, NTFS, ext4) shows as `NOTSUPPORTED`. Mounted under `/tmp/mnt/<dev>`
   with `ro,noatime` (+ `flush` for vfat), remounted `rw` when a recording starts.
+  The mod also accepts `exfat` (`DLZMOD_mediaFs`, two patches on the status line; NTFS/ext4 stay
+  `NOTSUPPORTED`). The mount has no `-t`, so mount(8) probes the type and the kernel loads
+  `exfat.ko` itself (`CONFIG_EXFAT_FS=m`, alias `fs-exfat`, `/sbin/modprobe` = kmod in the rootfs)
+  [static]; exFAT gets no `flush` (not an option there). FORMAT_* does not look at the type: an
+  exFAT card formatted on the mixer becomes FAT32 [static].
 - **Read-write remounts**: "permanent" (log `RW (Perm)`) at a recording or sample recording start,
   and at every start when a recordings folder exists (to finish `*.wav.unfinished` files with
   `wavfinalizer`); "temporary" (`RW (TEMP)`) for a rename or delete, with the back-to-read-only
@@ -98,6 +103,14 @@ All [static].
   and a card it must not repair would stay dirty and be checked at every start (seconds, before the
   mixer software). Owners clear the mark on a computer, recordings copied off first (README, "SD
   cards") [static + PC: the card's fsck.fat under qemu on test images].
+- **What a check costs** (#105, closed as not worth it). The card's `fsck.fat -n` (read-only) on a
+  test image formatted as DLZDATA (`mkfs.vfat -F 32`, 120 GB: 32 KiB clusters, 3.66 million of
+  them, a FAT of 14.6 MB twice), 88 % full with 2 GB recordings: ~27 MB of memory, the same when
+  empty, since it follows the cluster count (~55 MB for 256 GB); 0.13 s on a PC, on the mixer an
+  estimated 2-4 s per start [guess: 29 MB of FAT to read and 3.7 million entries on a Cortex-A7].
+  A check on demand while the mixer runs would need that memory out of the 80-110 MB available and
+  DLZDATA taken offline (not while recording), and could only say "check it on a computer", which
+  the sticky mark keeps true [PC: the card's fsck.fat under qemu-user, max RSS minus qemu's ~10 MB].
 - **Scan details**: a rescan runs when `/dev/disk/by-id` changes. Skipped (with their children):
   names starting with `mmcblk1`, mountpoint `/` or `/boot`, EFI partitions. Every other node with an
   `fstype` is a candidate; SD vs USB comes from lsblk `subsystems` (first `:mmc_host:platform` = SD,
@@ -146,8 +159,50 @@ All [static].
   and points the pad (`<bank key>file`) at the file. The recording name's weak spots apply, except
   that `padStart` keeps working after `RS_9999` [static: server.js, search `SAMPLE_REC_STORE`].
   The mod's sample names: [../mod.md](../mod.md), "Sample names".
+- **Refused starts** (server.js, search `REC_START`, `HWREC`, `E_REC_STATE`; all [static]; the free-space
+  check is in `ye()`): nothing tells the owner why a recording does not start.
+  - The screen's record button (app.js, search `E_CMD.REC_START`): with no medium for the destination
+    it is the timer button (stock design, `REC_START` is never sent); a medium that is not supported
+    (`sd`/`usb` = 2) or `recState` FULL (5) greys it out, and its release does nothing; the red
+    state label already says DISK NOT READABLE or CARD FULL. Otherwise it sends `REC_START`.
+  - The record key (`HWREC`): with One Tap Record (`settings.rec.onetap`) and the destination
+    `INSERTED` it starts (READY), resumes (PAUSED) or pauses (ACTIVE); with no usable medium, or
+    FULL, nothing happens. Without One Tap it only toggles `hw_rec_ban` (the record panel) and
+    runs `ye()`.
+  - `A()` (the start itself): `ce()` gives the medium's mount point ("-" when there is none), the
+    read-write remount `de()` runs `mount -o remount,rw`: on a write-protected card it fails (util-linux
+    says "is write-protected") and `A()` throws before `recFile` is set. A throw from `REC_START`
+    goes to the command dispatcher; the record key calls `A()` without a catch, which in node 18
+    would end the process (a restart by systemd) [guess: not seen]. Nothing is sent to the UI in any case.
+  - `ye()` (free space; runs with the record panel shown, at a stop and from the record key): `df` of
+    the mount, time left = free / (1152 kB per s and channel, 2 or 14) minus 60 s; 0 sets `recState`
+    FULL (and stops a running take), so a card with under a minute free starts a take that ends at
+    once, with the label CARD FULL as the only sign. FULL is cleared when time is left again.
+  - The mod's message: [../mod.md](../mod.md), "Recording refused".
+  - The sample recorder (`SAMPLE_REC`) has its own remount and no such check; not covered.
 - The path goes to dspserver as key `recFile`; dspserver writes the WAV itself (see
   [dspserver.md](dspserver.md), split at 2 GB).
+- **Split recordings as one file** (#22, `dlzmod-server-join.js`; the recordings download itself is #26,
+  [../mod.md](../mod.md)): `GET /dlzmod-rec/<sd|usb>/<recordings folder>/<stem>/joined` sends the pieces
+  `<stem>_1.wav` .. `<stem>_N.wav` ([dspserver.md](dspserver.md), "Recordings") as one WAV named
+  `<stem>.wav`, joined while it streams: nothing is written on the mixer, nothing buffered beyond a
+  64 KB read. A group is N >= 2 pieces numbered without a gap (no leading zero), every piece but the
+  last at least 2e9 bytes, a margin under dspserver's 2 GiB (so an owner's own `foo_1.wav` / `foo_2.wav` is none), each a plain RIFF/WAVE
+  whose chunks are walked (fmt before data, data inside the file, a whole number of frames) with the same
+  fmt chunk in all. Anything else is a 404 for the joined route, the pieces stay downloadable on their
+  own. The header is generated: RIFF when the file stays under 4 GiB, else RF64 with a `ds64` chunk
+  (riff size, data size, sample count; the RIFF and data sizes `0xFFFFFFFF`), then fmt and the first
+  piece's LIST, then `data`; the audio of each piece follows in order, one zero byte after an odd length.
+  Content-Length is the header, the audio and that byte. Range, `If-Range`, `ETag` (from the pieces'
+  names, sizes and times) and HEAD are handled by the route itself, one range per request. Same rules as
+  the single download (`DLZMOD_recHttp`, behind the remote gate): pairing, 503 while recording, cut off
+  when a recording starts (`DLZMOD_recWatch`, and a check before each 64 KB read), pieces opened
+  without following links, a piece that changed since the plan ends the connection. The list
+  (`GET /dlzmod-rec`) carries each group as `joined` next to `files`, left out while recording (no
+  piece is read then). The browser's Media page offers it: [../mod.md](../mod.md), "Recordings to a
+  computer". Tests: `install/server-mod/tests/join.js`; the RIFF and RF64 outputs also read by
+  Python's `wave` / ffmpeg 4.4 in WSL [static, on synthetic files]. How players take the RF64 file
+  (Audacity, Reaper) is to confirm on the mixer's own recording [guess].
 - **Boot mute** [static]: when the state is loaded and the marker `/tmp/init-done` is missing (every
   boot), server.js sets `Bleep.sample.mute=9` and parks `settings.bt.enabled` at 0. The graph mutes
   every mic, player and virtual strip while that key is non-zero (each strip's `mute` also looks at

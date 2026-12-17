@@ -316,8 +316,20 @@ Mackie publishes no maximum (spec sheet: microSDHC/microSDXC, FAT32). From the f
   (50 MHz); measured ~23 MB/s sequential from a card, against 43.6 MB/s from the eMMC [device]. The
   "SD 3.0 104 MB/s" on the spec sheet is the controller, not this board. Recording needs ~2 MB/s
   (14 channels)
-- Free space: `server.js` runs `df` (1K blocks) for the remaining-time estimate; dspserver has no
-  `statvfs` and only reports "Disk Full". Its 32-bit `fseek`/`ftell` is why it splits at 2 GB
+- Free space [static]: `server.js` runs `df` (1K blocks) for the remaining-time estimate: free KB /
+  (1152 kB/s x channels / 8 / 1024) minus **60 s** (14 channels for Multitrack, 2 for Stereo), so about
+  118 MB stay free in Multitrack (17 MB in Stereo). At 0 s left an active recording is stopped by the
+  server and the state goes to full; a `df` that fails or reads 0 leaves the state as it was. dspserver
+  has no `statvfs`; its 32-bit `fseek`/`ftell` is why it splits at 2 GB. A nearly full card thus
+  stops the recording with ~1 min to spare rather than getting a gap, as long as `df` is polled
+  often enough (interval not determined) and the card is not slower than the reserve
+- Slow cards, gaps [static]: dspserver writes one small `write()` per packet through the page cache
+  with no larger buffer ([components/dspserver.md](components/dspserver.md), "Recordings"), so a
+  card that stalls for longer than the page cache lasts (~12 s at 2 MB/s [guess]) can cost audio. The
+  vfat `flush` mount option only acts at file close (flush plus a 100 ms congestion wait in the
+  kernel's `fat_file_release`, from the 5.10 source, not read in the binary [static]): it matters at
+  the 2 GB split and the stop, not for throughput. Measuring it: `dev/gapcheck.py` (a tone recorded
+  to the card, checked on the PC; `docs/DEVELOPMENT.md`)
 - Cards larger than 128 GB are not tested on the device yet
 
 ### Running from the card

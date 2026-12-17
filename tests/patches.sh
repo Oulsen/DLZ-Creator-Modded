@@ -133,4 +133,18 @@ else
   bad "Time tab: the zone list does not run: $(head -3 "$TMP/zones.out")"
 fi
 
+# the channel icons (#375): the server mod's reader on the dump's own Solid font gives its names, and each
+# icon the picker offers (DLZMOD_ICON_EXTRAS) is the glyph of the name given beside it
+{ cat install/server-mod/dlzmod-server-icons.js; sed -n '/^var DLZMOD_ICON_EXTRAS = \[$/,/^\];$/p' install/app-mod/dlzmod-icons.js
+  echo 'const r = DLZMOD_iconNames({ woff: process.argv[2] }), by = new Map(r.names);
+const bad = DLZMOD_ICON_EXTRAS.filter((e) => by.get(e[0]) !== e[1].charCodeAt(0)).map((e) => e[0]);
+const std = ["plus", "infinity", "question"].filter((n) => !by.has(n));
+console.log(r.names.length + " " + bad.length + " " + bad.concat(std).join(","));' ; } > "$TMP/icons.js"
+read -r n nbad names < <(dnode "$TMP/icons.js" "$DUMP/srv/fonts/fa/fa-solid-900.woff" 2>&1 | tail -1)
+if [ "${n:-0}" -ge 1850 ] 2>/dev/null && [ "${nbad:-1}" = 0 ] && [ -z "${names:-}" ]; then
+  ok "channel icons: ${n} names read from the dump's Solid font, every icon the picker offers is the glyph of its name"
+else
+  bad "channel icons: names read: ${n:-none}, picker icons that do not match their name: ${names:-?}"
+fi
+
 [ $fail = 0 ] && echo "ALL OK" || { echo "SOME FAILED"; exit 1; }

@@ -9,7 +9,8 @@ var DLZMOD_dirsState = { bus: null, timer: null, due: 0 };
 // /dlzmod-rec/<sd|usb>/<recordings folder>/<name> downloads one (res.download: Range and ETag, so a
 // cut download resumes). Other devices only once paired: DLZMOD_remoteHttp runs first. While the mixer
 // records no file is read, so a download cannot cause dropouts: a download gets 503 and running ones
-// are cut off (the browser can resume them later). roots: () => [SD card, USB stick] mount points
+// are cut off (the browser can resume them later). /<name stem>/joined sends a split recording's
+// pieces as one WAV (dlzmod-server-join.js). roots: () => [SD card, USB stick] mount points
 // ("-" when empty), server.js's ce()
 function DLZMOD_recHttp(roots) {
   return (req, res, next) => {
@@ -34,6 +35,8 @@ function DLZMOD_recHttp(roots) {
         res.end(JSON.stringify(list));
       }).catch(failed);
     }
+    const j = DLZMOD_joinTarget(p, roots());
+    if (j) return DLZMOD_joinHttp(j, busy, req, res, end).catch(failed);
     const f = DLZMOD_recFile(p, roots());
     if (!f) return end(404);
     if (busy) return end(503, { "Retry-After": "30" });
@@ -223,7 +226,7 @@ function DLZMOD_recFile(p, roots) {
 }
 
 // the recordings of each mounted medium, newest first: {recording, media: [{medium, files: [{dir,
-// name, size, time}]}]}
+// name, size, time}], joined: [{dir, stem, name, size, pieces, names}]}]}
 async function DLZMOD_recList(roots, busy) {
   const out = { recording: !!busy, media: [] };
   for (const [i, medium] of ["sd", "usb"].entries()) {
@@ -232,7 +235,10 @@ async function DLZMOD_recList(roots, busy) {
     const files = [];
     for (const dir of DLZMOD_REC_DIRS) files.push(...(await DLZMOD_recDirFiles(root, dir)));
     files.sort((a, b) => b.time - a.time || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    out.media.push({ medium: medium, files: files });
+    // reads the pieces' headers: not while the mixer records
+    const joined = [];
+    if (!busy) for (const dir of DLZMOD_REC_DIRS) joined.push(...(await DLZMOD_joinList(root, dir, files)));
+    out.media.push({ medium: medium, files: files, joined: joined });
   }
   return out;
 }
