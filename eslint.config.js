@@ -21,7 +21,7 @@ const mackieApp = [
   "wstream",
 ];
 const mackieGraph = [
-  "NPL", "NVIRT", "T_HP", "T_LP", "T_ROBOT", "VU_THRESHOLD", "btIn", "createBuffer", "graph", "lineIn",
+  "NPL", "NVIRT", "T_HIGHSHELF", "T_HP", "T_LP", "T_ROBOT", "VU_THRESHOLD", "btIn", "createBuffer", "graph", "lineIn",
   "mediaPlayer", "mediaPlayerR", "ndiL", "ndiR", "playerInSource", "stringRange", "usbIn", "virtualInSource",
   "workBuf", "workBufR", "zero",
 ];

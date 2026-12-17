@@ -153,7 +153,9 @@ headphone 1 and 2 mixes.
   LP 7 kHz), delay, reverb. Stock's robot mode (`fx.voice.mode` 2 = `T_ROBOT`, size Small/Medium/Large
   as `fx.voice.ch.pitch` 7/2/-6, set by server.js from the pad's `fx.voice.robotSize`) is only the
   pitch shifter. The mod adds a comb filter after the voice effect: a `FeedbackDelay` of 5/8/12 ms
-  with feedback 0.82/0.74/0.63, mixed back onto the voice (#61, [../mod.md](../mod.md)) [static].
+  with feedback 0.82/0.74/0.63, mixed back onto the voice, between a 150 Hz high-pass and a -6 dB
+  high shelf at 3.5 kHz (`EqBand` kinds `T_HP` 4, `T_HIGHSHELF` 2; the graph defines `T_PEAK` 0,
+  `T_LOWSHELF` 1, `T_LP` 3, `T_NOTCH` 5, `T_BP` 6) (#61, [../mod.md](../mod.md)) [static].
   A `Vocoder` with a square excitation at a fixed pitch (65-150 Hz, the disguise's analysis and
   gains) after the pitch shifter made speech unintelligible at every size [device, XS, #61's first try].
 - **Intercom / mix-minus**: matrix `ctrl.intercom.<dest>.<src>.enable`, dest/src `1`, `2`

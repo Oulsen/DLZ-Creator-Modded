@@ -1320,10 +1320,14 @@ All four keys the graph binds have server defaults from the start (`fx.ch` -1, p
   at every size [device, XS]. Dropped.
 - **Graph** (`DLZMOD_robotVoice(i)`, patched in right after Mackie's voice effect and before the
   telephone, in the mic loop of both models' graphs, `GRAPH_ROBOT_PATCHES`): a comb filter on the
-  pitch-shifted voice. The voice goes through a `DCFilter` into the mod's buffer `dlzmodRobot`, a
+  pitch-shifted voice. An `EqBand` high-pass at 150 Hz (q 0.707) cleans the voice first, so low
+  rumble does not set off the ring (Large's rings at 83 Hz). The voice goes through a `DCFilter`
+  into the mod's buffer `dlzmodRobot`, a
   `FeedbackDelay` there turns it into its echo train (the block outputs the echo alone,
   [components/mixergraph.md](components/mixergraph.md)), the voice in `workBuf` gets a `Gain` trim
-  and the echo is added with `GainWithLinMixTo` at the same trim. Voice + echo =
+  and the echo is added with `GainWithLinMixTo` at the same trim; an `EqBand` high shelf of -6 dB at
+  3.5 kHz (q 0.707) softens the top of the result. Both EQ bands are bypassed outside robot mode on
+  the fx mic. Voice + echo =
   (1 + (1 - fb) z^-D) / (1 - fb z^-D): peaks at 1000 / D Hz and its multiples, ~20 dB over the
   notches, the metallic ring, while the voice itself stays whole, so speech stays intelligible
   [static; the sound: listening test].
@@ -1343,7 +1347,15 @@ All four keys the graph binds have server defaults from the start (`fx.ch` -1, p
   `Compressor` would need a meter of its own and cost a full compressor per mic). Voice + echo raise
   white noise by 1 + 1 / (1 - fb²) in power (+6.1 / +5.1 / +4.2 dB); the trim (`DLZMOD_robotTrim`)
   takes that off and 3 dB more, so the robot sits ~3 dB under the dry voice on average and a tone
-  right on the ring at most ~+7 dB over it (before the trim: +16.3 / +13.7 / +11.4 dB).
+  right on the ring at most ~+7 dB over it (before the trim: +16.3 / +13.7 / +11.4 dB). The two EQ
+  bands only cut, so these bounds hold; on the owner's voice they take another 0.3-1.5 dB off (Large
+  the most) [PC model of the chain].
+- **The sound**: the comb without the EQ is much better than the vocoder; Medium usable, Large
+  less, Small not really [device, XS]. With the EQ it sounds best of six variants rendered on the PC
+  from a dry recording of the owner's voice through a model of the chain (a two-tap delay-line
+  pitch shifter standing in for `BasicPitchShifter`); the others were every size on Medium's ring,
+  a compressor before the comb, a ~400 ms ring, and a mix of those [PC listening test]. It is also
+  the cheapest (two `EqBand`s, no compressor).
 - **Off** (another mic, the effect off, another mode): the delay gets silence (`zero`) and feedback 0,
   the echo is added at -200 dB, the trim is 0 dB, as Mackie's own delay effect switches off. Never
   bypassed, so the line empties itself and no old echo plays at the next robot. Outside robot mode
@@ -1352,12 +1364,12 @@ All four keys the graph binds have server defaults from the start (`fx.ch` -1, p
   not, unless the server's mode 2 reaches the graph before the new pitch while the last pad's pitch
   says another size (a disguise pad: -9, Large; a pitch-shift pad above +4 or below -2) [guess on
   the timing]. The trim cannot wait out the gap: the graph's bindings hold no state.
-- Extra blocks: 4 per mic (one `FeedbackDelay` each, 2^17-sample ring ≈ 512 KB): XS 8 (2 mics),
-  full-size 16 (4 mics); the delay runs on silence while off, as Mackie's delay effect does.
+- Extra blocks: 6 per mic (one `FeedbackDelay` each, 2^17-sample ring ≈ 512 KB; two `EqBand`s, an
+  active one ~5 µs, [components/mixergraph.md](components/mixergraph.md)): XS 12 (2 mics),
+  full-size 24 (4 mics); the delay runs on silence while off, as Mackie's delay effect does.
   [measure on the mixer, `dev/dsp-headroom.sh`]
-- Tests: `tests/graph-check.js` (the four blocks per mic between the voice effect and the telephone;
+- Tests: `tests/graph-check.js` (the six blocks per mic between the voice effect and the telephone;
   run over fx mic, on, mode and pitch: only robot mode on the fx mic feeds the delay, gives it
-  feedback, sets its time by size and trims the voice, otherwise the time stays at Medium's; the
-  sizes' delay, feedback, ring time and level bounds), `tests/patches.sh`.
-- Open: that it sounds like a robot and stays intelligible, the sizes' values and the level
-  [device, listening test].
+  feedback, sets its time by size, runs the two EQ bands and trims the voice, otherwise the time
+  stays at Medium's; the sizes' delay, feedback, ring time and level bounds), `tests/patches.sh`.
+- Open: that the EQ version sounds on the mixer as it did on the PC [device, listening test].

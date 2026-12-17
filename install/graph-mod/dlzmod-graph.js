@@ -104,13 +104,18 @@ function DLZMOD_robotBuf() {
 // alone (FeedbackDelay outputs only the delayed signal [static]) is made on the mod's buffer and
 // added to the trimmed voice. Off, the delay is fed silence with no feedback and holds Medium's time
 // (a new time silences its echo for ~88 ms [static]); the echo is added at -200 dB, as in Mackie's
-// own delay effect. Never bypassed, so no old echo is left in the line. A nested list: flattenGraph
-// keeps the current buffer of the list around it
+// own delay effect. Never bypassed, so no old echo is left in the line. Around the comb, in robot
+// mode only: a high-pass at 150 Hz before it, so low rumble does not set off the ring (Large's rings
+// at 83 Hz), and a -6 dB high shelf at 3.5 kHz after it for a softer top, chosen by ear (notes/mod.md).
+// Both only cut, so the trim still bounds the level. A nested list: flattenGraph keeps the current
+// buffer of the list around it
 function DLZMOD_robotVoice(i) {
   let on = `@fx.ch == ${i} && @fx.voice.enabled && @fx.voice.mode == ${T_ROBOT}`
   let sizes = DLZMOD_robotSizes()
   let trim = DLZMOD_robotBySize(sizes.map(s => DLZMOD_robotTrim(s.feedback)))
   return [
+    workBuf,
+    {type: 'EqBand', bypass: `!(${on})`, kind: T_HP, freq: 150, q: 0.707, gain: 0.0},
     DLZMOD_robotBuf(),
     {type: 'DCFilter', src: `(${on}) ? workBuf : zero`},
     {
@@ -121,6 +126,7 @@ function DLZMOD_robotVoice(i) {
     workBuf,
     {type: 'Gain', gain: `!(${on}) ? 0.0 : ${trim}`},
     {type: 'GainWithLinMixTo', src: DLZMOD_robotBuf(), gain: `!(${on}) ? -200 : ${trim}`, dest: workBuf},
+    {type: 'EqBand', bypass: `!(${on})`, kind: T_HIGHSHELF, freq: 3500, q: 0.707, gain: -6.0},
   ]
 }
 
