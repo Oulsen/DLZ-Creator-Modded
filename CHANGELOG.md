@@ -5,6 +5,7 @@
 - (DLZ FEATURE) Use exFAT-formatted USB sticks
 - (DLZ FEATURE) Download recordings split into 2 GB pieces as one file
 - (DLZ FEATURE) More icons to choose from for each channel
+- (DLZ FEATURE) Robot voice on the pads
 - (DLZ BUG) No message on screen when a recording can't start
 - (MOD BUG) The Network and Remote Control settings tabs keep the processor busy while they are open
 
