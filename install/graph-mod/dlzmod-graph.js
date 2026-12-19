@@ -102,9 +102,9 @@ function DLZMOD_robotBuf() {
 
 // mic i's robot, right after Mackie's voice effect has put the shifted voice into workBuf: the echo
 // alone (FeedbackDelay outputs only the delayed signal [static]) is made on the mod's buffer and
-// added to the trimmed voice. Off, the delay is fed silence with no feedback and holds Medium's time
-// (a new time silences its echo for ~88 ms [static]); the echo is added at -200 dB, as in Mackie's
-// own delay effect. Never bypassed, so no old echo is left in the line. Around the comb, in robot
+// added to the trimmed voice. Off, the delay is fed silence with no feedback; its time follows the
+// pitch anyway, as a new time silences its echo for ~88 ms [static] and so does that while it is
+// silent, not at the start of a robot. The echo is added at -200 dB, as in Mackie's own delay effect. Never bypassed, so no old echo is left in the line. Around the comb, in robot
 // mode only: a high-pass at 150 Hz before it, so low rumble does not set off the ring (Large's rings
 // at 83 Hz), and a -6 dB high shelf at 3.5 kHz after it for a softer top, chosen by ear (notes/mod.md).
 // Both only cut, so the trim still bounds the level. A nested list: flattenGraph keeps the current
@@ -120,7 +120,7 @@ function DLZMOD_robotVoice(i) {
     {type: 'DCFilter', src: `(${on}) ? workBuf : zero`},
     {
       type: 'FeedbackDelay',
-      time: `!(${on}) ? ${sizes[1].ms} : ${DLZMOD_robotBySize(sizes.map(s => s.ms))}`,
+      time: DLZMOD_robotBySize(sizes.map(s => s.ms)),
       feedback: `!(${on}) ? 0.0 : ${DLZMOD_robotBySize(sizes.map(s => s.feedback))}`,
     },
     workBuf,

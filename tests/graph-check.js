@@ -227,8 +227,8 @@ function checkB4() {
 // into the mod's buffer through a DC filter, a FeedbackDelay there, the voice trimmed, the echo added
 // at the same trim and a -6 dB high shelf at 3.5 kHz. Over the keys, only robot mode on the fx mic
 // feeds the delay, gives it feedback, runs the two EQ bands and changes the voice;
-// the sizes the server sets (pitch 7, 2, -6) pick their delay, feedback and trim; outside it the
-// delay holds Medium's time. The sizes' values keep the loop stable and the level in bounds.
+// the sizes the server sets (pitch 7, 2, -6) pick their delay, feedback and trim; the delay's time
+// follows the pitch in and out of robot mode. The sizes' values keep the loop stable and the level in bounds.
 // Checked here, then taken out for the checks below
 {
   const ROBOT = /@fx\.voice\.mode == 2\b/;
@@ -288,7 +288,7 @@ function checkB4() {
       const s = bySize[pitch];
       const got = [evalB(dc.p.src, K).name, evalB(fd.p.time, K), evalB(fd.p.feedback, K), evalB(gain.p.gain, K), evalB(mix.p.gain, K),
         !!evalB(hp.p.bypass, K), !!evalB(shelf.p.bypass, K)];
-      const want = [on ? "workBuf" : "zero", !on ? sizes[1].ms : s ? s.ms : got[1], on && s ? s.feedback : on ? got[2] : 0,
+      const want = [on ? "workBuf" : "zero", s ? s.ms : got[1], on && s ? s.feedback : on ? got[2] : 0,
         on && s ? trimOf(s.feedback) : on ? got[3] : 0, on && s ? trimOf(s.feedback) : on ? got[4] : -200, !on, !on];
       const sane = got[1] >= 1 && got[1] <= 2000 && got[2] >= 0 && got[2] <= 0.85;
       if (!sane || JSON.stringify(got) !== JSON.stringify(want)) bad.push(`mic ${i}, fx.ch ${fxch}, on ${enabled}, mode ${mode}, pitch ${pitch}: ${JSON.stringify(got)}`);
