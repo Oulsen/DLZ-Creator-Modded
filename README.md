@@ -231,7 +231,7 @@ after a while, and the mixer then freezes or stops saving.
 | Card | Size | Mod version | Install time | Write speed during install | Recording |
 |---|---|---|---|---|---|
 | SanDisk Ultra microSDXC UHS-I, A1, U1, Class 10 | 128 GB | v0.1.0 | 9 min | about 13 MB/s | yes |
-| Gigastone 4K UHD Video microSDXC, U3 | 64 GB | v0.1.0 | 9 min | about 11 MB/s | not tried yet; **failed as my development card** (read errors within weeks, freezes later), not recommended |
+| Gigastone 4K UHD Video microSDXC, U3 | 64 GB | v0.1.0 | 9 min | about 11 MB/s | not tried yet; works as my development card, but with **read errors and an occasional freeze** now and then: not for live use |
 
 ### Known good Wi-Fi sticks
 
