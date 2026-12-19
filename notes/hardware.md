@@ -342,6 +342,24 @@ Mackie publishes no maximum (spec sheet: microSDHC/microSDXC, FAT32). From the f
 - The slot caps any card at ~23 MB/s (above), so a faster card only helps small random reads: an
   A1 or A2 card from a known brand is enough (the install guide's advice). A survey of many cards
   was dropped as not needed (#10).
+- **A failing card** [device, the XS dev card, CID name `ASTC`, 58.2 GiB]: in two episodes two
+  months apart the same area of the card stopped answering. The kernel logged `sunxi-mmc 1c0f000.mmc:
+  data error, sending stop command`, `error -110 requesting status`, `mmcblk0: recovery failed!` and
+  `I/O error, dev mmcblk0, sector 4478xx` (reads in the system partition), 315 times in two starts
+  in the first episode. The first time, ext4 write errors on the system partition followed. The
+  second time, ext4's `errors=remount-ro` (stock `fstab`) had already made the system read-only:
+  rsyslog and `dlzmod-clock` got "Read-only file system", and server.js was gone. A frozen black
+  screen on the same card, where the syslog and the minute clock save stopped together with no
+  kernel line on the card (#6), fits writes hanging on it [guess]. The mod cannot cause these
+  errors: they are the card not answering the controller, and the mod does not change the kernel,
+  the driver or the slot's setup. To tell a card fault from a software one, search the network
+  log for `sunxi-mmc|recovery failed|I/O error, dev mmcblk0`.
+- **Wear from running is small**: an idle start plus 18 min wrote 4.9 MiB (above), well within any
+  card's endurance. What a card has to survive is power cuts: the switch on the back cuts the power
+  without a shutdown, also while the card is still busy inside, and cheap controllers can lose their
+  internal mapping then [guess: general SD card behaviour]. A card made for constant writing
+  (an endurance card) is the safest choice, and a dev card lives harder than an owner's: full
+  installs, drop-ins, logging left on, and switch-offs in the middle of starts and freezes.
 - What the mod adds to a start: [system.md](system.md), "Boot and services" (since #141 the mixer
   view at ~28-31 s on the dev card). `systemd-networkd-wait-online` takes 2 min after every start,
   stock too; nothing waits for it [device].
