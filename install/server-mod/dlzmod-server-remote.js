@@ -284,12 +284,13 @@ function DLZMOD_remoteAdmit(socket, send) {
 }
 
 // what a paired browser may load: the UI (index.html, app.js and its libraries, fonts and pictures)
-// and the recordings (DLZMOD_recHttp) and the logs (DLZMOD_logsHttp, read only, as one tar); and
-// where it may send a mod update (DLZMOD_updateUpload). Not srv_data.json (the System Lock PIN),
+// and the recordings (DLZMOD_recHttp) and the logs (DLZMOD_logsHttp, read only, as one tar); the
+// settings download and where it may send settings; and where it may send a mod update
+// (DLZMOD_updateUpload). Not srv_data.json (the System Lock PIN),
 // presets, node_modules, package files, the demo pages
 function DLZMOD_remoteFileOk(p) {
   return !/(^|\/)\.\.?(\/|$)/.test(p) && !p.includes("\0") &&
-    /^\/(|index\.html|app\.js|style\.css|favicon\.ico|(libs|fonts|img1x)\/.+|dlzmod-rec(\/.+)?|dlzmod-update-upload|dlzmod-logs\.tar)$/.test(p);
+    /^\/(|index\.html|app\.js|style\.css|favicon\.ico|(libs|fonts|img1x)\/.+|dlzmod-rec(\/.+)?|dlzmod-update-upload|dlzmod-logs\.tar|dlzmod-settings\.tar|dlzmod-settings-upload)$/.test(p);
 }
 
 // what the PIN and switch-off pages load before any pairing: Mackie's logo and the two font weights

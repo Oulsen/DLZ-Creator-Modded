@@ -31,6 +31,13 @@ card, put it in the mixer and follow the screen.
 > Step by step, with pictures of every screen: **[docs/INSTALL.md](docs/INSTALL.md)**. The card
 > needs 16 GB at least, 64 GB or more is best: [SD cards](#sd-cards).
 
+## Help and contact
+
+- **Chat, questions, contact:** [Discord](https://discord.gg/Qa2fjzVbGp)
+- **Bugs, feature requests and help with an install:** [GitHub issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues)
+- **A security hole:** privately, not in an issue: [SECURITY.md](SECURITY.md)
+- **Enjoying it?** [Buy me a cold one](https://github.com/sponsors/Oulsen), any amount helps
+
 ## Which mixers
 
 | Mixer | Firmware (Settings → About) | Status |
@@ -133,6 +140,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
+- Download the mixer's settings as one file and load them back, also onto a new card: the mix with
+  channel names and icons, presets and snapshots, pad sounds, the mixer and Bluetooth names and the
+  time zone; not the lock PIN, Wi-Fi or pairings. Loading asks on the mixer's screen and takes effect
+  after switching off and on *(a paired computer's Mod tab, Download Settings / Load Settings)*
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   or Download Logs on a paired computer's Mod tab)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
@@ -220,38 +231,29 @@ fix the DLZDATA drive only. A repair can shorten a recording that was cut off.
 ### Known good cards
 
 Cards that installed and ran the mod on a real mixer. Tested a card? Open an issue with the exact
-name, size, mod version, install time (from `dlzmod-logs/install-N-vX.Y.Z.txt` on the card) and
-whether recording worked.
+name, size, install time (from `dlzmod-logs/install-N-vX.Y.Z.txt` on the card) and how it has done
+since.
 
 The mixer's switch on the back cuts the power without shutting down, so the card has to cope with a
 power cut every time you switch off. I recommend a card made for constant writing, such as SanDisk
 High Endurance or Max Endurance, or Samsung PRO Endurance. Cheap cards of unknown brands can fail
 after a while, and the mixer then freezes or stops saving.
 
-| Card | Size | Mod version | Install time | Write speed during install | Recording |
-|---|---|---|---|---|---|
-| SanDisk Ultra microSDXC UHS-I, A1, U1, Class 10 | 128 GB | v0.1.0 | 9 min | about 13 MB/s | yes |
-| Gigastone 4K UHD Video microSDXC, U3 | 64 GB | v0.1.0 | 9 min | about 11 MB/s | not tried yet; works as my development card, but with **read errors and an occasional freeze** now and then: not for live use |
+| Card | Size | Install time | Write speed during install | Notes |
+|---|---|---|---|---|
+| SanDisk Ultra microSDXC UHS-I, A1, U1, Class 10 | 128 GB | 9 min | about 13 MB/s | my daily card, recording works |
+| Gigastone 4K UHD Video microSDXC, U3 | 64 GB | 9 min | about 11 MB/s | recording works; as my development card **read errors and an occasional freeze** now and then: not for live use |
+
+Install times were measured with v0.1.0.
 
 ### Known good Wi-Fi sticks
 
-USB Wi-Fi sticks that connected on a real mixer with the mod. Other sticks may work too. Tested a
-stick? Open an issue with its exact name and version (on the box or the stick), the mod version and
-whether Wi-Fi connected.
+USB Wi-Fi sticks that connected on a real mixer. Other sticks may work too. Tested a stick? Open an
+issue with its exact name and version (on the box or the stick) and whether Wi-Fi connected.
 
-| Wi-Fi stick | Mod version | Wi-Fi | Notes |
-|---|---|---|---|
-| TP-Link Archer T3U (AC1300) | v0.1.0 | yes | the mixer's stock software does not recognise it, the mod does |
-
-## Help and contact
-
-- **Chat, questions, contact:** [Discord](https://discord.gg/Qa2fjzVbGp)
-- **Bugs, feature requests and help with an install:** [GitHub issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues)
-- **A security hole:** privately, not in an issue: [SECURITY.md](SECURITY.md)
-- **Enjoying it?** [Buy me a cold one](https://github.com/sponsors/Oulsen), any amount helps
-
-> [!NOTE]
-> Never post dumps, Mackie files, Wi-Fi passwords or keys, in any of these places.
+| Wi-Fi stick | Notes |
+|---|---|
+| TP-Link Archer T3U (AC1300) | the mixer's stock software does not recognise it, the mod does |
 
 ## Roadmap
 

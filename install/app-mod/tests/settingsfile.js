@@ -1,0 +1,150 @@
+// Tests for Download Settings, Load Settings and the question on the mixer's screen (dlzmod-settingsfile.js).
+const assert = require("assert");
+const { ctx, ui, test, reset, settings, settingsPage, plain, tick, hrefs } = require("./harness");
+
+const FILE = { name: "dlzmod-settings-xs-2026-12-19-1030.tar", size: 1200000 };
+const answer = (status, text, o = {}) => {
+  ctx.fetch = (url, opts) => {
+    ui.fetches.push({ url, opts });
+    if (o.fail) return Promise.reject(new Error("offline"));
+    if (o.hold) return new Promise(() => {});
+    return Promise.resolve({ ok: status === 200, status, text: () => Promise.resolve(text),
+      headers: { get: (k) => (k.toLowerCase() === "content-type" ? o.type || "text/plain; charset=utf-8" : null) } });
+  };
+};
+test("settings file: the Mod page's two buttons are for a browser only", () => {
+  reset();
+  settings();
+  assert.strictEqual(settingsPage().about.dlSettings.visible, false);
+  assert.strictEqual(settingsPage().about.ldSettings.visible, false);
+  ctx.EXTERNAL = true;
+  try {
+    const pg = settingsPage();
+    assert.deepStrictEqual([pg.about.dlSettings.visible, pg.about.dlSettings.text], [true, "Download Settings..."]);
+    assert.deepStrictEqual([pg.about.ldSettings.visible, pg.about.ldSettings.text], [true, "Load Settings..."]);
+    assert.ok(pg.about.dlSettings.anchors[0] + pg.about.dlSettings.size[0] < pg.about.ldSettings.anchors[0], "side by side");
+  } finally {
+    ctx.EXTERNAL = false;
+  }
+});
+test("Download Settings: a busy mixer and no answer get a message, else the .tar downloads", async () => {
+  reset();
+  for (const [status, text] of [[503, /busy with a recording/], [0, /did not answer/], [500, /did not answer/]]) {
+    ui.popups.length = 0;
+    ui.links.length = 0;
+    ctx.fetch = (url, opts) => (ui.fetches.push({ url, opts: plain(opts) }),
+      status ? Promise.resolve({ ok: false, status }) : Promise.reject(new Error("offline")));
+    ctx.DLZMOD_downloadSettings();
+    await tick(20);
+    assert.deepStrictEqual(ui.fetches.at(-1), { url: "/dlzmod-settings.tar", opts: { method: "HEAD", cache: "no-store" } });
+    assert.match(ui.popups.at(-1).text, text, String(status));
+    assert.strictEqual(ui.popups.at(-1).opts.title, "Download Settings");
+    assert.deepStrictEqual(hrefs(), [], "nothing downloaded");
+  }
+  ctx.fetch = () => Promise.resolve({ ok: true, status: 200 });
+  ctx.DLZMOD_downloadSettings();
+  await tick(20);
+  assert.deepStrictEqual(hrefs(), ["/dlzmod-settings.tar"]);
+  assert.strictEqual(ui.toasts.at(-1), "Downloading the settings");
+});
+test("Load Settings: the picker takes one .tar; the wrong file gets a message and is not sent", () => {
+  reset();
+  ctx.DLZMOD_settingsPick();
+  assert.strictEqual(ui.pickers.length, 1);
+  const p = ui.pickers[0];
+  assert.deepStrictEqual([p.type, p.multiple, p.accept, p.hidden], ["file", undefined, ".tar", true]);
+  ctx.DLZMOD_settingsPick();
+  assert.deepStrictEqual(ui.attached, [ui.pickers[1]], "one picker in the page");
+  ui.pickers[1].files = [FILE];
+  ui.pickers[1].onchange();
+  assert.deepStrictEqual(ui.attached, [], "answered: out of the page");
+  assert.match(ui.popups.at(-1).text, /^Send dlzmod-settings-xs-2026-12-19-1030\.tar \(1\.\d MB\) to the mixer\?\nThe mixer's screen then asks to load it\.$/);
+  for (const [files, text] of [[[], /^Choose one settings file/], [[FILE, FILE], /^Choose one settings file/],
+    [[{ name: "notes.tar", size: 9 }], /^notes\.tar is not a settings file/], [[{ name: "dlzmod-v0.2.0.tar", size: 9 }], /is not a settings file/],
+    [[{ name: FILE.name, size: 0 }], /wrong size/], [[{ name: FILE.name, size: 256 * 1024 * 1024 + 1 }], /wrong size/]]) {
+    reset();
+    answer(200, "");
+    ctx.DLZMOD_settingsSend(files);
+    assert.strictEqual(ui.popups.length, 1, JSON.stringify(files));
+    assert.strictEqual(ui.popups[0].kind, "message");
+    assert.match(ui.popups[0].text, text);
+    assert.strictEqual(ui.popups[0].opts.title, "Load Settings");
+    assert.deepStrictEqual(ui.fetches, []);
+  }
+});
+test("Load Settings: Yes sends the file itself and shows the mixer's answer; one at a time", async () => {
+  reset();
+  answer(200, "The settings file is on the mixer.\nConfirm on the mixer's screen, then switch the mixer off and on.");
+  ctx.DLZMOD_settingsSend([FILE]);
+  assert.deepStrictEqual(ui.fetches, [], "nothing before Yes");
+  ui.popups[0].yes();
+  await tick(20);
+  assert.strictEqual(ui.toasts.at(-1), "Sending: " + FILE.name);
+  const { url, opts } = ui.fetches[0];
+  assert.strictEqual(url, "/dlzmod-settings-upload");
+  assert.strictEqual(opts.method, "POST");
+  assert.strictEqual(opts.body, FILE, "the file, not read into the page");
+  assert.match(ui.popups.at(-1).text, /^The settings file is on the mixer\./);
+  assert.strictEqual(ctx.DLZMOD_settingsFile.busy, false);
+  const gone = "This browser is not paired with the mixer any more,\nor control from other devices is off. Reload this page.";
+  for (const [status, text, o, want] of [[400, "This is not a settings file.", {}, "This is not a settings file."],
+    [403, "<!DOCTYPE html>", { type: "text/html" }, gone], [500, "", {}, "The mixer refused it (HTTP 500)."],
+    [0, "", { fail: true }, "The upload did not get through. Try again."]]) {
+    reset();
+    answer(status, text, o);
+    ctx.DLZMOD_settingsSend([FILE]);
+    ui.popups[0].yes();
+    await tick(20);
+    assert.strictEqual(ui.popups.at(-1).text, want, String(status));
+    assert.strictEqual(ctx.DLZMOD_settingsFile.busy, false);
+  }
+  reset();
+  answer(200, "", { hold: true });
+  ctx.DLZMOD_settingsSend([FILE]);
+  ui.popups[0].yes();
+  await tick(20);
+  const late = (() => {
+    ctx.DLZMOD_settingsFile.busy = false;
+    ctx.DLZMOD_settingsSend([FILE]);
+    ctx.DLZMOD_settingsFile.busy = true;
+    return ui.popups.at(-1);
+  })();
+  late.yes();
+  assert.strictEqual(ui.fetches.length, 1, "nothing sent twice");
+  ctx.DLZMOD_settingsPick();
+  assert.deepStrictEqual(ui.pickers, [], "no picker while one is sent");
+  assert.match(ui.popups.at(-1).text, /^Settings are being sent to the mixer\./);
+  ctx.DLZMOD_settingsFile.busy = false;
+});
+test("Load Settings: the mixer's screen asks with what is in the file, Load and Cancel answer by the file's id", () => {
+  reset();
+  ctx.DLZMOD_askSettings(null);
+  ctx.DLZMOD_askSettings({ mod: "v0.9.0" });
+  assert.deepStrictEqual(ui.popups, [], "nothing without the file's id");
+  ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", counts: { snaps: 2, eq: 1, gate: 0, rev: 0, samples: 12 },
+    names: ["Show 1", "Show 2", "Vocals"], more: 9 });
+  const p = ui.popups[0];
+  assert.strictEqual(p.kind, "confirm");
+  assert.strictEqual(p.opts.title, "Load Settings");
+  assert.strictEqual(p.text, "Load these settings?\nFrom v0.9.0, made 2026-12-19 10:30.\nSnapshots 2, EQ 1, Gate 0, Reverb 0, Pad sounds 12\n" +
+    "Show 1, Show 2, Vocals and 9 more\nSettings changed from now until the mixer is\nswitched off are lost. Load, then switch it off and on.");
+  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Load", "Cancel"]);
+  p.yes();
+  assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: true }]);
+  const closed = [];
+  p.opts.buttons[1].onPress.call({ parent: { destroy: () => closed.push(1) } });
+  assert.deepStrictEqual(closed, [1]);
+  assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: false }]);
+  // a file with no version, time or names
+  assert.deepStrictEqual(plain(ctx.DLZMOD_settingsLines({ id: "x" })), ["From an unknown version.",
+    "Snapshots 0, EQ 0, Gate 0, Reverb 0, Pad sounds 0"]);
+});
+test("Load Settings: Load's answer says to switch off and on, or why not", () => {
+  reset();
+  ctx.DLZMOD_settingsResult(null);
+  assert.deepStrictEqual(ui.popups, []);
+  ctx.DLZMOD_settingsResult({ ok: true, text: "Switch the mixer off and on to load the settings." });
+  ctx.DLZMOD_settingsResult({ ok: false, text: "The settings could not be prepared." });
+  const [yes, no] = ui.popups;
+  assert.deepStrictEqual([yes.opts.title, yes.opts.textColor, no.opts.textColor], ["Load Settings", "green", "red2"]);
+});

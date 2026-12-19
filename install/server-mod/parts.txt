@@ -34,6 +34,10 @@ dlzmod-server-release.js
 dlzmod-server-bootlog.js
 # the installer's backup on the card
 dlzmod-server-backup.js
+# the mixer's settings as a tar: Download Settings, Load Settings, applied at the next start
+dlzmod-server-settingsfile.js
+# reading a settings file: the tar checks
+dlzmod-server-settingstar.js
 # port 89 on loopback, the Network panel: Wi-Fi state and commands
 dlzmod-server-network.js
 # Mixer Name (the hostname)
