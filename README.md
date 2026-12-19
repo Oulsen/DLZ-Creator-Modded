@@ -223,6 +223,11 @@ Cards that installed and ran the mod on a real mixer. Tested a card? Open an iss
 name, size, mod version, install time (from `dlzmod-logs/install-N-vX.Y.Z.txt` on the card) and
 whether recording worked.
 
+The mixer's switch on the back cuts the power without shutting down, so the card has to cope with a
+power cut every time you switch off. I recommend a card made for constant writing, such as SanDisk
+High Endurance or Max Endurance, or Samsung PRO Endurance. Cheap cards of unknown brands can fail
+after a while, and the mixer then freezes or stops saving.
+
 | Card | Size | Mod version | Install time | Write speed during install | Recording |
 |---|---|---|---|---|---|
 | SanDisk Ultra microSDXC UHS-I, A1, U1, Class 10 | 128 GB | v0.1.0 | 9 min | about 13 MB/s | yes |

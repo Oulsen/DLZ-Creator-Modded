@@ -21,7 +21,8 @@ Creator Modded; **without the card** it starts its normal Mackie software, exact
   backup for analysis instead, see
   [Other firmware: backup for analysis](#other-firmware-backup-for-analysis).
 - **A microSD card**: 16 GB at least, **64 GB or more recommended** (32 GB or more if you want to
-  record to it). An A1 or A2 card from a known brand; see
+  record to it). An A1 or A2 card from a known brand, best an endurance card made for constant
+  writing; see
   [Known good cards](../README.md#known-good-cards). **Everything on the card is erased.**
 - **A card reader** for your computer.
 - **The installer image** `dlz-installer-v….img` from the
