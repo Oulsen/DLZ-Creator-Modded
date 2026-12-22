@@ -181,6 +181,7 @@ function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = 
     // the mixer's own screen, for the question right after an upload (DLZMOD_uploadAsk)
     if (local) DLZMOD_noteState.screen = send;
     if (local) DLZMOD_startReached(dir);
+    if (local) DLZMOD_settingsReached(send);
     const status = DLZMOD_updateStatusFrom(f, local);
     send({ cmd: "DLZMOD_UPDATE_STATUS", id: 0, data: status });
     const note = DLZMOD_updateNoteFrom(f);

@@ -82,7 +82,7 @@ const result = (sent) => sent.filter((m) => m.cmd === "DLZMOD_NET_RESULT").map((
 const HANDLERS = Object.fromEntries(["MEDIA_DELETE", "MEDIA_RENAME", "MEDIA_SWITCH_TRACK", "MEDIA_DIR", "PRESET_WRITE",
   "PRESET_READ", "PRESET_LIST", "PRESET_DELETE", "PRESET_RENAME", "SNAP_SAVE", "SNAP_LOAD", "SNAP_DELETE", "SNAP_RENAME",
   "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "REC_START", "DLZMOD_NET", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE"].map((c) => [c, () => {}]));
+  "DLZMOD_UPDATE_APPROVE", "DLZMOD_SETTINGS_LOAD"].map((c) => [c, () => {}]));
 const ROOTS = ["/media/sd", "-"];
 const SCREEN = local(() => {}), PHONE = () => {};
 const cookie = (token) => "io=x; dlzmod_pair=" + token;

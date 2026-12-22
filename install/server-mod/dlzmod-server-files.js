@@ -16,6 +16,8 @@ function DLZMOD_recHttp(roots) {
   return (req, res, next) => {
     const p = String(req.path || "");
     if (p === "/dlzmod-logs.tar") return DLZMOD_logsHttp(roots()[0], req, res);
+    if (p === "/dlzmod-settings.tar") return DLZMOD_settingsDownload(req, res, roots());
+    if (p === "/dlzmod-settings-upload") return DLZMOD_settingsUpload(roots()[0], req, res);
     if (p !== "/dlzmod-rec" && !p.startsWith("/dlzmod-rec/")) return next();
     const end = (status, headers) => {
       res.writeHead(status, Object.assign({ "Cache-Control": "no-store" }, headers));

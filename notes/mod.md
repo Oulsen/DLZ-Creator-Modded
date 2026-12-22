@@ -1138,8 +1138,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   doubling up to 15 min, on the panel too; a successful pairing starts the doubling at 60 s again.
 - **Paired**: the browser loads only the UI's own files (`/`, `index.html`, `app.js`, `style.css`,
   `favicon.ico`, `libs/`, `fonts/`, `img1x/`), the recordings (`/dlzmod-rec`, #26, below) and the
-  update upload (`/dlzmod-update-upload`, #114, below), not
-  `srv_data.json`, the presets or anything else in `/srv`. Before pairing only the PIN page's own
+  update upload (`/dlzmod-update-upload`, #114, below), the settings download and upload (#384, the
+  state without the System Lock PIN), not `srv_data.json`, the presets or anything else in `/srv`. Before pairing only the PIN page's own
   files: the model's logo (`img1x/DLZ_XS.png` /
   `DLZ_Creator.png`) and Proxima Nova Regular and Semibold (`DLZMOD_loginFileOk`); the page is in
   Mackie's look with the mod's yellow marker at the bottom, and every device gets the mod's own
@@ -1324,6 +1324,72 @@ power cuts); the mixer still to come]:
   A power cut between the files and the
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
+
+## Settings download and load (#384)
+
+Download Settings and Load Settings, in a browser on the Mod page (Backup and Logs card). Both models,
+the same code; a file only loads on its own model. Code: `dlzmod-server-settingsfile.js`,
+`dlzmod-server-settingstar.js`, `dlzmod-settingsfile.js` (app). Tests: `tests/settingsfile.js` in both mods.
+
+- **Download** `GET /dlzmod-settings.tar` goes through `DLZMOD_recHttp` next to `/dlzmod-logs.tar`, so the
+  same pairing and recording rules apply (503 while recording); allowed for a paired browser in
+  `DLZMOD_remoteFileOk`. Contents (ustar, names at most 100 bytes): `dlzmod-settings.json`
+  (`format` 1, `mod`, `model` xs or full, `made`), `state.json` (the saved `srv_data.json` without `lock`
+  and `version`), `presets/<eq|gate|rev|snaps>/<name>.json`, `pads/<name>.<wav|mp3|flac>`, `system.json` (`mixerName`, `btName`, `timezone`).
+  Not in it: the lock, Wi-Fi profiles, SSH, remote pairing, Diagnostic Logging, update bookkeeping.
+  Damaged presets, too long names and files over a limit (64 MB a sound, 230 MB together, 16 MB of
+  presets) are left out; the HEAD before the download names them (`X-DLZMod-Left-Out`), and the browser
+  shows it. [static]
+- **Pad sounds**: `/srv/bankPlayer/default/loaded/` holds only Mackie's six default sounds, on every card.
+  The owner's own stay where they were on DLZDATA or a USB stick, and `B.<bank>.<pad>.file` names the
+  path. The download takes those files along and writes `dlzmod-pad:<name>` into the key; Load puts them in
+  `DLZDATA/DLZ_Pad_Sounds/` (never over another sound: a number behind the name; the same bytes are used
+  as they are) and points the keys there. A sound from a stick so ends up on the card. [static]
+- **Upload** `POST /dlzmod-settings-upload` (also through `DLZMOD_recHttp`, no new patch anchor): the
+  update upload's rules (origin, pairing, one write at a time via `DLZMOD_updateWrite`, not while
+  recording, Content-Length, 256 MB cap), streamed to `DLZDATA/dlzmod-settings/` and read there by
+  `DLZMOD_settingsScan` (own ustar reader: plain files only, exact names, checksums, caps, JSON
+  checks, the model; headers and small JSON read in pieces, a pad sound's data not at all). A bad
+  file is deleted and refused in words; a good one replaces an earlier unconfirmed one and the screen is
+  asked (`DLZMOD_SETTINGS_ASK`). No screen connected: the upload is removed and refused. [static]
+- **Load on the screen** `DLZMOD_SETTINGS_LOAD {id, load}` (screen only, `DLZMOD_SCREEN_ONLY`) loads live,
+  without a restart, the way stock loads a snapshot or does a factory reset: every value that differs goes
+  through `setDataKey` (to dspserver, faderlink and the screens, and into stock's own save), then `INIT`
+  with all values to the screen. Order: pad sounds to the SD card, presets to `/srv/presets` (all written to
+  `/var/lib/dlzmod-settings/stage` first, then renamed), the state from before to `before.json`, then the
+  values, then the names and the zone (`DLZMOD_hostSet`, `DLZMOD_btNameSet`, `DLZMOD_tzSet`; a refused one is
+  logged and skipped). An error before the values are set changes no value and removes the new pad
+  sounds. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
+  the card has the old state or the whole new one, and "loaded" on the screen means saved. `DLZMOD_updateWrite` is held all along; a recording refuses or stops the load, and so does the
+  setup assistant when it is open. patch.py hands the bundle's own functions in (the state, the mute
+  buttons' memory, a pad's colour). [static]
+- **Which values**: the file's keys that exist here with a fitting JSON type (the same, or two that stock
+  mixes: 0 or a glyph for an icon, true/false or 1/0; never null, a number past 1e9 or a text past 1024
+  characters, `DLZMOD_settingsFits`: a null pad file name makes stock's start throw, and its catch saves
+  factory settings without the lock). Never: `DLZMOD_settingsExcluded` (`lock`, `version`,
+  `dlzmod.sleep`, `dlzmod.rta`, `dlzmod.updateSeen`) and `DLZMOD_settingsMomentary` (what goes on now: cards,
+  recording, playing, held buttons; and the channel levels that follow a fader, which stock leaves out of
+  its snapshots too; linked mics (#386) get the first one's level, and a file from before the link unlinks
+  them, as with a snapshot). [static]
+- **Pads**: a pad's sound is reloaded as stock does it (`title` and `file` emptied, then `file`), and its
+  name, colour and modes are set after dspserver has answered with a title (at that answer stock names the
+  pad after the file), or after 15 s without an answer. A held or latched bleep pad is stopped first, as at a
+  bank switch: it would leave the channels muted. [static]
+- **The screen** goes to the Overview with "The settings are loaded."; another language restarts the
+  screen's page (`restartApp()`), as stock does for a new language. The Bluetooth name is the one thing
+  that changes at the next start; the message says so. [static, PC sandbox]
+- **The way back**: `before.json` stays until the mixer's own screen has loaded at a later start
+  (`DLZMOD_settingsReached`, from GUI_LOADED; not in the load's own start, where a new language restarts
+  the screen), and a second load before that keeps the first one's. After two starts without the screen
+  (`tried`: the boot ids, the load's own first) the third puts it back (`DLZMOD_settingsTrial`), because Factory Reset needs a working screen, and the
+  screen says so. The presets stay. `DLZMOD_settingsStart` does this first inside the `try` of stock's start
+  function, before the read of `srv_data.json`; it never throws, and it removes presets a power cut left in
+  `stage`. Constants on this path are functions: it runs before the mod's own top-level lines have. [static]
+- **A pad whose sound is not there** (left out of the download, or its stick is not in) comes in closed, as
+  stock closes one; stock loads it by itself once the file is there. Phantom power comes in as it was
+  saved; the question on the screen counts the inputs. [static]
+- **Not verified on a mixer** [guess]: that a pad plays its sound from `DLZ_Pad_Sounds` after the load, and
+  how a live load sounds while audio is playing.
 
 ## State save, one at a time (#355)
 

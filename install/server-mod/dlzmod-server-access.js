@@ -27,13 +27,14 @@ function DLZMOD_isLocal(address) {
 // - loading samples from a path, formatting the USB stick, a factory reset and restarting the screen
 //   (RESTART_GUI: a few in a row run evolve-app into systemd's start limit, the screen stays dark
 //   until a power cycle): only from the mixer's own screen
-// - installing a mod update, going back, deleting the installer's backup or a new Bluetooth name:
+// - installing a mod update, going back, deleting the installer's backup, a new Bluetooth name or
+//   loading uploaded settings:
 //   only from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
   "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET"];
+  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET", "DLZMOD_SETTINGS_LOAD"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];

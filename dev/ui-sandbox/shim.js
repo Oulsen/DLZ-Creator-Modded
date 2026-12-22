@@ -92,7 +92,7 @@ const logged = new Set();
 // stick (sda1), so the player's lists and the recordings download (#26) can be tried. server.js
 // finds them in lsblk, "mounts" them (a folder tmp/mnt/<name> in the sandbox folder, seeded once
 // with a few short silent recordings) and finds them mounted at the next lsblk. Remounts are
-// no-ops; /proc/mounts lists them read-only, so the mod's read-only watcher (#98) is content.
+// no-ops but for /proc/mounts, which lists them read-only until the mod writes, so its read-only watcher (#98) is content.
 // Off by default: other screens expect no media.
 const FAKE_MEDIA = (process.env.DLZ_FAKE_MEDIA || '').split(',').filter((m) => m === 'sd' || m === 'usb')
   .map((m) => m === 'sd'
@@ -134,10 +134,16 @@ function fakeMount(d) {
     put('REC_0006_emu.wav.unfinished', 1, 1);
   }
   d.mounted = true;
+  fakeMounts();
+}
+function fakeMounts() {
   fs.mkdirSync('/proc', { recursive: true });
   fs.writeFileSync('/proc/mounts', FAKE_MEDIA.filter((m) => m.mounted)
-    .map((m) => `/dev/${m.name} /tmp/mnt/${m.name} vfat ro,noatime,flush 0 0\n`).join(''));
+    .map((m) => `/dev/${m.name} /tmp/mnt/${m.name} vfat ${m.rw ? 'rw' : 'ro'},noatime,flush 0 0\n`).join(''));
 }
+// this start's id, as the kernel's: Load Settings (#384) counts the starts after a load by it
+fs.mkdirSync('/proc/sys/kernel/random', { recursive: true });
+fs.writeFileSync('/proc/sys/kernel/random/boot_id', require('crypto').randomUUID() + '\n');
 const FAKE_MOUNT = /^mkdir -p '\/tmp\/mnt\/(\w+)' && mount -o ro,noatime(,flush)? '\/dev\/\1' '\/tmp\/mnt\/\1' +\|\| true$/;
 
 function run(cmd) {
@@ -269,8 +275,14 @@ function fakeExec(file, args) {
     return [0, '', '', 800];
   }
   if (['chpasswd', 'ssh-keygen', 'sync'].includes(prog)) return [0, '', '', 200];
-  // the mod's read-only remount (#98) of a pretend medium (DLZ_FAKE_MEDIA)
-  if (prog === 'mount' && FAKE_MEDIA.length && /^-o remount,ro \/tmp\/mnt\/\w+$/.test(a)) return [0, '', '', 100];
+  // the mod's remounts (#98, an upload) of a pretend medium (DLZ_FAKE_MEDIA)
+  const re = prog === 'mount' && /^-o remount,(r[ow]) \/tmp\/mnt\/(\w+)$/.exec(a);
+  const medium = re && FAKE_MEDIA.find((m) => m.name === re[2]);
+  if (medium) {
+    medium.rw = re[1] === 'rw';
+    fakeMounts();
+    return [0, '', '', 100];
+  }
   return null;
 }
 cp.execFile = function (file, args, opts, cb) {

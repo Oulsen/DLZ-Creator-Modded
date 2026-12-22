@@ -51,6 +51,9 @@ The mod's Wi-Fi and SSH command (`DLZMOD_NET`) and its screen-only gate: [../mod
 
 - In-memory dict, initialised by `createSrvData()` and merged with `srv_data.json` on start;
   transient keys reset, `version` always taken from the code.
+- The start function `_t()` ("LITE MODE DETECTED", then the samples folder check, `createSrvData()`, the
+  read of `srv_data.json`) is where the mod puts a staged settings load in place first
+  (`DLZMOD_settingsStart`): [mod.md](../mod.md), "Settings download and load". [static]
 - Saved every 3 s when dirty: write `srv_data.json.tmp` → `mv` → `sync -d`.
 - **Overlapping saves** [static]: stock's save function (`setInterval(<save>,3e3)`, plus one forced call
   when the data was created at the start; no other caller) clears the dirty flag, writes the `.tmp` with a

@@ -736,6 +736,9 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_UPDATE_APPROVED",(t=>DLZMOD_updateApproved(t))),'
         # Go Back's answer (to the version before the last update)
         '$NET.addCallback("DLZMOD_UPDATE_REVERTED",(t=>DLZMOD_updateReverted(t))),'
+        # Load Settings: the question on the mixer's own screen, and the answer to its Load
+        '$NET.addCallback("DLZMOD_SETTINGS_ASK",(t=>DLZMOD_askSettings(t))),'
+        '$NET.addCallback("DLZMOD_SETTINGS_RESULT",(t=>DLZMOD_settingsResult(t))),'
         # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
@@ -1193,6 +1196,14 @@ SERVER_PATCHES = [
         'async function dlzmod_Et_orig(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
     ),
     (
+        # the start function: before it looks at the samples folder and reads srv_data.json, settings
+        # staged by Load Settings are put in place (DLZMOD_settingsStart: awaited, never throws; on
+        # any failure stock reads its own files as always)
+        "settings: the way back after a load, before stock reads its state (DLZMOD_settingsStart)",
+        "try{await!(0,l.existsSync)(Ne)&&await na(),dt=t.createSrvData();",
+        "try{await DLZMOD_settingsStart();await!(0,l.existsSync)(Ne)&&await na(),dt=t.createSrvData();",
+    ),
+    (
         "firmware: refuse FIRMWARE_UPDATE",
         "async FIRMWARE_UPDATE(){",
         'async FIRMWARE_UPDATE(){return{rootResponse:{cmd:"FIRMWARE_UPDATE_FAILED",id:0,data:""}};',
@@ -1416,6 +1427,10 @@ SERVER_PATCHES = [
         "DLZMOD_UPDATE_APPROVE(e,t,a,i){DLZMOD_updateApprove(e,i)},"
         # Go Back to the version before the last update, the same way (i = its send)
         "DLZMOD_UPDATE_REVERT(e,t,a,i){DLZMOD_updateRevert(e,i)},"
+        # Load on the settings question, from the mixer's own screen only (i = its send)
+        # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
+        # Et: the state save)
+        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'

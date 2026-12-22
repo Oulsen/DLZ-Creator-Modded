@@ -348,6 +348,17 @@ function DLZMOD_aboutLogButtons(about, cw) {
     anchors: [24, 280], size: [full, 56], text: "Download Logs...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
   });
+  // the mixer's settings as a file and back, in a browser (Load only prepares them: the mixer's own
+  // screen confirms); where Delete Backup is on the screen
+  const half = (full - 12) / 2 | 0;
+  about.dlSettings = new E1Button(R, {
+    anchors: [24, 152], size: [half, 56], text: "Download Settings...",
+    visible: DLZMOD_external(), onPress: () => DLZMOD_downloadSettings(),
+  });
+  about.ldSettings = new E1Button(R, {
+    anchors: [24 + half + 12, 152], size: [half, 56], text: "Load Settings...",
+    visible: DLZMOD_external(), onPress: () => DLZMOD_settingsPick(),
+  });
 }
 
 // Install Update... and Go Back...: shown or not (p: the update waiting for Install), Go Back's text

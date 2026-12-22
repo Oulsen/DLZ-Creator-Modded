@@ -10,7 +10,7 @@ const { modParts, modText } = require("./tests/mod-parts.js");
 // Mackie's globals the mods call. Names only (they are what patch.py and the notes already name).
 const mackieApp = [
   "$CFG", "$ENV", "$F", "$FA", "$MI", "$NET", "Button", "Color", "Data", "E1Button", "E1HSlider",
-  "E1Switcher", "E1ToggleButton", "EXTERNAL", "E_CH_TYPE", "E_PAD_CONTROL_MODE", "E_PAD_MODE", "E_PAGE",
+  "E1Switcher", "E1ToggleButton", "EXTERNAL", "getSelectedLang", "restartApp", "E_CH_TYPE", "E_PAD_CONTROL_MODE", "E_PAD_MODE", "E_PAGE",
   "Events", "Font", "HAVE_NDI", "ICON_FONT", "IS_DEMO", "IS_DEST_USB", "IS_LOCKED", "IS_SD_BAD", "IS_USB_BAD", "LITE_MODE",
   "PAINT_WINDOW_BG",
   "PageComp", "PopupConfirm", "PopupIconColor", "PopupShowProgress", "PopupWindow", "SELECT", "SELECTED",

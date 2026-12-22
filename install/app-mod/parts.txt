@@ -18,6 +18,8 @@ dlzmod-header.js
 dlzmod-bluetooth.js
 # the update popups, Go Back, the installer's backup, the card check's note, Check for Updates, Upload Update
 dlzmod-updates.js
+# Download Settings and Load Settings, and the question for an uploaded settings file
+dlzmod-settingsfile.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
 # Knobs / Faders: which level each control moves
