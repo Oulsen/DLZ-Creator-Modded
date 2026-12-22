@@ -1313,7 +1313,8 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   `/var/lib/dlzmod-settings/stage` (written into `stage.tmp`, files and folders flushed, then renamed;
   holds the current boot id), with `state.json` = the mixer's current state plus the file's keys
   that exist here with a fitting JSON type (the same, or two that stock mixes: 0 or a glyph for an icon,
-  true/false or 1/0, null; `DLZMOD_settingsFits`) and are not excluded (`DLZMOD_settingsExcluded`: `lock`,
+  true/false or 1/0; never null, a number past 1e9 or a text past 1024 characters; `DLZMOD_settingsFits`: a
+  null pad file name makes stock's start throw, and its catch saves factory settings without the lock) and are not excluded (`DLZMOD_settingsExcluded`: `lock`,
   `version`, `dlzmod.sleep`, `dlzmod.rta`, `dlzmod.updateSeen`). The names and the zone are set at once
   through `DLZMOD_hostSet`, `DLZMOD_btNameSet` and `DLZMOD_tzSet` (each checks its own value, a refused
   one is logged and skipped). `DLZMOD_updateWrite` is held all along, so no update upload or boot log copy
@@ -1323,17 +1324,27 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
 - **At the next start** `DLZMOD_settingsStart`, awaited first inside the `try` of stock's start function
   (patch "settings: staged settings in place ..."), before the read of
   `srv_data.json`. Never throws. A stage whose boot id is the current one waits (a restart of the server
-  alone in the same boot). Otherwise the presets go to `/srv/presets/<kind>/` (hidden
-  temp file beside the target, flushed, renamed), the state over `srv_data.json` the same way, then the
+  alone in the same boot); one staged by another version of the mod is dropped. Otherwise the presets are
+  moved to `/srv/presets/<kind>/`, the state over `srv_data.json` (renames on one partition), then the
   stage is removed last; a power cut leaves the stage and the next start repeats it. Any error: the
-  stage and any half copy are removed (kept, up to 256 MB on the system partition could fail stock's
-  own saves) and stock reads its own files; a `stage.tmp` (a Load cut off) is removed at every start. One log line per
+  stage is removed (kept, it could fill the system partition and fail stock's own saves), stock reads its
+  own files and the screen says so once it has loaded; a `stage.tmp` (a Load cut off) is removed at every start. One log line per
   step, `dlzmod: settings: ...`, never a value. Constants on this path are functions: it runs before
   the mod's own top-level lines have. [static]
 - **A short start**: pad sounds are placed at Load, not at the start, because `dlzmod-wait-hub` holds
   dspserver back for 50 s at most, and a dspserver that starts before the server has no audio until the
-  next start. At the start only presets (16 MB at most) and the state are copied. [static]
-- **Not verified on a mixer** [guess]: how long that copy takes, and that a pad plays its sound from
+  next start. At the start presets and the state are only renamed. [static]
+- **The way back**: before the state is replaced it is kept as `/var/lib/dlzmod-settings/before.json`, until
+  the mixer's own screen has loaded (`DLZMOD_settingsReached`, from GUI_LOADED). After two starts without
+  the screen (`tried`: their boot ids) the third puts it back (`DLZMOD_settingsTrial`), because Factory
+  Reset needs a working screen. The presets stay. [static]
+- **Between Load and the next start**: Install and Go Back are refused, and Load while one of them is
+  chosen; a Factory Reset drops the waiting load (patch "settings: a factory reset drops a waiting
+  load"). [static]
+- **A pad whose sound is not there** (left out of the download, or its stick is not in) comes in closed, as
+  stock closes one; stock loads it by itself once the file is there. Phantom power comes in as it was
+  saved; the question on the screen counts the inputs. [static]
+- **Not verified on a mixer** [guess]: how long the start takes with a load, and that a pad plays its sound from
   `DLZ_Pad_Sounds` after the load.
 
 ## State save, one at a time (#355)

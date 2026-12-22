@@ -1,8 +1,8 @@
 // The Mod page's Download Settings and Load Settings (a browser), and the question and answer for a
 // load on the mixer's own screen. The server mod does the work (dlzmod-server-settingsfile.js).
 
-// the file picker in the page, and a send under way
-var DLZMOD_settingsFile = { input: null, busy: false };
+// the file picker in the page, and a send under way; on the mixer's screen the message while Load works
+var DLZMOD_settingsFile = { input: null, busy: false, popup: null, timer: null };
 
 // what the mixer says will not be in the download (its X-DLZMod-Left-Out header), as a message; "": all in
 function DLZMOD_settingsLeftOut(header) {
@@ -100,15 +100,15 @@ function DLZMOD_settingsBusy() {
 // the lines of the question about an uploaded file (the server's summary): where it is from, how
 // many of each, and as many names as fit a line (a longer one would be squeezed together)
 function DLZMOD_settingsLines(s) {
-  const c = s.counts || {};
+  const c = Object.assign({ snaps: 0, eq: 0, gate: 0, rev: 0, pads: 0 }, s.counts);
   const lines = ["From " + (s.mod || "an unknown version") + (s.made ? ", made " + String(s.made).replace("T", " ") : "") + ".",
-    "Snapshots " + (c.snaps || 0) + ", EQ " + (c.eq || 0) + ", Gate " + (c.gate || 0) + ", Reverb " + (c.rev || 0) +
-    ", Pad sounds " + (c.pads || 0)];
+    "Snapshots " + c.snaps + ", EQ " + c.eq + ", Gate " + c.gate + ", Reverb " + c.rev + ", Pad sounds " + c.pads];
   const all = Array.isArray(s.names) ? s.names : [];
   let n = Math.min(all.length, 1);
   while (n < all.length && all.slice(0, n + 1).join(", ").length <= 36) n++;
   const more = all.length - n + (s.more > 0 ? s.more : 0);
   if (n) lines.push(all.slice(0, n).join(", ") + (more ? " and " + more + " more" : ""));
+  if (s.phantom > 0) lines.push("Phantom power (48 V) on: " + s.phantom + (s.phantom === 1 ? " input" : " inputs"));
   return lines;
 }
 
@@ -128,12 +128,32 @@ function DLZMOD_askSettings(s) {
       { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
       { text: "Cancel", textStyle: { font: Font.font(600, "16pt") }, onPress: cancel },
     ],
-  }, () => $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: true }));
+  }, () => {
+    DLZMOD_settingsWait();
+    $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: true });
+  });
+}
+
+// while the mixer prepares a load (many pad sounds take minutes): switched off now, nothing would be
+// loaded. Closed by its answer, or after ten minutes without one: the popup is modal
+function DLZMOD_settingsWait() {
+  const s = DLZMOD_settingsFile;
+  DLZMOD_settingsWaited();
+  s.popup = new PopupShowProgress(app, { title: "", icon: $FA.download, text: "Preparing the settings.\nDo not switch the mixer off yet." });
+  s.timer = setTimeout(() => DLZMOD_settingsResult({ ok: false, text: "No answer from the mixer.\nTry again." }), 600000);
+}
+
+function DLZMOD_settingsWaited() {
+  const s = DLZMOD_settingsFile;
+  clearTimeout(s.timer);
+  if (s.popup) s.popup.close();
+  s.popup = null;
 }
 
 // Load's answer: what to do now (switch off and on), or why not
 function DLZMOD_settingsResult(r) {
   if (!r) return;
+  DLZMOD_settingsWaited();
   showMessage(r.text, {
     title: "Load Settings", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
   });

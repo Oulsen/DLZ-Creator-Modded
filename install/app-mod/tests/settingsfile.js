@@ -140,6 +140,12 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Load", "Cancel"]);
   p.yes();
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: true }]);
+  const busy = ui.progress.at(-1);
+  assert.match(busy.text, /Do not switch the mixer off yet/);
+  assert.ok(!busy.closed, "shown until the mixer answers");
+  ctx.DLZMOD_settingsResult({ ok: true, text: "Switch the mixer off and on to load the settings." });
+  assert.ok(busy.closed);
+  assert.strictEqual(ctx.DLZMOD_settingsFile.popup, null);
   const closed = [];
   p.opts.buttons[1].onPress.call({ parent: { destroy: () => closed.push(1) } });
   assert.deepStrictEqual(closed, [1]);
@@ -148,6 +154,8 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Sunday service morning", "Podcast two hosts", "Show"], more: 4 })[2],
     "Sunday service morning and 6 more");
   assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Show", "Vocals"], more: 0 })[2], "Show, Vocals");
+  assert.strictEqual(ctx.DLZMOD_settingsLines({ phantom: 1 }).at(-1), "Phantom power (48 V) on: 1 input");
+  assert.strictEqual(ctx.DLZMOD_settingsLines({ phantom: 2 }).at(-1), "Phantom power (48 V) on: 2 inputs");
   // a file with no version, time or names
   assert.deepStrictEqual(plain(ctx.DLZMOD_settingsLines({ id: "x" })), ["From an unknown version.",
     "Snapshots 0, EQ 0, Gate 0, Reverb 0, Pad sounds 0"]);

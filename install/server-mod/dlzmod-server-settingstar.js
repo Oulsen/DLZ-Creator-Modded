@@ -180,5 +180,7 @@ function DLZMOD_settingsSummary(scan) {
   }
   names.sort((a, b) => a.rank - b.rank || (a.leaf < b.leaf ? -1 : a.leaf > b.leaf ? 1 : 0));
   const shown = names.slice(0, 6).map((n) => (n.leaf.length > 24 ? n.leaf.slice(0, 23) + "…" : n.leaf));
-  return { mod: scan.meta.mod, made: scan.meta.made, counts: counts, names: shown, more: names.length - shown.length };
+  // phantom power comes on with the settings, whatever is plugged in now
+  const phantom = Object.keys(scan.state).filter((k) => /^i\.\d+\.phantom$/.test(k) && scan.state[k]).length;
+  return { mod: scan.meta.mod, made: scan.meta.made, counts: counts, names: shown, more: names.length - shown.length, phantom: phantom };
 }

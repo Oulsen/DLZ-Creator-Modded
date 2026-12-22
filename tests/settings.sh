@@ -128,8 +128,11 @@ cards; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; truncate -s -512K "
 rig load $MP "$SYS" > "$W/out"; grep -q 'no room' "$W/out" && ok "$(grep -o '"text".*' "$W/out")" || bad "$(cat "$W/out")"
 [ -z "$(ls -A $MP/DLZ_Pad_Sounds)" ] && [ "$(judge "$SYS" $MP)" = old ] && ok "nothing changed, no pad sound left" || bad "$(judge "$SYS" $MP) $(ls -A $MP/DLZ_Pad_Sounds)"
 
-echo "== D: the system partition full at the start"
+echo "== D: the system partition nearly full, then full, at the start"
 cards; rig load $MP "$SYS" > /dev/null; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; truncate -s -512K "$SYS/filler"; sync; echo boot-2 > "$W/run/boot_id"
+s=$(rig start "$SYS" | grep -o '^start [a-z]*'); r=$(judge "$SYS" $MP)
+[ "$s" = "start applied" ] && [ "$r" = new ] && ok "512 KB free is enough: the presets are moved, not copied" || bad "$s: $r"
+cards; rig load $MP "$SYS" > /dev/null; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; dd if=/dev/zero of="$SYS/filler2" bs=1k 2> /dev/null; sync; echo boot-2 > "$W/run/boot_id"
 s=$(rig start "$SYS" | grep -o '^start [a-z]*'); r=$(judge "$SYS" $MP)
 [ "$s" = "start failed" ] && [ "$r" = old ] && ok "the old state stays, the stage is gone" || bad "$s: $r"
 

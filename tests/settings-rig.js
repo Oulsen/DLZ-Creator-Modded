@@ -13,7 +13,7 @@ vm.runInContext(modText(src), ctx);
 ctx.getDataKey = () => undefined;
 ctx.DLZMOD_settingsNames = async () => {};
 const paths = (sys) => ({ state: sys + "/srv/srv_data.json", presets: sys + "/srv/presets", stage: sys + "/lib/dlzmod-settings",
-  boot: sys + "/../boot_id" });
+  boot: sys + "/../boot_id", mod: sys + "/lib/dlzmod-update" });
 
 // the settings file: 3 pad sounds of 4 MB and 300 presets, all saying "new"
 function make(out) {

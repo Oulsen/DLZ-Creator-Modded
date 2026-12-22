@@ -1164,6 +1164,12 @@ SERVER_PATCHES = [
         "async GUI_LOADED(e,t,a,i){DLZMOD_updateNoteSend(i);",
     ),
     (
+        # loaded settings that wait for the next start would undo the reset
+        "settings: a factory reset drops a waiting load (DLZMOD_settingsForget)",
+        "async FACTORY_RESET(e,a,i,n){",
+        "async FACTORY_RESET(e,a,i,n){DLZMOD_settingsForget();",
+    ),
+    (
         # each connection's send function says whether it comes from the mixer itself (127.0.0.1:
         # the device's screen); DLZMOD_net only takes changes from those (DLZMOD_isLocal). The
         # socket.io ones also say so (dlzmodSio): from the mixer itself only faderlink and dspserver
