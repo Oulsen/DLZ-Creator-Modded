@@ -85,7 +85,7 @@ function DLZMOD_sleepWakeLeds(get, lite, banks = []) {
   }
   for (const key of Object.keys(out)) {
     const m = /^(.+)\.(mute|solo|colorhex)$/.exec(key), n = m ? stock.indexOf(m[1]) : -1;
-    if (n >= 0 && n < DLZMOD_ctlKnobs(!!lite)) out[key] = DLZMOD_ctlLedOf(map[n], m[2], get);
+    if (n >= 0 && n < DLZMOD_ctlKnobs(!!lite)) out[key] = DLZMOD_ctlLedOf(map[n], m[2], get, DLZMOD_linkIdle(map[n], get, lite));
     else if (get(key) !== undefined) out[key] = get(key);
     else delete out[key];
   }

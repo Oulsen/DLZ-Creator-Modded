@@ -61,8 +61,10 @@ var DLZMOD_CTL_COLORS = ["#ea1a5b", "#ee3524", "#f0582a", "#f9a42b", "#ffc909", 
 var DLZMOD_CTL_AUX = ["#ea1a5b", "#ffc909", "#85cca9", "#a276b3"];
 
 // what a control's LED shows for its chosen channel: that channel's state (none: off; the colour from
-// its number, else the grey of a channel without a colour)
-function DLZMOD_ctlLedOf(ch, what, get) {
+// its number, else the grey of a channel without a colour). idle: a linked mic whose control does
+// nothing (DLZMOD_linkIdle): its colour strip is dark, mute and solo still work and show
+function DLZMOD_ctlLedOf(ch, what, get, idle) {
+  if (idle && what === "colorhex") return "#000000";
   const v = get(ch + "." + what);
   if (what === "colorhex" && v === undefined) {
     // the phones without a colour number: Mackie's own for each (app.js, getAuxColor)
@@ -194,19 +196,22 @@ function DLZMOD_ctlLeds(msg, conn, get = globalThis.getDataKey, lite = globalThi
 // faderlink's connection when it (re)connects
 function DLZMOD_ctlLedsOut(msg, conn, get, lite) {
   const fader = "btStatus" in msg && DLZMOD_ctlLocalSio(conn);
-  // a change of the choice: every control (back to stock too); faderlink (re)connected: the moved ones
-  const all = "dlzmod.controls" in msg;
+  // a change of the choice or of a link: every control (back to stock too); faderlink (re)connected:
+  // the moved ones and a linked mic's idle one
+  const all = "dlzmod.controls" in msg || "dlzmod.link.0" in msg || "dlzmod.link.1" in msg;
   if (!fader && !all && !DLZMOD_ctlFader) return null;
   const { stock, map, moved } = DLZMOD_ctlMapOf(get("dlzmod.controls"), lite);
-  if (!fader && !all && (!moved || !Object.keys(msg).some((k) => /\.(mute|solo|colorhex|color)$/.test(k)))) return null;
+  const linked = DLZMOD_linkAny(get);
+  if (!fader && !all && (!(moved || linked) || !Object.keys(msg).some((k) => /\.(mute|solo|colorhex|color)$/.test(k)))) return null;
   if (fader) DLZMOD_ctlFader = conn;
   if (!DLZMOD_ctlFader) return null;
   const out = {};
   stock.slice(0, DLZMOD_ctlKnobs(lite)).forEach((s, n) => {
-    if (!all && map[n] === s) return;
+    const idle = linked && DLZMOD_linkIdle(map[n], get, lite);
+    if (!all && map[n] === s && !idle) return;
     for (const what of DLZMOD_CTL_LED) {
       const own = (c) => c + "." + what in msg || (what === "colorhex" && c + ".color" in msg);
-      if (all || fader || own(s) || own(map[n])) out[s + "." + what] = DLZMOD_ctlLedOf(map[n], what, get);
+      if (all || fader || own(s) || own(map[n])) out[s + "." + what] = DLZMOD_ctlLedOf(map[n], what, get, idle);
     }
   });
   return out;
