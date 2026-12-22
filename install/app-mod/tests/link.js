@@ -85,7 +85,7 @@ test("link: the label with the mod's mark on a mic, the switch hidden on other c
 
 test("link: the chain on both mics' name plates, lit up for a moment when the idle knob turns", async () => {
   const strips = [mic(0), mic(1), { type: 5, subId: 0, updates: 0, update: mic(0).update }];
-  const selector = { updates: 0, update: mic(0).update };
+  const selector = { updates: 0, update: mic(0).update }, aux = mic(1);
   const paint = (s) => {
     const t = canvasLog();
     ctx.DLZMOD_linkPaint(s, t, 4, 20, "white");
@@ -93,13 +93,14 @@ test("link: the chain on both mics' name plates, lit up for a moment when the id
   };
   reset();
   settings({ "dlzmod.link.0": 1 });
-  Object.assign(ctx, { LITE_MODE: 1, allStrips: strips, app: { selector } });
+  Object.assign(ctx, { LITE_MODE: 1, allStrips: strips, auxStrips: [aux], app: { selector } });
   try {
     assert.deepStrictEqual(strips.map((s) => textsOf(paint(s))), [[CHAIN], [CHAIN], []]);
     assert.deepStrictEqual(paint(strips[0]).rects, []);
     ctx.DLZMOD_linkTurned({ pair: 0 });
     ctx.DLZMOD_linkTurned({ pair: 0 });
     assert.deepStrictEqual([strips.map((s) => s.updates), selector.updates], [[1, 1, 0], 1], "painted once for a turn");
+    assert.strictEqual(aux.updates, 1, "the Aux page's own strip too");
     assert.strictEqual(paint(strips[1]).rects[0][0], "#FFD600");
     assert.strictEqual(paint(strips[1]).texts[0][3].color, "black");
     ctx.DLZMOD_linkTurned({ pair: 7 });
@@ -107,12 +108,32 @@ test("link: the chain on both mics' name plates, lit up for a moment when the id
     assert.strictEqual(selector.updates, 1, "not a pair: ignored");
     await tick(1000);
     assert.deepStrictEqual([paint(strips[1]).rects, selector.updates], [[], 2], "and off again");
+    assert.strictEqual(aux.updates, 2);
     settings({ "dlzmod.link.0": 0 });
     assert.deepStrictEqual(paint(strips[0]).texts, [], "unlinked: stock's name plate");
   } finally {
     clearTimeout(ctx.DLZMOD_linkLit.timer);
     delete ctx.LITE_MODE;
     delete ctx.allStrips;
+    delete ctx.auxStrips;
     ctx.app = undefined;
   }
+});
+
+test("link: grey level marks on a mic that only follows; white where its own control moves the pair", () => {
+  const color = (n, lite, d, more = {}, ext = false) => withMic(null, lite, d, () => {
+    ctx.EXTERNAL = ext;
+    return ctx.DLZMOD_linkMarkColor({ parent: Object.assign(mic(n), more) });
+  });
+  const on = { "dlzmod.link.0": 1 };
+  ctx.Color.gray69 = "gray69";
+  assert.deepStrictEqual([0, 1].map((n) => color(n, true, on)), ["white", "gray69"]);
+  assert.deepStrictEqual([0, 1].map((n) => color(n, true, {})), ["white", "white"], "not linked: stock");
+  assert.deepStrictEqual([1, 2, 3].map((n) => color(n, false, { "dlzmod.link.1": 1 })), ["white", "white", "gray69"]);
+  assert.strictEqual(color(1, true, on, {}, true), "white", "a browser: its fader moves the pair");
+  assert.strictEqual(color(1, true, on, { noMarks: true }), "white", "the Aux page: its own levels");
+  assert.strictEqual(color(1, true, Object.assign({ "dlzmod.controls": "i.0=m" }, on)), "white", "the first mic has no knob");
+  assert.strictEqual(color(1, true, Object.assign({ "dlzmod.controls": "i.1=v.0,v.0=i.1" }, on)), "white",
+    "on a knob next to the screen it moves the pair");
+  assert.strictEqual(color(1, true, on), "gray69", "back to stock's knobs");
 });

@@ -477,15 +477,23 @@ default. Sandbox, both models, and unit tests [static]; on the mixer to check.
   `DLZMOD_LINK` tells the screens (at most 4 a second) to light up the chain for a moment. If Knobs /
   Faders left the first mic without a control, the second one's moves the pair. A level from a screen or
   browser moves the pair from either mic. Unlinking changes no level; the second mic then jumps to its
-  control's position at the control's next move, as after any level set on the screen (stock).
+  control's position at the control's next move, as after any level set on the screen (stock). A knob
+  next to the screen set to the second mic does move the pair: the app sends it as a change on the screen.
+- **What shows it**: the colour strip under the idle control is dark (a black `colorhex` to faderlink
+  alone, as asleep; mute and solo LEDs stay, `DLZMOD_ctlLedOf`), and the second mic's level marks on the
+  mixer's Overview are grey (`DLZMOD_linkMarkColor`). Neither where the second mic's control does work.
 - **Linking** gives the second mic the first one's level. A mute or solo on either goes to both, so it never
-  opens a muted mic. Only a changed mute is sent: stock counts each mute message as a press.
+  opens a muted mic; a mute that a pad holds (`.lock`) is left to that pad.
+- **Mutes only where they change something** (`DLZMOD_linkMute`): stock counts each mute message as a press
+  of that mic's button, whatever its value, and Mute pads go by that count. One too many, and a later pad
+  leaves the mic open. Stock itself gets the count wrong when a snapshot changes a mute: `setDataKey` does
+  not count, on any channel [static, run on the PC].
 - **Pads**: a Mute pad on one mic of a linked pair mutes both (`DLZMOD_linkPadMute` adds the mic to the
   list stock keeps for the release).
 - **Snapshots** hold no levels: one with the link on gives the second mic the first one's level of that
   moment; one from before the link unlinks (`DLZMOD_linkSnap`).
 - **Screen** (`dlzmod-link.js`): Pro has the switch under +48V (moved up 26 px), Standard in the place of the
-  stereo strips' Mix-Minus; EZ has no switches. With both pans in the centre linking asks whether to pan
+  stereo strips' Mix-Minus; EZ has no switches (a pair linked before stays linked there). With both pans in the centre linking asks whether to pan
   left and right; unlinking a pair panned hard left and right asks to centre them. The chain is on both
   name plates (Overview and the Channel page's row), not between the strips: the full-size has ~18 px
   there, and Knobs / Faders can put other strips in between.

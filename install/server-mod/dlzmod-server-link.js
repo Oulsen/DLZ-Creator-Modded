@@ -31,7 +31,7 @@ function DLZMOD_linkMirror(msg, conn, get = globalThis.getDataKey, lite = global
       const key = "dlzmod.link." + n, was = !!get(key);
       if (!(key in msg ? msg[key] : was)) return;
       if (!was) Object.assign(added, DLZMOD_linkStart(msg, a, b, get));
-      else Object.assign(added, DLZMOD_linkFollow(msg, a, b, knob && DLZMOD_linkLeads(a, get, lite) ? n : -1, conn));
+      else Object.assign(added, DLZMOD_linkFollow(msg, a, b, knob && DLZMOD_linkLeads(a, get, lite) ? n : -1, conn, get));
     });
     Object.assign(msg, added);
     if (knob && conn === DLZMOD_ctlFader) for (const k of Object.keys(added)) if (k.endsWith(".mix")) delete added[k];
@@ -41,6 +41,17 @@ function DLZMOD_linkMirror(msg, conn, get = globalThis.getDataKey, lite = global
   }
 }
 
+// whether any pair is linked: the short way out for the LEDs, which look at every message
+function DLZMOD_linkAny(get) {
+  return !!(get("dlzmod.link.0") || get("dlzmod.link.1"));
+}
+
+// whether ch is the second mic of a linked pair whose first mic has a knob or fader: the one under ch does
+// nothing then, and its colour strip is dark (DLZMOD_ctlLedOf)
+function DLZMOD_linkIdle(ch, get, lite) {
+  return DLZMOD_linkPairs(lite).some(([a, b], n) => b === ch && !!get("dlzmod.link." + n) && DLZMOD_linkLeads(a, get, lite));
+}
+
 // whether a knob or fader has the pair's first mic: then the second mic's own does nothing. Without
 // one (Knobs / Faders gave it to another channel) the second mic's moves the pair, or nothing would
 function DLZMOD_linkLeads(a, get, lite) {
@@ -48,12 +59,14 @@ function DLZMOD_linkLeads(a, get, lite) {
 }
 
 // the pair is linked now: the second mic takes the first one's level; a mute or solo on either is on
-// both, so linking never opens a muted mic. Returns the keys to add
+// both, so linking never opens a muted mic. A mute that a pad holds (stock's .lock) is left to the pad:
+// sent on as a press, it would outlast the pad on the other mic. Returns the keys to add
 function DLZMOD_linkStart(msg, a, b, get) {
   const now = (k) => (k in msg ? msg[k] : get(k));
   const add = {};
   if (now(a + ".mix") !== undefined) add[b + ".mix"] = now(a + ".mix");
-  for (const what of [".mute", ".solo"]) {
+  const held = get(a + ".lock") || get(b + ".lock");
+  for (const what of held ? [".solo"] : [".mute", ".solo"]) {
     const on = now(a + what) || now(b + what) ? 1 : 0;
     // only a changed one: stock counts a mute message as a press of the button (la(), Wt.buttons)
     for (const c of [a, b]) if ((now(c + what) ? 1 : 0) !== on) add[c + what] = on;
@@ -64,9 +77,9 @@ function DLZMOD_linkStart(msg, a, b, get) {
 // a change on one mic of a linked pair: the same for the other (both in one message: the first mic's
 // counts). idle: the pair's number when the second mic's knob or fader has nothing to do, else -1; its
 // level is then taken out of msg. Returns the keys to add
-function DLZMOD_linkFollow(msg, a, b, idle, conn) {
-  const add = {};
-  for (const what of [".mix", ".mute", ".solo"]) {
+function DLZMOD_linkFollow(msg, a, b, idle, conn, get) {
+  const add = DLZMOD_linkMute(msg, a, b, conn, get);
+  for (const what of [".mix", ".solo"]) {
     if (a + what in msg) add[b + what] = msg[a + what];
     else if (b + what in msg) {
       if (what === ".mix" && idle >= 0) {
@@ -75,6 +88,27 @@ function DLZMOD_linkFollow(msg, a, b, idle, conn) {
       } else add[a + what] = msg[b + what];
     }
   }
+  return add;
+}
+
+// A mute on a linked pair: only to a mic it changes. Stock counts every mute message as a press of that
+// mic's button, whatever its value (la(), Wt.buttons), and a Mute pad goes by that count: one press too
+// many, and a later pad leaves the mic open. So a mute the mic already has is taken out of msg, and the
+// sender gets it back alone, for its LED. Returns the keys to add
+function DLZMOD_linkMute(msg, a, b, conn, get) {
+  const keys = [a + ".mute", b + ".mute"], add = {}, same = {};
+  const from = keys.find((k) => k in msg);
+  if (!from) return add;
+  const value = msg[from], on = value ? 1 : 0;
+  for (const k of keys) {
+    if ((get(k) ? 1 : 0) !== on) {
+      if (k !== from) add[k] = value;
+    } else if (k in msg) {
+      same[k] = on;
+      delete msg[k];
+    }
+  }
+  if (Object.keys(same).length) DLZMOD_linkBack(conn, same);
   return add;
 }
 

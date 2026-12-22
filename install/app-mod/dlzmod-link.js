@@ -10,6 +10,8 @@
 var DLZMOD_linkLit = { pair: -1, timer: null };
 const DLZMOD_LINK_LIT_MS = 900;
 const DLZMOD_LINK_ICON = "\uf0c1";
+// per pair whether its second mic's knob or fader does nothing while linked, for one Knobs / Faders choice
+var DLZMOD_linkIdleKept = { raw: null, idle: [] };
 
 // the strip's pair: 0 for mics 1+2, 1 for 3+4, -1 for any other channel
 function DLZMOD_linkPair(strip) {
@@ -99,6 +101,27 @@ function DLZMOD_linkPaint(strip, t, x, y, color) {
     { font: Font.fa("13px"), color: lit ? Color.black : color, align: "center", valign: "middle" });
 }
 
+// Whether the strip is a linked second mic that only follows: the first mic has a knob or fader and the
+// second one's own (a channel knob or fader, not one next to the screen, which moves the pair) does
+// nothing. Never in a browser, where its fader moves the pair. Asked at every paint of a level mark, so
+// worked out once per Knobs / Faders choice
+function DLZMOD_linkFollows(strip) {
+  if (!strip || strip.noMarks || strip.subId % 2 !== 1 || DLZMOD_external() || !DLZMOD_linkOn(strip)) return false;
+  const kept = DLZMOD_linkIdleKept, raw = (LITE_MODE ? "x:" : "f:") + (Data.get("dlzmod.controls") || "");
+  if (kept.raw !== raw) {
+    const map = DLZMOD_ctlMap(), own = map.slice(0, DLZMOD_ctlKnobs());
+    kept.raw = raw;
+    kept.idle = [0, 1].map((n) => map.includes("i." + 2 * n) && own.includes("i." + (2 * n + 1)));
+  }
+  return kept.idle[DLZMOD_linkPair(strip)];
+}
+
+// the colour of a strip's level marks (the two triangles, from their paint): grey on a mic that only
+// follows, so it does not look as if its knob or fader set it
+function DLZMOD_linkMarkColor(mark) {
+  return DLZMOD_linkFollows(mark.parent) ? Color.gray69 : Color.white;
+}
+
 // the second mic's knob or fader turned while its pair is linked (DLZMOD_LINK from the server, a few
 // times a second): the icon lights up, so it is clear why nothing moves. Painted when it goes on and off
 function DLZMOD_linkTurned(msg) {
@@ -114,7 +137,8 @@ function DLZMOD_linkTurned(msg) {
   }, DLZMOD_LINK_LIT_MS);
 }
 
+// the Overview's strips and the Aux page's own copies of them, and the Channel page's row
 function DLZMOD_linkRepaint() {
-  for (const s of allStrips) if (DLZMOD_linkPair(s) >= 0) s.update();
+  for (const s of allStrips.concat(auxStrips)) if (DLZMOD_linkPair(s) >= 0) s.update();
   if (app.selector) app.selector.update();
 }

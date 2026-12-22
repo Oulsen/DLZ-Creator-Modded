@@ -106,6 +106,103 @@ test("link: an error or a gone connection leaves stock's message as it is", asyn
   await tick(5);
 });
 
+// stock's own mute bookkeeping (la() and the pads' Mute action): every mute message flips "pressed" for its
+// mic, whatever the value, and is stored as sent; a pad holds its mics and opens those only it muted
+function muteHub(state) {
+  const hub = linkHub(state), pressed = {}, holds = {};
+  let list = "";
+  const set = (n, v) => (hub.data[`i.${n}.mute`] = v);
+  hub.press = (msg, from) => {
+    ctx.DLZMOD_linkMirror(msg, from, hub.get, true);
+    for (const [k, v] of Object.entries(msg)) {
+      const m = /^i\.(\d)\.mute$/.exec(k);
+      if (m) pressed[m[1]] = !pressed[m[1]];
+      hub.data[k] = v;
+    }
+  };
+  hub.padOn = (sources) => {
+    list = ctx.DLZMOD_linkPadMute(sources, hub.get, true);
+    for (const d of list) {
+      if (!holds[d - 1] && !pressed[d - 1]) set(d - 1, 1);
+      holds[d - 1] = (holds[d - 1] || 0) + 1;
+      hub.data[`i.${d - 1}.lock`] = 1;
+    }
+  };
+  hub.padOff = () => {
+    for (const d of list) {
+      if (--holds[d - 1]) continue;
+      hub.data[`i.${d - 1}.lock`] = 0;
+      if (!pressed[d - 1]) set(d - 1, 0);
+    }
+  };
+  hub.mutes = () => [hub.data["i.0.mute"], hub.data["i.1.mute"]];
+  return hub;
+}
+
+test("link: linking while a Mute pad is on leaves that mute to the pad, and later pads mute both mics", () => {
+  const hub = muteHub({ "dlzmod.link.0": 0 });
+  hub.padOn("1");
+  hub.press({ "dlzmod.link.0": 1 }, hub.screen);
+  assert.deepStrictEqual(hub.mutes(), [1, 0], "no press for the other mic");
+  hub.padOff();
+  assert.deepStrictEqual(hub.mutes(), [0, 0], "the same again once the pad lets go");
+  hub.press({ "i.1.mute": 1 }, hub.fader);
+  hub.press({ "i.0.mute": 0 }, hub.fader);
+  hub.padOn("1");
+  assert.deepStrictEqual(hub.mutes(), [1, 1], "no mic stays open under a Mute pad");
+  hub.padOff();
+  assert.deepStrictEqual(hub.mutes(), [0, 0]);
+});
+
+test("link: both mute buttons pressed at once stay muted, also after a Mute pad", async () => {
+  const hub = muteHub();
+  hub.press({ "i.0.mute": 1 }, hub.fader);
+  hub.press({ "i.1.mute": 1 }, hub.fader);
+  assert.deepStrictEqual(hub.mutes(), [1, 1]);
+  await tick(5);
+  assert.deepStrictEqual(hub.fader.got, [{ "i.1.mute": 1 }, { "i.1.mute": 1 }], "its LED told again, not counted");
+  hub.padOn("1");
+  hub.padOff();
+  assert.deepStrictEqual(hub.mutes(), [1, 1], "muted by hand: the pad does not open them");
+});
+
+test("link: a mute puts a pair that got out of step together again", () => {
+  const hub = muteHub();
+  hub.press({ "i.0.mute": 1 }, hub.fader);
+  hub.data["i.1.mute"] = 0;
+  assert.deepStrictEqual(hub.say({ "i.0.mute": 1 }, hub.fader), { "i.1.mute": 1 });
+  assert.deepStrictEqual(hub.say({ "i.0.mute": 0, "i.1.mute": 1 }, hub.screen), { "i.0.mute": 0, "i.1.mute": 0 },
+    "both in one message: the first mic's");
+});
+
+test("link: the colour strip under the second mic's idle control is dark, its mute and solo still show", async () => {
+  const hub = linkHub({ "dlzmod.link.0": 0, "i.0.colorhex": "#f0582a", "i.1.colorhex": "#1ba9d5", "i.1.mute": 1 });
+  const leds = async (msg, conn, lite = true) => {
+    hub.fader.got.length = 0;
+    Object.assign(hub.data, msg);
+    ctx.DLZMOD_ctlLeds(msg, conn, hub.get, lite);
+    await tick(5);
+    return Object.assign({}, ...hub.fader.got);
+  };
+  try {
+    const on = await leds({ "dlzmod.link.0": 1 });
+    assert.deepStrictEqual([on["i.0.colorhex"], on["i.1.colorhex"], on["i.1.mute"]], ["#f0582a", "#000000", 1]);
+    assert.strictEqual((await leds({ "i.1.colorhex": "#85cca9" }))["i.1.colorhex"], "#000000", "a new colour stays dark");
+    assert.ok(!("i.0.colorhex" in (await leds({ "i.0.colorhex": "#85cca9" }))), "the first mic's is stock's own");
+    assert.strictEqual((await leds({ btStatus: 0 }, hub.fader))["i.1.colorhex"], "#000000", "faderlink back");
+    assert.strictEqual(ctx.DLZMOD_sleepWakeLeds(hub.get, true)["i.1.colorhex"], "#000000", "awake again");
+    const moved = await leds({ "dlzmod.controls": "i.0=m" });
+    assert.strictEqual(moved["i.1.colorhex"], "#85cca9", "the second mic's knob moves the pair: lit");
+    hub.data["dlzmod.controls"] = "";
+    assert.strictEqual((await leds({ "dlzmod.link.0": 0 }))["i.1.colorhex"], "#85cca9", "unlinked: its colour again");
+    assert.deepStrictEqual(await leds({ "i.1.colorhex": "#1ba9d5" }), {}, "nothing linked: stock's own");
+    const full = await leds({ "dlzmod.link.1": 1, "i.3.colorhex": "#1ba9d5" }, undefined, false);
+    assert.strictEqual(full["i.3.colorhex"], "#000000", "mics 3+4 on the full-size");
+  } finally {
+    ctx.DLZMOD_ctlFader = null;
+  }
+});
+
 test("link: a pad that mutes one mic of a linked pair mutes both", () => {
   const get = (on) => (k) => on.includes(k);
   const pad = (s, on, lite) => ctx.DLZMOD_linkPadMute(s, get(on), lite);

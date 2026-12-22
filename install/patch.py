@@ -925,6 +925,16 @@ APP_PATCHES = [
         "DLZMOD_linkPaint(this,t,e+4,i+o-70,c),",
     ),
     (
+        "link: grey level marks on a mic that only follows, left",
+        "t.fillStyle=Color.white,t.fillPolygon(e,a,LITE_MODE?6:3.5,3,0)",
+        "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,0)",
+    ),
+    (
+        "link: grey level marks on a mic that only follows, right",
+        "t.fillStyle=Color.white,t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
+        "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
+    ),
+    (
         "link: the Overview's strips follow it",
         'this.regKey(t.prefix+"phantom"),this.regKey(t.prefix+"fx.0.value")',
         'this.regKey(t.prefix+"phantom"),DLZMOD_linkPair(this)>=0&&DLZMOD_linkReg(this),this.regKey(t.prefix+"fx.0.value")',
