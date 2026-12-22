@@ -82,6 +82,7 @@ test("files: data keys: no prototype keys, file paths only from the screen, trac
     assert.ok(keyOk(k, "/media/sd/x.wav", SCREEN), k + " from the screen");
   }
   assert.ok(!keyOk("i.1.name", "../../srv/server", PHONE) && !keyOk("p.2.name", "a/b", PHONE));
+  for (const k of ["v.0.name", "s.name", "m.name"]) assert.ok(!keyOk(k, "../x", PHONE) && keyOk(k, "Pads", PHONE), k);
   assert.ok(keyOk("i.1.name", "Mic 1/2", SCREEN), "the screen keeps stock's names");
   assert.ok(keyOk("i.1.name", "Vocals...", PHONE) && keyOk("i.1.name", "", PHONE) && keyOk("m.fader", 0.5, PHONE));
   assert.ok(keyOk("settings.rec.toUSB", 0, PHONE) && keyOk("filename", "x", PHONE), "only whole .file / recFile names");

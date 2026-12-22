@@ -276,6 +276,7 @@ function DLZMOD_frameNow() {
 // at every (re)connect (patch.py, after the hub's INIT): a browser gives the mixer its time; the
 // server takes it only without internet, only forward and not after a time set by hand
 function DLZMOD_connected() {
+  DLZMOD_settingsLost();
   if (DLZMOD_external()) $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }
 

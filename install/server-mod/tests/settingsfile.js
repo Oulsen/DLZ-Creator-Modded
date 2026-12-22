@@ -623,21 +623,24 @@ test("settings load: every kind of preset comes back, on a card that never had o
   }
   assert.deepStrictEqual(kinds.map((k) => fs.readFileSync(path.join(r.p.presets, k, "Mine.json"), "utf8")), kinds.map((k) => '{"k":"' + k + '"}'));
 });
-test("settings load: a snapshot in the file brings no lock and no value that stops stock's start; any other stays byte for byte", async () => {
+test("settings load: a snapshot or channel preset in the file brings no lock and no value that does harm; any other stays byte for byte", async () => {
   const f = path.join(tmpDir("snap"), "s.json");
-  const clean = async (text) => {
+  const clean = async (text, folder = "snaps") => {
     fs.writeFileSync(f, text);
-    await ctx.DLZMOD_settingsSnapClean(f);
+    await ctx.DLZMOD_settingsPresetClean(f, folder);
     return fs.readFileSync(f, "utf8");
   };
   const out = logs();
   try {
     assert.strictEqual(await clean('{"lock":"4711","B.0.0.file":null,"i.0.gain":1e999,"i.0.pan":0}'), '{"i.0.pan":0}');
     assert.strictEqual(await clean('{ "i.0.pan" : 0 }'), '{ "i.0.pan" : 0 }');
+    assert.strictEqual(await clean('{"name":"../REC_0001/Mic","pan":0}', "ch"), '{"pan":0}');
+    assert.strictEqual(await clean('{ "name" : "Mic 1/2" }', "ch"), '{ "name" : "Mic 1/2" }');
+    for (const k of ["i.0", "p.1", "v.0", "s", "m"]) assert.strictEqual(await clean('{"' + k + '.name":"../x"}'), "{}", k);
   } finally {
     out.stop();
   }
-  assert.ok(out.some((l) => /3 keys left out of a snapshot: lock, B\.0\.0\.file, i\.0\.gain$/.test(l)));
+  assert.ok(out.some((l) => /3 keys left out of presets\/snaps: lock, B\.0\.0\.file, i\.0\.gain$/.test(l)));
   assert.ok(!out.some((l) => l.includes("4711")), "no value in the log");
 });
 test("settings load: the way back cannot be written: the mixer's own presets stay", async () => {

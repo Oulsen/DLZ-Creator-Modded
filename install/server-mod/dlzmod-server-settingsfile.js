@@ -50,7 +50,7 @@ function DLZMOD_settingsSane(key, value) {
   if (typeof value === "number") return Math.abs(value) <= 1e9;
   if (typeof value !== "string") return true;
   if (value.length > 1024 || value.includes("\0")) return false;
-  return !(/^[ip]\.[^.]+\.name$/.test(key) && value.split(/[\\/]/).includes(".."));
+  return !(DLZMOD_isTrackName(key) && value.split(/[\\/]/).includes(".."));
 }
 
 // whether a value from the file may take the place of this mixer's: the same JSON type, or two that
@@ -538,7 +538,7 @@ async function DLZMOD_settingsPresets(file, scan, p, keep) {
   try {
     for (const e of own) {
       await DLZMOD_settingsExtract(src, e, tmp + "/" + e.name);
-      if (e.folder === "snaps") await DLZMOD_settingsSnapClean(tmp + "/" + e.name);
+      if (e.folder === "snaps" || e.folder === "ch") await DLZMOD_settingsPresetClean(tmp + "/" + e.name, e.folder);
     }
     DLZMOD_settingsNoRec();
     keep();
@@ -556,15 +556,17 @@ async function DLZMOD_settingsPresets(file, scan, p, keep) {
   }
 }
 
-// A snapshot from the file: the keys a load never takes (the lock PIN) and the values that stop stock's
-// start are left out. Stock sets every key of a snapshot when it is loaded, unlike a preset's
-async function DLZMOD_settingsSnapClean(path) {
-  const snap = JSON.parse(await require("fs").promises.readFile(path, "utf8"));
-  const out = Object.keys(snap).filter((k) => DLZMOD_settingsExcluded().includes(k) || !DLZMOD_settingsSane(k, snap[k]));
+// A snapshot or channel preset from the file: the keys a load never takes (the lock PIN) and the values
+// that do harm (DLZMOD_settingsSane) are left out, as all its keys are set once it is loaded. A channel
+// preset's keys are a channel's own, without the channel ("name")
+async function DLZMOD_settingsPresetClean(path, folder) {
+  const all = JSON.parse(await require("fs").promises.readFile(path, "utf8"));
+  const key = (k) => (folder === "ch" ? "i.0." + k : k);
+  const out = Object.keys(all).filter((k) => DLZMOD_settingsExcluded().includes(key(k)) || !DLZMOD_settingsSane(key(k), all[k]));
   if (!out.length) return;
-  for (const k of out) delete snap[k];
-  DLZMOD_writeDurable(path, JSON.stringify(snap), 0o644);
-  console.log("dlzmod: settings: " + out.length + " keys left out of a snapshot: " + out.slice(0, 20).join(", "));
+  for (const k of out) delete all[k];
+  DLZMOD_writeDurable(path, JSON.stringify(all), 0o644);
+  console.log("dlzmod: settings: " + out.length + " keys left out of presets/" + folder + ": " + out.slice(0, 20).join(", "));
 }
 
 // one entry's bytes from the settings file into dest, in 64 KB pieces, flushed with its folder

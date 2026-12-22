@@ -813,8 +813,9 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   minute left (`df` on the mount, stock's own CARD FULL margin; a failing `df` counts as room). Then
   it runs stock's start; a throw (the remount) or a start that leaves `recState` not ACTIVE is told
   too, and logged. A throw is no longer passed on (the record key has no catch). A press while a start is on
-  its way is dropped, for 40 s at most: then the start counts as failed, is told, and the next press goes
-  ahead (a remount or `df` that hangs in the kernel never answers). `HWREC` runs
+  its way is dropped, for 60 s at most (its remount may wait 40 s behind a hanging one): then the start is
+  given up and told, and the next press goes ahead (a remount or `df` that hangs in the kernel never
+  answers). Should its remount answer later, stock's part stops there (`n.gone`, patch.py). `HWREC` runs
   `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
   The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
   broadcaster, and to the log.
@@ -1361,8 +1362,8 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   `/var/lib/dlzmod-settings/stage` first, then the state from before to `before.json`, then renamed), then the
   values, then the names and the zone (`DLZMOD_hostSet`, `DLZMOD_btNameSet`, `DLZMOD_tzSet`; a refused one is
   logged and skipped). An error before the values are set changes no value and removes the new pad
-  sounds. A snapshot in the file loses the excluded keys and the values `DLZMOD_settingsSane` refuses
-  (`DLZMOD_settingsSnapClean`): stock sets all its keys when it is loaded. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
+  sounds. A snapshot or channel preset in the file loses the excluded keys and the values
+  `DLZMOD_settingsSane` refuses (`DLZMOD_settingsPresetClean`): all its keys are set when it is loaded. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
   the card has the old state or the whole new one, and "loaded" on the screen means saved. `DLZMOD_updateWrite` is held all along; a recording refuses or stops the load, and so does the
   setup assistant when it is open. patch.py hands the bundle's own functions in (the state, the mute
   buttons' memory, a pad's colour). [static]

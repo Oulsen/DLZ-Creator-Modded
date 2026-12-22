@@ -56,20 +56,21 @@ let DLZMOD_recStarting = null;
 // REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
 // mount point). Looks before stock does anything, and after: a start that throws or returns without
 // a recording (no free name) is told too. A press while one start is still on its way is dropped, for
-// `limit` ms at most (the remounts' queue, DLZMOD_mountQueue, lets the next one go ahead then too): a
-// remount that hangs in the kernel (a failing or pulled stick) never answers, and would leave every
-// later press without a recording until the server restarts
-async function DLZMOD_recStart(stock, mount, bus, limit = 40000) {
+// `limit` ms at most: a remount that hangs in the kernel (a failing or pulled stick) never answers, and
+// would leave every later press without a recording until the server restarts. Longer than the 40 s this
+// start's own remount may wait behind another one that hangs (DLZMOD_mountQueue). A start given up is
+// `gone`: stock's part stops when its remount answers after all (patch.py), and nothing more is told
+async function DLZMOD_recStart(stock, mount, bus, limit = 60000) {
   if (DLZMOD_recStarting) return;
   const dest = globalThis.getDataKey("settings.rec.toUSB") ? "usb" : "sd";
-  const mine = DLZMOD_recStarting = { told: false };
+  const mine = DLZMOD_recStarting = { gone: false };
   const timer = setTimeout(() => {
     DLZMOD_recStarting = null;
-    mine.told = true;
+    mine.gone = true;
     DLZMOD_recRefused(bus, "failed", dest);
   }, limit);
   try {
-    await DLZMOD_recStartOnce(stock, mount, dest, (why) => mine.told || DLZMOD_recRefused(bus, why, dest));
+    await DLZMOD_recStartOnce(() => stock(mine), mount, dest, (why) => mine.gone || DLZMOD_recRefused(bus, why, dest));
   } finally {
     clearTimeout(timer);
     // given up above, a newer start may be running

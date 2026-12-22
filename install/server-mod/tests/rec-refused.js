@@ -1,6 +1,9 @@
 // Tests for dlzmod-server-recrefused.js: a recording that cannot start says why
 const assert = require("assert");
-const { ctx, test, plain } = require("./harness");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { ctx, test, plain, INSTALL } = require("./harness");
 
 // the hub's keys for one test; getDataKey is the mod's only way to them
 const keysRig = (keys) => {
@@ -63,10 +66,11 @@ test("recording refused: a start that hangs is told and given up, the next press
   const keys = { usb: 1, sd: 1, recState: 0, "settings.rec.toUSB": 1 };
   const undo = keysRig(keys);
   const { sent, bus } = busRig();
+  const starts = [];
   let fail;
   const hung = new Promise((resolve, reject) => (fail = reject));
   try {
-    const first = ctx.DLZMOD_recStart(() => hung, "/m", bus, 30);
+    const first = ctx.DLZMOD_recStart((s) => (starts.push(s), hung), "/m", bus, 30);
     await ctx.DLZMOD_recStart(async () => assert.fail("a second take"), "/m", bus, 30);
     await new Promise((r) => setTimeout(r, 60));
     assert.deepStrictEqual(plain(sent), [msg("failed", "usb")]);
@@ -74,7 +78,8 @@ test("recording refused: a start that hangs is told and given up, the next press
     let release;
     const second = ctx.DLZMOD_recStart(() => new Promise((r) => (release = r)), "/m", bus, 5000);
     await new Promise((r) => setTimeout(r, 5));
-    // the first one answers after all: told once, and the running start stays the only one
+    assert.deepStrictEqual(starts.map((s) => s.gone), [true], "stock's part of it stops when it answers after all");
+    // it fails after all: told once, and the running start stays the only one
     fail(new Error("mount: gone"));
     await first;
     await ctx.DLZMOD_recStart(async () => assert.fail("a second take"), "/m", bus);
@@ -86,6 +91,20 @@ test("recording refused: a start that hangs is told and given up, the next press
     undo();
     ctx.DLZMOD_run = saved;
   }
+});
+test("recording refused: patch.py stops stock's part of a start that was given up, right after its remount", async () => {
+  const text = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
+  const code = [...text.matchAll(/^ +'(.*)',?\r?$/gm)].map((m) => m[1]);
+  const at = code.findIndex((l) => l.startsWith("async function dlzmod_A_stock("));
+  const done = [];
+  const c = vm.createContext({ O: () => 0, ce: () => "/m", de: async () => done.push("rw"), DLZMOD_roLater: () => done.push("ro"),
+    go: () => done.push("take") });
+  vm.runInContext(code[at] + code[at + 1] + "go()}", c);
+  await c.dlzmod_A_stock({ gone: false });
+  await c.dlzmod_A_stock();
+  assert.deepStrictEqual(done.splice(0), ["rw", "take", "rw", "take"]);
+  await c.dlzmod_A_stock({ gone: true });
+  assert.deepStrictEqual(done, ["rw", "ro"], "no take, the medium back to read-only");
 });
 test("recording refused: a write-protected card is told apart from other start errors", () => {
   assert.strictEqual(ctx.DLZMOD_recStartError({ stderr: "mount: /tmp/mnt/x: cannot remount /dev/y read-write, is write-protected." }), "protected");

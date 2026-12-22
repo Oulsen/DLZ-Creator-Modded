@@ -127,6 +127,7 @@ test("Load Settings: Yes sends the file itself and shows the mixer's answer; one
 });
 test("Load Settings: the mixer's screen asks with what is in the file, Load and Cancel answer by the file's id", () => {
   reset();
+  ctx.app = ctx.app || { mWidgets: [] };
   ctx.DLZMOD_askSettings(null);
   ctx.DLZMOD_askSettings({ mod: "v0.9.0" });
   assert.deepStrictEqual(ui.popups, [], "nothing without the file's id");
@@ -152,6 +153,28 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: false }]);
   assert.strictEqual(ctx.DLZMOD_settingsQuestion({ phantom: 1 }), "Load these settings?\nThe sound changes right away.\nPhantom power comes on: 1 input");
   assert.strictEqual(ctx.DLZMOD_settingsQuestion({ made: "" }), "Load these settings?\nThe sound changes right away.");
+});
+test("Load Settings: a newer file's question takes the earlier one's place", () => {
+  reset();
+  const real = ctx.app, gone = [];
+  const w = (name, o) => Object.assign({ destroy: () => gone.push(name) }, o);
+  ctx.app = { mWidgets: [w("other"), w("question", { DLZMOD_settingsAsk: true })] };
+  try {
+    ctx.DLZMOD_askSettings({ id: "new" });
+  } finally {
+    ctx.app = real;
+  }
+  assert.deepStrictEqual([gone, ui.popups.length, ui.popups[0].opts.DLZMOD_settingsAsk], [["question"], 1, true]);
+  assert.deepStrictEqual(ui.cmds.filter((c) => c[0] === "DLZMOD_SETTINGS_LOAD"), [], "no Cancel: it could hit the new file");
+});
+test("Load Settings: connected again while loading: the popup goes, with a message; else nothing", () => {
+  reset();
+  ctx.DLZMOD_connected();
+  assert.deepStrictEqual(ui.popups, []);
+  ctx.DLZMOD_settingsWait();
+  ctx.DLZMOD_connected();
+  assert.ok(ui.progress.at(-1).closed);
+  assert.match(ui.popups[0].text, /^The connection was lost while loading/);
 });
 test("Load Settings: Load's answer; the Overview after a load, a restart of the screen for another language", () => {
   reset();
