@@ -98,14 +98,17 @@ function DLZMOD_settingsBusy() {
 }
 
 // the lines of the question about an uploaded file (the server's summary): where it is from, how
-// many of each, a few names
+// many of each, and as many names as fit a line (a longer one would be squeezed together)
 function DLZMOD_settingsLines(s) {
   const c = s.counts || {};
   const lines = ["From " + (s.mod || "an unknown version") + (s.made ? ", made " + String(s.made).replace("T", " ") : "") + ".",
     "Snapshots " + (c.snaps || 0) + ", EQ " + (c.eq || 0) + ", Gate " + (c.gate || 0) + ", Reverb " + (c.rev || 0) +
     ", Pad sounds " + (c.pads || 0)];
-  const names = Array.isArray(s.names) ? s.names : [];
-  if (names.length) lines.push(names.join(", ") + (s.more > 0 ? " and " + s.more + " more" : ""));
+  const all = Array.isArray(s.names) ? s.names : [];
+  let n = Math.min(all.length, 1);
+  while (n < all.length && all.slice(0, n + 1).join(", ").length <= 36) n++;
+  const more = all.length - n + (s.more > 0 ? s.more : 0);
+  if (n) lines.push(all.slice(0, n).join(", ") + (more ? " and " + more + " more" : ""));
   return lines;
 }
 

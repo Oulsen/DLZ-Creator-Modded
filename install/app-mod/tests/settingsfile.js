@@ -144,6 +144,10 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   p.opts.buttons[1].onPress.call({ parent: { destroy: () => closed.push(1) } });
   assert.deepStrictEqual(closed, [1]);
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: false }]);
+  // only the names that fit the line, the others counted
+  assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Sunday service morning", "Podcast two hosts", "Show"], more: 4 })[2],
+    "Sunday service morning and 6 more");
+  assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Show", "Vocals"], more: 0 })[2], "Show, Vocals");
   // a file with no version, time or names
   assert.deepStrictEqual(plain(ctx.DLZMOD_settingsLines({ id: "x" })), ["From an unknown version.",
     "Snapshots 0, EQ 0, Gate 0, Reverb 0, Pad sounds 0"]);
