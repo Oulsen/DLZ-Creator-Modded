@@ -2,7 +2,7 @@
 // load on the mixer's own screen. The server mod does the work (dlzmod-server-settingsfile.js).
 
 // the file picker in the page, and a send under way; on the mixer's screen the message while Load works
-var DLZMOD_settingsFile = { input: null, busy: false, popup: null, timer: null };
+var DLZMOD_settingsFile = { input: null, busy: false, popup: null, timer: null, lang: "" };
 
 // what the mixer says will not be in the download (its X-DLZMod-Left-Out header), as a message; "": all in
 function DLZMOD_settingsLeftOut(header) {
@@ -97,32 +97,22 @@ function DLZMOD_settingsBusy() {
   return true;
 }
 
-// the lines of the question about an uploaded file (the server's summary): where it is from, how
-// many of each, and as many names as fit a line (a longer one would be squeezed together)
-function DLZMOD_settingsLines(s) {
-  const c = Object.assign({ snaps: 0, eq: 0, gate: 0, rev: 0, pads: 0 }, s.counts);
-  const lines = ["From " + (s.mod || "an unknown version") + (s.made ? ", made " + String(s.made).replace("T", " ") : "") + ".",
-    "Snapshots " + c.snaps + ", EQ " + c.eq + ", Gate " + c.gate + ", Reverb " + c.rev + ", Pad sounds " + c.pads];
-  const all = Array.isArray(s.names) ? s.names : [];
-  let n = Math.min(all.length, 1);
-  while (n < all.length && all.slice(0, n + 1).join(", ").length <= 36) n++;
-  const more = all.length - n + (s.more > 0 ? s.more : 0);
-  if (n) lines.push(all.slice(0, n).join(", ") + (more ? " and " + more + " more" : ""));
-  if (s.phantom > 0) lines.push("Phantom power (48 V) on: " + s.phantom + (s.phantom === 1 ? " input" : " inputs"));
-  return lines;
+// the question about an uploaded file (the server's summary), short enough to be read
+function DLZMOD_settingsQuestion(s) {
+  const from = [s.mod, String(s.made || "").slice(0, 10)].filter(Boolean).join(", ");
+  return "Load these settings?" + (from ? "\n" + from : "") + "\nThe sound changes right away." +
+    (s.phantom > 0 ? "\nPhantom power comes on: " + s.phantom + (s.phantom === 1 ? " input" : " inputs") : "");
 }
 
 // A settings file was uploaded and checked (dlzmod-server-settingsfile.js; sent to the mixer's own
-// screen only): Load or Cancel. Load only prepares the settings: they take effect at the next start, and
-// what is changed on the mixer meanwhile is lost
+// screen only): Load or Cancel
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
   const cancel = function () {
     this.parent.destroy();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: false });
   };
-  askConfirm("Load these settings?\n" + DLZMOD_settingsLines(s).join("\n") +
-    "\nSettings changed from now until the mixer is\nswitched off are lost. Load, then switch it off and on.", {
+  askConfirm(DLZMOD_settingsQuestion(s), {
     title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
     buttons: [
       { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
@@ -134,12 +124,13 @@ function DLZMOD_askSettings(s) {
   });
 }
 
-// while the mixer prepares a load (many pad sounds take minutes): switched off now, nothing would be
-// loaded. Closed by its answer, or after ten minutes without one: the popup is modal
+// while the mixer loads (many pad sounds take minutes): switched off now, part of it would be missing.
+// Closed by its answer, or after ten minutes without one: the popup is modal
 function DLZMOD_settingsWait() {
   const s = DLZMOD_settingsFile;
   DLZMOD_settingsWaited();
-  s.popup = new PopupShowProgress(app, { title: "", icon: $FA.download, text: "Preparing the settings.\nDo not switch the mixer off yet." });
+  s.lang = getSelectedLang();
+  s.popup = new PopupShowProgress(app, { title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
   s.timer = setTimeout(() => DLZMOD_settingsResult({ ok: false, text: "No answer from the mixer.\nTry again." }), 600000);
 }
 
@@ -150,10 +141,14 @@ function DLZMOD_settingsWaited() {
   s.popup = null;
 }
 
-// Load's answer: what to do now (switch off and on), or why not
+// Load's answer. Another language: Mackie's own restart of the screen, as after choosing one. The
+// Overview, as the open page may not exist in the loaded layout (Easy, Enhanced, Pro)
 function DLZMOD_settingsResult(r) {
   if (!r) return;
+  const loaded = r.ok && DLZMOD_settingsFile.popup;
   DLZMOD_settingsWaited();
+  if (loaded && getSelectedLang() !== DLZMOD_settingsFile.lang) return restartApp();
+  if (loaded) app.setPage(E_PAGE.OVERVIEW);
   showMessage(r.text, {
     title: "Load Settings", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
   });

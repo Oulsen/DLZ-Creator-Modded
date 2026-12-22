@@ -2,22 +2,22 @@
 // dlzmod-server-settingstar.js. The path of a load:
 //   1. Load Settings in a browser: POST /dlzmod-settings-upload puts the file on the SD card
 //      (DLZDATA/dlzmod-settings/), checks it and asks on the mixer's own screen (DLZMOD_SETTINGS_ASK)
-//   2. Load on the screen (DLZMOD_SETTINGS_LOAD): the stage is built in /var/lib/dlzmod-settings/stage
-//      (the state and presets), the pad sounds go to the SD card, the names and time zone are set
-//   3. the next start: DLZMOD_settingsStart (patch.py, first thing in stock's start) puts the stage in
-//      place before stock reads its settings, and falls back to stock's own on any failure
+//   2. Load on the screen (DLZMOD_SETTINGS_LOAD): the pad sounds go to the SD card, the presets to /srv,
+//      and the values that differ are set live, one by one, the way stock loads a snapshot
+//   3. the state from before is kept until the screen has loaded at a later start; when it does not,
+//      DLZMOD_settingsStart (patch.py, first thing in stock's start) puts it back
 // Notes: notes/mod.md, "Settings download and load".
 
-// the upload waiting for the screen's answer ({id, file}) and a load under way
-var DLZMOD_settingsState = { pending: null, loading: false };
+// the upload waiting for the screen's answer ({id, file}), a load under way, and its values being set
+// (no state save meanwhile, DLZMOD_save: a power cut must not find half of them on the card)
+var DLZMOD_settingsState = { pending: null, loading: false, setting: false };
 
 // the files this feature reads and writes. A function, not constants: DLZMOD_settingsStart runs
-// before the constants of this script are set. boot: the kernel's id of this boot; mod: where the
-// updater keeps the mod's version
+// before the constants of this script are set. boot: the kernel's id of this boot
 function DLZMOD_settingsPaths(o = {}) {
   return { state: o.state || "/srv/srv_data.json", presets: o.presets || "/srv/presets",
     stage: o.stage || "/var/lib/dlzmod-settings",
-    boot: o.boot || "/proc/sys/kernel/random/boot_id", mod: o.mod || "/var/lib/dlzmod-update" };
+    boot: o.boot || "/proc/sys/kernel/random/boot_id" };
 }
 
 // state keys a load never takes from the file, whatever it holds: the System Lock PIN and the version
@@ -26,6 +26,15 @@ function DLZMOD_settingsPaths(o = {}) {
 // session, not the setup
 function DLZMOD_settingsExcluded() {
   return ["lock", "version", "dlzmod.sleep", "dlzmod.rta", "dlzmod.updateSeen"];
+}
+
+// keys that say what is going on now (cards, recording, playing, a held button), or follow from another
+// key: set live they would be wrong. The channel faders too, as in stock's snapshots: the level is where
+// the fader stands. A pad's length and title come back from dspserver when it loads the sound
+function DLZMOD_settingsMomentary(k) {
+  return /^(hw_|usb|sd|bt|rec[A-Z]|timer|player\.|pad\.|sample\.|Bleep\.|K\.|ez\.|B\.temp\.|ctrl\.intercom\.|settings\.ndi\.(source|scan|netdevices|ip)$)/.test(k) ||
+    /^(ip|streaming|eqBand|autoDucking|censorBleep|bank\.temp|ctrl\.fade\.enable|fx\.mode|fx\.ch|fx\.voice\.mode|settings\.demo)$/.test(k) ||
+    /^([ip]\.\d+|[sm])\.mix$|^[a-z](\.\d+)?\.lock$|^B\.\d+\.\d+\.(curtime|active|title|length)$/.test(k);
 }
 
 // "null", "array" or typeof: what the JSON type of a value is
@@ -66,6 +75,7 @@ function DLZMOD_settingsMerge(base, file) {
   const left = [];
   let taken = 0;
   for (const k of Object.keys(file)) {
+    if (DLZMOD_settingsMomentary(k)) continue;
     const ok = k !== "__proto__" && !skip.includes(k) && Object.prototype.hasOwnProperty.call(base, k) &&
       DLZMOD_settingsFits(k, base[k], file[k]);
     if (ok) {
@@ -316,6 +326,8 @@ async function DLZMOD_settingsStore(req, root, len, mounts, model) {
     const scan = await DLZMOD_settingsScan(part, model);
     // synced again under its new name: FAT writes a renamed file's size only when the kernel writes
     // its inode back (DLZMOD_uploadPlace)
+    // a question still open on the screen was about the file that goes now
+    DLZMOD_settingsState.pending = null;
     await fsp.rename(part, dir + "/settings.tar");
     await DLZMOD_syncFile(dir + "/settings.tar");
     DLZMOD_syncDir(dir);
@@ -401,7 +413,7 @@ async function DLZMOD_settingsUploaded(root, req, res, refuse, o) {
   }
   DLZMOD_settingsState.pending = { id: id };
   console.log("dlzmod: settings: a file is on the card, asked on the screen");
-  DLZMOD_uploadAnswer(res, 200, "The settings file is on the mixer.\nConfirm on the mixer's screen, then switch the mixer off and on.");
+  DLZMOD_uploadAnswer(res, 200, "The settings file is on the mixer.\nConfirm on the mixer's screen.");
 }
 
 // ---- Load Settings, step 2: the screen's answer
@@ -513,30 +525,28 @@ function DLZMOD_settingsPadClosed(pad, state) {
   return Object.fromEntries(Object.entries(closed).map(([k, v]) => [pad + k, v]).filter(([k]) => k in state));
 }
 
-// the stage's files out of the settings file: the presets as they are, the merged state, and
-// this boot's id, which keeps the same boot from applying it, and the mod's version. Written into stage.tmp, every file and
-// folder flushed, then one rename to stage: the next start sees all of it or none
-async function DLZMOD_settingsStage(file, scan, state, p, bootId) {
+// the file's presets into /srv/presets: first all of them beside it (p.stage, the same partition), then
+// each renamed into place, so a full card or a recording leaves the mixer's own as they are. Returns how many
+async function DLZMOD_settingsPresets(file, scan, p) {
   const fsp = require("fs").promises;
-  const tmp = p.stage + "/stage.tmp";
+  const tmp = p.stage + "/stage";
+  const own = scan.entries.filter((e) => e.kind === "preset");
   await fsp.mkdir(p.stage, { recursive: true });
   await fsp.rm(tmp, { recursive: true, force: true });
   const src = await fsp.open(file, "r");
   try {
-    await fsp.mkdir(tmp);
-    for (const e of scan.entries) if (e.kind === "preset") await DLZMOD_settingsExtract(src, e, tmp + "/" + e.name);
+    for (const e of own) await DLZMOD_settingsExtract(src, e, tmp + "/" + e.name);
     DLZMOD_settingsNoRec();
-    DLZMOD_writeDurable(tmp + "/state.json", JSON.stringify(state, null, 2), 0o644);
-    DLZMOD_writeDurable(tmp + "/bootid", bootId + "\n", 0o644);
-    DLZMOD_writeDurable(tmp + "/mod", DLZMOD_settingsModName(p.mod) + "\n", 0o644);
-    await fsp.rm(p.stage + "/stage", { recursive: true, force: true });
-    await fsp.rename(tmp, p.stage + "/stage");
-    DLZMOD_syncDir(p.stage);
-  } catch (e) {
-    await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
-    throw e;
+    for (const e of own) {
+      const dest = p.presets + e.name.slice("presets".length);
+      await fsp.mkdir(require("path").dirname(dest), { recursive: true });
+      await fsp.rename(tmp + "/" + e.name, dest);
+    }
+    for (const k of DLZMOD_settingsKinds()) DLZMOD_syncDir(p.presets + "/" + k);
+    return own.length;
   } finally {
     await src.close();
+    await fsp.rm(tmp, { recursive: true, force: true }).catch((e) => console.error("dlzmod: settings: left in " + tmp + ":", e.message));
   }
 }
 
@@ -588,27 +598,130 @@ async function DLZMOD_settingsNames(system, run, o = {}) {
       () => DLZMOD_btNameSet({ name: sys.btName }, Object.assign((m) => said("Bluetooth name")(m.data.ok), { dlzmodLocal: true }), o.bt)],
     ["time zone", typeof sys.timezone === "string", () => DLZMOD_tzSet(sys.timezone, run, said("time zone"), o.tz)],
   ];
+  const set = [];
   for (const [what, has, go] of steps) {
     if (!has) continue;
+    set.push(what);
     try {
       await go();
     } catch (e) {
       console.error("dlzmod: settings: " + what + " not set:", e.message);
     }
   }
+  return set;
 }
 
-// the state to stage: the card's saved one with the file's values on top (DLZMOD_settingsMerge)
-async function DLZMOD_settingsMerged(state, p) {
-  const base = JSON.parse(await require("fs").promises.readFile(p.state, "utf8"));
-  if (DLZMOD_settingsType(base) !== "object") throw new Error("the saved state is not an object");
-  return DLZMOD_settingsMerge(base, state);
+// the file's state for this mixer. While stock's setup assistant tries sounds on bank A, the bank's own
+// pads are in B.temp and the bank's number in bank.temp: back where they belong, as stock's start does
+function DLZMOD_settingsFileState(state) {
+  const out = Object.assign({}, state);
+  if (state["bank.temp"] === undefined || state["bank.temp"] === -1) return out;
+  for (const k of Object.keys(state)) if (k.startsWith("B.temp.")) out["B.0." + k.slice(7)] = state[k];
+  out.bank = state["bank.temp"];
+  return out;
 }
 
-// a load: the file read and checked again, the pad sounds put on the card, the stage built, the names
-// set. Returns the text for the screen; throws a refusal (.refuse) or the card's error. o.paths,
-// o.run, o.model, o.names, o.mounts: tests
-async function DLZMOD_settingsLoadRun(root, o = {}) {
+// the state from before the load on the card, for DLZMOD_settingsTrial. A state kept there already stays:
+// it is the last one the mixer has started with, this one came with a load no start has tried yet
+function DLZMOD_settingsKeep(p, state, bootId) {
+  DLZMOD_writeDurable(p.stage + "/tried", bootId + "\n", 0o644);
+  if (require("fs").existsSync(p.stage + "/before.json")) return;
+  DLZMOD_writeDurable(p.stage + "/before.json", JSON.stringify(state, null, 2), 0o644);
+}
+
+// ---- the values, live. live: stock's own ({state: all its values, seed: its mute buttons and held pads
+// from a state, pad: a pad's colour and light, save: the state save, forced}, patch.py)
+
+// value by value as a snapshot is loaded (stock's setDataKey: the screen, dspserver, faderlink and the
+// saved state all get it), only what differs from now. The pads last. Returns how many differ
+async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey) {
+  const now = live.state();
+  const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
+  const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
+  for (const k of differ) if (!padOf(k)) set(k, state[k]);
+  // as stock sets it for a screen's change of One Tap
+  if (differ.includes("settings.rec.onetap") && !now.hw_amix) set("hw_rec_ban", state["settings.rec.onetap"]);
+  // the mute buttons' memory and what a pad holds (a fade, an intercom), as at a start and a factory reset
+  const seeded = Object.assign({}, live.state());
+  live.seed(seeded);
+  // ducking follows its setting, as stock sets the two for a screen's change of it
+  for (const k of ["autoDucking", "pad.ducking"]) if (k in seeded) seeded[k] = state["settings.rec.autoDucking"] || 0;
+  for (const k of Object.keys(seeded)) if (seeded[k] !== live.state()[k]) set(k, seeded[k]);
+  DLZMOD_settingsBleepOff(live, set);
+  const pads = [...new Set(differ.map(padOf))].filter(Boolean);
+  await DLZMOD_settingsPadsLive(live, state, pads, set);
+  if (differ.includes("bank")) for (let n = 0; n < 6; n++) live.pad("B." + state.bank + "." + n + ".");
+  return differ.length;
+}
+
+// a bleep pad that is held or latched mutes the channels until it stops: stopped, as at a bank switch
+// (Bleep.sample.mute: the pad's number from 1; 9 is stock's mute until the first setup is done)
+function DLZMOD_settingsBleepOff(live, set) {
+  const now = live.state();
+  const n = now["Bleep.sample.mute"];
+  if (!(n >= 1 && n <= 6)) return;
+  const p = "B." + now["Bleep.bank.mute"] + "." + (n - 1) + ".";
+  if (now[p + "file"]) set(p + "state", 2);
+  set("Bleep.bank.mute", 0);
+  set("Bleep.sample.mute", 0);
+  live.pad(p);
+}
+
+// the changed pads: stopped, their sounds loaded by dspserver, then the pad's other keys. dspserver answers
+// a sound with its title, and the server then names the pad after its file: the names wait for all of
+// them, or until none has come for `wait` ms
+async function DLZMOD_settingsPadsLive(live, state, pads, set, wait = 15000) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sounds = pads.filter((p) => state[p + "file"] !== live.state()[p + "file"]);
+  for (const p of pads) set(p + "state", state[p + "file"] ? 2 : 0);
+  for (const p of sounds) set(p + "file", "");
+  if (sounds.length) await sleep(50);
+  const loading = sounds.filter((p) => state[p + "file"] && state[p + "ok"] !== 0);
+  for (const p of sounds) {
+    set(p + "title", "");
+    set(p + "file", state[p + "file"]);
+  }
+  for (let t = 0, left = loading.length; t < wait && left; t += 50) {
+    await sleep(50);
+    const still = loading.filter((p) => !live.state()[p + "title"]).length;
+    if (still < left) t = 0;
+    left = still;
+  }
+  for (const p of pads) DLZMOD_settingsPadLive(live, state, p, set);
+}
+
+// a changed pad's keys but its sound: stopped, or closed when it has none
+function DLZMOD_settingsPadLive(live, state, p, set) {
+  for (const k of Object.keys(state)) {
+    if (k.startsWith(p) && !/\.(state|file|colorhex)$/.test(k) && !DLZMOD_settingsMomentary(k)) set(k, state[k]);
+  }
+  set(p + "state", !state[p + "file"] || state[p + "ok"] === 0 ? 0 : 2);
+  live.pad(p);
+}
+
+// the values set with the state save held, then saved at once: "loaded" on the screen means on the card
+async function DLZMOD_settingsApplySaved(live, state, set) {
+  let n;
+  DLZMOD_settingsState.setting = true;
+  try {
+    n = await DLZMOD_settingsApply(live, state, set);
+  } finally {
+    DLZMOD_settingsState.setting = false;
+  }
+  // false: a save is still running (its values are from before), or it failed (logged there)
+  for (let i = 0; i < 25; i++) {
+    if (await live.save()) return n;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  console.error("dlzmod: settings: the loaded settings are not saved yet, the next save tries again");
+  return n;
+}
+
+// a load: the file read and checked again, the pad sounds and presets put on the card, the values set,
+// the names last. Returns the text for the screen; throws a refusal (.refuse) or the card's error, and
+// then no value was changed. o.live: stock's (DLZMOD_settingsApply); o.paths, o.run, o.model, o.names,
+// o.mounts, o.set: tests
+async function DLZMOD_settingsLoadRun(root, o) {
   const p = o.paths || DLZMOD_settingsPaths();
   const file = root + "/dlzmod-settings/settings.tar";
   const bootId = DLZMOD_settingsBootId(p);
@@ -617,50 +730,47 @@ async function DLZMOD_settingsLoadRun(root, o = {}) {
   // the read-only remount waits while the card is written
   const watch = setInterval(() => (DLZMOD_media().lastRw = DLZMOD_monoNow()), 1000);
   let pads = { paths: new Map(), made: [] };
-  let merged;
+  let presets;
   try {
     pads = await DLZMOD_settingsPadsPlace(file, scan, root, o.mounts);
-    merged = await DLZMOD_settingsMerged(DLZMOD_settingsPadState(scan.state, pads.paths), p);
-    await DLZMOD_settingsStage(file, scan, merged.state, p, bootId);
+    presets = await DLZMOD_settingsPresets(file, scan, p);
+    DLZMOD_settingsKeep(p, o.live.state(), bootId);
   } catch (e) {
     await DLZMOD_settingsPadsUndo(pads.made);
     throw e;
   } finally {
     clearInterval(watch);
   }
-  console.log("dlzmod: settings: staged: " + merged.taken + " state keys, " + (scan.entries.length - pads.paths.size) + " presets; " +
-    pads.paths.size + " pad sounds on the card, " + pads.made.length + " new; " + merged.left.length + " state keys left out" +
-    (merged.left.length ? ": " + merged.left.slice(0, 20).join(", ") : ""));
-  await DLZMOD_settingsNames(scan.system, o.run || DLZMOD_run, o.names);
-  return "Switch the mixer off and on to load the settings.";
+  const merged = DLZMOD_settingsMerge(o.live.state(), DLZMOD_settingsPadState(DLZMOD_settingsFileState(scan.state), pads.paths));
+  const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set);
+  console.log("dlzmod: settings: loaded: " + n + " values changed, " + presets + " presets, " + pads.paths.size + " pad sounds (" +
+    pads.made.length + " new); " + merged.left.length + " keys left out" + (merged.left.length ? ": " + merged.left.slice(0, 20).join(", ") : ""));
+  const names = await DLZMOD_settingsNames(scan.system, o.run || DLZMOD_run, o.names);
+  return "The settings are loaded." + (names.includes("Bluetooth name") ? "\nThe Bluetooth name changes at the next start." : "");
 }
 
 // why a screen answer {id, load} is not acted on: the text for the screen, "" when it is. A Cancel
 // is only refused for who sent it and which file
-function DLZMOD_settingsLoadRefused(a, send, p) {
+function DLZMOD_settingsLoadRefused(a, send, live) {
   const s = DLZMOD_settingsState;
   if (!(send && send.dlzmodLocal === true)) return "Settings can only be loaded\non the mixer's own screen.";
   if (!s.pending || a.id !== s.pending.id) return "This settings file is no longer waiting on the card.";
   if (!a.load) return "";
   if (s.loading || DLZMOD_updateWrite.running) return "Another file is being sent to the mixer.\nTry again when it has finished.";
   if (DLZMOD_recNoRead()) return "The mixer is busy with a recording.\nLoad the settings when it has finished.";
-  const f = DLZMOD_updateFile(p.mod);
-  const update = DLZMOD_updatePendingFrom(f), back = DLZMOD_updateRevertFrom(f);
-  if ((update && update.approved) || (back && back.asked)) {
-    return "The mixer changes to another version of the mod\nat the next start. Load the settings after it.";
-  }
+  if (![undefined, -1].includes(live.state()["bank.temp"])) return "Finish the setup assistant first,\nthen load the settings.";
   return "";
 }
 
 // DLZMOD_SETTINGS_LOAD {id, load}, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): the
-// answer to DLZMOD_SETTINGS_ASK. load false removes the file; true builds the stage. Answers
-// DLZMOD_SETTINGS_RESULT to the sender
-async function DLZMOD_settingsLoad(args, send, root, o = {}) {
+// answer to DLZMOD_SETTINGS_ASK. load false removes the file; true loads it (o.live: DLZMOD_settingsApply).
+// Answers DLZMOD_SETTINGS_RESULT to the sender, after all its values (INIT, as stock's snapshot load)
+async function DLZMOD_settingsLoad(args, send, root, o) {
   const reply = DLZMOD_updateReply(send);
   const result = (ok, text) => reply("DLZMOD_SETTINGS_RESULT", { ok: ok, text: text });
   const s = DLZMOD_settingsState;
   const a = args && typeof args === "object" ? args : {};
-  const refused = DLZMOD_settingsLoadRefused(a, send, o.paths || DLZMOD_settingsPaths());
+  const refused = DLZMOD_settingsLoadRefused(a, send, o.live);
   if (refused) return result(false, refused);
   const dir = root();
   // Cancel while another write runs: nothing is removed under it (and its one-write flag stays);
@@ -674,11 +784,12 @@ async function DLZMOD_settingsLoad(args, send, root, o = {}) {
     const text = await DLZMOD_settingsLoadRun(dir, o);
     s.pending = null;
     await DLZMOD_settingsRemove(dir, o.mounts).catch((e) => console.error("dlzmod: settings: the file on the card not removed:", e.message));
+    reply("INIT", o.live.state());
     result(true, text);
   } catch (e) {
     console.error("dlzmod: settings load:", e.message);
-    result(false, e.refuse ? e.message : e.code === "ENOSPC" ? "The mixer has no room to prepare the settings.\nNothing was changed."
-      : "The settings could not be prepared.\nNothing was changed.");
+    result(false, e.refuse ? e.message : e.code === "ENOSPC" ? "The mixer has no room for the settings.\nNothing was changed."
+      : "The settings could not be loaded.");
   } finally {
     s.loading = false;
     DLZMOD_updateWrite.running = false;
@@ -700,119 +811,33 @@ async function DLZMOD_settingsDrop(root, o = {}) {
   }
 }
 
-// ---- Load Settings, step 3: the next start
+// ---- Load Settings, step 3: the starts after it
 
 // stock's start function calls this first (patch.py), awaited, inside its own try: it never throws or
 // rejects, and on any failure stock reads its own settings as always. o: paths (tests)
 async function DLZMOD_settingsStart(o = {}) {
   try {
     const p = DLZMOD_settingsPaths(o);
-    const done = DLZMOD_settingsApply(p);
-    return done === "none" ? DLZMOD_settingsTrial(p) : done;
+    // presets of a load that a power cut stopped
+    require("fs").rmSync(p.stage + "/stage", { recursive: true, force: true });
+    return DLZMOD_settingsTrial(p);
   } catch (e) {
-    console.error("dlzmod: settings: staged settings not applied:", e && e.message);
+    console.error("dlzmod: settings: the start after a load not checked:", e && e.message);
     return "failed";
   }
-}
-
-// a staged load, applied when this boot is not the one that staged it (a restart of the server alone
-// in the same boot must not apply it: the screen says to switch off and on). "none": no stage;
-// "waiting": same boot; "applied"; "failed": the stage removed. Every step can be repeated after a
-// power cut, and the stage goes last. A stage.tmp is always a load cut off while it was prepared
-function DLZMOD_settingsApply(p) {
-  const fs = require("fs");
-  const stage = p.stage + "/stage";
-  fs.rmSync(p.stage + "/stage.tmp", { recursive: true, force: true });
-  if (!fs.existsSync(stage)) return "none";
-  try {
-    const now = DLZMOD_settingsBootId(p);
-    if (!now) return "waiting";
-    const was = fs.readFileSync(stage + "/bootid", "utf8").trim();
-    if (!was) throw new Error("the stage has no boot id");
-    if (was === now) {
-      console.log("dlzmod: settings: the staged settings wait for the next start");
-      return "waiting";
-    }
-    // an update or Go Back in between: the staged state is the other version's
-    if (fs.readFileSync(stage + "/mod", "utf8").trim() !== DLZMOD_settingsModName(p.mod)) throw new Error("staged by another version of the mod");
-    DLZMOD_settingsPlace(p, stage, now);
-    return "applied";
-  } catch (e) {
-    DLZMOD_settingsFailed(p, stage, e);
-    return "failed";
-  }
-}
-
-// the stage's presets and state in place, then the stage removed. Renames on one partition: no room is
-// needed and nothing is copied, so the start stays short however many presets there are
-function DLZMOD_settingsPlace(p, stage, now) {
-  const fs = require("fs");
-  // the state still in the stage: the mixer's own one is not replaced yet, and is kept until the screen
-  // has come up with the new one (DLZMOD_settingsTrial)
-  if (fs.existsSync(stage + "/state.json")) {
-    DLZMOD_writeDurable(p.stage + "/tried", now + "\n", 0o644);
-    DLZMOD_writeDurable(p.stage + "/before.json", fs.readFileSync(p.state), 0o644);
-  }
-  let presets = 0;
-  for (const k of DLZMOD_settingsKinds()) presets += DLZMOD_settingsMoveDir(stage + "/presets/" + k, p.presets + "/" + k, /\.json$/);
-  console.log("dlzmod: settings: " + presets + " presets in place");
-  if (fs.existsSync(stage + "/state.json")) {
-    fs.renameSync(stage + "/state.json", p.state);
-    DLZMOD_syncDir(require("path").dirname(p.state));
-    console.log("dlzmod: settings: state in place");
-  }
-  // the state is in: what is left of the stage is tried again at the next start, and is no failed load
-  try {
-    fs.rmSync(stage, { recursive: true, force: true });
-    DLZMOD_syncDir(p.stage);
-    console.log("dlzmod: settings: stage removed, loaded");
-  } catch (e) {
-    console.error("dlzmod: settings: loaded, the stage not removed:", e.message);
-  }
-}
-
-// every plain file of src whose name matches moved into dest (made when missing); the stage's files are
-// flushed already. Returns how many. A name that a settings file could not have held is not moved
-function DLZMOD_settingsMoveDir(src, dest, re) {
-  const fs = require("fs");
-  if (!fs.existsSync(src)) return 0;
-  fs.mkdirSync(dest, { recursive: true });
-  let n = 0;
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    if (!e.isFile() || !re.test(e.name) || !DLZMOD_settingsLeafOk(e.name)) continue;
-    fs.renameSync(src + "/" + e.name, dest + "/" + e.name);
-    n++;
-  }
-  DLZMOD_syncDir(dest);
-  return n;
-}
-
-// the stage that could not be applied, removed: kept, it would hold up to the upload's size on the
-// system partition, and a full one fails stock's own saves. Stock goes on with the settings it has
-function DLZMOD_settingsFailed(p, stage, e) {
-  const fs = require("fs");
-  console.error("dlzmod: settings: the staged settings were not applied, the mixer's own are kept:", e.message);
-  try {
-    // no trial: the mixer's own state was not replaced
-    fs.rmSync(p.stage + "/before.json", { force: true });
-    fs.rmSync(stage, { recursive: true, force: true });
-    DLZMOD_syncDir(p.stage);
-  } catch (err) {
-    console.error("dlzmod: settings: the stage not removed:", err.message);
-  }
-  DLZMOD_settingsNote(p, "The settings could not be loaded.\nThe mixer kept its own.");
 }
 
 // loaded settings are on trial until the mixer's own screen has loaded with them (DLZMOD_settingsReached):
 // values that stop the screen would come back at every start, and Factory Reset needs a screen. Two starts
-// without it, and the third puts the settings from before the load back. tried: the boot ids so far
+// without it, and the third puts the settings from before the load back. tried: the boot ids so far, the
+// first one the load's own
 function DLZMOD_settingsTrial(p) {
   const fs = require("fs");
   if (!fs.existsSync(p.stage + "/before.json")) return "none";
   const now = DLZMOD_settingsBootId(p);
   const tried = fs.readFileSync(p.stage + "/tried", "utf8").split("\n").filter(Boolean);
   if (!now || tried.includes(now)) return "none";
-  if (tried.length < 2) {
+  if (tried.length < 3) {
     DLZMOD_writeDurable(p.stage + "/tried", tried.concat(now).join("\n") + "\n", 0o644);
     return "none";
   }
@@ -833,7 +858,8 @@ function DLZMOD_settingsNote(p, text) {
 }
 
 // the mixer's own screen has loaded (DLZMOD_updateNoteSend): the trial is over, and what went wrong at
-// the start is said once. Never throws
+// the start is said once. Not in the start of the load itself: a new language restarts the screen, and
+// that says nothing about a start with the new settings. Never throws
 function DLZMOD_settingsReached(send, p = DLZMOD_settingsPaths()) {
   const fs = require("fs");
   try {
@@ -843,29 +869,12 @@ function DLZMOD_settingsReached(send, p = DLZMOD_settingsPaths()) {
       send({ cmd: "DLZMOD_SETTINGS_RESULT", id: 0, data: { ok: false, text: text } });
     }
     if (!fs.existsSync(p.stage + "/before.json")) return;
+    const tried = fs.existsSync(p.stage + "/tried") ? fs.readFileSync(p.stage + "/tried", "utf8").split("\n")[0] : "";
+    if (tried && tried === DLZMOD_settingsBootId(p)) return;
     fs.unlinkSync(p.stage + "/before.json");
     DLZMOD_syncDir(p.stage);
     console.log("dlzmod: settings: the screen loaded with the loaded settings");
   } catch (e) {
     console.error("dlzmod: settings: the start with the loaded settings not noted:", e.message);
-  }
-}
-
-// whether a load waits for the next start: Install and Go Back wait for it then (DLZMOD_updateApprove,
-// DLZMOD_updateRevert), else its older state would land on the other version
-function DLZMOD_settingsWaiting(p = DLZMOD_settingsPaths()) {
-  return require("fs").existsSync(p.stage + "/stage");
-}
-
-// Factory Reset (patch.py): a load that waits for the next start would undo it. Never throws
-function DLZMOD_settingsForget(p = DLZMOD_settingsPaths()) {
-  const fs = require("fs");
-  try {
-    if (!DLZMOD_settingsWaiting(p)) return;
-    fs.rmSync(p.stage + "/stage", { recursive: true, force: true });
-    DLZMOD_syncDir(p.stage);
-    console.log("dlzmod: settings: the waiting load dropped by the factory reset");
-  } catch (e) {
-    console.error("dlzmod: settings: the waiting load not dropped:", e.message);
   }
 }

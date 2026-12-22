@@ -1,12 +1,12 @@
 #!/bin/bash
 # Load Settings rehearsal (#384; root in WSL, repo root, the dump mounted at /mnt/dlz): a load and the
-# start after it, on the mixer's own node (the dump's, under qemu, through tests/settings-rig.js), with a
+# starts after it, on the mixer's own node (the dump's, under qemu, through tests/settings-rig.js), with a
 # real FAT image as DLZDATA and a real ext4 image as the system partition (mounted as on the card).
-# Cases: a load and its start; power cuts during the load and during the start; DLZDATA full; the
-# system partition full at the load and at the start; the system partition read-only at the start.
+# Cases: power cuts during a load; two starts without a screen after it, and power cuts while the third
+# puts the earlier settings back; DLZDATA full; the system partition full; it read-only at a start.
 # A power cut is a copy of both images taken while it writes (what is still in the cache is lost).
 # Every copy is then started as the mixer would: the state must be the old one or the whole new one, no
-# file half, and after a new state the pads' sounds must be there.
+# file half, and with the new state its presets and the pads' sounds must be there.
 # Usage: bash tests/settings.sh
 set -u
 # own mount namespace (as upload.sh): the read-only remount only ever sees the test card
@@ -67,13 +67,15 @@ if st["who"] == "new":
     if new != 300: bad.append(f"new state, {new} of 300 presets")
     for i in range(3):
         p = d / "DLZ_Pad_Sounds" / f"p{i}.wav"
+        if st.get(f"B.0.{i}.title") != "T": bad.append("a pad not loaded yet")
         if st[f"B.0.{i}.file"] != "/tmp/mnt/dlzdata/DLZ_Pad_Sounds/" + p.name: bad.append("pad key " + str(i))
         elif not p.exists() or p.read_bytes() != bytes([i + 1]) * (4 << 20): bad.append("pad sound " + p.name)
-if any((s / "lib/dlzmod-settings").glob("stage*")): bad.append("a stage left")
+elif any(st[f"B.0.{i}.file"] for i in range(3)): bad.append("the old state with a new pad")
+if (s / "lib/dlzmod-settings/stage").exists(): bad.append("presets left beside")
 print("BAD " + "; ".join(bad) if bad else st["who"])
 PY
 }
-# snap <n>: both images as they are now. The system first: a stage seen there must have its sounds
+# snap <n>: both images as they are now. The system first: a new state there must have its sounds
 snap() { cp --sparse=always "$W/sys.img" "$W/cut$1.sys"; cp --sparse=always "$W/fat.img" "$W/cut$1.fat"; }
 # after <n>: the mixer's next start with that copy: both mounted (the journal replayed), checked, started, judged
 after() {
@@ -104,17 +106,17 @@ cuts() {
   else ok "$what: every power cut starts with the old state or the whole new one"; fi
 }
 
-echo "== A: a load, and its start"
+echo "== A: a load, then starts without a screen"
 cards
 cuts "power cuts during the load" rig load $MP "$SYS"
 grep -q '"ok":true' "$W/cuts.out" && ok "the load: $(grep -o '"text".*' "$W/cuts.out")" || bad "the load: $(cat "$W/cuts.out")"
-grep -q "^old" "$W"/res.* && grep -q "^new" "$W"/res.* && ok "the copies span the switch from old to new" || bad "the copies did not catch both old and new"
-[ "$(rig start "$SYS" | grep -o '^start [a-z]*')" = "start waiting" ] && ok "a server restart in the same boot waits" || bad "applied in the same boot"
-echo boot-2 > "$W/run/boot_id"
-cuts "power cuts during the start" rig start "$SYS"
-grep "^start" "$W/cuts.out" | sed 's/^/  (under qemu, 300 presets: /; s/$/)/'
-[ "$(judge "$SYS" $MP)" = new ] && ok "after the start: the whole new state, presets and pad sounds" || bad "after the start: $(judge "$SYS" $MP)"
+[ "$(judge "$SYS" $MP)" = new ] && ok "the whole new state, presets and pad sounds" || bad "after the load: $(judge "$SYS" $MP)"
 ls $MP/dlzmod-settings | grep -q . && bad "the uploaded file is still on DLZDATA" || ok "the uploaded file is gone"
+for b in 2 3; do echo boot-$b > "$W/run/boot_id"; rig start "$SYS" | grep -q "^start none" || bad "start $b did more than count"; done
+[ "$(judge "$SYS" $MP)" = new ] && ok "two starts keep the new state" || bad "after two starts: $(judge "$SYS" $MP)"
+echo boot-4 > "$W/run/boot_id"
+cuts "power cuts while the earlier settings are put back" rig start "$SYS"
+grep -q "^start restored" "$W/cuts.out" && [ "$(judge "$SYS" $MP)" = old ] && ok "the third start without a screen: the earlier settings are back" || bad "$(cat "$W/cuts.out")"
 umount $MP; fsck.fat -n "$W/fat.img" > "$W/fsck" 2>&1 && ok "fsck.fat: clean" || bad "fsck.fat: $(tr '\n' ' ' < "$W/fsck" | cut -c1-300)"
 
 echo "== B: DLZDATA full at the load"
@@ -128,17 +130,10 @@ cards; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; truncate -s -512K "
 rig load $MP "$SYS" > "$W/out"; grep -q 'no room' "$W/out" && ok "$(grep -o '"text".*' "$W/out")" || bad "$(cat "$W/out")"
 [ -z "$(ls -A $MP/DLZ_Pad_Sounds)" ] && [ "$(judge "$SYS" $MP)" = old ] && ok "nothing changed, no pad sound left" || bad "$(judge "$SYS" $MP) $(ls -A $MP/DLZ_Pad_Sounds)"
 
-echo "== D: the system partition nearly full, then full, at the start"
-cards; rig load $MP "$SYS" > /dev/null; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; truncate -s -512K "$SYS/filler"; sync; echo boot-2 > "$W/run/boot_id"
-s=$(rig start "$SYS" | grep -o '^start [a-z]*'); r=$(judge "$SYS" $MP)
-[ "$s" = "start applied" ] && [ "$r" = new ] && ok "512 KB free is enough: the presets are moved, not copied" || bad "$s: $r"
-cards; rig load $MP "$SYS" > /dev/null; dd if=/dev/zero of="$SYS/filler" bs=64k 2> /dev/null; dd if=/dev/zero of="$SYS/filler2" bs=1k 2> /dev/null; sync; echo boot-2 > "$W/run/boot_id"
-s=$(rig start "$SYS" | grep -o '^start [a-z]*'); r=$(judge "$SYS" $MP)
-[ "$s" = "start failed" ] && [ "$r" = old ] && ok "the old state stays, the stage is gone" || bad "$s: $r"
-
-echo "== E: the system partition read-only at the start"
-cards; rig load $MP "$SYS" > /dev/null; sync; mount -o remount,ro "$SYS"; echo boot-2 > "$W/run/boot_id"
-s=$(rig start "$SYS" | grep -o '^start [a-z]*'); grep -q '"who":"old"' "$SYS/srv/srv_data.json" && [ "$s" = "start failed" ] && ok "the start goes on with the old state" || bad "$s"
+echo "== D: the system partition read-only at the third start"
+cards; rig load $MP "$SYS" > /dev/null; for b in 2 3; do echo boot-$b > "$W/run/boot_id"; rig start "$SYS" > /dev/null; done
+sync; mount -o remount,ro "$SYS"; echo boot-4 > "$W/run/boot_id"
+s=$(rig start "$SYS" | grep -o '^start [a-z]*'); [ "$s" = "start failed" ] && [ "$(judge "$SYS" $MP)" = new ] && ok "the start goes on with the state it has" || bad "$s"
 
 echo; [ $F = 0 ] && echo "ALL OK" || echo "$F FAILED"
 exit $((F > 0))

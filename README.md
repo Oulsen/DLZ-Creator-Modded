@@ -145,8 +145,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
 - Download the mixer's settings as one file and load them back, also onto a new card: the mix with
   channel names and icons, presets and snapshots, the pads with their own sounds (up to 230 MB), the
-  mixer and Bluetooth names and the time zone; not the lock PIN, Wi-Fi, pairings or recordings. Loading asks on the mixer's screen and takes effect
-  after switching off and on *(a paired computer's Mod tab, Download Settings / Load Settings)*
+  mixer and Bluetooth names and the time zone; not the lock PIN, Wi-Fi, pairings or recordings.
+  Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   or Download Logs on a paired computer's Mod tab)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days

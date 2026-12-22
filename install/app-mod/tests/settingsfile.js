@@ -83,7 +83,7 @@ test("Load Settings: the picker takes one .tar; the wrong file gets a message an
 });
 test("Load Settings: Yes sends the file itself and shows the mixer's answer; one at a time", async () => {
   reset();
-  answer(200, "The settings file is on the mixer.\nConfirm on the mixer's screen, then switch the mixer off and on.");
+  answer(200, "The settings file is on the mixer.\nConfirm on the mixer's screen.");
   ctx.DLZMOD_settingsSend([FILE]);
   assert.deepStrictEqual(ui.fetches, [], "nothing before Yes");
   ui.popups[0].yes();
@@ -130,42 +130,53 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   ctx.DLZMOD_askSettings(null);
   ctx.DLZMOD_askSettings({ mod: "v0.9.0" });
   assert.deepStrictEqual(ui.popups, [], "nothing without the file's id");
-  ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", counts: { snaps: 2, eq: 1, gate: 0, rev: 0, pads: 12 },
-    names: ["Show 1", "Show 2", "Vocals"], more: 9 });
+  ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", phantom: 2 });
   const p = ui.popups[0];
   assert.strictEqual(p.kind, "confirm");
   assert.strictEqual(p.opts.title, "Load Settings");
-  assert.strictEqual(p.text, "Load these settings?\nFrom v0.9.0, made 2026-12-19 10:30.\nSnapshots 2, EQ 1, Gate 0, Reverb 0, Pad sounds 12\n" +
-    "Show 1, Show 2, Vocals and 9 more\nSettings changed from now until the mixer is\nswitched off are lost. Load, then switch it off and on.");
+  assert.strictEqual(p.text, "Load these settings?\nv0.9.0, 2026-12-19\nThe sound changes right away.\nPhantom power comes on: 2 inputs");
   assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Load", "Cancel"]);
   p.yes();
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: true }]);
   const busy = ui.progress.at(-1);
-  assert.match(busy.text, /Do not switch the mixer off yet/);
+  assert.match(busy.text, /Do not switch the mixer off/);
   assert.ok(!busy.closed, "shown until the mixer answers");
-  ctx.DLZMOD_settingsResult({ ok: true, text: "Switch the mixer off and on to load the settings." });
+  ctx.DLZMOD_settingsResult({ ok: false, text: "The settings could not be loaded." });
   assert.ok(busy.closed);
   assert.strictEqual(ctx.DLZMOD_settingsFile.popup, null);
   const closed = [];
   p.opts.buttons[1].onPress.call({ parent: { destroy: () => closed.push(1) } });
   assert.deepStrictEqual(closed, [1]);
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: false }]);
-  // only the names that fit the line, the others counted
-  assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Sunday service morning", "Podcast two hosts", "Show"], more: 4 })[2],
-    "Sunday service morning and 6 more");
-  assert.strictEqual(ctx.DLZMOD_settingsLines({ names: ["Show", "Vocals"], more: 0 })[2], "Show, Vocals");
-  assert.strictEqual(ctx.DLZMOD_settingsLines({ phantom: 1 }).at(-1), "Phantom power (48 V) on: 1 input");
-  assert.strictEqual(ctx.DLZMOD_settingsLines({ phantom: 2 }).at(-1), "Phantom power (48 V) on: 2 inputs");
-  // a file with no version, time or names
-  assert.deepStrictEqual(plain(ctx.DLZMOD_settingsLines({ id: "x" })), ["From an unknown version.",
-    "Snapshots 0, EQ 0, Gate 0, Reverb 0, Pad sounds 0"]);
+  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ phantom: 1 }), "Load these settings?\nThe sound changes right away.\nPhantom power comes on: 1 input");
+  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ made: "" }), "Load these settings?\nThe sound changes right away.");
 });
-test("Load Settings: Load's answer says to switch off and on, or why not", () => {
+test("Load Settings: Load's answer; the Overview after a load, a restart of the screen for another language", () => {
   reset();
-  ctx.DLZMOD_settingsResult(null);
-  assert.deepStrictEqual(ui.popups, []);
-  ctx.DLZMOD_settingsResult({ ok: true, text: "Switch the mixer off and on to load the settings." });
-  ctx.DLZMOD_settingsResult({ ok: false, text: "The settings could not be prepared." });
-  const [yes, no] = ui.popups;
-  assert.deepStrictEqual([yes.opts.title, yes.opts.textColor, no.opts.textColor], ["Load Settings", "green", "red2"]);
+  const pages = [], real = { app: ctx.app, page: ctx.E_PAGE, lang: ctx.getSelectedLang, restart: ctx.restartApp };
+  let lang = "en", restarts = 0;
+  ctx.app = { setPage: (p) => pages.push(p) };
+  ctx.E_PAGE = { OVERVIEW: "overview" };
+  ctx.getSelectedLang = () => lang;
+  ctx.restartApp = () => restarts++;
+  try {
+    ctx.DLZMOD_settingsResult(null);
+    assert.deepStrictEqual(ui.popups, []);
+    // a note from the start: only the message
+    ctx.DLZMOD_settingsResult({ ok: false, text: "The earlier ones are back." });
+    ctx.DLZMOD_settingsWait();
+    ctx.DLZMOD_settingsResult({ ok: false, text: "The settings could not be loaded." });
+    assert.deepStrictEqual(pages, []);
+    ctx.DLZMOD_settingsWait();
+    ctx.DLZMOD_settingsResult({ ok: true, text: "The settings are loaded." });
+    assert.deepStrictEqual(pages, ["overview"]);
+    const [, no, yes] = ui.popups;
+    assert.deepStrictEqual([yes.opts.title, yes.opts.textColor, no.opts.textColor], ["Load Settings", "green", "red2"]);
+    ctx.DLZMOD_settingsWait();
+    lang = "de";
+    ctx.DLZMOD_settingsResult({ ok: true, text: "The settings are loaded." });
+    assert.deepStrictEqual([restarts, ui.popups.length], [1, 3], "the screen restarts, no message under it");
+  } finally {
+    Object.assign(ctx, { app: real.app, E_PAGE: real.page, getSelectedLang: real.lang, restartApp: real.restart });
+  }
 });

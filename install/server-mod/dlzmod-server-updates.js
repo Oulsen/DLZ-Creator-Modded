@@ -58,8 +58,10 @@ function DLZMOD_updateRevert(args, send, dir = "/var/lib/dlzmod-update") {
   const r = DLZMOD_updateRevertFrom(f);
   const a = args && typeof args === "object" ? args : {};
   if (!r || a.sum !== r.sum) return result(false, "There is no earlier version to go back to.");
-  const wait = a.cancel ? "" : DLZMOD_updateRevertWait(DLZMOD_updatePendingFrom(f));
-  if (wait) return result(false, wait);
+  const p = DLZMOD_updatePendingFrom(f);
+  if (!a.cancel && p && p.approved) {
+    return result(false, "Update " + p.version + " installs at the next start.\nGo back after it, if needed.");
+  }
   try {
     DLZMOD_updateRevertSave(dir, r, a.cancel);
   } catch (e) {
@@ -69,17 +71,6 @@ function DLZMOD_updateRevert(args, send, dir = "/var/lib/dlzmod-update") {
   console.log("dlzmod: going back to " + r.version + (a.cancel ? " cancelled" : " chosen") + " on the screen");
   result(true, a.cancel ? "Staying on " + (f("installed") || "this version") + "." :"Goes back to " + r.version + " at the next start.\nSwitch the mixer off and on.");
   reply("DLZMOD_UPDATE_STATUS", DLZMOD_updateStatusFrom(f, local));
-}
-
-// what the next start does already, so Go Back has to wait; "": nothing. p: DLZMOD_updatePendingFrom
-function DLZMOD_updateRevertWait(p) {
-  if (p && p.approved) return "Update " + p.version + " installs at the next start.\nGo back after it, if needed.";
-  return DLZMOD_updateAfterLoad();
-}
-
-// why Install and Go Back wait while loaded settings do; "": none do
-function DLZMOD_updateAfterLoad() {
-  return DLZMOD_settingsWaiting() ? "Loaded settings wait for the next start.\nSwitch the mixer off and on first." : "";
 }
 
 // the Go Back choice on the card: cancel removes it, else it is written; only what changes. Throws
@@ -150,8 +141,6 @@ function DLZMOD_updateApprove(args, send, dir = "/var/lib/dlzmod-update") {
   if (r && r.asked) {
     return result(false, "Going back to " + r.version + " is chosen for the next start.\nChoose Don't Go Back first.");
   }
-  const load = DLZMOD_updateAfterLoad();
-  if (load) return result(false, load);
   try {
     if (!p.approved) DLZMOD_writeDurable(dir + "/approved", p.sum + "\n", 0o644);
   } catch (e) {

@@ -1309,43 +1309,43 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   checks, the model; headers and small JSON read in pieces, a pad sound's data not at all). A bad
   file is deleted and refused in words; a good one replaces an earlier unconfirmed one and the screen is
   asked (`DLZMOD_SETTINGS_ASK`). No screen connected: the upload is removed and refused. [static]
-- **Load on the screen** `DLZMOD_SETTINGS_LOAD {id, load}` (screen only, `DLZMOD_SCREEN_ONLY`). Load builds
-  `/var/lib/dlzmod-settings/stage` (written into `stage.tmp`, files and folders flushed, then renamed;
-  holds the current boot id), with `state.json` = the mixer's current state plus the file's keys
-  that exist here with a fitting JSON type (the same, or two that stock mixes: 0 or a glyph for an icon,
-  true/false or 1/0; never null, a number past 1e9 or a text past 1024 characters; `DLZMOD_settingsFits`: a
-  null pad file name makes stock's start throw, and its catch saves factory settings without the lock) and are not excluded (`DLZMOD_settingsExcluded`: `lock`,
-  `version`, `dlzmod.sleep`, `dlzmod.rta`, `dlzmod.updateSeen`). The names and the zone are set at once
-  through `DLZMOD_hostSet`, `DLZMOD_btNameSet` and `DLZMOD_tzSet` (each checks its own value, a refused
-  one is logged and skipped). `DLZMOD_updateWrite` is held all along, so no update upload or boot log copy
-  writes meanwhile; a recording that starts stops the load, and what it had placed is removed. Then the upload is removed and the screen says to switch off and on (the
-  mod has no software restart). Changes made between Load and the switch-off are lost; the question says
-  so. [static]
-- **At the next start** `DLZMOD_settingsStart`, awaited first inside the `try` of stock's start function
-  (patch "settings: staged settings in place ..."), before the read of
-  `srv_data.json`. Never throws. A stage whose boot id is the current one waits (a restart of the server
-  alone in the same boot); one staged by another version of the mod is dropped. Otherwise the presets are
-  moved to `/srv/presets/<kind>/`, the state over `srv_data.json` (renames on one partition), then the
-  stage is removed last; a power cut leaves the stage and the next start repeats it. Any error: the
-  stage is removed (kept, it could fill the system partition and fail stock's own saves), stock reads its
-  own files and the screen says so once it has loaded; a `stage.tmp` (a Load cut off) is removed at every start. One log line per
-  step, `dlzmod: settings: ...`, never a value. Constants on this path are functions: it runs before
-  the mod's own top-level lines have. [static]
-- **A short start**: pad sounds are placed at Load, not at the start, because `dlzmod-wait-hub` holds
-  dspserver back for 50 s at most, and a dspserver that starts before the server has no audio until the
-  next start. At the start presets and the state are only renamed. [static]
-- **The way back**: before the state is replaced it is kept as `/var/lib/dlzmod-settings/before.json`, until
-  the mixer's own screen has loaded (`DLZMOD_settingsReached`, from GUI_LOADED). After two starts without
-  the screen (`tried`: their boot ids) the third puts it back (`DLZMOD_settingsTrial`), because Factory
-  Reset needs a working screen. The presets stay. [static]
-- **Between Load and the next start**: Install and Go Back are refused, and Load while one of them is
-  chosen; a Factory Reset drops the waiting load (patch "settings: a factory reset drops a waiting
-  load"). [static]
+- **Load on the screen** `DLZMOD_SETTINGS_LOAD {id, load}` (screen only, `DLZMOD_SCREEN_ONLY`) loads live,
+  without a restart, the way stock loads a snapshot or does a factory reset: every value that differs goes
+  through `setDataKey` (to dspserver, faderlink and the screens, and into stock's own save), then `INIT`
+  with all values to the screen. Order: pad sounds to the SD card, presets to `/srv/presets` (all written to
+  `/var/lib/dlzmod-settings/stage` first, then renamed), the state from before to `before.json`, then the
+  values, then the names and the zone (`DLZMOD_hostSet`, `DLZMOD_btNameSet`, `DLZMOD_tzSet`; a refused one is
+  logged and skipped). An error before the values are set changes no value and removes the new pad
+  sounds. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
+  the card has the old state or the whole new one, and "loaded" on the screen means saved. `DLZMOD_updateWrite` is held all along; a recording refuses or stops the load, and so does the
+  setup assistant when it is open. patch.py hands the bundle's own functions in (the state, the mute
+  buttons' memory, a pad's colour). [static]
+- **Which values**: the file's keys that exist here with a fitting JSON type (the same, or two that stock
+  mixes: 0 or a glyph for an icon, true/false or 1/0; never null, a number past 1e9 or a text past 1024
+  characters, `DLZMOD_settingsFits`: a null pad file name makes stock's start throw, and its catch saves
+  factory settings without the lock). Never: `DLZMOD_settingsExcluded` (`lock`, `version`,
+  `dlzmod.sleep`, `dlzmod.rta`, `dlzmod.updateSeen`) and `DLZMOD_settingsMomentary` (what goes on now: cards,
+  recording, playing, held buttons; and the channel levels that follow a fader, which stock leaves out of
+  its snapshots too). [static]
+- **Pads**: a pad's sound is reloaded as stock does it (`title` and `file` emptied, then `file`), and its
+  name, colour and modes are set after dspserver has answered with a title (at that answer stock names the
+  pad after the file), or after 15 s without an answer. A held or latched bleep pad is stopped first, as at a
+  bank switch: it would leave the channels muted. [static]
+- **The screen** goes to the Overview with "The settings are loaded."; another language restarts the
+  screen's page (`restartApp()`), as stock does for a new language. The Bluetooth name is the one thing
+  that changes at the next start; the message says so. [static, PC sandbox]
+- **The way back**: `before.json` stays until the mixer's own screen has loaded at a later start
+  (`DLZMOD_settingsReached`, from GUI_LOADED; not in the load's own start, where a new language restarts
+  the screen), and a second load before that keeps the first one's. After two starts without the screen
+  (`tried`: the boot ids, the load's own first) the third puts it back (`DLZMOD_settingsTrial`), because Factory Reset needs a working screen, and the
+  screen says so. The presets stay. `DLZMOD_settingsStart` does this first inside the `try` of stock's start
+  function, before the read of `srv_data.json`; it never throws, and it removes presets a power cut left in
+  `stage`. Constants on this path are functions: it runs before the mod's own top-level lines have. [static]
 - **A pad whose sound is not there** (left out of the download, or its stick is not in) comes in closed, as
   stock closes one; stock loads it by itself once the file is there. Phantom power comes in as it was
   saved; the question on the screen counts the inputs. [static]
-- **Not verified on a mixer** [guess]: how long the start takes with a load, and that a pad plays its sound from
-  `DLZ_Pad_Sounds` after the load.
+- **Not verified on a mixer** [guess]: that a pad plays its sound from `DLZ_Pad_Sounds` after the load, and
+  how a live load sounds while audio is playing.
 
 ## State save, one at a time (#355)
 

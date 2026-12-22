@@ -1115,7 +1115,7 @@ SERVER_PATCHES = [
         # the start function: before it looks at the samples folder and reads srv_data.json, settings
         # staged by Load Settings are put in place (DLZMOD_settingsStart: awaited, never throws; on
         # any failure stock reads its own files as always)
-        "settings: staged settings in place before stock reads its state (DLZMOD_settingsStart)",
+        "settings: the way back after a load, before stock reads its state (DLZMOD_settingsStart)",
         "try{await!(0,l.existsSync)(Ne)&&await na(),dt=t.createSrvData();",
         "try{await DLZMOD_settingsStart();await!(0,l.existsSync)(Ne)&&await na(),dt=t.createSrvData();",
     ),
@@ -1162,12 +1162,6 @@ SERVER_PATCHES = [
         "update: popup after a drop-in update (DLZMOD_updateNoteSend)",
         "async GUI_LOADED(e,t,a,i){",
         "async GUI_LOADED(e,t,a,i){DLZMOD_updateNoteSend(i);",
-    ),
-    (
-        # loaded settings that wait for the next start would undo the reset
-        "settings: a factory reset drops a waiting load (DLZMOD_settingsForget)",
-        "async FACTORY_RESET(e,a,i,n){",
-        "async FACTORY_RESET(e,a,i,n){DLZMOD_settingsForget();",
     ),
     (
         # each connection's send function says whether it comes from the mixer itself (127.0.0.1:
@@ -1348,7 +1342,9 @@ SERVER_PATCHES = [
         # Go Back to the version before the last update, the same way (i = its send)
         "DLZMOD_UPDATE_REVERT(e,t,a,i){DLZMOD_updateRevert(e,i)},"
         # Load on the settings question, from the mixer's own screen only (i = its send)
-        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")))},'
+        # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
+        # Et: the state save)
+        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'

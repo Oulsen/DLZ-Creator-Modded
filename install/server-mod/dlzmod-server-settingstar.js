@@ -169,18 +169,9 @@ async function DLZMOD_settingsScan(file, model, lim = DLZMOD_settingsLimits()) {
   }
 }
 
-// what the mixer's screen shows about a scanned file: where it is from, how many of each, and a few
-// names (snapshots first), cut to what fits a line
-function DLZMOD_settingsSummary(scan) {
-  const counts = { eq: 0, gate: 0, rev: 0, snaps: 0, pads: 0 };
-  const names = [];
-  for (const e of scan.entries) {
-    counts[e.kind === "pad" ? "pads" : e.folder]++;
-    names.push({ rank: e.kind === "pad" ? 2 : e.folder === "snaps" ? 0 : 1, leaf: e.leaf });
-  }
-  names.sort((a, b) => a.rank - b.rank || (a.leaf < b.leaf ? -1 : a.leaf > b.leaf ? 1 : 0));
-  const shown = names.slice(0, 6).map((n) => (n.leaf.length > 24 ? n.leaf.slice(0, 23) + "…" : n.leaf));
-  // phantom power comes on with the settings, whatever is plugged in now
-  const phantom = Object.keys(scan.state).filter((k) => /^i\.\d+\.phantom$/.test(k) && scan.state[k]).length;
-  return { mod: scan.meta.mod, made: scan.meta.made, counts: counts, names: shown, more: names.length - shown.length, phantom: phantom };
+// what the mixer's screen shows about a scanned file: where it is from, and on how many inputs phantom
+// power comes on that is off now, whatever is plugged in
+function DLZMOD_settingsSummary(scan, get = globalThis.getDataKey) {
+  const phantom = Object.keys(scan.state).filter((k) => /^i\.\d+\.phantom$/.test(k) && scan.state[k] && !get(k)).length;
+  return { mod: scan.meta.mod, made: scan.meta.made, phantom: phantom };
 }

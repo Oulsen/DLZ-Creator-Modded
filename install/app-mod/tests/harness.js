@@ -115,6 +115,8 @@ const ctx = vm.createContext({
   PopupConfirm: function (parent, p) {
     ui.popups.push({ kind: "popupConfirm", text: p.text, opts: p });
   },
+  getSelectedLang: () => "en",
+  restartApp: () => {},
   askInput: (text, accept, cancel, other) => ui.inputs.push({ text, accept, cancel, other }),
   setKbdTitle: (t) => ui.titles.push(t),
   PAINT_WINDOW_BG: () => {},
