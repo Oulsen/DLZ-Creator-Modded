@@ -7,6 +7,13 @@ const mic = (n) => ({ type: 0, subId: n, prefix: `i.${n}.`, updates: 0, update()
   this.updates++;
 } });
 const CHAIN = "\uf0c1";
+// a canvas that also keeps the parts painted in (clips) and the moves
+const clipLog = () => Object.assign(canvasLog(), { clips: [], moved: [], save() {}, restore() {}, clip() {},
+  rect(...r) {
+    this.clips.push(r);
+  }, translate(...d) {
+    this.moved.push(d);
+  } });
 // one mic (or strip) selected on a model, with the state d
 const withMic = (strip, lite, d, fn) => {
   reset();
@@ -71,7 +78,7 @@ test("link: the chain on both mics' name plates, lit up for a moment when the id
   const selector = { updates: 0, update: mic(0).update }, aux = mic(1);
   const paint = (s) => {
     const t = canvasLog();
-    ctx.DLZMOD_linkPaint(s, t, 4, 20, "white");
+    ctx.DLZMOD_linkPaint(s, t, 0, 6, 107, 0, "white");
     return t;
   };
   reset();
@@ -122,7 +129,7 @@ test("link: grey level marks on a mic that only follows; white where its own con
 });
 
 test("link: a badge joins the two strips side by side; each paints its own part, the left one the gap too", () => {
-  const strip = (n, x, more) => Object.assign(mic(n), { x, w: 107, h: 480, visible: true,
+  const strip = (n, x, more) => Object.assign(mic(n), { x, w: 107, h: 480, visible: true, botHeight: 84,
     vu: { x: 36, y: 14, w: 36, h: 380, visible: true }, mixPos: { x: 22, w: 10 }, mixPos2: { x: 74, w: 10 },
     sl: { x: 68, y: 4, w: 38, h: 400, visible: false } }, more);
   const mixer = (...widgets) => {
@@ -130,12 +137,7 @@ test("link: a badge joins the two strips side by side; each paints its own part,
     return widgets;
   };
   const paint = (s, slider) => {
-    const t = Object.assign(canvasLog(), { clips: [], moved: [], save() {}, restore() {}, beginPath() {}, clip() {},
-      rect(...r) {
-        this.clips.push(r);
-      }, translate(...d) {
-        this.moved.push(d);
-      } });
+    const t = clipLog();
     ctx.DLZMOD_linkBridge(s, t, slider);
     return t;
   };
@@ -152,7 +154,8 @@ test("link: a badge joins the two strips side by side; each paints its own part,
       const f = paint(a, a.sl);
       assert.deepStrictEqual([f.moved, f.clips], [[[-68, -4]], [[68, 4, 38, 400]]], "on the fader's own background");
       settings({ "dlzmod.link.0": 0 });
-      assert.deepStrictEqual(paint(a).rects.map((x) => [x[0], x[1], x[3]]), [["mixer", 107, 2]], "the gap cleaned once");
+      assert.deepStrictEqual(paint(a).rects.map((x) => [x[0], x[1], x[3]]), [["mixer", 107, 2], ["mixer", 107, 2]],
+        "the gap cleaned once, at the meters and at the plates");
       assert.deepStrictEqual([paint(a).rects, paint(b).rects], [[], []], "then as stock");
     });
     withMic(null, true, { "dlzmod.link.0": 1 }, () => {
@@ -166,4 +169,30 @@ test("link: a badge joins the two strips side by side; each paints its own part,
   } finally {
     delete ctx.VotMix;
   }
+});
+
+test("link: one chain on the line between the name plates; the bolt and the dots make room for it", () => {
+  const plate = (s, x, row) => {
+    const t = clipLog();
+    ctx.DLZMOD_linkPaint(s, t, x, 400, 107, row, "white");
+    return t;
+  };
+  const room = (s) => [-1, 1].map((side) => ctx.DLZMOD_linkRoom(s, side));
+  const pair = (gap) => {
+    const ws = [0, 1].map((n) => Object.assign(mic(n), { x: n * (107 + gap), w: 107, visible: true, botHeight: 84 }));
+    ws.forEach((w) => (w.parent = { widgets: ws }));
+    return ws;
+  };
+  withMic(null, true, { "dlzmod.link.0": 1 }, () => {
+    const [a, b] = pair(2), l = plate(a, 0, 0), r = plate(b, 0, 0);
+    assert.deepStrictEqual([l.texts[0][1], r.texts[0][1]], [108, -1], "the same spot from either plate");
+    assert.deepStrictEqual([l.clips, r.clips], [[[0, 400, 109, 84]], [[-2, 400, 109, 84]]]);
+    assert.deepStrictEqual([room(a), room(b)], [[-12, 0], [0, 12]]);
+    const [c, d] = pair(2).map((s, n) => plate(s, n * 109, 1));
+    assert.deepStrictEqual([c.texts[0][1], d.texts[0][1]], [108, 108], "the Channel page's row");
+    const [far] = pair(111);
+    assert.deepStrictEqual([plate(far, 0, 0).texts[0][1], room(far)], [29, [0, 0]], "apart: next to the number");
+    settings({ "dlzmod.link.0": 0 });
+    assert.deepStrictEqual([plate(a, 0, 0).texts, room(a)], [[], [0, 0]], "unlinked: stock's name plate");
+  });
 });

@@ -3,14 +3,16 @@
 // The switch is on the mic's Setup page (Pro: under +48V; Standard: above Reverb, where the stereo
 // strips have Mix-Minus; EZ has no switches), the same one for both mics of the pair. The server does
 // the linking (dlzmod-server-link.js): it keeps level, mute and solo the same on both, and the pan
-// stays each mic's own. A linked mic has a chain next to its number, on the Overview and in the Channel
-// page's row, and on the Overview a badge joins the two strips where they are next to each other
-// (Knobs / Faders can put another strip in between).
+// stays each mic's own. A chain on the line between the two name plates shows the link (Overview, Aux
+// and the Channel page's row), and on the Overview a badge joins the meters. With another strip in
+// between (Knobs / Faders) each mic has a small chain next to its number instead.
 
 // the pair whose icon is lit up because the second mic's knob or fader turned (-1: none), and until when
 var DLZMOD_linkLit = { pair: -1, timer: null };
 const DLZMOD_LINK_LIT_MS = 900;
 const DLZMOD_LINK_ICON = "\uf0c1";
+// the chain between two name plates: its height on the plate, that of the +48V bolt
+const DLZMOD_LINK_PLATE_Y = 46;
 // per pair whether its second mic's knob or fader does nothing while linked, for one Knobs / Faders choice
 var DLZMOD_linkIdleKept = { raw: null, idle: [] };
 
@@ -73,23 +75,57 @@ function DLZMOD_linkLabel(panel, t, x) {
   DLZMOD_stockMark(t, w, x - 12);
 }
 
-// the chain on a linked mic's name plate, right of its number (from paintBot; x, y: the number's place)
-function DLZMOD_linkPaint(strip, t, x, y, color) {
+// The chain on a linked mic's name plate (paintBot: x, y, w its place, row: in the Channel page's row,
+// where the pair is always side by side). Side by side one chain sits on the line between the two plates,
+// where each paints its own part and the gap; else each mic has a small one next to its number
+function DLZMOD_linkPaint(strip, t, x, y, w, row, color) {
+  strip.DLZMOD_linkAt = 0;
   if (!DLZMOD_linkOn(strip)) return;
-  const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip);
-  if (lit) t.fRect(DLZMOD_yellow(), x + 14, y - 9, 22, 18, 4);
-  t.drawText(DLZMOD_LINK_ICON, x + 25, y,
-    { font: Font.fa("13px"), color: lit ? Color.black : color, align: "center", valign: "middle" });
+  const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip), sides = row ? null : DLZMOD_linkSides(strip);
+  if (!row && !sides) {
+    if (lit) t.fRect(DLZMOD_yellow(), x + 18, y + 5, 22, 18, 4);
+    t.drawText(DLZMOD_LINK_ICON, x + 29, y + 14,
+      { font: Font.fa("13px"), color: lit ? Color.black : color, align: "center", valign: "middle" });
+    return;
+  }
+  const own = row ? strip.subId % 2 === 0 : strip === sides.left, gap = row ? 2 : sides.gap;
+  const mid = own ? x + w + gap / 2 : x - gap / 2, at = y + DLZMOD_LINK_PLATE_Y;
+  strip.DLZMOD_linkAt = own ? -1 : 1;
+  t.save();
+  t.beginPath();
+  t.rect(own ? x : x - gap, y, w + gap, strip.botHeight);
+  t.clip();
+  // the dark edge: a selected plate can have the chain's own colour
+  t.fRect(Color.black, mid - 13, at - 10, 26, 20, 7);
+  t.fRect(lit ? DLZMOD_yellow() : Color.main, mid - 12, at - 9, 24, 18, 6);
+  t.drawText(DLZMOD_LINK_ICON, mid, at, { font: Font.fa("13px"), color: Color.black, align: "center", valign: "middle" });
+  t.restore();
+}
+
+// room for that chain: how far the left plate's +48V bolt (side -1) and the right plate's reverb and
+// delay dots (side 1) move aside
+function DLZMOD_linkRoom(strip, side) {
+  return strip.DLZMOD_linkAt === side ? side * 12 : 0;
 }
 
 // the other mic's strip when the two are side by side in the same mixer, as {left, right, gap}, else null
 function DLZMOD_linkSides(strip) {
-  if (strip.noMarks || !strip.parent || DLZMOD_linkPair(strip) < 0) return null;
+  if (!strip.parent || DLZMOD_linkPair(strip) < 0) return null;
   const other = strip.parent.widgets.find((w) => w.type === strip.type && w.subId === (strip.subId ^ 1));
-  if (!other || !other.visible || !other.vu.visible || !strip.vu.visible) return null;
+  if (!other || !other.visible) return null;
   const [left, right] = strip.x < other.x ? [strip, other] : [other, strip];
   const gap = right.x - left.x - left.w;
   return gap >= 0 && gap <= 6 ? { left, right, gap } : null;
+}
+
+// The gap next to the left strip is the mixer's: what the badge (at y) and the chain between the name
+// plates left there goes before the strip paints them again, or not (unlinked)
+function DLZMOD_linkGap(left, t, gap, y, on) {
+  if (left.DLZMOD_bridged) {
+    t.fRect(left.parent.bgColor, left.w, y - 14, gap, 28);
+    t.fRect(left.parent.bgColor, left.w, left.h - left.botHeight + DLZMOD_LINK_PLATE_Y - 10, gap, 20);
+  }
+  left.DLZMOD_bridged = on;
 }
 
 // The badge that joins a linked pair's strips on the Overview: a bar from meter to meter and a chain on
@@ -99,20 +135,15 @@ function DLZMOD_linkSides(strip) {
 function DLZMOD_linkBridge(strip, t, slider) {
   const at = DLZMOD_linkSides(strip);
   if (!at) return;
-  const { left, right, gap } = at, own = strip === left;
+  const { left, right, gap } = at, own = strip === left, on = DLZMOD_linkOn(strip);
   const y = strip.vu.y + strip.vu.h * (1 - (VotMix(-20) + VotMix(-40)) / 2) | 0;
-  if (!DLZMOD_linkOn(strip)) {
-    // the gap is the mixer's: what was painted there goes with the link
-    if (own && !slider && strip.DLZMOD_bridged) t.fRect(strip.parent.bgColor, strip.w, y - 14, gap, 28);
-    if (!slider) strip.DLZMOD_bridged = false;
-    return;
-  }
-  if (!slider) strip.DLZMOD_bridged = true;
+  if (own && !slider) DLZMOD_linkGap(strip, t, gap, y, on);
+  if (!on || strip.noMarks || !left.vu.visible || !right.vu.visible) return;
   const x0 = own ? 0 : -left.w - gap, mid = x0 + left.w + gap / 2;
   const fader = left.sl.visible, half = fader ? 15 : 20;
   const from = x0 + (fader ? left.vu.x + left.vu.w : left.mixPos2.x + left.mixPos2.w);
   const to = x0 + left.w + gap + right.mixPos.x;
-  const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip), color = lit ? Color.yellow : Color.main;
+  const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip), color = lit ? DLZMOD_yellow() : Color.main;
   t.save();
   if (slider) t.translate(-slider.x, -slider.y);
   t.beginPath();

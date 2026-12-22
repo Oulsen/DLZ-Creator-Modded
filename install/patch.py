@@ -922,7 +922,7 @@ APP_PATCHES = [
         "link: the chain on a mic's name plate",
         't.drawText(this.getShortName(),e+4,i+o-70,{color:c,font:Font.font(500,"13pt"),align:"left",valign:"middle"}),',
         't.drawText(this.getShortName(),e+4,i+o-70,{color:c,font:Font.font(500,"13pt"),align:"left",valign:"middle"}),'
-        "DLZMOD_linkPaint(this,t,e+4,i+o-70,c),",
+        "DLZMOD_linkPaint(this,t,e,i,s,a,c),",
     ),
     (
         "link: grey level marks on a mic that only follows, left",
@@ -933,6 +933,21 @@ APP_PATCHES = [
         "link: grey level marks on a mic that only follows, right",
         "t.fillStyle=Color.white,t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
         "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
+    ),
+    (
+        "link: the +48V bolt makes room for the chain",
+        "t.drawText($MI.bolt,a+6,o+8,",
+        "t.drawText($MI.bolt,a+6+DLZMOD_linkRoom(this,-1),o+8,",
+    ),
+    (
+        "link: the reverb dot makes room for the chain",
+        "t.fillCircle(e+8,i+38+5-3+1,3)",
+        "t.fillCircle(e+8+DLZMOD_linkRoom(this,1),i+38+5-3+1,3)",
+    ),
+    (
+        "link: the delay dot makes room for the chain",
+        "t.fillCircle(e+8,i+51+6-3,3)",
+        "t.fillCircle(e+8+DLZMOD_linkRoom(this,1),i+51+6-3,3)",
     ),
     (
         "link: the badge that joins the two strips",

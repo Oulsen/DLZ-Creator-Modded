@@ -494,10 +494,12 @@ default. On an XS [device]; the full-size in the sandbox and unit tests [static]
   moment; one from before the link unlinks (`DLZMOD_linkSnap`).
 - **Screen** (`dlzmod-link.js`): Pro has the switch under +48V (moved up 26 px), Standard in the place of the
   stereo strips' Mix-Minus; EZ has no switches (a pair linked before stays linked there). Linking and
-  unlinking leave both pans alone and ask nothing. A chain is on both
-  name plates (Overview, Aux and the Channel page's row). On the Overview a badge also joins the two strips
-  (`DLZMOD_linkBridge`), between the -20 and -40 dB marks, where nothing else is drawn; not when Knobs /
-  Faders puts another strip in between. Each strip paints its own part, a fader on the screen its own too.
+  unlinking leave both pans alone and ask nothing. One chain sits
+  on the line between the two name plates (`DLZMOD_linkPaint`: Overview, Aux and the Channel page's row), at
+  the height of the +48V bolt; the bolt and the second mic's reverb / delay dots move 12 px aside for it. On
+  the Overview a badge also joins the meters (`DLZMOD_linkBridge`), between the -20 and -40 dB marks, where
+  nothing else is drawn. With another strip in between (Knobs / Faders) there is only a small chain next to
+  each number. Each strip paints its own part, a fader on the screen its own too.
 
 ## Limiter and gate on the main out (#59)
 
