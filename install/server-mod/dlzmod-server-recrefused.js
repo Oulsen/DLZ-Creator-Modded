@@ -19,9 +19,13 @@ function DLZMOD_recMedium(dest, get) {
 // true when less than a minute of recording is left on the medium: the margin stock itself calls
 // CARD FULL (its free-space check), 1152 kB per second and channel at 24 bit / 48 kHz. A df that fails
 // counts as room: stock starts then, as before. 3 s at most: the press waits for it, and a card that
-// hangs must not hold the start up for long
-async function DLZMOD_recFull(mount, channels) {
-  const r = await DLZMOD_run("/usr/bin/df", ["-k", mount], "", 3000);
+// hangs must not hold the start up for long. A df stuck in the kernel ignores its own time limit
+// (it cannot be killed), so the wait for it ends by itself a little later
+async function DLZMOD_recFull(mount, channels, limit = 3500) {
+  let timer;
+  const r = await Promise.race([DLZMOD_run("/usr/bin/df", ["-k", mount], "", 3000),
+    new Promise((resolve) => (timer = setTimeout(() => resolve({ ok: false }), limit)))]);
+  clearTimeout(timer);
   if (!r.ok) return false;
   const row = (r.out.split("\n")[1] || "").split(/\s+/);
   const free = Number(row[3]);
@@ -45,37 +49,50 @@ function DLZMOD_recRefused(bus, why, dest) {
 }
 
 // a start is being checked or run: recState stays READY until stock's start sets it, so a second
-// press (the record key, the screen, a browser) in that time would start a second take
-let DLZMOD_recStarting = false;
+// press (the record key, the screen, a browser) in that time would start a second take. The running
+// start's own object, null when there is none
+let DLZMOD_recStarting = null;
 
 // REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
 // mount point). Looks before stock does anything, and after: a start that throws or returns without
-// a recording (no free name) is told too. A press while one start is still on its way is dropped
-async function DLZMOD_recStart(stock, mount, bus) {
+// a recording (no free name) is told too. A press while one start is still on its way is dropped, for
+// `limit` ms at most: a remount that hangs in the kernel (a failing or pulled stick) never answers, and
+// would leave every later press without a recording until the server restarts. Longer than the 40 s this
+// start's own remount may wait behind another one that hangs (DLZMOD_mountQueue). A start given up is
+// `gone`: stock's part stops when its remount answers after all (patch.py), and nothing more is told
+async function DLZMOD_recStart(stock, mount, bus, limit = 60000) {
   if (DLZMOD_recStarting) return;
-  DLZMOD_recStarting = true;
+  const dest = globalThis.getDataKey("settings.rec.toUSB") ? "usb" : "sd";
+  const mine = DLZMOD_recStarting = { gone: false };
+  const timer = setTimeout(() => {
+    DLZMOD_recStarting = null;
+    mine.gone = true;
+    DLZMOD_recRefused(bus, "failed", dest);
+  }, limit);
   try {
-    await DLZMOD_recStartOnce(stock, mount, bus);
+    await DLZMOD_recStartOnce(() => stock(mine), mount, dest, (why) => mine.gone || DLZMOD_recRefused(bus, why, dest));
   } finally {
-    DLZMOD_recStarting = false;
+    clearTimeout(timer);
+    // given up above, a newer start may be running
+    if (DLZMOD_recStarting === mine) DLZMOD_recStarting = null;
   }
 }
 
-async function DLZMOD_recStartOnce(stock, mount, bus) {
+// refused: tells the screens why
+async function DLZMOD_recStartOnce(stock, mount, dest, refused) {
   const get = (k) => globalThis.getDataKey(k);
-  const dest = get("settings.rec.toUSB") ? "usb" : "sd";
   const why = DLZMOD_recMedium(dest, get) ||
     (await DLZMOD_recFull(mount, get("settings.rec.mtk") ? 14 : 2) ? "full" : "");
-  if (why) return DLZMOD_recRefused(bus, why, dest);
+  if (why) return refused(why);
   try {
     await stock();
   } catch (e) {
     // logged, not rethrown: the record key calls stock's start without a catch, and node 18 ends the
     // whole server on an unhandled rejection
     console.error("dlzmod: recording start:", e.message);
-    return DLZMOD_recRefused(bus, DLZMOD_recStartError(e), dest);
+    return refused(DLZMOD_recStartError(e));
   }
-  if (get("recState") !== 1) DLZMOD_recRefused(bus, "name", dest);
+  if (get("recState") !== 1) refused("name");
 }
 
 // The record key (patched into HWREC, before stock's own handling) when the mixer is not recording

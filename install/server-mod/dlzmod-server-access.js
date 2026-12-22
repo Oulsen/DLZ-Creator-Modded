@@ -118,6 +118,12 @@ function DLZMOD_keyAllowed(key, value, send) {
   return why ? DLZMOD_keyRefused(key, why) : true;
 }
 
+// a channel's name: part of its track's file name in a multitrack recording (stock's track list: mics,
+// stereo channels, the pads, the virtual channels and the main mix)
+function DLZMOD_isTrackName(key) {
+  return /^(?:[ipv]\.[^.]+|[sm])\.name$/.test(key);
+}
+
 // "" = allowed, else why the key is refused
 function DLZMOD_keyRefusal(key, value, local) {
   if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved name";
@@ -128,7 +134,7 @@ function DLZMOD_keyRefusal(key, value, local) {
     return "only from the mixer's own screen";
   }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
-  if (!local && /^[ip]\.[^.]+\.name$/.test(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
+  if (!local && DLZMOD_isTrackName(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
     return "a name that is not a plain file name";
   }
   return "";

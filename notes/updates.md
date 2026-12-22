@@ -774,12 +774,12 @@ For a mixer without a network or a paired computer [static; unit tests, sandbox;
 mixer]:
 
 - **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Stick... next
-  to Check for Updates..., hidden while an update waits for Install. With a FAT32 stick in (hub key
+  to Check for Updates..., hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
   USB stick…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
-  "error" with a popup. Without one (`usb` 0, or 2: not FAT) the button is greyed out; a grey line
-  under the buttons says what it needs (`DLZMOD_usbHint`): both files in a folder `dlzmod-update` on a
-  FAT32 stick; nothing once a FAT stick is in. It names no Wi-Fi stick: the XS's one USB port
+  "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a grey line
+  under the buttons says what it needs (`DLZMOD_usbHint`): both files in a folder `dlzmod-update`, or
+  with an unreadable stick the two formats; nothing once a usable stick is in. It names no Wi-Fi stick: the XS's one USB port
   ([hardware.md](hardware.md)) is just a USB port, and a mixer on Ethernet needs no Wi-Fi stick.
   [device, 2026-11-02, dev-cffbde8: the copy from a FAT32 stick on the XS went in and the screen
   asked Install; a stick without the `.sig`: "No mod update", nothing copied; e53e6d7 installed from

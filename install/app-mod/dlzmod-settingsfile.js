@@ -105,15 +105,18 @@ function DLZMOD_settingsQuestion(s) {
 }
 
 // A settings file was uploaded and checked (dlzmod-server-settingsfile.js; sent to the mixer's own
-// screen only): Load or Cancel
+// screen only): Load or Cancel. A tap next to it does not close it (Mackie's default): the browser has
+// said to answer here, and the file waits for that. A newer file's question takes the place of an earlier
+// one: a tap goes to every popup under it, and would answer both
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
   const cancel = function () {
     this.parent.destroy();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: false });
   };
+  (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk).forEach((w) => w.destroy());
   askConfirm(DLZMOD_settingsQuestion(s), {
-    title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
+    DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
     buttons: [
       { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
       { text: "Cancel", textStyle: { font: Font.font(600, "16pt") }, onPress: cancel },
@@ -125,12 +128,12 @@ function DLZMOD_askSettings(s) {
 }
 
 // while the mixer loads (many pad sounds take minutes): switched off now, part of it would be missing.
-// Closed by its answer, or after ten minutes without one: the popup is modal
+// Closed by its answer, or after ten minutes without one, not by a tap next to it or a page that opens
 function DLZMOD_settingsWait() {
   const s = DLZMOD_settingsFile;
   DLZMOD_settingsWaited();
   s.lang = getSelectedLang();
-  s.popup = new PopupShowProgress(app, { title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
+  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
   s.timer = setTimeout(() => DLZMOD_settingsResult({ ok: false, text: "No answer from the mixer.\nTry again." }), 600000);
 }
 
@@ -139,6 +142,13 @@ function DLZMOD_settingsWaited() {
   clearTimeout(s.timer);
   if (s.popup) s.popup.close();
   s.popup = null;
+}
+
+// the screen is connected again (DLZMOD_connected): a load that was running has no answer to come, the
+// server most likely restarted, and its popup would keep every tap from the page under it
+function DLZMOD_settingsLost() {
+  if (!DLZMOD_settingsFile.popup) return;
+  DLZMOD_settingsResult({ ok: false, text: "The connection was lost while loading.\nLoad the settings again." });
 }
 
 // Load's answer. Another language: Mackie's own restart of the screen, as after choosing one. The

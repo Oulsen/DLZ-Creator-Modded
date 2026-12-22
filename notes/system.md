@@ -278,7 +278,7 @@ Implication: keep the mixer on a trusted LAN, and never port-forward it.
 | Path | Written by | Notes |
 |---|---|---|
 | `/srv/srv_data.json` | server.js | Full mixer state, flushed every 3 s via `.tmp` + `mv` + `sync` |
-| `/srv/presets/{eq,gate,rev,snaps}/*.json` | server.js | User presets/snapshots |
+| `/srv/presets/{ch,comp,del,ds,eq,gate,rev,snaps}/*.json` | server.js | User presets/snapshots; stock makes a folder at its first preset, the dump has only `eq gate rev snaps` [static] |
 | `/srv/bankPlayer/default/loaded/` | server.js | Rebuilt from defaults on first boot and factory reset |
 | `/root/.gd32-loaded-<fw>` | flash-gd32.sh | Marker; missing → GD32 is reflashed |
 | `/root/.use-gowin-fpga`, `/root/.no-fpga-reflash` | flash-fpga.sh | Latter = skip one FPGA load |

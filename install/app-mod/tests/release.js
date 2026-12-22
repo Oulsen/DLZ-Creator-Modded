@@ -182,9 +182,9 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
   }
   // no FAT stick: greyed out, nothing sent, no popup; the line under the buttons says what it needs
   for (const [usb, xs, hint] of [
-    [0, true, "USB stick: FAT32, the update in a folder dlzmod-update"],
-    [0, false, "USB stick: FAT32, the update in a folder dlzmod-update"],
-    [2, true, "This USB stick is not FAT32: the mixer cannot read it"],
+    [0, true, "USB stick: the update in a folder dlzmod-update"],
+    [0, false, "USB stick: the update in a folder dlzmod-update"],
+    [2, true, "The mixer cannot read this USB stick: use FAT32 or exFAT"],
     [1, true, ""],
     [1, false, ""],
   ]) {

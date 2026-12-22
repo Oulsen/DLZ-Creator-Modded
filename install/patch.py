@@ -1219,11 +1219,13 @@ SERVER_PATCHES = [
     (
         # A() (REC_START, the record key): the stock body goes on as dlzmod_A_stock, run by
         # DLZMOD_recStart after its own look at the medium; ce() gives the medium's mount point, ee is
-        # stock's broadcaster. Told on screen when it refuses (dlzmod-server-recrefused.js)
+        # stock's broadcaster. Told on screen when it refuses (dlzmod-server-recrefused.js). n: this start;
+        # one that was given up while its remount hung stops here, a take may be running by now
         "recording: a refused start says why (DLZMOD_recStart)",
         'async function A(){let e=ce(O("settings.rec.toUSB")?"usb":"sd");await de(e);',
         'async function A(){return DLZMOD_recStart(dlzmod_A_stock,ce(O("settings.rec.toUSB")?"usb":"sd"),ee)}'
-        'async function dlzmod_A_stock(){let e=ce(O("settings.rec.toUSB")?"usb":"sd");await de(e);',
+        'async function dlzmod_A_stock(n){let e=ce(O("settings.rec.toUSB")?"usb":"sd");await de(e);'
+        'if(n&&n.gone)return void DLZMOD_roLater();',
     ),
     (
         # the record key: told when One Tap Record has no medium to start on, or a full one

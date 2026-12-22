@@ -16,7 +16,7 @@ var DLZMOD_settingsState = { pending: null, loading: false, setting: false };
 // before the constants of this script are set. boot: the kernel's id of this boot
 function DLZMOD_settingsPaths(o = {}) {
   return { state: o.state || "/srv/srv_data.json", presets: o.presets || "/srv/presets",
-    stage: o.stage || "/var/lib/dlzmod-settings",
+    stage: o.stage || "/var/lib/dlzmod-settings", update: o.update || "/var/lib/dlzmod-update",
     boot: o.boot || "/proc/sys/kernel/random/boot_id" };
 }
 
@@ -50,7 +50,7 @@ function DLZMOD_settingsSane(key, value) {
   if (typeof value === "number") return Math.abs(value) <= 1e9;
   if (typeof value !== "string") return true;
   if (value.length > 1024 || value.includes("\0")) return false;
-  return !(/^[ip]\.[^.]+\.name$/.test(key) && value.split(/[\\/]/).includes(".."));
+  return !(DLZMOD_isTrackName(key) && value.split(/[\\/]/).includes(".."));
 }
 
 // whether a value from the file may take the place of this mixer's: the same JSON type, or two that
@@ -526,8 +526,9 @@ function DLZMOD_settingsPadClosed(pad, state) {
 }
 
 // the file's presets into /srv/presets: first all of them beside it (p.stage, the same partition), then
-// each renamed into place, so a full card or a recording leaves the mixer's own as they are. Returns how many
-async function DLZMOD_settingsPresets(file, scan, p) {
+// each renamed into place, so a full card or a recording leaves the mixer's own as they are. keep: called
+// between the two (DLZMOD_settingsKeep, a write that can fail as well). Returns how many
+async function DLZMOD_settingsPresets(file, scan, p, keep) {
   const fsp = require("fs").promises;
   const tmp = p.stage + "/stage";
   const own = scan.entries.filter((e) => e.kind === "preset");
@@ -535,19 +536,37 @@ async function DLZMOD_settingsPresets(file, scan, p) {
   await fsp.rm(tmp, { recursive: true, force: true });
   const src = await fsp.open(file, "r");
   try {
-    for (const e of own) await DLZMOD_settingsExtract(src, e, tmp + "/" + e.name);
+    for (const e of own) {
+      await DLZMOD_settingsExtract(src, e, tmp + "/" + e.name);
+      if (e.folder === "snaps" || e.folder === "ch") await DLZMOD_settingsPresetClean(tmp + "/" + e.name, e.folder);
+    }
     DLZMOD_settingsNoRec();
+    keep();
     for (const e of own) {
       const dest = p.presets + e.name.slice("presets".length);
       await fsp.mkdir(require("path").dirname(dest), { recursive: true });
       await fsp.rename(tmp + "/" + e.name, dest);
     }
-    for (const k of DLZMOD_settingsKinds()) DLZMOD_syncDir(p.presets + "/" + k);
+    for (const k of new Set(own.map((e) => e.folder))) DLZMOD_syncDir(p.presets + "/" + k);
+    DLZMOD_syncDir(p.presets);
     return own.length;
   } finally {
     await src.close();
     await fsp.rm(tmp, { recursive: true, force: true }).catch((e) => console.error("dlzmod: settings: left in " + tmp + ":", e.message));
   }
+}
+
+// A snapshot or channel preset from the file: the keys a load never takes (the lock PIN) and the values
+// that do harm (DLZMOD_settingsSane) are left out, as all its keys are set once it is loaded. A channel
+// preset's keys are a channel's own, without the channel ("name")
+async function DLZMOD_settingsPresetClean(path, folder) {
+  const all = JSON.parse(await require("fs").promises.readFile(path, "utf8"));
+  const key = (k) => (folder === "ch" ? "i.0." + k : k);
+  const out = Object.keys(all).filter((k) => DLZMOD_settingsExcluded().includes(key(k)) || !DLZMOD_settingsSane(key(k), all[k]));
+  if (!out.length) return;
+  for (const k of out) delete all[k];
+  DLZMOD_writeDurable(path, JSON.stringify(all), 0o644);
+  console.log("dlzmod: settings: " + out.length + " keys left out of presets/" + folder + ": " + out.slice(0, 20).join(", "));
 }
 
 // one entry's bytes from the settings file into dest, in 64 KB pieces, flushed with its folder
@@ -740,8 +759,7 @@ async function DLZMOD_settingsLoadRun(root, o) {
   let presets;
   try {
     pads = await DLZMOD_settingsPadsPlace(file, scan, root, o.mounts);
-    presets = await DLZMOD_settingsPresets(file, scan, p);
-    DLZMOD_settingsKeep(p, o.live.state(), bootId);
+    presets = await DLZMOD_settingsPresets(file, scan, p, () => DLZMOD_settingsKeep(p, o.live.state(), bootId));
   } catch (e) {
     await DLZMOD_settingsPadsUndo(pads.made);
     throw e;
@@ -841,10 +859,11 @@ async function DLZMOD_settingsStart(o = {}) {
 // loaded settings are on trial until the mixer's own screen has loaded with them (DLZMOD_settingsReached):
 // values that stop the screen would come back at every start, and Factory Reset needs a screen. Two starts
 // without it, and the third puts the settings from before the load back. tried: the boot ids so far, the
-// first one the load's own
+// first one the load's own. The starts after an update are the updater's to judge ("confirm", gone once the
+// screen loads or the version before is back): counted here too, a bad update would take the settings along
 function DLZMOD_settingsTrial(p) {
   const fs = require("fs");
-  if (!fs.existsSync(p.stage + "/before.json")) return "none";
+  if (!fs.existsSync(p.stage + "/before.json") || fs.existsSync(p.update + "/confirm")) return "none";
   const now = DLZMOD_settingsBootId(p);
   const tried = fs.readFileSync(p.stage + "/tried", "utf8").split("\n").filter(Boolean);
   if (!now || tried.includes(now)) return "none";

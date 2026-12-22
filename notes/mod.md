@@ -812,7 +812,10 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   before stock does anything: medium missing or not supported (the hub's `sd`/`usb`), or under a
   minute left (`df` on the mount, stock's own CARD FULL margin; a failing `df` counts as room). Then
   it runs stock's start; a throw (the remount) or a start that leaves `recState` not ACTIVE is told
-  too, and logged. A throw is no longer passed on (the record key has no catch). `HWREC` runs
+  too, and logged. A throw is no longer passed on (the record key has no catch). A press while a start is on
+  its way is dropped, for 60 s at most (its remount may wait 40 s behind a hanging one): then the start is
+  given up and told, and the next press goes ahead (a remount or `df` that hangs in the kernel never
+  answers). Should its remount answer later, stock's part stops there (`n.gone`, patch.py). `HWREC` runs
   `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
   The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
   broadcaster, and to the log.
@@ -1335,7 +1338,7 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   same pairing and recording rules apply (503 while recording); allowed for a paired browser in
   `DLZMOD_remoteFileOk`. Contents (ustar, names at most 100 bytes): `dlzmod-settings.json`
   (`format` 1, `mod`, `model` xs or full, `made`), `state.json` (the saved `srv_data.json` without `lock`
-  and `version`), `presets/<eq|gate|rev|snaps>/<name>.json`, `pads/<name>.<wav|mp3|flac>`, `system.json` (`mixerName`, `btName`, `timezone`).
+  and `version`), `presets/<ch|comp|del|ds|eq|gate|rev|snaps>/<name>.json`, `pads/<name>.<wav|mp3|flac>`, `system.json` (`mixerName`, `btName`, `timezone`).
   Not in it: the lock, Wi-Fi profiles, SSH, remote pairing, Diagnostic Logging, update bookkeeping.
   Damaged presets, too long names and files over a limit (64 MB a sound, 230 MB together, 16 MB of
   presets) are left out; the HEAD before the download names them (`X-DLZMod-Left-Out`), and the browser
@@ -1356,10 +1359,11 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   without a restart, the way stock loads a snapshot or does a factory reset: every value that differs goes
   through `setDataKey` (to dspserver, faderlink and the screens, and into stock's own save), then `INIT`
   with all values to the screen. Order: pad sounds to the SD card, presets to `/srv/presets` (all written to
-  `/var/lib/dlzmod-settings/stage` first, then renamed), the state from before to `before.json`, then the
+  `/var/lib/dlzmod-settings/stage` first, then the state from before to `before.json`, then renamed), then the
   values, then the names and the zone (`DLZMOD_hostSet`, `DLZMOD_btNameSet`, `DLZMOD_tzSet`; a refused one is
   logged and skipped). An error before the values are set changes no value and removes the new pad
-  sounds. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
+  sounds. A snapshot or channel preset in the file loses the excluded keys and the values
+  `DLZMOD_settingsSane` refuses (`DLZMOD_settingsPresetClean`): all its keys are set when it is loaded. The state save is held while the values are set and forced right after (`DLZMOD_settingsApplySaved`), so
   the card has the old state or the whole new one, and "loaded" on the screen means saved. `DLZMOD_updateWrite` is held all along; a recording refuses or stops the load, and so does the
   setup assistant when it is open. patch.py hands the bundle's own functions in (the state, the mute
   buttons' memory, a pad's colour). [static]
@@ -1382,7 +1386,8 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   (`DLZMOD_settingsReached`, from GUI_LOADED; not in the load's own start, where a new language restarts
   the screen), and a second load before that keeps the first one's. After two starts without the screen
   (`tried`: the boot ids, the load's own first) the third puts it back (`DLZMOD_settingsTrial`), because Factory Reset needs a working screen, and the
-  screen says so. The presets stay. `DLZMOD_settingsStart` does this first inside the `try` of stock's start
+  screen says so. Starts after an update do not count while the updater's own count runs
+  (`/var/lib/dlzmod-update/confirm`): a bad update would take the settings along. The presets stay. `DLZMOD_settingsStart` does this first inside the `try` of stock's start
   function, before the read of `srv_data.json`; it never throws, and it removes presets a power cut left in
   `stage`. Constants on this path are functions: it runs before the mod's own top-level lines have. [static]
 - **A pad whose sound is not there** (left out of the download, or its stick is not in) comes in closed, as

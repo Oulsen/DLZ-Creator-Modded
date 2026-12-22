@@ -178,6 +178,11 @@ test("link: one chain on the line between the name plates; the bolt and the dots
     return t;
   };
   const room = (s) => [-1, 1].map((side) => ctx.DLZMOD_linkRoom(s, side));
+  // the Channel page's row in this order of channels, its strips painted one after the other
+  const row = (...ns) => {
+    const ws = ns.map((n) => (n === null ? { type: 5, subId: 0 } : mic(n)));
+    return withGlobals({ app: { selector: { strips: ws } } }, () => ws.map((s, i) => plate(s, i * 109, 1).texts.map((x) => x[1])));
+  };
   const pair = (gap) => {
     const ws = [0, 1].map((n) => Object.assign(mic(n), { x: n * (107 + gap), w: 107, visible: true, botHeight: 84 }));
     ws.forEach((w) => (w.parent = { widgets: ws }));
@@ -188,8 +193,9 @@ test("link: one chain on the line between the name plates; the bolt and the dots
     assert.deepStrictEqual([l.texts[0][1], r.texts[0][1]], [108, -1], "the same spot from either plate");
     assert.deepStrictEqual([l.clips, r.clips], [[[0, 400, 109, 84]], [[-2, 400, 109, 84]]]);
     assert.deepStrictEqual([room(a), room(b)], [[-12, 0], [0, 12]]);
-    const [c, d] = pair(2).map((s, n) => plate(s, n * 109, 1));
-    assert.deepStrictEqual([c.texts[0][1], d.texts[0][1]], [108, 108], "the Channel page's row");
+    assert.deepStrictEqual(row(0, 1, null), [[108], [108], []], "the Channel page's row");
+    assert.deepStrictEqual(row(null, 1, 0), [[], [217], [217]], "the two changed places: still between them");
+    assert.deepStrictEqual(row(0, null, 1), [[29], [], [247]], "another channel in between: each its own, next to the number");
     const [far] = pair(111);
     assert.deepStrictEqual([plate(far, 0, 0).texts[0][1], room(far)], [29, [0, 0]], "apart: next to the number");
     settings({ "dlzmod.link.0": 0 });
