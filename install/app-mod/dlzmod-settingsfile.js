@@ -105,7 +105,8 @@ function DLZMOD_settingsQuestion(s) {
 }
 
 // A settings file was uploaded and checked (dlzmod-server-settingsfile.js; sent to the mixer's own
-// screen only): Load or Cancel
+// screen only): Load or Cancel. A tap next to it does not close it (Mackie's default): the browser has
+// said to answer here, and the file waits for that
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
   const cancel = function () {
@@ -113,7 +114,7 @@ function DLZMOD_askSettings(s) {
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: false });
   };
   askConfirm(DLZMOD_settingsQuestion(s), {
-    title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
+    autoCloseModal: false, title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
     buttons: [
       { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
       { text: "Cancel", textStyle: { font: Font.font(600, "16pt") }, onPress: cancel },
@@ -125,12 +126,12 @@ function DLZMOD_askSettings(s) {
 }
 
 // while the mixer loads (many pad sounds take minutes): switched off now, part of it would be missing.
-// Closed by its answer, or after ten minutes without one: the popup is modal
+// Closed by its answer, or after ten minutes without one, not by a tap next to it or a page that opens
 function DLZMOD_settingsWait() {
   const s = DLZMOD_settingsFile;
   DLZMOD_settingsWaited();
   s.lang = getSelectedLang();
-  s.popup = new PopupShowProgress(app, { title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
+  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
   s.timer = setTimeout(() => DLZMOD_settingsResult({ ok: false, text: "No answer from the mixer.\nTry again." }), 600000);
 }
 

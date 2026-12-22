@@ -11,9 +11,18 @@ for (const f of ["download", "meters", "header", "media", "player", "header-mess
   require("./tests/" + f);
 }
 
+// a test that waits for something that never comes leaves node nothing to do: it would end here with
+// exit code 0, the rest not run
+let running = "";
+process.on("beforeExit", () => {
+  console.log("FAIL " + running + "\n     never finished, the tests after it did not run");
+  process.exit(1);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {
+    running = name;
     try {
       await fn();
       console.log("ok   " + name);

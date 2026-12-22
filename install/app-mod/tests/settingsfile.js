@@ -134,6 +134,7 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   const p = ui.popups[0];
   assert.strictEqual(p.kind, "confirm");
   assert.strictEqual(p.opts.title, "Load Settings");
+  assert.strictEqual(p.opts.autoCloseModal, false, "a tap next to it is no answer");
   assert.strictEqual(p.text, "Load these settings?\nv0.9.0, 2026-12-19\nThe sound changes right away.\nPhantom power comes on: 2 inputs");
   assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Load", "Cancel"]);
   p.yes();
@@ -141,6 +142,7 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   const busy = ui.progress.at(-1);
   assert.match(busy.text, /Do not switch the mixer off/);
   assert.ok(!busy.closed, "shown until the mixer answers");
+  assert.strictEqual(busy.autoCloseModal, false, "not gone by a tap next to it, nor by a page that opens");
   ctx.DLZMOD_settingsResult({ ok: false, text: "The settings could not be loaded." });
   assert.ok(busy.closed);
   assert.strictEqual(ctx.DLZMOD_settingsFile.popup, null);

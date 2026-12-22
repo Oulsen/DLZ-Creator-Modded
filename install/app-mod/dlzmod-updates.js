@@ -338,7 +338,7 @@ function DLZMOD_releaseDone(op, r, title) {
   }
 }
 
-// From USB Stick... (the mixer's own screen): the server copies the update from a FAT32 stick
+// From USB Stick... (the mixer's own screen): the server copies the update from the stick
 // (dlzmod-server.js, DLZMOD_relUsb). Greyed out without one (hub key usb: 0 none, 1 FAT, 2 another
 // file system); the line under the buttons says what it needs (DLZMOD_usbHint)
 function DLZMOD_usbReady() {
@@ -353,8 +353,8 @@ function DLZMOD_usbPress() {
 function DLZMOD_usbHint() {
   const usb = Data.get("usb");
   if (usb === 1) return "";
-  if (usb === 2) return "This USB stick is not FAT32: the mixer cannot read it";
-  return "USB stick: FAT32, the update in a folder dlzmod-update";
+  if (usb === 2) return "The mixer cannot read this USB stick: use FAT32 or exFAT";
+  return "USB stick: the update in a folder dlzmod-update";
 }
 
 // Download's question, laid out as the Install question (DLZMOD_askUpdate): the installed and the new

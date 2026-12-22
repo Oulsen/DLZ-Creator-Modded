@@ -69,7 +69,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   date and time when the clock was set this start *(Settings → Recording / Routing, Date & Time in Name)*
 - A sample recorded onto a pad never replaces an older one
 - The player shows a recording's own name, without `DLZ|Creator - ` in front
-- Download recordings to your computer over the network *(Media page, from a paired computer)*
+- Download recordings to your computer over the network, one that was split also as one file. Over 4 GB that
+  is a WAV of the RF64 kind: if a program does not open it, download the pieces *(Media page, from a paired computer)*
 - Set the date and time without internet: by hand, or from a paired computer or phone *(Time)*
 
 ### Meters and screen
@@ -99,7 +100,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The pads channel can take one of those sources too, with or without the pads, with its own trim
   and mix-minus *(the pads channel, Setup)*
 - A mute button for the pads channel, on the screen and on a knob or fader set to the pads
-- More icons to choose from for each channel: a few dozen more in the icon picker, and **More...** searches
+- More icons to choose from for each channel: about twenty more in the icon picker, and **More...** searches
   all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
   https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
   mixer) and type the name on the mixer *(channel, icon)*
@@ -147,9 +148,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
-- Download the mixer's settings as one file and load them back, also onto a new card: the mix with
-  channel names and icons, presets and snapshots, the pads with their own sounds (up to 230 MB), the
-  mixer and Bluetooth names and the time zone; not the lock PIN, Wi-Fi, pairings or recordings.
+- Download the mixer's settings as one file and load them back, also onto a new card: every
+  channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
+  230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
+  Wi-Fi, pairings or recordings.
   Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   or Download Logs on a paired computer's Mod tab)*

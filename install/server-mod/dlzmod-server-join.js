@@ -30,14 +30,17 @@ function DLZMOD_joinNames(files, stem) {
   return out;
 }
 
-// the stems in a folder's files that have a group by name and size: sorted, each once
+// the stems in a folder's files that have a group by name and size: sorted, each once. One pass over the
+// files: a date in the name ("..._2026-10-11_1430.wav") makes a stem of every recording
 function DLZMOD_joinStems(files) {
-  const stems = new Set();
+  const stems = new Map();
   for (const f of files) {
     const m = /^(.+)_[1-9][0-9]*\.wav$/i.exec(f.name);
-    if (m) stems.add(m[1]);
+    if (!m) continue;
+    if (stems.has(m[1])) stems.get(m[1]).push(f);
+    else stems.set(m[1], [f]);
   }
-  return [...stems].sort().filter((s) => DLZMOD_joinNames(files, s));
+  return [...stems.keys()].sort().filter((s) => DLZMOD_joinNames(stems.get(s), s));
 }
 
 // one piece's chunks, walked from the top: {fmt, list, dataOff, dataLen}, or null when it is no

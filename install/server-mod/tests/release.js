@@ -808,12 +808,12 @@ relTest("usb stick: refused with a text, nothing copied: no stick, not FAT, no u
   assert.match((await last(none)).error, /^No mod update on the USB stick/);
   const ntfs = usbMedia({ fs: "ntfs" });
   ntfs.put("dlzmod-update", "dlzmod-v0.5.1.tar");
-  assert.match((await last(ntfs)).error, /not FAT32/);
+  assert.match((await last(ntfs)).error, /cannot read this USB stick/);
   // a folder that only looks like a mounted stick (not in the mount table)
   const gone = usbMedia();
   gone.put("dlzmod-update", "dlzmod-v0.5.1.tar");
   fs.writeFileSync(gone.mounts, fs.readFileSync(gone.mounts, "utf8").split("\n").filter((l) => !l.startsWith("/dev/sda1")).join("\n"));
-  assert.match((await last(gone)).error, /not FAT32/);
+  assert.match((await last(gone)).error, /cannot read this USB stick/);
   const two = usbMedia();
   two.put("dlzmod-update", "dlzmod-v0.5.1.tar");
   two.put(".", "dlzmod-v0.5.2.tar");

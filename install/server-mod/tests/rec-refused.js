@@ -48,6 +48,45 @@ test("recording refused: full is less than a minute of recording left, stereo or
     ctx.DLZMOD_run = saved;
   }
 });
+test("recording refused: a df stuck in the kernel does not hold the start up: stock starts as before", async () => {
+  const saved = ctx.DLZMOD_run;
+  ctx.DLZMOD_run = () => new Promise(() => {});
+  try {
+    assert.strictEqual(await ctx.DLZMOD_recFull("/m", 2, 5), false);
+  } finally {
+    ctx.DLZMOD_run = saved;
+  }
+});
+test("recording refused: a start that hangs is told and given up, the next press starts one", async () => {
+  const saved = ctx.DLZMOD_run;
+  ctx.DLZMOD_run = async () => ({ ok: true, out: "h\n/dev/x 9 1 999999999 1% /m\n", err: "" });
+  const keys = { usb: 1, sd: 1, recState: 0, "settings.rec.toUSB": 1 };
+  const undo = keysRig(keys);
+  const { sent, bus } = busRig();
+  let fail;
+  const hung = new Promise((resolve, reject) => (fail = reject));
+  try {
+    const first = ctx.DLZMOD_recStart(() => hung, "/m", bus, 30);
+    await ctx.DLZMOD_recStart(async () => assert.fail("a second take"), "/m", bus, 30);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepStrictEqual(plain(sent), [msg("failed", "usb")]);
+    keys["settings.rec.toUSB"] = 0;
+    let release;
+    const second = ctx.DLZMOD_recStart(() => new Promise((r) => (release = r)), "/m", bus, 5000);
+    await new Promise((r) => setTimeout(r, 5));
+    // the first one answers after all: told once, and the running start stays the only one
+    fail(new Error("mount: gone"));
+    await first;
+    await ctx.DLZMOD_recStart(async () => assert.fail("a second take"), "/m", bus);
+    keys.recState = 1;
+    release();
+    await second;
+    assert.strictEqual(sent.length, 1);
+  } finally {
+    undo();
+    ctx.DLZMOD_run = saved;
+  }
+});
 test("recording refused: a write-protected card is told apart from other start errors", () => {
   assert.strictEqual(ctx.DLZMOD_recStartError({ stderr: "mount: /tmp/mnt/x: cannot remount /dev/y read-write, is write-protected." }), "protected");
   assert.strictEqual(ctx.DLZMOD_recStartError({ message: "Command failed: mount\nIs Write-Protected" }), "protected");

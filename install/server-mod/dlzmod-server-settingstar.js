@@ -5,7 +5,7 @@
 //   dlzmod-settings.json   {format: 1, mod, model: "xs" | "full", made}
 //   state.json             the mixer's state, an object
 //   system.json            {mixerName, btName, timezone}, strings
-//   presets/<eq|gate|rev|snaps>/<name>.json   an object each
+//   presets/<ch|comp|del|ds|eq|gate|rev|snaps>/<name>.json   an object each
 //   pads/<name>.<wav|mp3|flac>   the pads' own sounds; the state's pad file keys name them
 
 // what a settings file may hold, in bytes: the upload, state.json, one preset and all of them (they are
@@ -18,8 +18,10 @@ function DLZMOD_settingsLimits() {
     pads: 230 * mb, entries: 2000 };
 }
 
+// Mackie's preset folders (stock makes one at its first preset): channel, compressor, delay, de-esser,
+// EQ, gate and reverb presets, and the snapshots
 function DLZMOD_settingsKinds() {
-  return ["eq", "gate", "rev", "snaps"];
+  return ["ch", "comp", "del", "ds", "eq", "gate", "rev", "snaps"];
 }
 
 // a refusal with the text for the person who sent the file
@@ -42,8 +44,8 @@ function DLZMOD_settingsEntryKind(name) {
   if (name.split("/").some((s) => s === "" || s === "." || s === "..")) return null;
   const fixed = { "dlzmod-settings.json": "meta", "state.json": "state", "system.json": "system" };
   if (Object.prototype.hasOwnProperty.call(fixed, name)) return { kind: fixed[name] };
-  const preset = /^presets\/(eq|gate|rev|snaps)\/([^/]+)\.json$/.exec(name);
-  if (preset && DLZMOD_settingsLeafOk(preset[2])) return { kind: "preset", folder: preset[1], leaf: preset[2] };
+  const preset = /^presets\/([^/]+)\/([^/]+)\.json$/.exec(name);
+  if (preset && DLZMOD_settingsKinds().includes(preset[1]) && DLZMOD_settingsLeafOk(preset[2])) return { kind: "preset", folder: preset[1], leaf: preset[2] };
   const pad = /^pads\/(([^/]+)\.(?:wav|mp3|flac))$/i.exec(name);
   if (pad && DLZMOD_settingsLeafOk(pad[2])) return { kind: "pad", leaf: pad[1] };
   return null;

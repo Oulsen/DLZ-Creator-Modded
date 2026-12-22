@@ -75,20 +75,29 @@ function DLZMOD_linkLabel(panel, t, x) {
   DLZMOD_stockMark(t, w, x - 12);
 }
 
-// The chain on a linked mic's name plate (paintBot: x, y, w its place, row: in the Channel page's row,
-// where the pair is always side by side). Side by side one chain sits on the line between the two plates,
+// Whether the strip is the left one of its pair in the Channel page's row; null when another channel is in
+// between (the row follows Knobs / Faders, DLZMOD_ctlChOrder)
+function DLZMOD_linkRowLeft(strip) {
+  const row = (app.selector && app.selector.strips) || [], pair = DLZMOD_linkPair(strip);
+  const at = row.indexOf(strip), other = row.findIndex((s) => s !== strip && DLZMOD_linkPair(s) === pair);
+  return at >= 0 && other >= 0 && Math.abs(at - other) === 1 ? at < other : null;
+}
+
+// The chain on a linked mic's name plate (paintBot: x, y, w its place, row: in the Channel page's row).
+// Side by side one chain sits on the line between the two plates,
 // where each paints its own part and the gap; else each mic has a small one next to its number
 function DLZMOD_linkPaint(strip, t, x, y, w, row, color) {
   strip.DLZMOD_linkAt = 0;
   if (!DLZMOD_linkOn(strip)) return;
   const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip), sides = row ? null : DLZMOD_linkSides(strip);
-  if (!row && !sides) {
+  const rowLeft = row ? DLZMOD_linkRowLeft(strip) : null;
+  if (row ? rowLeft === null : !sides) {
     if (lit) t.fRect(DLZMOD_yellow(), x + 18, y + 5, 22, 18, 4);
     t.drawText(DLZMOD_LINK_ICON, x + 29, y + 14,
       { font: Font.fa("13px"), color: lit ? Color.black : color, align: "center", valign: "middle" });
     return;
   }
-  const own = row ? strip.subId % 2 === 0 : strip === sides.left, gap = row ? 2 : sides.gap;
+  const own = row ? rowLeft : strip === sides.left, gap = row ? 2 : sides.gap;
   const mid = own ? x + w + gap / 2 : x - gap / 2, at = y + DLZMOD_LINK_PLATE_Y;
   strip.DLZMOD_linkAt = own ? -1 : 1;
   t.save();

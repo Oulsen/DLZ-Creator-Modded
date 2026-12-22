@@ -14,7 +14,7 @@ Owned by package `evolve-node` 3297. Overview and protocol: [architecture.md](..
 | `emu.html` / `emu.js` | | "HW EMU" build with an emulated front panel and a "Connect to IP" prompt |
 | `demo*.html`, `site_demo.js`, `server_demo*.js` | | Offline marketing demo (ports 8090/8091), not started by systemd |
 | `presets_factory/` | | Factory presets: `ch comp del ds eq gate rev` |
-| `presets/` | | User presets: `eq gate rev snaps` (not owned by the package) |
+| `presets/` | | User presets: `ch comp del ds eq gate rev snaps`, each made at its first preset (not owned by the package) |
 | `bankPlayer/default/` | | Default sample WAVs; `loaded/` is the working copy |
 | `srv.sh` | | Dev leftover: runs server.js in `screen` |
 
