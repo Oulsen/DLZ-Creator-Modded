@@ -1,5 +1,7 @@
 # Changelog
 
+## v0.10.0
+
 ## v0.9.0
 
 - (DLZ FEATURE) Use exFAT-formatted USB sticks
