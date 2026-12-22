@@ -1,19 +1,21 @@
 // This part: reading a settings file (the tar Load Settings takes) without trusting it.
 // Nothing in it is extracted by name from the archive: an entry is either one of the exact shapes
 // below or the whole file is refused. The file is read from the card in pieces (headers, and the small
-// JSON files whole); a sample's data is only looked at for its first 12 bytes.
+// JSON files whole); a pad sound's data is not looked at.
 //   dlzmod-settings.json   {format: 1, mod, model: "xs" | "full", made}
 //   state.json             the mixer's state, an object
 //   system.json            {mixerName, btName, timezone}, strings
 //   presets/<eq|gate|rev|snaps>/<name>.json   an object each
-//   samples/<name>.wav     a RIFF/WAVE file each
+//   pads/<name>.<wav|mp3|flac>   the pads' own sounds; the state's pad file keys name them
 
-// what a settings file may hold: bytes of the upload, of state.json, of one preset, of the small JSON
-// files and of one sample, and the number of entries. A function: the start path (DLZMOD_settingsStart)
-// runs before this script's own constants are set
+// what a settings file may hold, in bytes: the upload, state.json, one preset and all of them (they are
+// copied at the next start, which has to stay short), the small JSON files, one pad sound and all of
+// them; and the number of entries. A function: the start path (DLZMOD_settingsStart) runs before this
+// script's own constants are set
 function DLZMOD_settingsLimits() {
   const mb = 1024 * 1024;
-  return { upload: 256 * mb, state: 4 * mb, preset: 2 * mb, small: 64 * 1024, sample: 64 * mb, entries: 2000 };
+  return { upload: 256 * mb, state: 4 * mb, preset: 2 * mb, presets: 16 * mb, small: 64 * 1024, pad: 64 * mb,
+    pads: 230 * mb, entries: 2000 };
 }
 
 function DLZMOD_settingsKinds() {
@@ -25,15 +27,15 @@ function DLZMOD_settingsRefuse(text) {
   return Object.assign(new Error(text), { refuse: true });
 }
 
-// a name for a preset or a sample: a plain file name, not hidden, no control character or one of
-// \ / : * ? " < > |, not ending in a dot or a space (a name FAT cannot hold would not copy back)
+// a name for a preset or a pad sound, before its extension: a plain file name, not hidden, no control
+// character or one of \ / : * ? " < > | (Mackie's own clean-up leaves none of those). It may end in a
+// dot or a space: the extension follows it
 function DLZMOD_settingsLeafOk(leaf) {
-  return DLZMOD_plainName(leaf) && !leaf.startsWith(".") && !/[\x00-\x1f\x7f\\/:*?"<>|]/.test(leaf) &&
-    !/[. ]$/.test(leaf);
+  return DLZMOD_plainName(leaf) && !leaf.startsWith(".") && !/[\x00-\x1f\x7f\\/:*?"<>|]/.test(leaf);
 }
 
 // what a tar entry's name stands for: {kind: "meta" | "state" | "system"}, {kind: "preset", folder,
-// leaf} or {kind: "sample", leaf}; null for any other name. At most 100 bytes (a ustar name), and no
+// leaf} or {kind: "pad", leaf}; null for any other name. At most 100 bytes (a ustar name), and no
 // part of the path empty, "." or ".."
 function DLZMOD_settingsEntryKind(name) {
   if (typeof name !== "string" || Buffer.byteLength(name) > 100) return null;
@@ -42,8 +44,8 @@ function DLZMOD_settingsEntryKind(name) {
   if (Object.prototype.hasOwnProperty.call(fixed, name)) return { kind: fixed[name] };
   const preset = /^presets\/(eq|gate|rev|snaps)\/([^/]+)\.json$/.exec(name);
   if (preset && DLZMOD_settingsLeafOk(preset[2])) return { kind: "preset", folder: preset[1], leaf: preset[2] };
-  const sample = /^samples\/([^/]+)\.wav$/i.exec(name);
-  if (sample && DLZMOD_settingsLeafOk(sample[1])) return { kind: "sample", leaf: sample[1] + name.slice(-4) };
+  const pad = /^pads\/(([^/]+)\.(?:wav|mp3|flac))$/i.exec(name);
+  if (pad && DLZMOD_settingsLeafOk(pad[2])) return { kind: "pad", leaf: pad[1] };
   return null;
 }
 
@@ -134,24 +136,22 @@ async function DLZMOD_settingsEntry(h, found, e, model, lim) {
     }
   } else if (k.kind === "preset") {
     await DLZMOD_settingsJson(h, e, lim.preset, "presets");
+    if ((found.presets += e.size) > lim.presets) throw DLZMOD_settingsRefuse("The presets in this file are too big.");
     found.entries.push(Object.assign({}, k, e));
   } else {
-    const head = e.size >= 12 && e.size <= lim.sample ? await DLZMOD_settingsReadAt(h, e.offset, 12) : null;
-    if (!head || head.toString("latin1", 0, 4) !== "RIFF" || head.toString("latin1", 8, 12) !== "WAVE") {
-      throw DLZMOD_settingsRefuse("A sample in this file is not a sound file, or is too big.");
-    }
+    if (e.size > lim.pad) throw DLZMOD_settingsRefuse("A pad sound in this file is too big.");
     found.entries.push(Object.assign({}, k, e));
   }
 }
 
 // reads and checks the whole settings file (a path): {meta, state, system, entries}, entries being the
-// presets and samples with their offset and size in the file. Throws a refusal (.refuse) with a text
+// presets and pad sounds with their offset and size in the file. Throws a refusal (.refuse) with a text
 // for the sender; any other error is the card's. model: "xs" or "full"
 async function DLZMOD_settingsScan(file, model, lim = DLZMOD_settingsLimits()) {
   const h = await require("fs").promises.open(file, "r");
   try {
     const total = (await h.stat()).size;
-    const found = { meta: null, state: null, system: null, entries: [], names: new Set() };
+    const found = { meta: null, state: null, system: null, entries: [], names: new Set(), presets: 0 };
     let pos = 0;
     for (;;) {
       const e = DLZMOD_settingsHeader(await DLZMOD_settingsReadAt(h, pos, 512));
@@ -172,11 +172,11 @@ async function DLZMOD_settingsScan(file, model, lim = DLZMOD_settingsLimits()) {
 // what the mixer's screen shows about a scanned file: where it is from, how many of each, and a few
 // names (snapshots first), cut to what fits a line
 function DLZMOD_settingsSummary(scan) {
-  const counts = { eq: 0, gate: 0, rev: 0, snaps: 0, samples: 0 };
+  const counts = { eq: 0, gate: 0, rev: 0, snaps: 0, pads: 0 };
   const names = [];
   for (const e of scan.entries) {
-    counts[e.kind === "sample" ? "samples" : e.folder]++;
-    names.push({ rank: e.kind === "sample" ? 2 : e.folder === "snaps" ? 0 : 1, leaf: e.leaf });
+    counts[e.kind === "pad" ? "pads" : e.folder]++;
+    names.push({ rank: e.kind === "pad" ? 2 : e.folder === "snaps" ? 0 : 1, leaf: e.leaf });
   }
   names.sort((a, b) => a.rank - b.rank || (a.leaf < b.leaf ? -1 : a.leaf > b.leaf ? 1 : 0));
   const shown = names.slice(0, 6).map((n) => (n.leaf.length > 24 ? n.leaf.slice(0, 23) + "…" : n.leaf));

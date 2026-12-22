@@ -41,11 +41,20 @@ test("Download Settings: a busy mixer and no answer get a message, else the .tar
     assert.strictEqual(ui.popups.at(-1).opts.title, "Download Settings");
     assert.deepStrictEqual(hrefs(), [], "nothing downloaded");
   }
-  ctx.fetch = () => Promise.resolve({ ok: true, status: 200 });
+  let header = null;
+  ctx.fetch = () => Promise.resolve({ ok: true, status: 200, headers: { get: (k) => (k === "X-DLZMod-Left-Out" ? header : null) } });
   ctx.DLZMOD_downloadSettings();
   await tick(20);
   assert.deepStrictEqual(hrefs(), ["/dlzmod-settings.tar"]);
   assert.strictEqual(ui.toasts.at(-1), "Downloading the settings");
+  // files that are not in it are named, not only logged on the mixer
+  header = encodeURIComponent(JSON.stringify({ n: 3, names: ["Größe.wav", "Show"] }));
+  ctx.DLZMOD_downloadSettings();
+  await tick(20);
+  assert.strictEqual(hrefs().length, 2, "downloaded all the same");
+  assert.match(ui.popups.at(-1).text, /not everything is in:\nGröße\.wav\nShow\nand 1 more\n/);
+  assert.match(ctx.DLZMOD_settingsLeftOut("%"), /not everything is in:\nsome files\n/);
+  assert.strictEqual(ctx.DLZMOD_settingsLeftOut(null), "");
 });
 test("Load Settings: the picker takes one .tar; the wrong file gets a message and is not sent", () => {
   reset();
@@ -121,7 +130,7 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   ctx.DLZMOD_askSettings(null);
   ctx.DLZMOD_askSettings({ mod: "v0.9.0" });
   assert.deepStrictEqual(ui.popups, [], "nothing without the file's id");
-  ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", counts: { snaps: 2, eq: 1, gate: 0, rev: 0, samples: 12 },
+  ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", counts: { snaps: 2, eq: 1, gate: 0, rev: 0, pads: 12 },
     names: ["Show 1", "Show 2", "Vocals"], more: 9 });
   const p = ui.popups[0];
   assert.strictEqual(p.kind, "confirm");

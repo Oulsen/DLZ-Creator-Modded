@@ -22,7 +22,7 @@ const tarOf = (entries) => {
 };
 const goodEntries = (o = {}) => [["dlzmod-settings.json", META(o.meta)], ["state.json", o.state || { a: 1 }],
   ["system.json", SYSTEM], ["presets/eq/Vocals.json", { x: 1 }], ["presets/snaps/Show 1.json", { y: 2 }],
-  ["samples/Kick.wav", WAV]];
+  ["pads/Kick.wav", WAV]];
 const tmpFile = (buf) => {
   const f = path.join(tmpDir("settings"), "in.tar");
   fs.writeFileSync(f, buf);
@@ -49,7 +49,7 @@ const resum = (t) => {
 const rig = (o = {}) => {
   const dir = tmpDir("settingsrig");
   const p = { state: path.join(dir, "srv", "srv_data.json"), presets: path.join(dir, "srv", "presets"),
-    samples: path.join(dir, "srv", "loaded"), stage: path.join(dir, "lib"), boot: path.join(dir, "boot_id") };
+    stage: path.join(dir, "lib"), boot: path.join(dir, "boot_id") };
   fs.mkdirSync(path.dirname(p.state), { recursive: true });
   fs.writeFileSync(p.state, JSON.stringify(o.state || { lock: "1234", version: "9", a: 0, b: "x", n: null }));
   fs.writeFileSync(p.boot, "boot-1\n");
@@ -70,20 +70,30 @@ test("settings file: only keys this mixer has, of the same type and not excluded
     '"d":5,"e":{"x":1},"f":{"h":2},"other":1,"__proto__":{"polluted":1}}');
   const r = ctx.DLZMOD_settingsMerge(base, file);
   assert.deepStrictEqual(plain(r.state), { lock: "1234", version: "9", "dlzmod.sleep": 0, "dlzmod.rta": 1, "dlzmod.updateSeen": "v1",
-    a: 2, b: "x", c: false, d: null, e: [1], f: { h: 2 } });
-  assert.strictEqual(r.taken, 3, "a, c and f");
-  assert.strictEqual(r.left, 10);
+    a: 2, b: "x", c: false, d: 5, e: [1], f: { h: 2 } });
+  assert.strictEqual(r.taken, 4, "a, c, d and f");
+  assert.deepStrictEqual(plain(r.left), ["lock", "version", "dlzmod.sleep", "dlzmod.rta", "dlzmod.updateSeen", "b", "e", "other", "__proto__"]);
   assert.strictEqual(({}).polluted, undefined, "no prototype key");
   assert.strictEqual(base.a, 1, "the base is not changed");
+});
+test("settings file: values that stock stores in two types come in: icons (0 or a glyph), switches, null", () => {
+  const go = (base, file) => plain(ctx.DLZMOD_settingsMerge(base, file).state);
+  assert.deepStrictEqual(go({ "i.0.icon": 0, "i.1.icon": "", "i.2.icon": "\uf001" }, { "i.0.icon": "\uf001", "i.1.icon": 0, "i.2.icon": 0 }),
+    { "i.0.icon": "\uf001", "i.1.icon": 0, "i.2.icon": 0 });
+  assert.deepStrictEqual(go({ "i.0.icon": 0, "i.1.icon": "" }, { "i.0.icon": [1], "i.1.icon": 7 }), { "i.0.icon": 0, "i.1.icon": "" });
+  assert.deepStrictEqual(go({ a: 1, b: true, c: null, d: "x" }, { a: false, b: 0, c: "y", d: null }), { a: false, b: 0, c: "y", d: null });
+  assert.deepStrictEqual(go({ a: null, b: { x: 1 }, c: "1" }, { a: { x: 1 }, b: null, c: 1 }), { a: null, b: { x: 1 }, c: "1" });
 });
 test("settings file: the entry names that are taken are the exact shapes, nothing else", () => {
   const k = (n) => plain(ctx.DLZMOD_settingsEntryKind(n));
   assert.deepStrictEqual(k("state.json"), { kind: "state" });
   assert.deepStrictEqual(k("presets/gate/A b.json"), { kind: "preset", folder: "gate", leaf: "A b" });
-  assert.deepStrictEqual(k("samples/Kick.WAV"), { kind: "sample", leaf: "Kick.WAV" });
+  assert.deepStrictEqual(k("pads/Kick.WAV"), { kind: "pad", leaf: "Kick.WAV" });
+  assert.deepStrictEqual(k("pads/Song.mp3"), { kind: "pad", leaf: "Song.mp3" });
+  assert.deepStrictEqual(k("presets/snaps/Show vol..json"), { kind: "preset", folder: "snaps", leaf: "Show vol." }, "Mackie allows it");
   for (const n of ["../state.json", "/state.json", "presets/../state.json", "presets/eq/../x.json", "presets/ch/x.json",
-    "presets/eq/x.txt", "presets/eq/sub/x.json", "samples/x.mp3", "samples/.hidden.wav", "samples/a:b.wav", "samples/a\\b.wav",
-    "samples/a\x01b.wav", "samples/a .wav ", "other.json", "state.json/", "presets//x.json", "", "samples/" + "a".repeat(100) + ".wav",
+    "presets/eq/x.txt", "presets/eq/sub/x.json", "samples/x.wav", "pads/x.exe", "pads/.hidden.wav", "pads/a:b.wav", "pads/a\\b.wav",
+    "pads/a\x01b.wav", "pads/a .wav ", "other.json", "state.json/", "presets//x.json", "", "pads/" + "a".repeat(100) + ".wav",
     "constructor", "toString"]) {
     assert.strictEqual(ctx.DLZMOD_settingsEntryKind(n), null, JSON.stringify(n));
   }
@@ -95,9 +105,9 @@ test("settings file: a good file is read, with its summary", async () => {
   assert.deepStrictEqual(plain(scan.meta), { mod: "v0.9.0", made: "2026-12-19T10:30" });
   assert.deepStrictEqual(plain(scan.state), { a: 1 });
   assert.deepStrictEqual(plain(scan.system), SYSTEM);
-  assert.deepStrictEqual(plain(scan.entries.map((e) => e.name)), ["presets/eq/Vocals.json", "presets/snaps/Show 1.json", "samples/Kick.wav"]);
+  assert.deepStrictEqual(plain(scan.entries.map((e) => e.name)), ["presets/eq/Vocals.json", "presets/snaps/Show 1.json", "pads/Kick.wav"]);
   assert.deepStrictEqual(plain(ctx.DLZMOD_settingsSummary(scan)), { mod: "v0.9.0", made: "2026-12-19T10:30",
-    counts: { eq: 1, gate: 0, rev: 0, snaps: 1, samples: 1 }, names: ["Show 1", "Vocals", "Kick.wav"], more: 0 });
+    counts: { eq: 1, gate: 0, rev: 0, snaps: 1, pads: 1 }, names: ["Show 1", "Vocals", "Kick.wav"], more: 0 });
   // many names: six shown, the rest counted, a long one cut
   const many = goodEntries();
   for (let i = 0; i < 8; i++) many.push(["presets/rev/R" + i + ".json", {}]);
@@ -136,8 +146,6 @@ test("settings file: a file that is not one of ours is refused with a text", asy
   assert.match(await refusal(tarOf([["dlzmod-settings.json", META()], ["state.json", "null"]])), /settings in this file is damaged/);
   assert.match(await refusal(tarOf(base.concat([["system.json", { mixerName: 5 }]]))), /names in this file/);
   assert.match(await refusal(tarOf(base.concat([["presets/eq/x.json", "oops"]]))), /presets in this file is damaged/);
-  assert.match(await refusal(tarOf(base.concat([["samples/x.wav", "RIFFxxxxWAVx"]]))), /not a sound file/);
-  assert.match(await refusal(tarOf(base.concat([["samples/x.wav", "RIFF"]]))), /not a sound file/);
   assert.match(await refusal(tarOf([["state.json", {}]])), /not a settings file from this mod/, "no description");
   assert.match(await refusal(tarOf([["dlzmod-settings.json", META()]])), /not a settings file from this mod/, "no state");
   assert.match(await refusal(Buffer.alloc(2048, 7)), /checksum/);
@@ -152,10 +160,11 @@ test("settings file: a file that is not one of ours is refused with a text", asy
   const cap = (o) => refusal(tarOf(goodEntries()), "xs", Object.assign({}, lim, o));
   assert.match(await cap({ state: 3 }), /settings in this file is too big/);
   assert.match(await cap({ preset: 3 }), /presets in this file is too big/);
-  assert.match(await cap({ sample: 20 }), /too big/);
+  assert.match(await cap({ pad: 20 }), /pad sound in this file is too big/);
+  assert.match(await cap({ presets: 10 }), /presets in this file are too big/);
   assert.match(await cap({ entries: 3 }), /too many files/);
   assert.match(await cap({ small: 10 }), /too big/);
-  assert.ok(lim.upload === 256 * 1024 * 1024 && lim.sample <= lim.upload);
+  assert.ok(lim.upload === 256 * 1024 * 1024 && lim.pads + lim.presets + lim.state < lim.upload && lim.pad <= lim.pads);
 });
 
 // the export: what is sent, as the load reads it
@@ -182,31 +191,44 @@ const fakeRes = () => {
 };
 // a rig's folders filled the way the mixer has them
 const filled = (o = {}) => {
-  const r = rig(o);
+  const media = tmpDir("settingsmedia");
+  const roots = [path.join(media, "sd"), path.join(media, "usb")];
+  for (const d of roots) fs.mkdirSync(path.join(d, "Recorded_Samples"), { recursive: true });
+  const jingle = path.join(roots[0], "Recorded_Samples", "RS_0001.wav");
+  fs.writeFileSync(jingle, WAV);
+  fs.writeFileSync(path.join(roots[1], "rs_0001.WAV"), "RIFF another one");
+  fs.writeFileSync(path.join(roots[1], "x".repeat(120) + ".mp3"), "long name");
+  fs.writeFileSync(path.join(roots[0], "notes.txt"), "no sound");
+  fs.writeFileSync(path.join(media, "secret.wav"), "outside");
+  const pads = { "B.0.0.file": "/srv/bankPlayer/default/loaded/Airhorn.wav", "B.0.1.file": jingle, "B.0.2.file": "usb:/rs_0001.WAV",
+    "B.0.3.file": jingle, "B.0.4.file": "", "B.0.5.file": roots[0] + "/gone.wav", "B.1.0.file": "sd:\\notes.txt",
+    "B.1.1.file": roots[0] + "/../secret.wav", "B.1.2.file": "usb:" + "x".repeat(120) + ".mp3", "sample.prev.file": jingle };
+  const r = Object.assign(rig(Object.assign({ state: Object.assign({ lock: "1234", version: "9", a: 0, b: "x", n: null }, pads) }, o)),
+    { roots, pads });
   fs.mkdirSync(path.join(r.p.presets, "eq"), { recursive: true });
   fs.mkdirSync(path.join(r.p.presets, "snaps"), { recursive: true });
-  fs.mkdirSync(r.p.samples, { recursive: true });
   fs.writeFileSync(path.join(r.p.presets, "eq", "Vocals.json"), '{"x":1}');
+  fs.writeFileSync(path.join(r.p.presets, "eq", "Broken.json"), "{half");
+  fs.writeFileSync(path.join(r.p.presets, "eq", "y".repeat(97) + ".json"), "{}");
+  fs.writeFileSync(path.join(r.p.presets, "snaps", "Show vol..json"), "{}");
   fs.writeFileSync(path.join(r.p.presets, "eq", ".hidden.json"), "{}");
   fs.writeFileSync(path.join(r.p.presets, "eq", "notes.txt"), "no");
   fs.writeFileSync(path.join(r.p.presets, "snaps", "Show 1.json"), '{"y":2}');
-  fs.writeFileSync(path.join(r.p.samples, "Kick.wav"), WAV);
-  fs.writeFileSync(path.join(r.p.samples, "x".repeat(97) + ".wav"), WAV);
   try {
-    fs.symlinkSync(path.join(r.p.samples, "Kick.wav"), path.join(r.p.samples, "Link.wav"));
+    fs.symlinkSync(path.join(r.p.presets, "eq", "Vocals.json"), path.join(r.p.presets, "eq", "Link.json"));
   } catch (e) {
     // a PC that does not allow links: the link case is left out there
   }
   return r;
 };
-test("settings download: the state without the lock and version, the presets and samples by name, no link, no odd name", async () => {
+test("settings download: the state without the lock and version, the presets, the pads' own sounds; what does not fit is named", async () => {
   const r = filled();
   const out = logs();
   const res = fakeRes();
   try {
     ctx.getDataKey = () => undefined;
     ctx.isDLZLite = true;
-    ctx.DLZMOD_settingsDownload({ method: "GET" }, res, r.p);
+    ctx.DLZMOD_settingsDownload({ method: "GET" }, res, r.roots, r.p);
     await res.done();
   } finally {
     out.stop();
@@ -218,41 +240,69 @@ test("settings download: the state without the lock and version, the presets and
   const tar = Buffer.concat(res.chunks);
   assert.strictEqual(tar.length % 512, 0);
   const scan = await ctx.DLZMOD_settingsScan(tmpFile(tar), "xs");
-  assert.deepStrictEqual(plain(scan.state), { a: 0, b: "x", n: null }, "no lock, no version");
+  assert.deepStrictEqual(plain(scan.state), Object.assign({ a: 0, b: "x", n: null }, r.pads, { "B.0.1.file": "dlzmod-pad:RS_0001.wav",
+    "B.0.2.file": "dlzmod-pad:rs_0001 (2).wav", "B.0.3.file": "dlzmod-pad:RS_0001.wav", "B.1.2.file": "dlzmod-pad:Pad sound.mp3" }),
+  "no lock, no version; the pads' own sounds by their name in the file");
   assert.ok(!tar.includes("1234"), "the PIN is nowhere in the file");
   assert.strictEqual(scan.meta.mod, "", "no version file on this PC");
   assert.deepStrictEqual(Object.keys(scan.system).sort(), ["btName", "mixerName", "timezone"]);
   assert.ok(Object.values(plain(scan.system)).every((v) => typeof v === "string"));
-  assert.deepStrictEqual(plain(scan.entries.map((e) => e.name)), ["presets/eq/Vocals.json", "presets/snaps/Show 1.json", "samples/Kick.wav"],
-    "a link, a hidden name and one too long for a tar header are left out");
-  assert.ok(out.some((l) => /left out of the download: presets\/eq\/\.hidden\.json/.test(l)));
+  assert.deepStrictEqual(plain(scan.entries.map((e) => e.name)), ["presets/eq/Vocals.json", "presets/snaps/Show 1.json", "presets/snaps/Show vol..json",
+    "pads/RS_0001.wav", "pads/rs_0001 (2).wav", "pads/Pad sound.mp3"], "a link, a hidden, a broken and a too long name are left out");
+  assert.ok(tar.includes("RIFF another one") && !tar.includes("outside"), "nothing from outside the card and the stick");
+  const left = JSON.parse(decodeURIComponent(res.headers["X-DLZMod-Left-Out"]));
+  assert.deepStrictEqual(left, { n: 6, names: [".hidden", "Broken", "y".repeat(40), "gone.wav", "notes.txt"] });
+  assert.ok(out.some((l) => /left out of the download: \.hidden, Broken, y+, gone\.wav, notes\.txt, secret\.wav$/.test(l)));
   assert.ok(!out.some((l) => l.includes("1234")), "no value in the log");
   // model "full" in the name and the file
   const full = fakeRes();
-  ctx.DLZMOD_settingsDownload({ method: "GET" }, full, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "GET" }, full, r.roots, r.p);
   await full.done();
   assert.match(full.headers["Content-Disposition"], /dlzmod-settings-full-/);
   assert.ok(Buffer.concat(full.chunks).includes('"model": "full"'));
   assert.ok(tar.includes('"model": "xs"'));
   assert.ok((await ctx.DLZMOD_settingsScan(tmpFile(Buffer.concat(full.chunks)), "full")).state);
 });
+test("settings download: pad sounds over a limit are left out and named, their pads keep their key", async () => {
+  const r = filled();
+  const go = async (o) => {
+    const state = { "B.0.0.file": r.pads["B.0.1.file"], "B.0.1.file": "usb:/rs_0001.WAV", "B.0.1.ctrl.censor.file": "" };
+    const left = [];
+    const out = await ctx.DLZMOD_settingsPads(state, r.roots, left, Object.assign({}, ctx.DLZMOD_settingsLimits(), o));
+    return { state, left, names: plain(out.map((e) => e.name)) };
+  };
+  const one = await go({ pad: 20 });
+  assert.deepStrictEqual([one.left, one.names], [["RS_0001.wav"], ["pads/rs_0001.wav"]]);
+  assert.strictEqual(one.state["B.0.0.file"], r.pads["B.0.1.file"]);
+  const all = await go({ pads: 40 });
+  assert.deepStrictEqual([all.left, all.names], [["rs_0001.WAV"], ["pads/RS_0001.wav"]]);
+  assert.deepStrictEqual(plain(await ctx.DLZMOD_settingsFiles(r.p, [], Object.assign({}, ctx.DLZMOD_settingsLimits(), { presets: 8 }))).map((e) => e.name),
+    ["presets/eq/Vocals.json"]);
+});
 test("settings download: HEAD, a wrong method, a recording and an unreadable state", async () => {
   const r = filled();
   const head = fakeRes();
-  ctx.DLZMOD_settingsDownload({ method: "HEAD" }, head, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "HEAD" }, head, r.roots, r.p);
+  await head.done();
   assert.deepStrictEqual([head.status, head.chunks.length], [200, 0]);
+  assert.ok(head.headers["X-DLZMod-Left-Out"], "the browser hears what is missing before the download");
+  const few = rig();
+  const all = fakeRes();
+  ctx.DLZMOD_settingsDownload({ method: "HEAD" }, all, ["-", "-"], few.p);
+  await all.done();
+  assert.ok(!("X-DLZMod-Left-Out" in all.headers), "nothing missing: no header");
   const post = fakeRes();
-  ctx.DLZMOD_settingsDownload({ method: "POST" }, post, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "POST" }, post, r.roots, r.p);
   assert.deepStrictEqual([post.status, post.headers.Allow], [405, "GET, HEAD"]);
   ctx.getDataKey = (k) => (k === "recState" ? 2 : undefined);
   const busy = fakeRes();
-  ctx.DLZMOD_settingsDownload({ method: "GET" }, busy, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "GET" }, busy, r.roots, r.p);
   ctx.getDataKey = () => undefined;
   assert.deepStrictEqual([busy.status, busy.headers["Retry-After"]], [503, "30"]);
   fs.writeFileSync(r.p.state, "[1]");
   const out = logs();
   const bad = fakeRes();
-  ctx.DLZMOD_settingsDownload({ method: "GET" }, bad, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "GET" }, bad, r.roots, r.p);
   await bad.done();
   out.stop();
   assert.strictEqual(bad.status, 500, "answered before anything is sent");
@@ -274,7 +324,7 @@ test("settings download: a connection that goes away stops it", async () => {
     res.destroy();
     return true;
   };
-  ctx.DLZMOD_settingsDownload({ method: "GET" }, res, r.p);
+  ctx.DLZMOD_settingsDownload({ method: "GET" }, res, r.roots, r.p);
   await tick(100);
   assert.ok(res.destroyed && !res.ended);
   assert.ok(res.chunks.length <= 2);
@@ -317,7 +367,7 @@ test("settings upload: a good file is kept on the card and asked about on the sc
   assert.strictEqual(sent.length, 1);
   assert.strictEqual(sent[0].cmd, "DLZMOD_SETTINGS_ASK");
   assert.match(sent[0].data.id, /^[0-9a-f]{16}$/);
-  assert.deepStrictEqual(sent[0].data.counts, { eq: 1, gate: 0, rev: 0, snaps: 1, samples: 1 });
+  assert.deepStrictEqual(sent[0].data.counts, { eq: 1, gate: 0, rev: 0, snaps: 1, pads: 1 });
   assert.strictEqual(sent[0].data.mod, "v0.9.0");
   assert.strictEqual(ctx.DLZMOD_settingsState.pending.id, sent[0].data.id);
   assert.ok(up.remounts.some((c) => c.join(" ").includes("remount,rw")), "the card made writable");
@@ -509,28 +559,90 @@ test("settings load: Load builds the stage, sets the names, removes the upload a
   assert.deepStrictEqual(sent, [{ cmd: "DLZMOD_SETTINGS_RESULT", id: 0, data: { ok: true, text: "Switch the mixer off and on to load the settings." } }]);
   const stage = path.join(r.p.stage, "stage");
   assert.deepStrictEqual(ls(r.p.stage), ["stage"], "no stage.tmp left");
-  assert.deepStrictEqual(ls(stage), ["bootid", "presets", "samples", "state.json"]);
+  assert.deepStrictEqual(ls(stage), ["bootid", "presets", "state.json"], "no sounds: the next start has to stay short");
   assert.strictEqual(fs.readFileSync(path.join(stage, "bootid"), "utf8"), "boot-1\n");
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(stage, "state.json"), "utf8")), { lock: "1234", version: "9", a: 1, b: "x", n: null },
     "the mixer's state with the file's keys on top, the lock kept");
   assert.strictEqual(fs.readFileSync(path.join(stage, "presets", "snaps", "Show 1.json"), "utf8"), '{"y":2}');
-  assert.ok(fs.readFileSync(path.join(stage, "samples", "Kick.wav")).equals(WAV));
+  const sounds = path.join(up.root, "DLZ_Pad_Sounds");
+  assert.deepStrictEqual(ls(sounds), ["Kick.wav"]);
+  assert.ok(fs.readFileSync(path.join(sounds, "Kick.wav")).equals(WAV));
   assert.deepStrictEqual(plain(sets), [["host", "studio-mixer"], ["bt", "Studio", true], ["tz", "Europe/Amsterdam"]]);
   assert.deepStrictEqual(ls(settingsDir(up)), [], "the upload is gone from the card");
   assert.strictEqual(ctx.DLZMOD_settingsState.pending, null);
   assert.ok(!ctx.DLZMOD_settingsState.loading && !ctx.DLZMOD_updateWrite.running);
-  assert.ok(out.some((l) => /dlzmod: settings: staged: 1 state keys, 3 presets and samples \(0 state keys left out\)/.test(l)), out.join("|"));
+  assert.ok(out.some((l) => /dlzmod: settings: staged: 1 state keys, 2 presets; 1 pad sounds on the card, 1 new; 0 state keys left out$/.test(l)), out.join("|"));
   assert.strictEqual(out.filter((l) => /mixer name set|Bluetooth name set|time zone set/.test(l)).length, 3);
   assert.ok(!out.some((l) => l.includes("studio-mixer")), "no value in the log");
   // nothing of the mixer's own files changed yet
   assert.strictEqual(JSON.parse(fs.readFileSync(r.p.state, "utf8")).a, 0);
-  assert.ok(!fs.existsSync(r.p.samples));
   // a second load replaces the stage
   const id2 = await pending(up, { state: { a: 7 } });
   const sets2 = setters({ refuse: true });
   await ctx.DLZMOD_settingsLoad({ id: id2, load: true }, sendTo([]), () => up.root, { paths: r.p, mounts: up.mounts, model: "xs" });
   sets2.restore();
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(stage, "state.json"), "utf8")).a, 7);
+});
+const loadOf = async (up, r, entries) => {
+  const sent = [];
+  await upCall(up, upReq(tarOf(entries)), local((m) => sent.push(plain(m))));
+  const id = sent.pop().data.id;
+  const sets = setters();
+  try {
+    await ctx.DLZMOD_settingsLoad({ id, load: true }, sendTo(sent), () => up.root, { paths: r.p, mounts: up.mounts, model: "xs" });
+  } finally {
+    sets.restore();
+    clearTimeout(ctx.DLZMOD_media().timer);
+  }
+  return plain(sent.pop().data);
+};
+test("settings load: the pads get their own sounds back, from the new card; a name in use gets a number", async () => {
+  const up = upMedia();
+  const own = { "B.0.0.file": "/srv/bankPlayer/default/loaded/Airhorn.wav", "B.0.1.file": "old", "B.0.2.file": "", "B.0.3.file": "mine",
+    "B.0.4.file": "mine", "B.0.5.file": "mine" };
+  const r = rig({ state: own });
+  const sounds = path.join(up.root, "DLZ_Pad_Sounds");
+  fs.mkdirSync(sounds);
+  fs.writeFileSync(path.join(sounds, "Kick.wav"), "another sound");
+  fs.writeFileSync(path.join(sounds, "Same.wav"), WAV);
+  const state = { "B.0.0.file": "dlzmod-pad:Kick.wav", "B.0.1.file": "dlzmod-pad:Same.wav", "B.0.2.file": "/tmp/mnt/sda1/x.wav",
+    "B.0.3.file": "/tmp/mnt/../../etc/x.wav", "B.0.4.file": "/etc/x.wav", "B.0.5.file": "dlzmod-pad:not there.wav" };
+  const out = logs();
+  const res = await loadOf(up, r, [["dlzmod-settings.json", META()], ["state.json", state], ["pads/Kick.wav", WAV], ["pads/Same.wav", WAV]]);
+  out.stop();
+  assert.strictEqual(res.ok, true, res.text);
+  assert.deepStrictEqual(ls(sounds), ["Kick (2).wav", "Kick.wav", "Same.wav"]);
+  assert.strictEqual(fs.readFileSync(path.join(sounds, "Kick.wav"), "utf8"), "another sound", "never overwritten");
+  assert.ok(fs.readFileSync(path.join(sounds, "Kick (2).wav")).equals(WAV));
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(r.p.stage, "stage", "state.json"), "utf8")), { "B.0.0.file": up.root + "/DLZ_Pad_Sounds/Kick (2).wav",
+    "B.0.1.file": up.root + "/DLZ_Pad_Sounds/Same.wav", "B.0.2.file": "/tmp/mnt/sda1/x.wav", "B.0.3.file": "mine", "B.0.4.file": "mine",
+    "B.0.5.file": "mine" }, "a path out of the media, or a sound that is not in the file, is not taken");
+});
+test("settings load: nothing else writes to the card meanwhile; a recording stops it and leaves nothing", async () => {
+  const up = upMedia();
+  const r = rig();
+  const extract = ctx.DLZMOD_settingsExtract;
+  const during = [];
+  const out = logs();
+  try {
+    ctx.DLZMOD_settingsExtract = async (...a) => {
+      during.push(ctx.DLZMOD_updateWrite.running);
+      const res = await extract(...a);
+      if (String(a[2]).includes("stage.tmp")) ctx.getDataKey = (k) => (k === "recState" ? 2 : undefined);
+      return res;
+    };
+    const res = await loadOf(up, r, goodEntries());
+    assert.deepStrictEqual(res, { ok: false, text: "The mixer started a recording, so the load stopped.\nNothing was changed." });
+  } finally {
+    ctx.DLZMOD_settingsExtract = extract;
+    ctx.getDataKey = () => undefined;
+    out.stop();
+  }
+  assert.ok(during.length >= 2 && during.every(Boolean), "the card's one write is held all along");
+  assert.ok(!ctx.DLZMOD_updateWrite.running && !ctx.DLZMOD_settingsState.loading);
+  assert.deepStrictEqual(ls(r.p.stage), []);
+  assert.deepStrictEqual(ls(path.join(up.root, "DLZ_Pad_Sounds")), [], "the pad sound of the stopped load is gone again");
+  assert.deepStrictEqual(ls(settingsDir(up)), ["settings.tar"], "the file stays for another try");
 });
 test("settings load: a refused name or zone is logged and skipped, a setter that throws does not stop the rest", async () => {
   const sets = setters({ hostThrows: true });
@@ -659,11 +771,9 @@ const staged = (r, o = {}) => {
   const stage = path.join(r.p.stage, "stage");
   fs.mkdirSync(path.join(stage, "presets", "eq"), { recursive: true });
   fs.mkdirSync(path.join(stage, "presets", "snaps"), { recursive: true });
-  fs.mkdirSync(path.join(stage, "samples"), { recursive: true });
   fs.writeFileSync(path.join(stage, "presets", "eq", "Vocals.json"), '{"x":1}');
   fs.writeFileSync(path.join(stage, "presets", "snaps", "Show 1.json"), '{"y":2}');
   fs.writeFileSync(path.join(stage, "presets", "snaps", "notes.txt"), "not a preset");
-  fs.writeFileSync(path.join(stage, "samples", "Kick.wav"), WAV);
   if (o.state !== false) fs.writeFileSync(path.join(stage, "state.json"), JSON.stringify(o.state || { lock: "1234", a: 5 }));
   if (o.boot !== false) fs.writeFileSync(path.join(stage, "bootid"), (o.boot || "boot-0") + "\n");
   return stage;
@@ -672,9 +782,8 @@ test("settings start: no stage: nothing happens", async () => {
   const r = rig();
   assert.strictEqual(await ctx.DLZMOD_settingsStart(r.p), "none");
   assert.strictEqual(JSON.parse(fs.readFileSync(r.p.state, "utf8")).a, 0);
-  assert.ok(!fs.existsSync(r.p.samples));
 });
-test("settings start: the same boot waits; the next boot puts samples, presets and state in place, the stage last", async () => {
+test("settings start: the same boot waits; the next boot puts presets and state in place, the stage last", async () => {
   const r = rig();
   const stage = staged(r, { boot: "boot-1" });
   const out = logs();
@@ -688,13 +797,11 @@ test("settings start: the same boot waits; the next boot puts samples, presets a
     out.stop();
   }
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(r.p.state, "utf8")), { lock: "1234", a: 5 });
-  assert.ok(fs.readFileSync(path.join(r.p.samples, "Kick.wav")).equals(WAV));
   assert.deepStrictEqual(ls(path.join(r.p.presets, "eq")), ["Vocals.json"]);
   assert.deepStrictEqual(ls(path.join(r.p.presets, "snaps")), ["Show 1.json"], "only .json presets");
   assert.deepStrictEqual(ls(r.p.stage), [], "the stage is gone");
-  assert.deepStrictEqual(ls(path.dirname(r.p.state)), ["loaded", "presets", "srv_data.json"], "no temp file left");
-  assert.deepStrictEqual(ls(r.p.samples), ["Kick.wav"]);
-  for (const step of [/1 samples and 2 presets in place/, /state in place/, /stage removed, loaded/, /wait for the next start/]) {
+  assert.deepStrictEqual(ls(path.dirname(r.p.state)), ["presets", "srv_data.json"], "no temp file left");
+  for (const step of [/settings: 2 presets in place/, /state in place/, /stage removed, loaded/, /wait for the next start/]) {
     assert.ok(out.some((l) => step.test(l)), String(step));
   }
   assert.ok(out.every((l) => /^dlzmod: settings: /.test(l)));
@@ -702,21 +809,22 @@ test("settings start: the same boot waits; the next boot puts samples, presets a
 });
 test("settings start: after a power cut halfway the steps are repeated", async () => {
   const r = rig({ state: { a: 5 } });
-  // samples already there, the state moved and the stage still present
+  // a preset already there, the state moved and the stage still present
   staged(r, { state: false });
-  fs.mkdirSync(r.p.samples, { recursive: true });
-  fs.writeFileSync(path.join(r.p.samples, "Kick.wav"), "old");
-  fs.writeFileSync(path.join(r.p.samples, ".Kick.wav.dlzmod-new"), "half");
+  fs.mkdirSync(path.join(r.p.presets, "eq"), { recursive: true });
+  fs.writeFileSync(path.join(r.p.presets, "eq", "Vocals.json"), "old");
+  fs.writeFileSync(path.join(r.p.presets, "eq", ".Vocals.json.dlzmod-new"), "half");
   assert.strictEqual(await ctx.DLZMOD_settingsStart(r.p), "applied");
   assert.strictEqual(JSON.parse(fs.readFileSync(r.p.state, "utf8")).a, 5, "the state already in place stays");
-  assert.ok(fs.readFileSync(path.join(r.p.samples, "Kick.wav")).equals(WAV));
+  assert.strictEqual(fs.readFileSync(path.join(r.p.presets, "eq", "Vocals.json"), "utf8"), '{"x":1}');
+  assert.deepStrictEqual(ls(path.join(r.p.presets, "eq")), ["Vocals.json"]);
   assert.ok(!fs.existsSync(path.join(r.p.stage, "stage")));
 });
 test("settings start: a failure removes the stage and a cut-off stage.tmp, never throws, and leaves the state as it was", async () => {
   const r = rig();
   const stage = staged(r);
-  // the samples folder is a file: the copy fails before the state is touched
-  fs.writeFileSync(r.p.samples, "in the way");
+  // the presets folder is a file: the copy fails before the state is touched
+  fs.writeFileSync(r.p.presets, "in the way");
   fs.mkdirSync(path.join(r.p.stage, "stage.tmp"));
   fs.writeFileSync(path.join(r.p.stage, "stage.tmp", "half"), "1");
   const out = logs();
@@ -768,7 +876,7 @@ test("settings start: a failure removes the stage and a cut-off stage.tmp, never
 });
 test("settings start: the mixer's own paths are the ones stock uses", () => {
   assert.deepStrictEqual(plain(ctx.DLZMOD_settingsPaths()), { state: "/srv/srv_data.json", presets: "/srv/presets",
-    samples: "/srv/bankPlayer/default/loaded", stage: "/var/lib/dlzmod-settings", boot: "/proc/sys/kernel/random/boot_id" });
+    stage: "/var/lib/dlzmod-settings", boot: "/proc/sys/kernel/random/boot_id" });
   assert.deepStrictEqual(plain(ctx.DLZMOD_settingsKinds()), ["eq", "gate", "rev", "snaps"]);
   assert.strictEqual(ctx.DLZMOD_settingsModel(true), "xs");
   assert.strictEqual(ctx.DLZMOD_settingsModel(false), "full");

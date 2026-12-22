@@ -4,8 +4,23 @@
 // the file picker in the page, and a send under way
 var DLZMOD_settingsFile = { input: null, busy: false };
 
+// what the mixer says will not be in the download (its X-DLZMod-Left-Out header), as a message; "": all in
+function DLZMOD_settingsLeftOut(header) {
+  if (!header) return "";
+  let l = {};
+  try {
+    l = JSON.parse(decodeURIComponent(header));
+  } catch (e) {
+    // a header that cannot be read still says that something is missing
+  }
+  const names = Array.isArray(l.names) ? l.names : [];
+  return "The settings are downloading, but not everything is in:\n" + (names.length ? names.join("\n") : "some files") +
+    (l.n > names.length ? "\nand " + (l.n - names.length) + " more" : "") +
+    "\nMissing, damaged, too big, or a name that is too long.\nKeep your own copy of these.";
+}
+
 // Download Settings (a browser): the settings as one .tar; a HEAD first, so a busy mixer gets a
-// message instead of a broken file
+// message instead of a broken file, and files that do not fit are named
 function DLZMOD_downloadSettings() {
   const title = "Download Settings";
   fetch("/dlzmod-settings.tar", { method: "HEAD", cache: "no-store" }).then((r) => {
@@ -17,7 +32,9 @@ function DLZMOD_downloadSettings() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast("Downloading the settings");
+    const left = DLZMOD_settingsLeftOut(r.headers.get("X-DLZMod-Left-Out"));
+    if (left) showMessage(left, { title: title });
+    else showToast("Downloading the settings");
   }).catch(() => showMessage("The mixer did not answer. Try again.", { title: title }));
 }
 
@@ -86,7 +103,7 @@ function DLZMOD_settingsLines(s) {
   const c = s.counts || {};
   const lines = ["From " + (s.mod || "an unknown version") + (s.made ? ", made " + String(s.made).replace("T", " ") : "") + ".",
     "Snapshots " + (c.snaps || 0) + ", EQ " + (c.eq || 0) + ", Gate " + (c.gate || 0) + ", Reverb " + (c.rev || 0) +
-    ", Pad sounds " + (c.samples || 0)];
+    ", Pad sounds " + (c.pads || 0)];
   const names = Array.isArray(s.names) ? s.names : [];
   if (names.length) lines.push(names.join(", ") + (s.more > 0 ? " and " + s.more + " more" : ""));
   return lines;
