@@ -17,7 +17,7 @@ const mackieApp = [
   "SET_KNOBS",
   "SwitchBox", "Switcher", "ToggleButton", "TopBar", "UI_IS_PRO", "Util", "VU_STRUCT", "VotCompAttack",
   "VotCompRatio", "VotCompRelease", "VotCompThresh", "VtoCompAttack", "VtoCompRatio", "VtoCompRelease",
-  "VtoCompThresh", "VtoMix", "VtoPadFadeIn", "VtoPadFadeOut", "Widget", "_Dims", "_DimsLite", "allStrips", "auxStrips",
+  "VotMix", "VtoCompThresh", "VtoMix", "VtoPadFadeIn", "VtoPadFadeOut", "Widget", "_Dims", "_DimsLite", "allStrips", "auxStrips",
   "app", "askConfirm", "askInput", "chConfig", "deconvertVU", "deconvertVUgr", "getAuxColor",
   "getIconFont", "lang", "modVuByDb", "setKbdTitle", "showMessage", "showToast", "v2mixText", "v2trimText",
   "wstream",

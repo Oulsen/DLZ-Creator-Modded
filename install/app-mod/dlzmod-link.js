@@ -2,9 +2,10 @@
 //
 // The switch is on the mic's Setup page (Pro: under +48V; Standard: above Reverb, where the stereo
 // strips have Mix-Minus; EZ has no switches), the same one for both mics of the pair. The server does
-// the linking (dlzmod-server-link.js): it keeps level, mute and solo the same on both. The page only
-// asks about the pan. A linked mic has a chain next to its number, on the Overview and in the Channel
-// page's row: on both mics and not between them, as Knobs / Faders can put other strips in between.
+// the linking (dlzmod-server-link.js): it keeps level, mute and solo the same on both, and the pan
+// stays each mic's own. A linked mic has a chain next to its number, on the Overview and in the Channel
+// page's row, and on the Overview a badge joins the two strips where they are next to each other
+// (Knobs / Faders can put another strip in between).
 
 // the pair whose icon is lit up because the second mic's knob or fader turned (-1: none), and until when
 var DLZMOD_linkLit = { pair: -1, timer: null };
@@ -34,26 +35,6 @@ function DLZMOD_linkName(pair) {
   return (2 * pair + 1) + "+" + (2 * pair + 2);
 }
 
-function DLZMOD_linkSet(pair, on) {
-  Data.set(DLZMOD_linkKey(pair), on ? 1 : 0);
-  DLZMOD_linkAskPan(pair, on);
-}
-
-// Two mics for a stereo recording are panned left and right, two for one voice are not: asked, and
-// only when both are still in the centre. Unlinking asks the other way round, so no mic is left on one
-// side unnoticed.
-function DLZMOD_linkAskPan(pair, on) {
-  const a = 2 * pair, keys = [`i.${a}.pan`, `i.${a + 1}.pan`];
-  const at = (l, r) => [l, r].every((v, i) => Math.abs(Number(Data.get(keys[i])) - v) < 0.005);
-  const pan = (l, r) => () => [l, r].forEach((v, i) => Data.set(keys[i], v));
-  const title = "Link Mic " + DLZMOD_linkName(pair);
-  if (on && at(0.5, 0.5)) {
-    askConfirm(`Pan Mic ${a + 1} left and Mic ${a + 2} right,\nfor a stereo recording?`, { title }, pan(0, 1));
-  } else if (!on && at(0, 1)) {
-    askConfirm("Put both mics back in the centre?", { title }, pan(0.5, 0.5));
-  }
-}
-
 // shape: the place and size of the layout's own switches
 function DLZMOD_linkSwitch(panel, shape) {
   const w = new Switcher(panel, {
@@ -64,7 +45,7 @@ function DLZMOD_linkSwitch(panel, shape) {
     setVal: function (v) {
       this.value = !!v;
       const n = DLZMOD_linkPair(SELECTED());
-      if (n >= 0) DLZMOD_linkSet(n, v);
+      if (n >= 0) Data.set(DLZMOD_linkKey(n), v ? 1 : 0);
     },
   });
   DLZMOD_linkReg(w);
@@ -99,6 +80,49 @@ function DLZMOD_linkPaint(strip, t, x, y, color) {
   if (lit) t.fRect(DLZMOD_yellow(), x + 14, y - 9, 22, 18, 4);
   t.drawText(DLZMOD_LINK_ICON, x + 25, y,
     { font: Font.fa("13px"), color: lit ? Color.black : color, align: "center", valign: "middle" });
+}
+
+// the other mic's strip when the two are side by side in the same mixer, as {left, right, gap}, else null
+function DLZMOD_linkSides(strip) {
+  if (strip.noMarks || !strip.parent || DLZMOD_linkPair(strip) < 0) return null;
+  const other = strip.parent.widgets.find((w) => w.type === strip.type && w.subId === (strip.subId ^ 1));
+  if (!other || !other.visible || !other.vu.visible || !strip.vu.visible) return null;
+  const [left, right] = strip.x < other.x ? [strip, other] : [other, strip];
+  const gap = right.x - left.x - left.w;
+  return gap >= 0 && gap <= 6 ? { left, right, gap } : null;
+}
+
+// The badge that joins a linked pair's strips on the Overview: a bar from meter to meter and a chain on
+// the line between them, at a height without level marks (between -20 and -40 dB). Each strip paints its
+// own part, the left one also the gap, so either can be repainted alone. slider: called for the strip's
+// fader on the screen, which has a background of its own; the badge goes on that, under the fader's knob
+function DLZMOD_linkBridge(strip, t, slider) {
+  const at = DLZMOD_linkSides(strip);
+  if (!at) return;
+  const { left, right, gap } = at, own = strip === left;
+  const y = strip.vu.y + strip.vu.h * (1 - (VotMix(-20) + VotMix(-40)) / 2) | 0;
+  if (!DLZMOD_linkOn(strip)) {
+    // the gap is the mixer's: what was painted there goes with the link
+    if (own && !slider && strip.DLZMOD_bridged) t.fRect(strip.parent.bgColor, strip.w, y - 14, gap, 28);
+    if (!slider) strip.DLZMOD_bridged = false;
+    return;
+  }
+  if (!slider) strip.DLZMOD_bridged = true;
+  const x0 = own ? 0 : -left.w - gap, mid = x0 + left.w + gap / 2;
+  const fader = left.sl.visible, half = fader ? 15 : 20;
+  const from = x0 + (fader ? left.vu.x + left.vu.w : left.mixPos2.x + left.mixPos2.w);
+  const to = x0 + left.w + gap + right.mixPos.x;
+  const lit = DLZMOD_linkLit.pair === DLZMOD_linkPair(strip), color = lit ? Color.yellow : Color.main;
+  t.save();
+  if (slider) t.translate(-slider.x, -slider.y);
+  t.beginPath();
+  if (slider) t.rect(slider.x, slider.y, slider.w, slider.h);
+  else t.rect(0, 0, strip.w + (own ? gap : 0), strip.h);
+  t.clip();
+  t.fRect(color, from, y - 2, to - from, 4);
+  t.fRect(color, mid - half, y - 14, 2 * half, 28, 8);
+  t.drawText(DLZMOD_LINK_ICON, mid, y, { font: Font.fa("18px"), color: Color.black, align: "center", valign: "middle" });
+  t.restore();
 }
 
 // Whether the strip is a linked second mic that only follows: the first mic has a knob or fader and the

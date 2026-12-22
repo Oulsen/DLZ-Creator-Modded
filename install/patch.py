@@ -935,6 +935,16 @@ APP_PATCHES = [
         "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
     ),
     (
+        "link: the badge that joins the two strips",
+        "this.vu.visible&&this.paintMarks(t),this.paintBot(t,0,this.h-this.botHeight);",
+        "this.vu.visible&&this.paintMarks(t),DLZMOD_linkBridge(this,t),this.paintBot(t,0,this.h-this.botHeight);",
+    ),
+    (
+        "link: the badge under a strip's fader on the screen",
+        "this.sl.paintBg=function(e){e.fRect(this.bgColor,0,0,this.w,this.h);",
+        "this.sl.paintBg=function(e){e.fRect(this.bgColor,0,0,this.w,this.h),DLZMOD_linkBridge(t,e,this);",
+    ),
+    (
         "link: the Overview's strips follow it",
         'this.regKey(t.prefix+"phantom"),this.regKey(t.prefix+"fx.0.value")',
         'this.regKey(t.prefix+"phantom"),DLZMOD_linkPair(this)>=0&&DLZMOD_linkReg(this),this.regKey(t.prefix+"fx.0.value")',

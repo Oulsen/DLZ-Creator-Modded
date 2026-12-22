@@ -463,7 +463,7 @@ on-screen strip button, Mackie's LR mute neither).
 
 A switch on the mic's Setup page makes level, mute and solo of two mics one. Fixed pairs: mics 1+2, on
 the full-size also 3+4, each on its own; the XS runs the same code with the first pair only. Off by
-default. Sandbox, both models, and unit tests [static]; on the mixer to check.
+default. On an XS [device]; the full-size in the sandbox and unit tests [static].
 
 - **Keys**: `dlzmod.link.0` (1+2) and `dlzmod.link.1` (3+4), in Mackie's channel defaults
   (`DLZMOD_linkDefaults`), so snapshots hold them and a factory reset clears them. Not under `i.N.`: a
@@ -493,10 +493,11 @@ default. Sandbox, both models, and unit tests [static]; on the mixer to check.
 - **Snapshots** hold no levels: one with the link on gives the second mic the first one's level of that
   moment; one from before the link unlinks (`DLZMOD_linkSnap`).
 - **Screen** (`dlzmod-link.js`): Pro has the switch under +48V (moved up 26 px), Standard in the place of the
-  stereo strips' Mix-Minus; EZ has no switches (a pair linked before stays linked there). With both pans in the centre linking asks whether to pan
-  left and right; unlinking a pair panned hard left and right asks to centre them. The chain is on both
-  name plates (Overview and the Channel page's row), not between the strips: the full-size has ~18 px
-  there, and Knobs / Faders can put other strips in between.
+  stereo strips' Mix-Minus; EZ has no switches (a pair linked before stays linked there). Linking and
+  unlinking leave both pans alone and ask nothing. A chain is on both
+  name plates (Overview, Aux and the Channel page's row). On the Overview a badge also joins the two strips
+  (`DLZMOD_linkBridge`), between the -20 and -40 dB marks, where nothing else is drawn; not when Knobs /
+  Faders puts another strip in between. Each strip paints its own part, a fader on the screen its own too.
 
 ## Limiter and gate on the main out (#59)
 

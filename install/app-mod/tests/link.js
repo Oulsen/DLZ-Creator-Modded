@@ -10,7 +10,7 @@ const CHAIN = "\uf0c1";
 // one mic (or strip) selected on a model, with the state d
 const withMic = (strip, lite, d, fn) => {
   reset();
-  settings(Object.assign({ "i.0.pan": 0.5, "i.1.pan": 0.5, "i.2.pan": 0.5, "i.3.pan": 0.5 }, d));
+  settings(Object.assign({}, d));
   return withGlobals({ LITE_MODE: lite ? 1 : 0, SELECTED: () => strip }, fn);
 };
 
@@ -33,32 +33,15 @@ test("link: the switch shows and sets the selected mic's pair, whichever of the 
     assert.deepStrictEqual(ui.sets, [["dlzmod.link.1", 1]]);
     w.getState();
     assert.strictEqual(w.value, true);
+    w.setVal(false);
+    assert.deepStrictEqual(ui.sets.slice(1), [["dlzmod.link.1", 0]], "only the link: the pan is left alone");
+    assert.strictEqual(ui.popups.length, 0, "nothing asked");
   });
   withMic({ type: 5, subId: 0 }, true, {}, () => {
     ctx.DLZMOD_linkSwitch(new Widget(null, {}), {}).setVal(true);
     assert.deepStrictEqual(ui.sets, [], "no pair, nothing set");
   });
 }));
-
-test("link: linking asks to pan left and right, only from the centre; unlinking asks for the centre again", () => {
-  withMic(mic(0), true, {}, () => {
-    ctx.DLZMOD_linkSet(0, true);
-    assert.strictEqual(ui.popups.length, 1);
-    assert.match(ui.popups[0].text, /Mic 1 left and Mic 2 right/);
-    assert.deepStrictEqual(ui.sets, [["dlzmod.link.0", 1]], "the pan only after a yes");
-    ui.popups[0].yes();
-    assert.deepStrictEqual(ui.sets.slice(1), [["i.0.pan", 0], ["i.1.pan", 1]]);
-    ctx.DLZMOD_linkSet(0, false);
-    assert.match(ui.popups[1].text, /centre/);
-    ui.popups[1].yes();
-    assert.deepStrictEqual(ui.sets.slice(-2), [["i.0.pan", 0.5], ["i.1.pan", 0.5]]);
-  });
-  withMic(mic(0), true, { "i.0.pan": 0.3 }, () => {
-    ctx.DLZMOD_linkSet(0, true);
-    ctx.DLZMOD_linkSet(0, false);
-    assert.strictEqual(ui.popups.length, 0, "a pan of the owner's own is left alone");
-  });
-});
 
 test("link: the label with the mod's mark on a mic, the switch hidden on other channels (Standard)", () => {
   const w = { visible: true, geomCenterY: () => 100, show() {
@@ -136,4 +119,51 @@ test("link: grey level marks on a mic that only follows; white where its own con
   assert.strictEqual(color(1, true, Object.assign({ "dlzmod.controls": "i.1=v.0,v.0=i.1" }, on)), "white",
     "on a knob next to the screen it moves the pair");
   assert.strictEqual(color(1, true, on), "gray69", "back to stock's knobs");
+});
+
+test("link: a badge joins the two strips side by side; each paints its own part, the left one the gap too", () => {
+  const strip = (n, x, more) => Object.assign(mic(n), { x, w: 107, h: 480, visible: true,
+    vu: { x: 36, y: 14, w: 36, h: 380, visible: true }, mixPos: { x: 22, w: 10 }, mixPos2: { x: 74, w: 10 },
+    sl: { x: 68, y: 4, w: 38, h: 400, visible: false } }, more);
+  const mixer = (...widgets) => {
+    widgets.forEach((w) => (w.parent = { widgets, bgColor: "mixer" }));
+    return widgets;
+  };
+  const paint = (s, slider) => {
+    const t = Object.assign(canvasLog(), { clips: [], moved: [], save() {}, restore() {}, beginPath() {}, clip() {},
+      rect(...r) {
+        this.clips.push(r);
+      }, translate(...d) {
+        this.moved.push(d);
+      } });
+    ctx.DLZMOD_linkBridge(s, t, slider);
+    return t;
+  };
+  const chains = (s) => textsOf(paint(s)).length;
+  ctx.VotMix = (db) => 1 + db / 100;
+  try {
+    withMic(null, true, { "dlzmod.link.0": 1 }, () => {
+      const [a, b] = mixer(strip(0, 0), strip(1, 109));
+      const l = paint(a), r = paint(b);
+      assert.deepStrictEqual([l.clips, r.clips], [[[0, 0, 109, 480]], [[0, 0, 107, 480]]]);
+      assert.deepStrictEqual([l.texts[0][1], r.texts[0][1]], [108, -1], "the same spot from either strip");
+      assert.deepStrictEqual(l.rects.map((x) => [x[1], x[3]]), [[84, 47], [88, 40]], "from mark to mark");
+      a.sl.visible = true;
+      const f = paint(a, a.sl);
+      assert.deepStrictEqual([f.moved, f.clips], [[[-68, -4]], [[68, 4, 38, 400]]], "on the fader's own background");
+      settings({ "dlzmod.link.0": 0 });
+      assert.deepStrictEqual(paint(a).rects.map((x) => [x[0], x[1], x[3]]), [["mixer", 107, 2]], "the gap cleaned once");
+      assert.deepStrictEqual([paint(a).rects, paint(b).rects], [[], []], "then as stock");
+    });
+    withMic(null, true, { "dlzmod.link.0": 1 }, () => {
+      const [a, , c] = mixer(strip(0, 0), strip(4, 109, { type: 5 }), strip(1, 218));
+      assert.deepStrictEqual([chains(a), chains(c)], [0, 0], "another strip in between: none");
+      const [d] = mixer(strip(0, 0, { noMarks: true }), strip(1, 109, { noMarks: true }));
+      assert.strictEqual(chains(d), 0, "the Aux page has its own levels");
+      const [e] = mixer(strip(0, 0), strip(1, 109, { vu: { visible: false } }));
+      assert.strictEqual(chains(e), 0, "no meters (the full-size's Automix view)");
+    });
+  } finally {
+    delete ctx.VotMix;
+  }
 });
