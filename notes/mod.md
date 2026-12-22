@@ -459,6 +459,37 @@ on-screen strip button, Mackie's LR mute neither).
 - Mackie's `SELECT` syncs the newly and the last selected strip on the Overview on the XS only; the
   full-size now does too when one of them is the pads strip (`DLZMOD_padsSel`).
 
+## Two mics linked as a stereo pair (#386)
+
+A switch on the mic's Setup page makes level, mute and solo of two mics one. Fixed pairs: mics 1+2, on
+the full-size also 3+4, each on its own; the XS runs the same code with the first pair only. Off by
+default. Sandbox, both models, and unit tests [static]; on the mixer to check.
+
+- **Keys**: `dlzmod.link.0` (1+2) and `dlzmod.link.1` (3+4), in Mackie's channel defaults
+  (`DLZMOD_linkDefaults`), so snapshots hold them and a factory reset clears them. Not under `i.N.`: a
+  channel preset saves all of a channel's own keys and would link the mic it is loaded on.
+- **In the hub** (`dlzmod-server-link.js`): `DLZMOD_linkMirror` runs on every data message before stock's
+  key loop, after the Knobs / Faders remap, and adds the other mic's `mix`, `mute` or `solo`. The state,
+  dspserver, the LEDs and all screens then see two ordinary changes; the audio graph is untouched.
+  Gain, EQ, dynamics, pan and the sends stay per mic: two mics rarely need the same gain. The compressors
+  are not coupled, so a loud side can shift the stereo image; so can Automix, which works per mic.
+- **The second mic's knob or fader** does nothing while linked: its level is taken out of the message, and
+  `DLZMOD_LINK` tells the screens (at most 4 a second) to light up the chain for a moment. If Knobs /
+  Faders left the first mic without a control, the second one's moves the pair. A level from a screen or
+  browser moves the pair from either mic. Unlinking changes no level; the second mic then jumps to its
+  control's position at the control's next move, as after any level set on the screen (stock).
+- **Linking** gives the second mic the first one's level. A mute or solo on either goes to both, so it never
+  opens a muted mic. Only a changed mute is sent: stock counts each mute message as a press.
+- **Pads**: a Mute pad on one mic of a linked pair mutes both (`DLZMOD_linkPadMute` adds the mic to the
+  list stock keeps for the release).
+- **Snapshots** hold no levels: one with the link on gives the second mic the first one's level of that
+  moment; one from before the link unlinks (`DLZMOD_linkSnap`).
+- **Screen** (`dlzmod-link.js`): Pro has the switch under +48V (moved up 26 px), Standard in the place of the
+  stereo strips' Mix-Minus; EZ has no switches. With both pans in the centre linking asks whether to pan
+  left and right; unlinking a pair panned hard left and right asks to centre them. The chain is on both
+  name plates (Overview and the Channel page's row), not between the strips: the full-size has ~18 px
+  there, and Knobs / Faders can put other strips in between.
+
 ## Limiter and gate on the main out (#59)
 
 On the master's channel page (Pro layout; the simple layout has only Setup for the master), the

@@ -82,6 +82,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 ### Channels
 
+- Link two mics for a stereo recording, Mic 1+2 and on the full-size also Mic 3+4: the first mic's knob
+  or fader sets the volume of both, mute and solo work on both, and it can pan them left and right for
+  you; a chain next to the number shows which mics are linked *(Channel, Setup, Link Mic)*
 - Every stereo channel can play any of the 7 stereo sources: both line inputs, USB 1/2 and 3/4, the
   SD card / USB player, Bluetooth and NDI; mix-minus and the intercom follow the source *(Channel,
   Setup, Channel Source)*
