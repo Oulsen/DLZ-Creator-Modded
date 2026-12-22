@@ -88,7 +88,7 @@ test("files: data keys: no prototype keys, file paths only from the screen, trac
 });
 test("files: a refused key is taken out of the message stock passes on to dspserver (patch.py's loop)", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
-  const m = /"(?:DLZMOD_sleepKeys\(e,t\);)?(?:DLZMOD_ctlRemap\(e,t\);)?(for\(const\[a,i\]of Object\.entries\(e\)\)if\(null!=a&&\(DLZMOD_keyAllowed[^"]*)"/.exec(src);
+  const m = /"(?:DLZMOD_sleepKeys\(e,t\);)?(?:DLZMOD_ctlRemap\(e,t\);)?(?:DLZMOD_linkMirror\(e,t\);)?(for\(const\[a,i\]of Object\.entries\(e\)\)if\(null!=a&&\(DLZMOD_keyAllowed[^"]*)"/.exec(src);
   assert.ok(m, "key loop patch found in patch.py");
   const loop = new vm.Script(m[1] + "stored.push(a)}");
   const run = (e, send) => {

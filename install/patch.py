@@ -751,6 +751,8 @@ APP_PATCHES = [
         # Time tab: the zone set, the outcome of a change
         '$NET.addCallback("DLZMOD_TIME_STATE",(t=>DLZMOD_setTimeState(t))),'
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'
+        # the idle knob or fader of a linked pair turned
+        '$NET.addCallback("DLZMOD_LINK",(t=>DLZMOD_linkTurned(t))),'
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
         # Check for Updates on the Mod page, and the check by itself: the latest release
         '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),'
@@ -884,6 +886,88 @@ APP_PATCHES = [
         "case E_PAD_CONTROL_MODE.DUCKING:DLZMOD_duckPaint(this,e)}",
         "case E_PAD_CONTROL_MODE.DUCKING:DLZMOD_duckPaint(this,e);break;"
         'case"sleep":e.drawText(wrapText(DLZMOD_sleepPadText(),52,24),i,s+80,{...n})}',
+    ),
+    # two mics linked as a pair (DLZMOD_link*): the switch on the mic's Setup page, Pro and Standard,
+    # and the chain on both mics' name plates (Overview and the Channel page's row)
+    (
+        # +48V moves up in its half of the panel to make room for the switch under it
+        "link: the switch on the Setup page (Pro)",
+        "this.phantom=new Switcher(this,{anchors:[null,48,e-10],size:[76,48],",
+        "this.dlzmodLink=DLZMOD_linkSwitch(this,{anchors:[null,84,e-10],size:[76,48],knobMargin:1}),"
+        "this.phantom=new Switcher(this,{anchors:[null,22,e-10],size:[76,48],",
+    ),
+    (
+        "link: its label (Pro)",
+        # before the bolt, which leaves its icon font set
+        "t.drawText(lang.PLUS_48,26,this.phantom.geomCenterY()-2),",
+        "t.drawText(lang.PLUS_48,26,this.phantom.geomCenterY()-2),DLZMOD_linkLabel(this,t,26),",
+    ),
+    (
+        "link: the switch on the Setup page (Standard)",
+        "this.mixminus=new Switcher(this,{anchors:[null,76,e],...r,",
+        "this.dlzmodLink=DLZMOD_linkSwitch(this,{anchors:[null,76,e],...r}),"
+        "this.mixminus=new Switcher(this,{anchors:[null,76,e],...r,",
+    ),
+    (
+        "link: the switch for a mic only (Standard)",
+        "sync:function(){SELECTED().haveMixMinus()?this.mixminus.show():this.mixminus.hide()",
+        "sync:function(){DLZMOD_linkSync(this),SELECTED().haveMixMinus()?this.mixminus.show():this.mixminus.hide()",
+    ),
+    (
+        "link: its label (Standard)",
+        "t.drawText(lang.REVERB,26,this.rev.geomCenterY()),",
+        "DLZMOD_linkLabel(this,t,26),t.drawText(lang.REVERB,26,this.rev.geomCenterY()),",
+    ),
+    (
+        "link: the chain on a mic's name plate",
+        't.drawText(this.getShortName(),e+4,i+o-70,{color:c,font:Font.font(500,"13pt"),align:"left",valign:"middle"}),',
+        't.drawText(this.getShortName(),e+4,i+o-70,{color:c,font:Font.font(500,"13pt"),align:"left",valign:"middle"}),'
+        "DLZMOD_linkPaint(this,t,e,i,s,a,c),",
+    ),
+    (
+        "link: grey level marks on a mic that only follows, left",
+        "t.fillStyle=Color.white,t.fillPolygon(e,a,LITE_MODE?6:3.5,3,0)",
+        "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,0)",
+    ),
+    (
+        "link: grey level marks on a mic that only follows, right",
+        "t.fillStyle=Color.white,t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
+        "t.fillStyle=DLZMOD_linkMarkColor(this),t.fillPolygon(e,a,LITE_MODE?6:3.5,3,Math.PI)",
+    ),
+    (
+        "link: the +48V bolt makes room for the chain",
+        "t.drawText($MI.bolt,a+6,o+8,",
+        "t.drawText($MI.bolt,a+6+DLZMOD_linkRoom(this,-1),o+8,",
+    ),
+    (
+        "link: the reverb dot makes room for the chain",
+        "t.fillCircle(e+8,i+38+5-3+1,3)",
+        "t.fillCircle(e+8+DLZMOD_linkRoom(this,1),i+38+5-3+1,3)",
+    ),
+    (
+        "link: the delay dot makes room for the chain",
+        "t.fillCircle(e+8,i+51+6-3,3)",
+        "t.fillCircle(e+8+DLZMOD_linkRoom(this,1),i+51+6-3,3)",
+    ),
+    (
+        "link: the badge that joins the two strips",
+        "this.vu.visible&&this.paintMarks(t),this.paintBot(t,0,this.h-this.botHeight);",
+        "this.vu.visible&&this.paintMarks(t),DLZMOD_linkBridge(this,t),this.paintBot(t,0,this.h-this.botHeight);",
+    ),
+    (
+        "link: the badge under a strip's fader on the screen",
+        "this.sl.paintBg=function(e){e.fRect(this.bgColor,0,0,this.w,this.h);",
+        "this.sl.paintBg=function(e){e.fRect(this.bgColor,0,0,this.w,this.h),DLZMOD_linkBridge(t,e,this);",
+    ),
+    (
+        "link: the Overview's strips follow it",
+        'this.regKey(t.prefix+"phantom"),this.regKey(t.prefix+"fx.0.value")',
+        'this.regKey(t.prefix+"phantom"),DLZMOD_linkPair(this)>=0&&DLZMOD_linkReg(this),this.regKey(t.prefix+"fx.0.value")',
+    ),
+    (
+        "link: the Channel page's row follows it",
+        'this.strips.forEach((t=>t.haveGain()&&this.regKey(t.prefix+"phantom")))',
+        'this.strips.forEach((t=>t.haveGain()&&this.regKey(t.prefix+"phantom"))),DLZMOD_linkReg(this)',
     ),
     # any source on any stereo strip (DLZMOD_src*): the key in the app's state, one source button
     # in place of the 2-3 of each layout (Pro's Setup page and Standard's: the player panel, input2), the
@@ -1189,10 +1273,11 @@ SERVER_PATCHES = [
         # while looping is safe). The same for a knob's stand-in key caught for a mod page.
         # Before it, a level from a channel knob or fader goes to the channel chosen for it, and
         # before that a control-surface key wakes a sleeping mixer (DLZMOD_sleepKeys: a mute, solo
-        # or lock that wakes it is taken out)
+        # or lock that wakes it is taken out). After both, a linked mic's level, mute and solo are
+        # added for the other mic of its pair (DLZMOD_linkMirror)
         "files: data keys checked (DLZMOD_keyAllowed)",
         "for(const[a,i]of Object.entries(e))if(null!=a){",
-        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
+        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
     ),
     (
         # the pads' mute on the screen. Stock refuses s.mute from a client (its pads have no mute
@@ -1381,7 +1466,7 @@ SERVER_PATCHES = [
         # a snapshot saved with three bands: its keys are set one by one, so band 4 would stay as it is
         "eq, four bands: an old snapshot leaves the band flat",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
-        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);for(const[e,a]of Object.entries(t))",
+        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);for(const[e,a]of Object.entries(t))",
     ),
     # Hear Solo per headphone (a.N.dlzmodSolo): in the two copies of Mackie's state defaults, on
     # for headphone 1 only (as stock). srv_data.json is merged over them, so the graph's headphone
@@ -1405,6 +1490,19 @@ SERVER_PATCHES = [
         'e["settings.rec.autoDucking"]=0,',
         'e["settings.rec.autoDucking"]=0,DLZMOD_duckDefaults(e),',
         2,
+    ),
+    (
+        # next to a mic's own keys in the two copies of Mackie's defaults: channel state, so
+        # snapshots hold it (the keys next to settings.* are left out of them)
+        "link: its keys in the state",
+        'e[t+"dyncond"]=0}',
+        'e[t+"dyncond"]=0,DLZMOD_linkDefaults(e)}',
+        2,
+    ),
+    (
+        "link: a pad that mutes one mic of a linked pair mutes both",
+        'let e=globalThis.getDataKey(a+"ctrl.mute.sources");Wt[a]=e;',
+        'let e=DLZMOD_linkPadMute(globalThis.getDataKey(a+"ctrl.mute.sources"));Wt[a]=e;',
     ),
     # a stereo strip's own source (<strip>.dlzmodSrc, the graph's DLZMOD_src; -1: as Mackie's src
     # says) in the two copies of Mackie's channel defaults, players and virtual channels: a graph
