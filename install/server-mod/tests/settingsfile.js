@@ -623,6 +623,24 @@ test("settings load: a changed pad is stopped, its sound loaded, then its other 
   assert.strictEqual(r2.data["B.0.0.name"], "New");
   assert.strictEqual(r.data["pad.ducking"], 1, "always ducking: the pads' light too");
 });
+test("settings load: linked mics get one level; a file from before the link unlinks them", async () => {
+  const now = { "i.0.mix": 0.4, "i.1.mix": 0.9, "i.0.phantom": 0, "i.0.mute": 0, "i.1.mute": 0, "dlzmod.link.0": 0, "dlzmod.link.1": 0 };
+  const go = async (have, file) => {
+    const up = upMedia();
+    const r = rig({ state: Object.assign({}, now, have) });
+    const out = logs();
+    try {
+      assert.ok((await loadOf(up, r, goodEntries({ state: file }))).ok);
+    } finally {
+      out.stop();
+    }
+    return r.data;
+  };
+  const linked = await go({}, { "dlzmod.link.0": 1, "i.0.phantom": 0, "i.0.mix": 0.1, "i.1.mix": 0.1, "i.0.mute": 1, "i.1.mute": 1 });
+  assert.deepStrictEqual([linked["dlzmod.link.0"], linked["i.0.mix"], linked["i.1.mix"], linked["i.0.mute"], linked["i.1.mute"]], [1, 0.4, 0.4, 1, 1]);
+  const old = await go({ "dlzmod.link.0": 1, "i.1.mix": 0.4 }, { "i.0.phantom": 0, "i.0.mute": 1, "i.1.mute": 0 });
+  assert.deepStrictEqual([old["dlzmod.link.0"], old["i.0.mute"], old["i.1.mute"], old["i.1.mix"]], [0, 1, 0, 0.4]);
+});
 test("settings load: names wait for every sound, each answer gives the next one its time", async () => {
   const pads = [0, 1, 2].map((n) => "B.0." + n + ".");
   const want = {};

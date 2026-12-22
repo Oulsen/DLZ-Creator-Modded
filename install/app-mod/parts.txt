@@ -48,6 +48,8 @@ dlzmod-download.js
 dlzmod-paint.js
 # any source on any stereo strip, the pads channel's mute
 dlzmod-sources.js
+# Link: two mics as one stereo pair
+dlzmod-link.js
 # the limiter on the main out
 dlzmod-limiter.js
 # phone and laptop browsers: touches, fit to the window, the knob panel

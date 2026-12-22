@@ -699,6 +699,13 @@ function DLZMOD_settingsPadLive(live, state, p, set) {
   live.pad(p);
 }
 
+// the levels are not loaded, but linked mics have one: the second mic gets the first one's of now
+function DLZMOD_settingsLinkLevels(state, lite = globalThis.isDLZLite) {
+  DLZMOD_linkPairs(lite).forEach(([a, b], n) => {
+    if (state["dlzmod.link." + n] && state[a + ".mix"] !== undefined) state[b + ".mix"] = state[a + ".mix"];
+  });
+}
+
 // the values set with the state save held, then saved at once: "loaded" on the screen means on the card
 async function DLZMOD_settingsApplySaved(live, state, set) {
   let n;
@@ -741,7 +748,11 @@ async function DLZMOD_settingsLoadRun(root, o) {
   } finally {
     clearInterval(watch);
   }
-  const merged = DLZMOD_settingsMerge(o.live.state(), DLZMOD_settingsPadState(DLZMOD_settingsFileState(scan.state), pads.paths));
+  const own = DLZMOD_settingsPadState(DLZMOD_settingsFileState(scan.state), pads.paths);
+  // a file from before two mics could be linked means not linked, as such a snapshot does
+  DLZMOD_linkSnap(own, (k) => o.live.state()[k]);
+  const merged = DLZMOD_settingsMerge(o.live.state(), own);
+  DLZMOD_settingsLinkLevels(merged.state);
   const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set);
   console.log("dlzmod: settings: loaded: " + n + " values changed, " + presets + " presets, " + pads.paths.size + " pad sounds (" +
     pads.made.length + " new); " + merged.left.length + " keys left out" + (merged.left.length ? ": " + merged.left.slice(0, 20).join(", ") : ""));
