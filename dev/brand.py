@@ -4,7 +4,9 @@
 <outdir>/modded.png: the sticker alone on transparent, at 4x the screen size (the README shows it
 smaller, sharp on high-resolution screens). <outdir>/social-preview.png: 1280x640, in the
 installer's look, for GitHub's Settings -> General -> Social preview (GitHub doesn't read it from
-the repo: upload it by hand after a change).
+the repo: upload it by hand after a change). <outdir>/tab-icon.png: 32x32, the browser tab's icon; the
+mod serves the same bytes from install/server-mod/dlzmod-server-tabicon.js, so after a change put the
+file's base64 there (a unit test compares the two).
 
 Usage (WSL, Pillow, fonts-dejavu-core): python3 dev/brand.py docs/images/brand
 """
@@ -32,6 +34,20 @@ def sticker(scale: float) -> Image.Image:
     return rot.resize((round(rot.width / SUPER), round(rot.height / SUPER)), Image.LANCZOS)
 
 
+def tab_icon() -> Image.Image:
+    """Three faders on the sticker's yellow. Every edge on an even pixel: a tab shows it at 16x16."""
+    size = 32
+    big = Image.new("RGBA", (size * SUPER, size * SUPER), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    d.rounded_rectangle((0, 0, big.width - 1, big.height - 1), radius=6 * SUPER, fill=YELLOW)
+    img = big.resize((size, size), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    for left, knob in ((4, 8), (12, 18), (20, 12)):
+        d.rectangle((left + 2, 4, left + 5, 27), fill=(110, 92, 0))
+        d.rectangle((left, knob, left + 7, knob + 5), fill=(0, 0, 0))
+    return img
+
+
 def social_preview() -> Image.Image:
     w, h = 1280, 640
     img = Image.new("RGB", (w, h), (0, 0, 0))
@@ -54,6 +70,7 @@ def main() -> None:
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     sticker(4).save(os.path.join(out, "modded.png"), optimize=True)
+    tab_icon().save(os.path.join(out, "tab-icon.png"), optimize=True)
     social_preview().save(os.path.join(out, "social-preview.png"), optimize=True)
 
 

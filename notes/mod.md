@@ -1142,7 +1142,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   `srv_data.json`, the presets or anything else in `/srv`. Before pairing only the PIN page's own
   files: the model's logo (`img1x/DLZ_XS.png` /
   `DLZ_Creator.png`) and Proxima Nova Regular and Semibold (`DLZMOD_loginFileOk`); the page is in
-  Mackie's look with the mod's yellow marker at the bottom; socket.io takes it with the cookie and, from a browser, only with the mixer's own page as
+  Mackie's look with the mod's yellow marker at the bottom, and every device gets the mod's own
+  tab icon at `/favicon.ico` (`DLZMOD_tabIcon`, drawn by `dev/brand.py`; Mackie's file stays on the card); socket.io takes it with the cookie and, from a browser, only with the mixer's own page as
   `Origin` (a web page elsewhere cannot drive the mixer). The connection is checked once more when it
   opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the Network panel's changes
   do not.

@@ -8,6 +8,7 @@
 - (DLZ FEATURE) Robot voice on the pads
 - (DLZ FEATURE) Link two mic channels, so one knob/fader controls both for a stereo recording
 - (DLZ BUG) No message on screen when a recording can't start
+- (MOD FEATURE) The mod's own icon in the browser tab
 - (MOD BUG) The Network and Remote Control settings tabs keep the processor busy while they are open
 
 ## v0.8.0

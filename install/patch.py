@@ -1373,7 +1373,8 @@ SERVER_PATCHES = [
         'async SAMPLE_REC_STOP(e){globalThis.setDataKey("sample.rec.state",ze.DECISION),DLZMOD_roLater()}',
     ),
     (
-        # /srv is served as it is: the originals patch.py and apply-mod.sh keep there stay private
+        # /srv is served as it is: the originals patch.py and apply-mod.sh keep there stay private;
+        # the mod's own tab icon in place of favicon.ico (DLZMOD_tabIcon)
         "files: kept originals not served (DLZMOD_noOrig)",
         'a=e();return a.get("/app.js",',
         # other devices only with "Control from other devices" on and paired, and then only the
@@ -1383,7 +1384,7 @@ SERVER_PATCHES = [
         # card once a start has finished (DLZMOD_bootlogCopy; this setup runs once, at the start).
         # The check for a new release by itself, and where Download Update puts it
         # (DLZMOD_releaseWatch), and the USB stick From USB Stick... copies from
-        'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_remoteHttp);'
+        'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_tabIcon);a.use(DLZMOD_remoteHttp);'
         'a.use(DLZMOD_recHttp((()=>[ce("sd"),ce("usb")])));a.use(DLZMOD_updateUpload((()=>ce("sd"))));'
         'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();'
         'return a.get("/app.js",',
