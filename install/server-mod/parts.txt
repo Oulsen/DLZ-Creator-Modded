@@ -22,6 +22,8 @@ dlzmod-server-defaults.js
 dlzmod-server-media.js
 # a recording that cannot start says why on screen
 dlzmod-server-recrefused.js
+# the mod's own icon in the browser tab
+dlzmod-server-tabicon.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
 # recordings and logs over the network, the recordings list
