@@ -72,6 +72,9 @@ const get = (sd, p, o = {}) => {
     res.resolveDone(res);
   };
   res.done = new Promise((r) => (res.resolveDone = r));
+  // a real answer closes when it is done; one left open keeps the recording watch's timer running into
+  // other tests, which end with no getDataKey for it to ask
+  res.done.then(() => setImmediate(() => res.emit("close")));
   const download = res.download;
   res.download = (...a) => (download(...a), res.resolveDone(res));
   res.destroy = () => {
@@ -475,4 +478,9 @@ test("join: only a paired device reaches the joined download; the path takes no 
   }
   assert.strictEqual(ctx.DLZMOD_joinTarget(p, ["-", "-"]), null, "no medium mounted");
   pairSet(false);
+});
+test("join: no download of these tests is left open", async () => {
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(ctx.DLZMOD_recWatchState.running.size, 0);
+  assert.strictEqual(ctx.DLZMOD_recWatchState.timer, null, "the watch's timer stopped with the last one");
 });
