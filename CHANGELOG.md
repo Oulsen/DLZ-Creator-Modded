@@ -2,6 +2,17 @@
 
 ## v0.10.0
 
+## v0.9.1
+
+- (MOD FEATURE) The installer notices an SD card that holds less than it says
+- (MOD FEATURE) A card says so when its installation was cut off, with a log of how far it came
+- (MOD FEATURE) An update that did not install before can be tried again
+- (MOD BUG) Updates do nothing after the card's DLZDATA drive was renamed or formatted as exFAT
+- (MOD BUG) Settings changed after an update that failed halfway can be put back to older ones
+- (MOD BUG) The installer does not notice a part of the mixer's internal storage that cannot be read
+- (MOD BUG) Stricter checks on what other devices on the network can do
+- (MOD BUG) Small fixes from a code review: SSH's Keep On switch, the installer's last checks and messages
+
 ## v0.9.0
 
 - (DLZ FEATURE) Use exFAT-formatted USB sticks

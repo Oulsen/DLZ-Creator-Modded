@@ -57,7 +57,7 @@ test("net status: stick, network, address, SSH", async () => {
   assert.deepStrictEqual(sent, [{ cmd: "DLZMOD_NET_STATE", id: 0, data:
     { stick: true, wifi: "connected", ssid: "Home:Net", signal: 74, ip: "192.168.1.42", ssh: true, sshKeep: false,
       sshBusy: "", diag: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" } }]);
-  assert.deepStrictEqual(Object.keys(pair).sort(), ["devices", "ips", "on", "own", "pin", "wait"], "the Remote Control panel's status");
+  assert.deepStrictEqual(Object.keys(pair).sort(), ["devices", "ips", "on", "own", "pin", "stopped", "wait"], "the Remote Control panel's status");
   const s2 = plain(await netState(fakeNet({ nostick: true }).run));
   assert.strictEqual(s2.stick, false);
   assert.strictEqual(plain(await netState(fakeNet({ state: "connecting (getting IP configuration)" }).run)).wifi, "connecting");
@@ -248,6 +248,21 @@ test("net ssh keep off: also while SSH is not running (a marker left behind), an
   }
   assert.strictEqual(result(s2)[0].ok, true);
   assert.deepStrictEqual(errors, [], "no folder flush without a marker");
+});
+test("net ssh keep off: a marker the card cannot remove is said, not taken for off", async () => {
+  const marks = sshMarks();
+  fs.mkdirSync(marks.sshKeepFile, { recursive: true });   // (a folder: unlink fails, as on a read-only card)
+  const sent = [], said = [];
+  const err0 = ctx.console.error;
+  ctx.console.error = (...a) => said.push(a.join(" "));
+  try {
+    await net({ op: "sshKeep", on: false }, sendTo(sent), Object.assign(fakeNet({ ssh: true }), marks));
+  } finally {
+    ctx.console.error = err0;
+  }
+  assert.deepStrictEqual(result(sent), [{ ok: false, text: "The card could not save it:\nSSH starts again at the next start." }]);
+  assert.strictEqual(said.length, 1);
+  assert.match(said[0], /keep-on marker not removed/);
 });
 test("net ssh keep on: only while SSH runs, a root-only file on the card, shown in the status; off removes it", async () => {
   const marks = sshMarks();

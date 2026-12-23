@@ -356,8 +356,8 @@ async function DLZMOD_net(args, send, opts = {}) {
     }
   };
   // Diagnostic Logging's and Mixer Name's answers under their own title, failures included
-  const title = (args || {}).op === "diag" ? "Diagnostic Logging" : (args || {}).op === "hostname" ? "Mixer Name" : undefined;
-  const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title });
+  const title = { diag: "Diagnostic Logging", hostname: "Mixer Name" };
+  const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title[a.op] });
   // the screen's status, with the Remote Control panel's (PIN included: only ever to the screen)
   const state = async () => Object.assign(await DLZMOD_netState(o.run, o.paths, o.diag, o.host, o.probe),
     { pair: DLZMOD_pairStatus() });
@@ -370,6 +370,11 @@ async function DLZMOD_net(args, send, opts = {}) {
       return result(false, "Network settings can only be changed\non the mixer's own screen.");
     }
     if (a.op === "scan") return await DLZMOD_netScan(o.run, o.dir, reply);
+    // (no change to the network: not held up by one that runs)
+    if (a.op === "pairShow") {
+      DLZMOD_pairResume();
+      return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
+    }
     if (DLZMOD_netRun.busy) return result(false, "Still busy with the last change, try again in a moment");
     DLZMOD_netRun.busy = true;
     try {

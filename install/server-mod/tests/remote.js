@@ -77,6 +77,41 @@ test("pairing: 5 wrong PINs pause it for 60 s, doubling, at most 15 min; the rig
   for (let i = 0; i < 4; i++) pairTry(wrong, t);
   assert.strictEqual(pairTry(wrong, t).wait, 60, "a pairing starts the count again");
 });
+test("pairing: after 10 pauses in a row nobody pairs until Show PIN on the mixer's screen; the log says from where", async () => {
+  pairIn("stopped");
+  pairSet(true);
+  let t = 1000000000;
+  const pin = pairStatus(t).pin;
+  const wrong = pin === "000000" ? "111111" : "000000";
+  const said = [];
+  const err0 = ctx.console.error;
+  ctx.console.error = (...a) => said.push(a.join(" "));
+  let r;
+  try {
+    for (let round = 0; round < 10; round++) {
+      assert.strictEqual(pairStatus(t).stopped, false, "round " + round);
+      for (let i = 0; i < 5; i++) r = pairTry(wrong, t, "192.168.1.66");
+      t += 900000;
+    }
+  } finally {
+    ctx.console.error = err0;
+  }
+  assert.deepStrictEqual(plain(r), { ok: false, wait: 0, stopped: true });
+  assert.strictEqual(said.length, 10);
+  assert.ok(said.every((l) => l.includes("192.168.1.66") && !l.includes(wrong)), "the address, never a PIN");
+  assert.match(said[9], /stopped until Show PIN/);
+  t += 86400000;
+  assert.deepStrictEqual(plain(pairTry(pin, t)), { ok: false, wait: 0, stopped: true }, "the right PIN too, a day later");
+  assert.strictEqual(pairStatus(t).stopped, true);
+  const phone = [];
+  await net({ op: "pairShow" }, Object.assign((m) => phone.push(plain(m)), { dlzmodPaired: true }), fakeNet());
+  assert.strictEqual(pairStatus(t).stopped, true, "not from another device");
+  const sent = [];
+  await net({ op: "pairShow" }, sendTo(sent), fakeNet());
+  assert.deepStrictEqual([sent[0].cmd, sent[0].data.only, sent[0].data.pair.stopped], ["DLZMOD_NET_STATE", "pair", false]);
+  assert.strictEqual(pairStatus(t).pin, pin, "the PIN stays");
+  assert.strictEqual(pairTry(pin, t).ok, true);
+});
 test("pairing: kept on the card; a damaged state file means off", () => {
   const dir = pairIn("keep");
   pairSet(true);

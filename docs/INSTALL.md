@@ -108,7 +108,8 @@ is working.
 
 **If nothing changes for 10 minutes**, switch off and start again from
 [step 1](#1-write-the-installer-to-the-card). (While it writes the card, the installer never
-switches the mixer off by itself: switching off is up to you.)
+switches the mixer off by itself: switching off is up to you.) A card whose installation was cut off
+has a file `INSTALL-NOT-FINISHED.txt` on its drive, and the log up to then in `dlzmod-logs/`.
 
 ### Done
 
@@ -135,7 +136,8 @@ mixer has no other way to switch off; this is normal.
   - `dlzmod-logs/`: the install log (`install-1-vX.Y.Z.txt`: its number, then the mod version), a picture of the installer's last
     screen (`screen-1.png`) and start-up logs. Add these to a bug report.
   - Your recordings, when you record to the SD card.
-- Again: when the card is in your computer, **never click Format** in a Windows prompt.
+- Again: when the card is in your computer, **never click Format** in a Windows prompt. Leave the name
+  **DLZDATA** as it is too: up to v0.9.0 a renamed drive gets no updates (from v0.9.1 on any name works).
 - **Updates keep your recordings**: when a release has update files, copy both
   (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into `DLZDATA/dlzmod-update/` and switch on.
   The screen asks whether to install it: tap **Install**, then switch the mixer off and on with the
@@ -166,13 +168,15 @@ off**. **Your mixer itself is never changed**, whatever the screen says.
 
 ![Installation stopped](images/install/10-stopped.png)
 
-What to do depends on the text under the red lines:
+What to do depends on the red line and the text under it:
 
 | The screen says | What it means | What to do |
 |---|---|---|
 | "Nothing was written to the mixer or the card (only the log)" | Stopped during the checks, for example an unsupported firmware or a card that is too small | Fix the cause it names, or switch off and take the card out: the mixer starts normally |
 | "This card cannot start anything yet, so the mixer starts normally even with it inserted" | Stopped while writing the card | Write the installer to the card again ([step 1](#1-write-the-installer-to-the-card)) and retry. If it stops again at the same point, try another card |
-| "Remove this card before switching on again" | Stopped at the very last step | **Take the card out before switching on.** Then write the installer to it again and retry |
+| "This card is smaller than it says, or broken" | The card does not keep what is written to it everywhere, often a counterfeit one | Use another card, from a shop you trust |
+| "A part of the mixer's internal storage cannot be read" | The mixer's own storage has a bad spot, so no correct copy can be made | Don't use the card. Open an issue with the log |
+| "Remove this card before switching on again" | Stopped at the very first or the very last step | **Take the card out before switching on.** Then write the installer to it again and retry |
 | "The backup on this card is not complete" | Stopped while saving a [backup for analysis](#other-firmware-backup-for-analysis) | Switch off. The installer on the card still works: switch on with it to try again, or take the card out and the mixer starts normally |
 
 The log is named at the bottom of the screen: `DLZDATA/dlzmod-logs/install-1-vX.Y.Z.txt`, or

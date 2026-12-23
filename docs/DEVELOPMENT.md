@@ -254,7 +254,9 @@ built-in defaults never boot the eMMC, never start USB and never probe the netwo
    the card.
 
 The mixer writes the user area as `emmc_<block>.bin` (the start block in hex: 64 MiB chunks, then
-1 MiB for the tail) and powers off when done (`done2.txt`). Like the installer's backup, it skips the
+1 MiB for the tail) and powers off when done (`done2.txt`). When a file could not be written (card full
+or faulty) or a block of the eMMC not read, it leaves `failed.txt` instead, and its backlight keeps blinking fast: start over with
+another card. Like the installer's backup, it skips the
 boot areas boot0/boot1: they are empty on the XS, and selecting them is a write to the eMMC's EXT_CSD
 register (`notes/installer.md`). Join the user area in block order (WSL, in a copy of the card's
 files):
@@ -382,7 +384,7 @@ once over SSH: `systemctl disable --now dlzdev-pinlog.service; rm -f
 
 **Back to an older build** of the same version (bisecting): equal versions install, so check out
 the older commit and push again, or push its package from before: `bash dev/push.sh
-build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again; a new build is a new
+build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again by itself (the Mod page offers Install for it); a new build is a new
 file.
 
 **An older version** (a patch to try, "Patches" below, on a card that runs `develop`): from v0.6.1 on

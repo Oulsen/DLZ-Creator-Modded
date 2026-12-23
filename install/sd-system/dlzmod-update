@@ -10,8 +10,8 @@
 # spare release key can withdraw the release or dev key on this card for good (WITHDRAWN, #63).
 # - success: the package is deleted, the report is DLZDATA/dlzmod-logs/update-N-<version>.txt
 # - refused or failed: nothing of it stays; what it placed is put back from the snapshot taken before
-#   it (files it added are removed), the package stays (to look at) and is not tried again until a
-#   different file is there
+#   it (files it added are removed), the package stays (to look at) and is not tried again by itself:
+#   only after Install on the mixer's Mod page, or with a different file
 # - power cut halfway: the package is still there and the snapshot from before the first try is
 #   kept, so the next start applies it again from there; every file is replaced atomically
 # Only the SD system holding / is changed; never the eMMC (dlzmod-emmc-ro runs first). Signed: next to
@@ -153,8 +153,23 @@ guards_ok() {   # checked by this installed script, never by the package's code
 # waits, so a start that stops before looking (no DLZDATA) leaves no question from an earlier one
 [ -n "$CHECK_ONLY" ] || rm -f "$STATE/pending"
 
-# DLZDATA: this card's p2 (or the rehearsal's mount), read-only unless something has to be written
-if [ -n "${DLZMOD_DATA:-}" ]; then
+# DLZDATA: this card's p2 (or the rehearsal's mount; "none": one that cannot be mounted), read-only
+# unless something has to be written. By its place on the card, never by its name: an owner can rename
+# it on a computer, or format it as exFAT, and the hub takes it all the same
+NODATA=""   # why it is not there: only what needs the card's system alone runs then
+DATA_FS=""
+mount_data() {   # mount_data <partition> <folder>: read-only, or NODATA says why not
+  local t
+  t=$(blkid -p -o value -s TYPE "$1" 2>/dev/null)
+  DATA_FS=$t
+  case $t in
+    vfat|exfat) mount -t "$t" -o ro "$1" "$2" || NODATA="$1 could not be mounted" ;;
+    *) NODATA="$1 is not FAT32 or exFAT (${t:-nothing found on it})" ;;
+  esac
+}
+if [ "${DLZMOD_DATA:-}" = none ]; then
+  NODATA="a rehearsal without it"
+elif [ -n "${DLZMOD_DATA:-}" ]; then
   DATA=$DLZMOD_DATA
 else
   root_part=$(findmnt -no SOURCE /)
@@ -163,14 +178,13 @@ else
   if [ "$(cat "/sys/block/$disk_name/device/type" 2>/dev/null)" != SD ]; then
     echo "dlzmod-update: / is not on an SD card, nothing to do"; exit 0
   fi
-  if [ "$(blkid -o value -s LABEL "$part" 2>/dev/null)" != DLZDATA ]; then
-    echo "dlzmod-update: $part is not DLZDATA, nothing to do"; exit 0
-  fi
   DATA=$(mktemp -d /run/dlzmod-update-data.XXXXXX)
-  mount -t vfat -o ro "$part" "$DATA" || { echo "dlzmod-update: DLZDATA could not be mounted"; rmdir "$DATA"; exit 0; }
+  mount_data "$part" "$DATA"
+  [ -z "$NODATA" ] || rmdir "$DATA"
 fi
+[ -z "$NODATA" ] || DATA=/nonexistent   # nothing below may take an empty folder for a DLZDATA without files
 writable() {   # DLZDATA read-write from here on
-  [ -z "$CHECK_ONLY" ] || return 1
+  [ -z "$CHECK_ONLY" ] && [ -z "$NODATA" ] || return 1
   [ "$WROTE" = yes ] && return 0
   [ -n "${DLZMOD_DATA:-}" ] || mount -o remount,rw "$DATA" || return 1
   WROTE=yes
@@ -200,7 +214,9 @@ finish() {   # the report next to the other logs, then DLZDATA released
      && [ "$(grep -Ev '^(removed|placed) ' "$REPORT")" = "$(grep -Ev '^(removed|placed) ' "$DATA/dlzmod-logs/$last")" ]; then
     : > "$REPORT"
   fi
-  if [ -s "$REPORT" ] && writable; then
+  if [ -s "$REPORT" ] && [ -n "$NODATA" ]; then   # kept on the card's system, the newest one only
+    cp "$REPORT" "$STATE/report-without-dlzdata.txt" || echo "dlzmod-update: report not saved"
+  elif [ -s "$REPORT" ] && writable; then
     mkdir -p "$DATA/dlzmod-logs"
     # one past the highest number, the names without a version (update-N.txt, before v0.2.0) included,
     # so the newest report always has the highest number
@@ -221,7 +237,7 @@ finish() {   # the report next to the other logs, then DLZDATA released
   [ -z "$WORK" ] || rm -rf "$WORK"
   [ -z "$CHECK_STATE" ] || rm -rf "$CHECK_STATE"
   [ "$WROTE" = no ] || sync -f "$DATA/."
-  if [ -z "${DLZMOD_DATA:-}" ]; then
+  if [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ]; then
     umount "$DATA" && rmdir "$DATA" || echo "dlzmod-update: DLZDATA could not be unmounted"
   fi
   # #96: after an install, the message stays on screen at least SHOW_MIN seconds from its start (a fast
@@ -245,8 +261,9 @@ trap finish EXIT
 # #1: the clock just past DLZDATA's newest file (a power-off after the clock saver's last save),
 # while it is mounted read-only and before the mixer software starts; here and not as a unit of its
 # own, which would wait for basic.target and hold the mixer software back (#141). Never on a PC
-# rehearsal; a failure leaves the clock as fake-hwclock loaded it
-if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
+# rehearsal; a failure leaves the clock as fake-hwclock loaded it. Not on exFAT: dlzmod-clock reads only
+# FAT raw, and looking up each file there could hold every start up for its whole limit (10 s)
+if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ "$DATA_FS" != exfat ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
   /usr/local/sbin/dlzmod-clock floor "$DATA" || echo "dlzmod-update: the clock floor failed"
 fi
 clean_new() {   # half-written files from a write cut off before its rename (put_file/put_link/restore)
@@ -257,7 +274,7 @@ clean_new() {   # half-written files from a write cut off before its rename (put
 }
 SELF_FILES='^(usr/local/sbin/dlzmod-update|etc/systemd/system/dlzmod-update\.service|etc/systemd/system/multi-user\.target\.wants/dlzmod-update\.service)$'
 # restore [keep-settings]: the snapshot back, and what the update added removed; not stopped halfway by
-# a TERM. keep-settings (#56, going back): the mixer's settings (srv_data.json) stay as they are now.
+# a TERM. keep-settings (#56, going back; repair): the mixer's settings (srv_data.json) stay as they are now.
 # This script's own files go last (after what the update added is removed), and only when everything
 # else went back: a cut-off or failed put-back leaves this copy in place, which goes on at the next start
 restore() {
@@ -265,6 +282,7 @@ restore() {
   trap '' TERM INT
   r=$(mktemp -d /tmp/dlzmod-restore.XXXXXX) && tar -xpf "$STATE/previous.tar" -C "$r" >> "$REPORT" 2>&1 \
     || { [ -z "$r" ] || rm -rf "$r"; trap on_term TERM INT; return 1; }
+  clean_new   # what a failed write left behind may be the room the put-back needs
   # file by file, atomically and only where it differs (like apply-mod.sh's put_file): the guards,
   # unchanged, are not touched at all
   put_back() {
@@ -273,12 +291,13 @@ restore() {
       if [ -L "$r/$f" ]; then
         t=$(readlink "$r/$f")
         [ -L "$ROOT/$f" ] && [ "$(readlink "$ROOT/$f")" = "$t" ] && continue
-        ln -sfn "$t" "$ROOT/$f.dlzmod-new" && mv -Tf "$ROOT/$f.dlzmod-new" "$ROOT/$f" || ok=no
+        ln -sfn "$t" "$ROOT/$f.dlzmod-new" && mv -Tf "$ROOT/$f.dlzmod-new" "$ROOT/$f" \
+          || { rm -f "$ROOT/$f.dlzmod-new"; ok=no; }
       else
         [ -f "$ROOT/$f" ] && [ ! -L "$ROOT/$f" ] && cmp -s "$r/$f" "$ROOT/$f" \
           && [ "$(stat -c %a "$r/$f")" = "$(stat -c %a "$ROOT/$f")" ] && continue
         mkdir -p "$(dirname "$ROOT/$f")" && cp -p "$r/$f" "$ROOT/$f.dlzmod-new" && sync "$ROOT/$f.dlzmod-new" \
-          && mv -f "$ROOT/$f.dlzmod-new" "$ROOT/$f" || ok=no
+          && mv -f "$ROOT/$f.dlzmod-new" "$ROOT/$f" || { rm -f "$ROOT/$f.dlzmod-new"; ok=no; }
       fi
     done
   }
@@ -315,7 +334,9 @@ restore() {
 # put back (the progress marker stays: the next start tries again; this one only once more, after it
 # placed files). With keep (the
 # starts that stop before looking at a file, and later), the Install that try had is kept for that
-# same file (its record: tar + sig): unless another Install is there, or that file failed
+# same file (its record: tar + sig): unless another Install is there, or that file failed. The mixer's
+# settings stay: the mixer may have run since that try (a put-back that failed at earlier starts), and
+# all an update does to them is add settings that were missing, which the version before ignores
 repair() {
   local inp
   inp=$(cat "$STATE/inprogress" 2>/dev/null)
@@ -330,7 +351,7 @@ repair() {
   fi
   REPAIRED=yes
   log "$1: putting the files from before it back"
-  if restore && guards_ok; then
+  if restore keep-settings && guards_ok; then
     [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$inp" ] || rm -f "$STATE/tries"
     # Go Back's notes next to a marker are that try's own (a new try removes the older ones before
     # its marker): with its files put back there is nothing to go back to
@@ -355,6 +376,7 @@ fail() {
   if [ "$PLACED" = yes ] && [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ] && ! repair "a try of this file placed files"; then
     log "NOT INSTALLED: $* (the next start tries to put the files back again)"
     echo "$SUM" > "$STATE/failed"
+    [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/approved"
     [ "$(cut -d' ' -f1 "$STATE/tries" 2>/dev/null)" != "$SUM" ] || rm -f "$STATE/tries"
     sync; exit 0
   fi
@@ -416,7 +438,7 @@ no_room() {
   { [ -n "$avail" ] && [ "$avail" -lt 1024 ]; } || grep -q 'No space left on device' <<< "${1:-}"
 }
 # systemd's timeout (or a stop) during the apply: put things back first
-on_term() { SHOW_FROM=""; [ -z "$SHOW_PID" ] || kill "$SHOW_PID" 2>/dev/null; if [ "$APPLYING" = yes ]; then log "stopped while applying: putting the previous files back"; restore; fi; exit 1; }
+on_term() { SHOW_FROM=""; [ -z "$SHOW_PID" ] || kill "$SHOW_PID" 2>/dev/null; if [ "$APPLYING" = yes ]; then log "stopped while applying: putting the previous files back"; restore keep-settings; fi; exit 1; }
 trap on_term TERM INT
 
 U=$DATA/dlzmod-update
@@ -427,7 +449,7 @@ readme() {
     "whether to install the update; after Install, switch the mixer off and on: it is installed at that" \
     "start and then deleted. The result is in dlzmod-logs."
 }
-if ! readme | cmp -s - "$U/README.txt"; then
+if [ -z "$NODATA" ] && ! readme | cmp -s - "$U/README.txt"; then
   writable && mkdir -p "$U" && readme > "$U/README.txt"
 fi
 shopt -s nullglob
@@ -754,6 +776,13 @@ go_back() {
   exit 0
 }
 go_back
+if [ -n "$NODATA" ]; then
+  # an update file there (if any) is not seen this start, so its Install stays for the next one
+  repair "an update was cut off while placing its files" keep
+  missing_dropins
+  echo "dlzmod-update: DLZDATA is not available this start: $NODATA"
+  exit 0
+fi
 pkgs=("$U"/dlzmod-*.tar)
 if [ ${#pkgs[@]} = 0 ]; then   # nothing to do (every normal start)
   # an Install for a file that is gone does not wait for that file to come back (#65)
@@ -835,8 +864,27 @@ elif [ -n "$inp" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
 elif [ -n "$inp" ]; then
   PLACED=yes   # a try of this file was cut off: it goes on in step 3, or fail puts it back
 fi
+# tried again only after a new Install on the mixer's own screen, which says that it failed before (a
+# failure takes the old one away): the cause may be gone, a power cut or a card without room
+if [ -z "$CHECK_ONLY" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] \
+   && [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
+  log "this file failed before; Install was tapped again, so it is tried once more"
+  rm -f "$STATE/failed" "$STATE/shown-failed" "$STATE/tries"; sync -f "$STATE"   # (shown-failed: a second failure is told too)
+fi
+pend() {   # pend <label>: this file waits for Install; the server mod reads it for the screen
+  { echo "$SUM $1" > "$STATE/pending.dlzmod-new" && mv -f "$STATE/pending.dlzmod-new" "$STATE/pending"; } \
+    || { rm -f "$STATE/pending.dlzmod-new"; echo "dlzmod-update: the question for the screen could not be written"; }
+}
 if [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
   echo "dlzmod-update: ${SRC##*/} failed before, not tried again"
+  # the Mod page offers Install for it. Named after the file (its version is in the package, which may
+  # be what failed the checks); not while an earlier put-back of it is unfinished
+  if [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
+    label=${SRC##*/dlzmod-}
+    label=$(printf '%s' "${label%.tar}" | sed -E 's/^(v[0-9]+\.[0-9]+\.[0-9]+)-(dev-[0-9a-f]+)$/\1 (\2)/' \
+      | tr -cd 'A-Za-z0-9._+() -' | cut -c1-60)
+    pend "${label:-update}"
+  fi
   [ -n "$REPAIRED" ] || : > "$REPORT"   # no new report for the same failure at every start
   exit 0
 fi
@@ -1022,8 +1070,7 @@ wait_for_approval() {
   # got this far was not put off (the count of starts in a row that were ends)
   rm -f "$STATE/approved" "$STATE/laters"
   label=$(pkg_label)
-  { echo "$SUM $label" > "$STATE/pending.dlzmod-new" && mv -f "$STATE/pending.dlzmod-new" "$STATE/pending"; } \
-    || { rm -f "$STATE/pending.dlzmod-new"; echo "dlzmod-update: the question for the screen could not be written"; }
+  pend "$label"
   echo "dlzmod-update: ${SRC##*/} ($label) waits for Install on the mixer's screen"
   exit 0
 }
@@ -1376,7 +1423,7 @@ place() {
       && sync "$t.dlzmod-new" && mv -f "$t.dlzmod-new" "$t"
   else
     rm -f "$t"
-  fi && echo "placed /$p" >> "$REPORT"
+  fi && echo "placed /$p" >> "$REPORT" || { rm -f "$t.dlzmod-new"; return 1; }
 }
 self=$SELF_FILES
 guards='^(etc/systemd/system/[^/]+\.service\.d/dlzmod\.conf|etc/udev/rules\.d/60-dlzmod-emmc-ro\.rules|usr/local/sbin/dlzmod-emmc-ro|etc/systemd/system/dlzmod-emmc-ro\.service|etc/systemd/system/sysinit\.target\.wants/dlzmod-emmc-ro\.service)$'

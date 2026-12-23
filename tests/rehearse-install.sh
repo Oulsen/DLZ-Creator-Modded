@@ -76,11 +76,17 @@ gaps copy || exit 1
 step verify;     rm -f /tmp/ic-verify-ok; ic_verify | stamp verify; [ -e /tmp/ic-verify-ok ] || { echo "verify FAILED"; exit 1; }
 gaps verify || exit 1
 step backup;     rm -f /tmp/ic-bk-ok; ic_bk_finish | tail -1; mark verify; [ -e /tmp/ic-bk-ok ] || { echo "backup FAILED"; tail -5 \$LOG; exit 1; }
+# until /init removes them at the very end, DLZDATA says that the install did not finish, with the log
+mkdir -p "$W/p2" && mount -t vfat -o ro "\${SD}p2" "$W/p2" && [ -s "$W/p2/\$IC_NOTE" ] && grep -q "copied the" "$W/p2/dlzmod-logs/\$IC_RUNLOG" \\
+  && echo "  \$IC_NOTE and the log so far are on DLZDATA" || { echo "no \$IC_NOTE or no log on DLZDATA"; exit 1; }
+umount "$W/p2"
 step build;      ic_build | tail -12; [ -e /tmp/ic-build-ok ] || { cat /tmp/ic-build-fail; tail -20 \$LOG; exit 1; }
 step bootloader; ic_bootloader || exit 1
 mark all
 step done
 estimates copy && estimates verify || exit 1
+grep -q "read back from the card: [0-9]* written files, all correct" \$LOG && grep -q "the finished system read back from the card: no errors" \$LOG \\
+  || { echo "the finished card was not read back"; exit 1; }
 grep -q "progress: step 1, " \$LOG && grep -q "progress: step 2, " \$LOG || { echo "no progress lines in the install log"; exit 1; }
 EOF
 

@@ -95,6 +95,10 @@ $2+0 records out"*) return 0 ;;
   return 1
 }
 
+# ic_why <text>: the reason of a failure for the screen, when it is more than "see the log" (/init's
+# fail_why; a file, as most steps run in a pipeline)
+ic_why() { echo "$1" > /tmp/ic-why; }
+
 # ic_reread: the kernel rereads the card's partition table; a few tries, as it can be busy (EBUSY)
 # for a moment after partitions were in use. Callers check the result in sysfs, which decides
 ic_reread() {
@@ -133,6 +137,68 @@ ic_zst() {
   chroot "$CH" /usr/bin/bash -c 'set -o pipefail; dd if="$1" bs="$2" skip="$3" count="$4" iflag=fullblock 2> /tmp/ic-zrd | zstd -q -1 -T2 -c >> "$5"' \
     _ "$@" 2>> "$LOG" || { log "backup: reading or compressing $1 ($3+$4 x $2) failed"; ic_dderr ic-zrd; return 1; }
   ic_counts "$CH/tmp/ic-zrd" "$4"
+}
+
+# ic_size_test <end of the card, MiB>: the card really holds what it says. A counterfeit one reports
+# more than it has and loses or overwrites what lies past that, and the install itself only uses the
+# first ~9 GB. 1 MiB of its own text at each of a set of places, all written, then all read back from
+# the card: 8 MiB and that plus every power of two (a card that starts over at its real size, a power
+# of two, puts two of them in one place), and nine spread up to the last MiB (one that drops the
+# writes). Only before the copy: nothing on the card counts yet, and the first 4 MiB stay clear
+ic_size_test() {
+  _z=$1 _at=8 _k=1024
+  while [ $((8 + _k)) -lt $((_z - 1)) ]; do _at="$_at $((8 + _k))"; _k=$((_k * 2)); done
+  for _i in 1 2 3 4 5 6 7 8; do _at="$_at $((8 + (_z - 8) * _i / 9))"; done
+  _at="$_at $((_z - 1))"
+  _no=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  [ -n "$_no" ] || { log "step 1: no random number for the size test"; return 1; }
+  for _m in $_at; do
+    # (a pulled card is not a bad one; without its node dd would write a plain file into RAM)
+    { [ -b "$SD" ] && ic_card_same; } || { log "step 1: size test: the card was taken out"; rm -f /tmp/ic-pat; return 1; }
+    ic_pattern "$_no $_m" > /tmp/ic-pat && ic_dd 1048576 1 if=/tmp/ic-pat of="$SD" seek="$_m" conv=fsync \
+      || { log "step 1: size test: MiB $_m not written"; ic_size_bad; return 1; }
+  done
+  sync
+  echo 3 > /proc/sys/vm/drop_caches
+  for _m in $_at; do
+    _want=$(ic_pattern "$_no $_m" | sha256sum)
+    [ "$(dd if="$SD" bs=1048576 skip="$_m" count=1 2>/dev/null | sha256sum)" = "$_want" ] \
+      || { log "step 1: size test: MiB $_m of $_z reads back as something else"; ic_size_bad; return 1; }
+  done
+  rm -f /tmp/ic-pat
+  log "step 1: size test: the card holds what was written up to its end ($_z MiB)"
+}
+ic_pattern() { awk -v t="$1" 'BEGIN { for (i = 0; i < 16384; i++) printf "%-63.63s\n", i " " t }'; }   # 1 MiB
+ic_size_bad() {
+  rm -f /tmp/ic-pat
+  { [ -b "$SD" ] && ic_card_same; } || { log "step 1: size test: the card was taken out"; return 0; }
+  : > /tmp/ic-newcard   # /init: no second try with this card
+  ic_why "This card is smaller than it says, or broken. Use another card"
+}
+
+# An install that is cut off (power, a hang) cannot say so later: the mixer starts its own software and
+# DLZDATA looks finished. So DLZDATA says it from the start, in a file on its root, with the log so far
+# in dlzmod-logs (copied every minute or so). Both go once the card is done (/init)
+IC_NOTE=INSTALL-NOT-FINISHED.txt
+IC_RUNLOG=install-not-finished.txt
+ic_note() {
+  mkdir -p "$CH$IC_BK/dlzmod-logs" \
+    && printf '%s\r\n' "The installation of DLZ Creator Modded on this card was not finished: it stopped, or the" \
+      "mixer was switched off. The mixer itself was not changed." "" \
+      "To try again, flash the installer onto the card again, unless the mixer's screen said something" \
+      "else. What happened until then is in dlzmod-logs. The folder dlzmod-backup can hold your mixer's settings: keep it private." "" \
+      "Does the mixer start DLZ Creator Modded with this card? Then it did finish: delete this file." \
+      > "$CH$IC_BK/$IC_NOTE" \
+    || { log "step 1: $IC_NOTE not written"; return 1; }
+  sync
+}
+# only while DLZDATA is mounted for the backup. A failure is no reason to stop the install: said once
+ic_log_keep() {
+  grep -q " $CH$IC_BK " /proc/mounts || return 0
+  _kf=$CH$IC_BK/dlzmod-logs/$IC_RUNLOG
+  { cat "$LOG" > "$_kf.new" && mv -f "$_kf.new" "$_kf"; } 2>/dev/null && return 0
+  [ -n "${_kbad:-}" ] || log "the log could not be copied to DLZDATA meanwhile"
+  _kbad=1
 }
 
 # 1b. DLZDATA first, before the copy (it receives the backup during the copy): built from the eMMC's
@@ -176,6 +242,10 @@ ic_data() {
   # that follows a moment later in the PC rehearsal)
   _i=0
   while [ ! -b "$CH${SD}p2" ] && [ $_i -lt 20 ]; do sleep 0.5; _i=$((_i + 1)); done
+  # a DLZDATA of an earlier install starts at the same place: gone before the test writes into it, or a
+  # failure would put its log there
+  ic_dd 1048576 1 if=/dev/zero of="$SD" seek=$((_start / 2048)) conv=fsync || return 1
+  ic_size_test $(((_start + _size) / 2048)) || return 1
   chroot "$CH" /usr/sbin/mkfs.vfat -F 32 -n DLZDATA "${SD}p2" >> "$LOG" 2>&1 || { log "step 1: mkfs.vfat failed"; return 1; }
   mkdir -p "$CH$IC_BK" && mount -t vfat -o iocharset=ascii,flush "${SD}p2" "$CH$IC_BK" \
     && mkdir -p "$CH$IC_BK/dlzmod-backup" "$CH$IC_BK/dlzmod-update" || { log "step 1: DLZDATA could not be mounted"; return 1; }
@@ -184,6 +254,7 @@ ic_data() {
     "dlzmod-vX.Y.Z.tar.sig) into this folder, then start the mixer with this card. Its screen asks" \
     "whether to install the update; after Install, switch the mixer off and on: it is installed at that" \
     "start and then deleted. The result is in dlzmod-logs." > "$CH$IC_BK/dlzmod-update/README.txt" || { log "step 1: dlzmod-update/README.txt not written"; return 1; }
+  ic_note || return 1
   log "step 1: DLZDATA made: p2 at sector $_start, $((_size / 2048)) MiB, disk id 0x$_id (eMMC: $_old)"
   ic_zst "$EMMC" 1048576 0 4 "$IC_BK/dlzmod-backup/emmc-user.img.zst.part" || return 1
   log "backup: the first 4 MiB of the eMMC saved"
@@ -200,7 +271,7 @@ ic_data() {
 IC_BAR_COPY=49 IC_BAR_COMPARE=40 IC_BAR_BUILD=11
 IC_COMPARE_PCT=81   # compare time as % of the copy time
 IC_COPY_MS=130      # copy (and backup) time per MiB in use, ms [device: 277 s and 302 s for 2322 MiB, two cards]
-IC_BUILD_SECS=40    # build phase, all 10 parts
+IC_BUILD_SECS=83    # build phase, all 10 parts, and the check after them
 IC_BK_PCT=42        # backup size as % of the MiB in use, until the copy can tell (measured: 978 of 2322)
 IC_RISE_PCT=25      # how far the copy's expected end may move later, as % of the time since the last round
 IC_NL='
@@ -520,6 +591,24 @@ ic_pid_of() {
   done
 }
 
+# ic_e2_ok <file with e2image's messages>: no block it could not read. e2image goes on after one, leaves
+# it out or repeats what was there and still ends with 0 (1.46.5, tried on the PC); the compare reads the
+# same bad spot and finds "equal". A good run only prints its version. Errors in writing do not count
+# here: they end it with an error of its own, and the compare's first difference closes the pipe on the
+# side that is fine ("Broken pipe error writing block")
+ic_e2_ok() {
+  [ -f "$1" ] || { log "e2image: no messages kept ($1)"; return 1; }
+  _em=$(grep -i 'error\|while ' "$1" | grep -vi 'error writing')
+  [ -n "$_em" ] || return 0
+  log "e2image: $(echo "$_em" | grep -c .) error(s), first: $(echo "$_em" | head -n 1 | cut -c1-200)"
+  return 1
+}
+ic_emmc_bad() {   # ic_emmc_bad <e2image's messages>...: only with a read error in them, not when e2image never ran
+  cat "$@" 2>/dev/null | grep -qi 'error reading' || return 0
+  : > /tmp/ic-emmcbad   # /init: no other try or card helps
+  ic_why "A part of the mixer's internal storage cannot be read. No card can be made from it"
+}
+
 # 2a. the eMMC's p1 onto the card, used blocks only, from the snapshot (ic_snap_up): e2image -ra
 # writes them to p1's place on the card (sector 8192: the same place as on the eMMC) and skips the
 # rest, which keeps whatever the card held (the file system never reads it; the compare goes by the
@@ -552,13 +641,13 @@ ic_copy() {
   ic_dd 512 2048 if=/dev/zero of="$SD" seek=$((_pe - 2048)) || { log "step 2: p1's last MiB on the card not cleared"; ic_snap_down; return 1; }
   # the backup's stream first, so its reader is running when the copy starts. Each of its two programs
   # leaves its pid for the progress (exec keeps the subshell's pid, so no /proc search is needed)
-  rm -f "$CH/tmp/ic-pid-bke" "$CH/tmp/ic-pid-bkz"
+  rm -f "$CH/tmp/ic-pid-bke" "$CH/tmp/ic-pid-bkz" "$CH/tmp/ic-e2b" "$CH/tmp/ic-e2c"
   chroot "$CH" /usr/bin/bash -c 'set -o pipefail
     { echo $BASHPID > /tmp/ic-pid-bke; exec /sbin/e2image -ra "$1" - 2>> /tmp/ic-e2b; } \
       | { echo $BASHPID > /tmp/ic-pid-bkz; exec zstd -q -1 -T2 -c; } >> "$2"' \
     _ "$IC_SNAP_DEV" "$_part" > /dev/null 2>> "$LOG" &
   _pb=$!
-  chroot "$CH" /sbin/e2image -ra -O "$_off" "$IC_SNAP_DEV" "$SD" > /dev/null 2>> "$LOG" &
+  chroot "$CH" /sbin/e2image -ra -O "$_off" "$IC_SNAP_DEV" "$SD" > /dev/null 2> "$CH/tmp/ic-e2c" &
   _pc=$!
   # until both have ended: the backup's stream (the full size, compressed) can end minutes after the
   # copy [device: the bar stood at 100 % for ~2 min]. Each one's end is kept once seen: a
@@ -581,6 +670,7 @@ ic_copy() {
       return 1
     fi
     ic_copy_tick
+    [ $((${_tk:-0} % 30)) != 29 ] || ic_log_keep
     sleep 2
   done
   _rc=0
@@ -588,7 +678,13 @@ ic_copy() {
   _rb=0
   wait $_pb || _rb=$?   # also after a failed copy: nothing may still write DLZDATA when /init frees it
   if [ "$_rc" != 0 ] || [ "$_rb" != 0 ]; then
-    log "step 2: copy (e2image $_rc) or backup stream ($_rb) failed: $(tail -c 300 "$CH/tmp/ic-e2b" 2>/dev/null | tr '\n' ' ')"
+    log "step 2: copy (e2image $_rc) or backup stream ($_rb) failed: $(cat "$CH/tmp/ic-e2c" "$CH/tmp/ic-e2b" 2>/dev/null | tail -c 300 | tr '\n' ' ')"
+    ic_snap_down
+    return 1
+  fi
+  if ! ic_e2_ok "$CH/tmp/ic-e2c" || ! ic_e2_ok "$CH/tmp/ic-e2b"; then
+    log "step 2: the copy or the backup has blocks that could not be read"
+    ic_emmc_bad "$CH/tmp/ic-e2c" "$CH/tmp/ic-e2b"
     ic_snap_down
     return 1
   fi
@@ -745,7 +841,7 @@ ic_cmp_tick() {
 # streams mean every block the snapshot uses is on the card unchanged and the card's file system
 # uses no other block (the metadata saying which blocks are used is in both streams); the card's
 # unused blocks may hold anything. Both e2image runs must end with 0 as well, so two equally failed
-# (empty) streams cannot pass. The stock GNU cmp (busybox compares byte by byte, ~40x slower). The
+# (empty) streams cannot pass, and without a read error (ic_e2_ok). The stock GNU cmp (busybox compares byte by byte, ~40x slower). The
 # snapshot is taken down after it, either way
 ic_verify() {
   trap '' PIPE
@@ -757,7 +853,7 @@ ic_verify() {
   [ -b "$CH$IC_SNAP_DEV" ] && [ -n "$_u" ] || { log "step 2: no snapshot to compare the card with"; ic_bk_count_wait; ic_snap_down; return 1; }
   _t0=$(cut -d' ' -f1 /proc/uptime)
   printf '%s\tStep 2 of 3: starting\n' $IC_BAR_COPY 2>/dev/null
-  rm -f "$CH/tmp/ic-cmp" "$CH/tmp/ic-cmp.rc" "$CH/tmp/ic-cmps.rc" "$CH/tmp/ic-cmpc.rc" "$CH/tmp/ic-pid-cmps"
+  rm -f "$CH/tmp/ic-e2k" "$CH/tmp/ic-e2s" "$CH/tmp/ic-cmp" "$CH/tmp/ic-cmp.rc" "$CH/tmp/ic-cmps.rc" "$CH/tmp/ic-cmpc.rc" "$CH/tmp/ic-pid-cmps"
   # the card side through a named pipe, as a job the chroot's bash waits for: with <(...) bash does
   # not wait, and its exit code could come after it is read (a good copy then
   # failed). If cmp stops early (a difference) or never opens the pipe, the card side may sit in
@@ -766,9 +862,9 @@ ic_verify() {
   # for the progress (exec in a subshell keeps it; its exit code still reaches ic-cmps.rc)
   chroot "$CH" /usr/bin/bash -c '
     rm -f /tmp/ic-cmpf; mkfifo /tmp/ic-cmpf || { echo 9 > /tmp/ic-cmp.rc; exit 1; }
-    { /sbin/e2image -ra -o "$1" "$2" - 2> /dev/null; echo $? > /tmp/ic-cmpc.rc; } > /tmp/ic-cmpf &
+    { /sbin/e2image -ra -o "$1" "$2" - 2> /tmp/ic-e2k; echo $? > /tmp/ic-cmpc.rc; } > /tmp/ic-cmpf &
     c=$!
-    { ( echo $BASHPID > /tmp/ic-pid-cmps; exec /sbin/e2image -ra "$3" - 2> /dev/null ); echo $? > /tmp/ic-cmps.rc; } \
+    { ( echo $BASHPID > /tmp/ic-pid-cmps; exec /sbin/e2image -ra "$3" - 2> /tmp/ic-e2s ); echo $? > /tmp/ic-cmps.rc; } \
       | /usr/bin/cmp - /tmp/ic-cmpf > /tmp/ic-cmp 2>&1
     r=$?
     i=0
@@ -779,9 +875,15 @@ ic_verify() {
     echo $r > /tmp/ic-cmp.rc' _ $((p1_start * 512)) "$SD" "$IC_SNAP_DEV" > /dev/null 2>> "$LOG" &
   _pv=$! _pcs="" _cmpdone=0 _vpos=0 _pmax=0 _tk=0 _cs=""
   ic_bk_file
-  while kill -0 $_pv 2>/dev/null; do ic_cmp_tick; sleep 2; done
+  while kill -0 $_pv 2>/dev/null; do
+    ic_cmp_tick
+    [ $((${_tk:-0} % 30)) != 29 ] || ic_log_keep
+    sleep 2
+  done
   wait $_pv
   _rv=$(cat "$CH/tmp/ic-cmp.rc" 2>/dev/null) _rs=$(cat "$CH/tmp/ic-cmps.rc" 2>/dev/null) _rcd=$(cat "$CH/tmp/ic-cmpc.rc" 2>/dev/null)
+  if ! ic_e2_ok "$CH/tmp/ic-e2s"; then _rv=5; ic_emmc_bad "$CH/tmp/ic-e2s"
+  elif ! ic_e2_ok "$CH/tmp/ic-e2k"; then _rv=4; fi
   # p1's tail behind the file system (ic_copy wrote it raw): the same on card and eMMC
   _fs=$(cat "$CH/tmp/ic-snap-fs" 2>/dev/null)
   _tail=$((p1_size - ${_fs:-$p1_size}))
@@ -834,6 +936,7 @@ ic_bk_finish() {
   ic_bk_check "$IC_BK/dlzmod-backup" "Made by the installer while it copied the mixer's software to this card (the internal storage" \
     "The system partition in it is the file system as the mixer would see it after a check (every file and
 setting; free space blank), so it is not a byte-for-byte copy. Its start and its end are." || return 1
+  ic_log_keep
   ic_bk_release || return 1
   : > /tmp/ic-bk-ok
 }
@@ -963,6 +1066,17 @@ ic_core() {
   log "step 4: card-core.sh done"
 }
 
+# 4c. the finished file system read back from the card, before it becomes bootable: a card that starts
+# to fail during the build would otherwise only show it at the mixer's next start (card-core.sh has
+# read the files it wrote back itself). Nothing is changed (-n)
+ic_final() {
+  ic_guard || return 1
+  sync
+  echo 3 > /proc/sys/vm/drop_caches
+  chroot "$CH" /usr/sbin/e2fsck -fn "${SD}p1" >> "$LOG" 2>&1 || { log "step 4: the finished system on the card has errors (e2fsck $?)"; return 1; }
+  log "step 4: the finished system read back from the card: no errors"
+}
+
 # the build phase (the log's steps 3 and 4, the screen's step 3 of 3), the last part of the one bar: ic_bstep <n> <text> prints the line
 # for ui serve, part n of IC_BUILD_STEPS (2 here + card-core.sh's 8); the bar moves per part (keep
 # the names short: with the longest time text the line fits in one row, dev/installer-mockup.py checks)
@@ -982,6 +1096,7 @@ ic_build() {
   ic_bstep 2 "partition table"
   ic_mbr || { echo "Partitioning the card failed (see the log)" > /tmp/ic-build-fail; return 1; }
   ic_core || { echo "Building the modded system failed (see the log)" > /tmp/ic-build-fail; return 1; }
+  ic_final || { echo "The system on the card is not correct (see the log). The card may be faulty" > /tmp/ic-build-fail; return 1; }
   printf '100\tBuilt\n' 2>/dev/null
   : > /tmp/ic-build-ok
 }

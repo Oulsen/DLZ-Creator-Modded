@@ -100,10 +100,19 @@ function DLZMOD_unlinkQuiet(f) {
   }
 }
 
-// the keep marker removed and flushed (only when there was one: its folder may not exist)
+// the keep marker removed and flushed (only when there was one: its folder may not exist). false: it
+// is still there (a card that fails or went read-only), so SSH starts again at the next start
 function DLZMOD_sshUnkeep(paths) {
   const path = require("path");
-  if (DLZMOD_unlinkQuiet(paths.keep)) DLZMOD_syncDir(path.dirname(paths.keep));
+  try {
+    require("fs").unlinkSync(paths.keep);
+  } catch (e) {
+    if (e.code === "ENOENT") return true;
+    console.error("dlzmod: SSH's keep-on marker not removed:", e.message);
+    return false;
+  }
+  DLZMOD_syncDir(path.dirname(paths.keep));
+  return true;
 }
 
 function DLZMOD_sshUnmark(paths) {
@@ -117,7 +126,7 @@ async function DLZMOD_sshKeep(a, run, result, paths = DLZMOD_sshPaths()) {
   const fs = require("fs");
   const path = require("path");
   if (!a.on) {
-    DLZMOD_sshUnkeep(paths);
+    if (!DLZMOD_sshUnkeep(paths)) return result(false, "The card could not save it:\nSSH starts again at the next start.");
     return result(true, "SSH turns off at the next start");
   }
   if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn SSH on first");

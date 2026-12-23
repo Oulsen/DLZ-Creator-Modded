@@ -58,10 +58,11 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
   - the System Lock PIN (key `lock`): set, changed or removed only from the screen
   - installing a mod update (`DLZMOD_UPDATE_APPROVE`, #65) only from the screen, always (also not
     from paired devices): [updates.md](updates.md), "The question before an update"
-  - for everyone: preset folders only Mackie's own (`ch comp del ds eq gate rev snaps`), and names
+  - for everyone: a command's name must be text, a list of messages holds no lists, and preset
+    folders only Mackie's own (`ch comp del ds eq gate rev snaps`), and names
     plain names (no `/`, `\`, NUL, `.` or `..`) where stock uses them raw; saving keeps stock's own
     clean-up, so "AC/DC" and "Vocals..." still save
-  - from other devices: a track to play only from the SD card or the USB stick; path-carrying hub
+  - from other devices: a pad's commands only for a pad's own key; a track to play only from the SD card or the USB stick; path-carrying hub
     keys and track names refused; no `PRESET_WRITE` into `snaps` (a snapshot's keys are set by the
     server itself on load, past the key check)
   - `wavfinalizer` runs without a shell (stock put each `*.wav.unfinished` name unquoted into a shell
@@ -1181,7 +1182,9 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   the whole live state over socket.io, as stock's browser UI needs it (the System Lock PIN included,
   read only); stock's preset and snapshot commands have no size or count limit, also for paired
   devices; someone on the network can keep the pairing paused with wrong PINs (15 min at most per
-  round; paired devices keep working); the #48 path check is textual, so a symlink in a recordings
+  round; after 10 rounds in a row nobody pairs until **Show PIN** is tapped on the mixer,
+  `DLZMOD_pairResume`, so an own PIN cannot be found by slow guessing; the log names the sender's
+  address; paired devices keep working); the #48 path check is textual, so a symlink in a recordings
   folder on an ext4 USB stick could point a paired device's delete elsewhere on the card (needs
   physical access; FAT and exFAT have no symlinks; the screen could do so before); the ::1 listener on
   port 89 is not retried when it fails to bind (the kernel has IPv6, `/etc/hosts` maps ::1); the
@@ -1323,7 +1326,7 @@ power cuts); the mixer still to come]:
   and on." Install and one switch off and on install it. Before #207 the first start only asked, and
   the start after the Install installed it. The record names exactly these two files: changed or
   replaced on the card since, they are asked about again. The very files that failed before
-  (`failed`) get no question, which would install nothing; the answer says they are not tried again.
+  (`failed`) are asked about too, and the question says that they did not install before.
   A power cut between the files and the
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
