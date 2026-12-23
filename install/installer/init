@@ -133,6 +133,7 @@ fail() {  # reason; what it says depends on how far the real install got (STAGE)
     *) said="Nothing was written to the mixer or the card (only the log). The mixer starts normally without this card." ;;
   esac
   [ -e /tmp/ic-newcard ] && said="The mixer itself was not changed. This card cannot start anything, so the mixer starts normally even with it inserted. Install again with another card."
+  [ -e /tmp/ic-emmcbad ] && said="The mixer itself was not changed and starts as before, with or without this card. Another card will not help: please report this, with the log."
   [ "$UI_READY" = yes ] || printf '\n\n  DLZ Creator Modded installer stopped:\n  %s\n  %s\n' "$1" "$said" > /dev/tty1
   # during the write phase the log may be lost with the card: its last lines go on screen for a photo
   # (the last 3, under the red line with the reason), taken now, before saving the log adds lines of
@@ -142,7 +143,7 @@ fail() {  # reason; what it says depends on how far the real install got (STAGE)
   # on screen before the card is touched again: one that no longer answers can hold everything below
   # up for minutes
   [ "$UI_READY" = yes ] && ui screen --banner "$BANNER" --title "$stopped" --title-colour red --lines-file /tmp/fail-lines \
-    --text "$said" --notice "wait|Saving the log..." --notice-text "Do not switch off yet" > /dev/null 2>&1
+    --text "$said" --notice "wait|Saving the log..." --notice-text "Do not switch off yet, unless it takes over 10 minutes" > /dev/null 2>&1
   log "FAIL: $1"
   [ "$STAGE" = dump ] && pr_dump_abort   # an unfinished backup holds the mixer's settings
   [ -n "$STAGE" ] && ic_snap_down    # the copy's snapshot of the eMMC (RAM store, read-only loop), if any
@@ -461,7 +462,7 @@ if [ "$DRYRUN" != yes ]; then
     fi
     fail "Safety check before writing failed (see the log)"
   fi
-  rm -f /tmp/ic-why /tmp/ic-newcard
+  rm -f /tmp/ic-why /tmp/ic-newcard /tmp/ic-emmcbad
   STAGE=clear   # until the first write is through the card may still start the installer
   ui screen --title "Installing" --line "ok|All checks passed" --line "wait|Preparing the card" --line "$HINT" --footer "$WIP" > /dev/null 2>&1
   ic_clear || fail "Preparing the card failed (see the log)"

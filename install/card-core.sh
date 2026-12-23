@@ -350,7 +350,7 @@ umount "$MNT"
 tune2fs -U "$NEW" "$PART" >/dev/null
 echo "rootfs UUID: $OLD -> $NEW$([ "$FS_UUID" = "$OLD" ] || echo " (filesystem had $FS_UUID)")"
 
-STARTED=$(mktemp)   # older than everything written from here on (check_written)
+STARTED=$(mktemp)   # just older than everything written from here on (check_written)
 mount "$PART" "$MNT"
 
 sed -i "s/$OLD/$NEW/g" "$MNT/boot/armbianEnv.txt" "$MNT/etc/fstab"
@@ -549,15 +549,18 @@ install_update_keys() {
 
 # Every file written since the mount, read back from the card itself: sync alone says nothing about a
 # write that failed later, and the page cache would only show what should be there. (sync -f reports
-# such an error since kernel 5.8.) The file system's own structure: the installer's ic_final
+# such an error since kernel 5.8.) The file system's own structure: the installer's ic_final.
+# Between two marks, not only after the first: the installer has no clock, so its 1970 is older than
+# every file of the mixer's system
 check_written() {
-  local sums
-  sums=$(cd "$MNT" && find . -xdev -type f -cnewer "$STARTED" -print0 | sort -z | xargs -0r sha256sum)
+  local sums ended
+  sleep 0.1; ended=$(mktemp)
+  sums=$(cd "$MNT" && find . -xdev -type f -cnewer "$STARTED" ! -cnewer "$ended" -print0 | sort -z | xargs -0r sha256sum)
   [ -n "$sums" ] || die "no written files found to check"
   sync -f "$MNT" || die "the card reported a write error"
   echo 3 > /proc/sys/vm/drop_caches
   (cd "$MNT" && sha256sum -c --quiet <<< "$sums") || die "files on the card are not what was written: the card may be faulty"
-  rm -f "$STARTED"
+  rm -f "$STARTED" "$ended"
   echo "read back from the card: $(grep -c . <<< "$sums") written files, all correct"
 }
 

@@ -167,7 +167,7 @@ off**. **Your mixer itself is never changed**, whatever the screen says.
 
 ![Installation stopped](images/install/10-stopped.png)
 
-What to do depends on the text under the red lines:
+What to do depends on the red line and the text under it:
 
 | The screen says | What it means | What to do |
 |---|---|---|

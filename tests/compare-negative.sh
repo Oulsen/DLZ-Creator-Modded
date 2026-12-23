@@ -108,11 +108,13 @@ bad_block() {   # bad_block <device> <sectors> <first bad sector>: /dev/mapper/i
     || { echo "  FAIL: no device with a bad block"; F=\$((F + 1)); }
 }
 bad_gone() { rm -f \$CH/dev/mapper/ic-bad; /usr/sbin/dmsetup remove ic-bad; }
-why_is() {   # why_is <text or nothing>: the reason left for the screen
+why_is() {   # why_is <text or nothing>: the reason left for the screen, and the mixer blamed only with one
   w=\$(cat /tmp/ic-why 2>/dev/null)
   case "\$w" in *"\$1"*) [ -n "\$1" ] || [ -z "\$w" ] ;; *) false ;; esac \\
     && echo "      (the reason on the screen: '\$w')" || { echo "  FAIL: the reason on the screen: '\$w'"; F=\$((F + 1)); }
-  rm -f /tmp/ic-why
+  [ -e /tmp/ic-emmcbad ] && blamed=yes || blamed=no
+  [ "\$blamed" = "\$([ -n "\$1" ] && echo yes || echo no)" ] || { echo "  FAIL: the mixer's storage blamed: \$blamed"; F=\$((F + 1)); }
+  rm -f /tmp/ic-why /tmp/ic-emmcbad
 }
 S0=\$IC_SNAP_DEV
 rm -f /tmp/ic-why

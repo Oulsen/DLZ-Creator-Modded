@@ -11,6 +11,7 @@ setenv buf 0x50000000
 setenv msg "stage2 started"
 env export -t ${ramdisk_addr_r} msg
 fatwrite mmc 0:1 ${ramdisk_addr_r} stage2_started.txt ${filesize}
+if fatsize mmc 0:1 failed.txt; then fatrm mmc 0:1 failed.txt; fi
 mmc dev 1
 setenv blk 0
 setenv bad 0
@@ -26,8 +27,13 @@ while mmc read ${buf} ${blk} 0x800; do
   setexpr blk ${blk} + 0x800
   mmc dev 1
 done
+# the loops also end at a block that cannot be read: then the eMMC goes on after it
+for skip in 0x800 0x8000 0x80000; do
+  setexpr next ${blk} + ${skip}
+  if mmc read ${buf} ${next} 1; then setenv bad 1; echo "NOT READ: block ${blk}"; fi
+done
 if test ${bad} = 1; then
-  setenv msg "stage2 FAILED: not every block was written (card full or faulty), end block ${blk}"
+  setenv msg "stage2 FAILED: not every block was read and written (card full or faulty, or a bad spot in the eMMC), end block ${blk}"
   env export -t ${ramdisk_addr_r} msg
   fatwrite mmc 0:1 ${ramdisk_addr_r} failed.txt ${filesize}
   echo "== FAILED: the backup is not complete =="

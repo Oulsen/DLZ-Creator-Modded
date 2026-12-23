@@ -153,6 +153,8 @@ ic_size_test() {
   _no=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
   [ -n "$_no" ] || { log "step 1: no random number for the size test"; return 1; }
   for _m in $_at; do
+    # (a pulled card is not a bad one; without its node dd would write a plain file into RAM)
+    { [ -b "$SD" ] && ic_card_same; } || { log "step 1: size test: the card was taken out"; rm -f /tmp/ic-pat; return 1; }
     ic_pattern "$_no $_m" > /tmp/ic-pat && ic_dd 1048576 1 if=/tmp/ic-pat of="$SD" seek="$_m" conv=fsync \
       || { log "step 1: size test: MiB $_m not written"; ic_size_bad; return 1; }
   done
@@ -169,6 +171,7 @@ ic_size_test() {
 ic_pattern() { awk -v t="$1" 'BEGIN { for (i = 0; i < 16384; i++) printf "%-63.63s\n", i " " t }'; }   # 1 MiB
 ic_size_bad() {
   rm -f /tmp/ic-pat
+  { [ -b "$SD" ] && ic_card_same; } || { log "step 1: size test: the card was taken out"; return 0; }
   : > /tmp/ic-newcard   # /init: no second try with this card
   ic_why "This card is smaller than it says, or broken. Use another card"
 }
@@ -182,8 +185,8 @@ ic_note() {
   mkdir -p "$CH$IC_BK/dlzmod-logs" \
     && printf '%s\r\n' "The installation of DLZ Creator Modded on this card was not finished: it stopped, or the" \
       "mixer was switched off. The mixer itself was not changed." "" \
-      "To try again, flash the installer onto the card again. What happened until then is in" \
-      "dlzmod-logs. The folder dlzmod-backup can hold your mixer's settings: keep it private." "" \
+      "To try again, flash the installer onto the card again, unless the mixer's screen said something" \
+      "else. What happened until then is in dlzmod-logs. The folder dlzmod-backup can hold your mixer's settings: keep it private." "" \
       "Does the mixer start DLZ Creator Modded with this card? Then it did finish: delete this file." \
       > "$CH$IC_BK/$IC_NOTE" \
     || { log "step 1: $IC_NOTE not written"; return 1; }
@@ -239,6 +242,9 @@ ic_data() {
   # that follows a moment later in the PC rehearsal)
   _i=0
   while [ ! -b "$CH${SD}p2" ] && [ $_i -lt 20 ]; do sleep 0.5; _i=$((_i + 1)); done
+  # a DLZDATA of an earlier install starts at the same place: gone before the test writes into it, or a
+  # failure would put its log there
+  ic_dd 1048576 1 if=/dev/zero of="$SD" seek=$((_start / 2048)) conv=fsync || return 1
   ic_size_test $(((_start + _size) / 2048)) || return 1
   chroot "$CH" /usr/sbin/mkfs.vfat -F 32 -n DLZDATA "${SD}p2" >> "$LOG" 2>&1 || { log "step 1: mkfs.vfat failed"; return 1; }
   mkdir -p "$CH$IC_BK" && mount -t vfat -o iocharset=ascii,flush "${SD}p2" "$CH$IC_BK" \
@@ -597,7 +603,11 @@ ic_e2_ok() {
   log "e2image: $(echo "$_em" | grep -c .) error(s), first: $(echo "$_em" | head -n 1 | cut -c1-200)"
   return 1
 }
-ic_emmc_bad() { ic_why "A part of the mixer's internal storage cannot be read. No card can be made from it"; }
+ic_emmc_bad() {   # ic_emmc_bad <e2image's messages>...: only with a read error in them, not when e2image never ran
+  cat "$@" 2>/dev/null | grep -qi 'error reading' || return 0
+  : > /tmp/ic-emmcbad   # /init: no other try or card helps
+  ic_why "A part of the mixer's internal storage cannot be read. No card can be made from it"
+}
 
 # 2a. the eMMC's p1 onto the card, used blocks only, from the snapshot (ic_snap_up): e2image -ra
 # writes them to p1's place on the card (sector 8192: the same place as on the eMMC) and skips the
@@ -674,7 +684,7 @@ ic_copy() {
   fi
   if ! ic_e2_ok "$CH/tmp/ic-e2c" || ! ic_e2_ok "$CH/tmp/ic-e2b"; then
     log "step 2: the copy or the backup has blocks that could not be read"
-    ic_emmc_bad
+    ic_emmc_bad "$CH/tmp/ic-e2c" "$CH/tmp/ic-e2b"
     ic_snap_down
     return 1
   fi
@@ -872,7 +882,7 @@ ic_verify() {
   done
   wait $_pv
   _rv=$(cat "$CH/tmp/ic-cmp.rc" 2>/dev/null) _rs=$(cat "$CH/tmp/ic-cmps.rc" 2>/dev/null) _rcd=$(cat "$CH/tmp/ic-cmpc.rc" 2>/dev/null)
-  if ! ic_e2_ok "$CH/tmp/ic-e2s"; then _rv=5; ic_emmc_bad
+  if ! ic_e2_ok "$CH/tmp/ic-e2s"; then _rv=5; ic_emmc_bad "$CH/tmp/ic-e2s"
   elif ! ic_e2_ok "$CH/tmp/ic-e2k"; then _rv=4; fi
   # p1's tail behind the file system (ic_copy wrote it raw): the same on card and eMMC
   _fs=$(cat "$CH/tmp/ic-snap-fs" 2>/dev/null)
