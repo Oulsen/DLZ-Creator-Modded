@@ -254,7 +254,9 @@ built-in defaults never boot the eMMC, never start USB and never probe the netwo
    the card.
 
 The mixer writes the user area as `emmc_<block>.bin` (the start block in hex: 64 MiB chunks, then
-1 MiB for the tail) and powers off when done (`done2.txt`). Like the installer's backup, it skips the
+1 MiB for the tail) and powers off when done (`done2.txt`). When a file could not be written (card full
+or faulty) or a block of the eMMC not read, it leaves `failed.txt` instead, and its backlight keeps blinking fast: start over with
+another card. Like the installer's backup, it skips the
 boot areas boot0/boot1: they are empty on the XS, and selecting them is a write to the eMMC's EXT_CSD
 register (`notes/installer.md`). Join the user area in block order (WSL, in a copy of the card's
 files):
