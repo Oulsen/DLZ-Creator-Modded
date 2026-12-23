@@ -271,7 +271,7 @@ ic_data() {
 IC_BAR_COPY=49 IC_BAR_COMPARE=40 IC_BAR_BUILD=11
 IC_COMPARE_PCT=81   # compare time as % of the copy time
 IC_COPY_MS=130      # copy (and backup) time per MiB in use, ms [device: 277 s and 302 s for 2322 MiB, two cards]
-IC_BUILD_SECS=50    # build phase, all 10 parts, and the check after them
+IC_BUILD_SECS=83    # build phase, all 10 parts, and the check after them
 IC_BK_PCT=42        # backup size as % of the MiB in use, until the copy can tell (measured: 978 of 2322)
 IC_RISE_PCT=25      # how far the copy's expected end may move later, as % of the time since the last round
 IC_NL='

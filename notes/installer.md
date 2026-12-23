@@ -269,9 +269,13 @@ On a SanDisk Ultra 128 GB (A1, U1) in an XS, times from the first write [device]
 
 | Install | Total | Copy (and backup) | Compare (and backup check) | Build |
 |---|---|---|---|---|
-| Current | **526 s** | **277 s** for 2322 MiB in use, 978 MiB backup | **210 s** | 38 s |
+| v0.9.1 (dev-eaaf970) | **579 s** | **275 s** for 2323 MiB in use, 978 MiB backup | **221 s** | 81 s |
+| Before v0.9.1 | 526 s | 277 s for 2322 MiB in use, 978 MiB backup | 210 s | 38 s |
 
-The same installer on a Gigastone 4K UHD Video 64 GB (U3) [device]: 553 s in all, the copy 302 s
+v0.9.1's extra time: the size test ~16 s, the last file system check 8 s, the rest in the build with its
+read-back (68 files). The size test passed this card.
+
+The installer before v0.9.1 on a Gigastone 4K UHD Video 64 GB (U3) [device]: 553 s in all, the copy 302 s
 (+9 %), the compare 212 s: writing is a little slower, reading the same. The installs before the
 current one ran on the SanDisk only (the timings below).
 
