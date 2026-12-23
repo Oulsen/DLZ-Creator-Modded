@@ -248,6 +248,16 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     assert.match(r3.body, /Tap Install on the mixer's screen/);
     const asks = failedScreen.filter((m) => m.cmd === "DLZMOD_UPDATE_ASK");
     assert.deepStrictEqual(asks.map((m) => m.data), [{ sum, version: "v0.2.0", approved: false, failedBefore: true }]);
+    // no screen to ask, or the question not saved: the start will not ask for these files, the Mod page
+    // has the Install
+    ctx.DLZMOD_noteState.screen = null;
+    const AGAIN = /did not install before\.\nSwitch the mixer off and on, then tap Install Update\.\.\.\non its Mod page/;
+    assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, AGAIN);
+    fs.rmSync(path.join(failedUp.state, "pending"));
+    fs.mkdirSync(path.join(failedUp.state, "pending"));
+    assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, AGAIN);
+    fs.rmdirSync(path.join(failedUp.state, "pending"));
+    ctx.DLZMOD_noteState.screen = local((m) => failedScreen.push(plain(m)));
     // another file than the one that failed: just the question
     fs.writeFileSync(path.join(failedUp.state, "failed"), "c".repeat(64) + "\n");
     assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, /Tap Install on the mixer's screen/);

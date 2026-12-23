@@ -157,9 +157,11 @@ guards_ok() {   # checked by this installed script, never by the package's code
 # unless something has to be written. By its place on the card, never by its name: an owner can rename
 # it on a computer, or format it as exFAT, and the hub takes it all the same
 NODATA=""   # why it is not there: only what needs the card's system alone runs then
+DATA_FS=""
 mount_data() {   # mount_data <partition> <folder>: read-only, or NODATA says why not
   local t
   t=$(blkid -p -o value -s TYPE "$1" 2>/dev/null)
+  DATA_FS=$t
   case $t in
     vfat|exfat) mount -t "$t" -o ro "$1" "$2" || NODATA="$1 could not be mounted" ;;
     *) NODATA="$1 is not FAT32 or exFAT (${t:-nothing found on it})" ;;
@@ -259,8 +261,9 @@ trap finish EXIT
 # #1: the clock just past DLZDATA's newest file (a power-off after the clock saver's last save),
 # while it is mounted read-only and before the mixer software starts; here and not as a unit of its
 # own, which would wait for basic.target and hold the mixer software back (#141). Never on a PC
-# rehearsal; a failure leaves the clock as fake-hwclock loaded it
-if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
+# rehearsal; a failure leaves the clock as fake-hwclock loaded it. Not on exFAT: dlzmod-clock reads only
+# FAT raw, and looking up each file there could hold every start up for its whole limit (10 s)
+if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ "$DATA_FS" != exfat ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
   /usr/local/sbin/dlzmod-clock floor "$DATA" || echo "dlzmod-update: the clock floor failed"
 fi
 clean_new() {   # half-written files from a write cut off before its rename (put_file/put_link/restore)
@@ -866,7 +869,7 @@ fi
 if [ -z "$CHECK_ONLY" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] \
    && [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
   log "this file failed before; Install was tapped again, so it is tried once more"
-  rm -f "$STATE/failed" "$STATE/tries"; sync -f "$STATE"
+  rm -f "$STATE/failed" "$STATE/shown-failed" "$STATE/tries"; sync -f "$STATE"   # (shown-failed: a second failure is told too)
 fi
 pend() {   # pend <label>: this file waits for Install; the server mod reads it for the screen
   { echo "$SUM $1" > "$STATE/pending.dlzmod-new" && mv -f "$STATE/pending.dlzmod-new" "$STATE/pending"; } \

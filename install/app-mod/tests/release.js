@@ -176,6 +176,28 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
     // an update waiting for Install: Install in its place
     ctx.DLZMOD_setUpdateStatus({ local: true, pending: { sum: "a".repeat(64), version: "v0.5.1" } });
     assert.ok(!pg.about.usb.visible && pg.about.install.visible);
+    // one that did not install before is only offered: another update can still be fetched, and the row
+    // keeps the failure and its report
+    const failed = "Last update not installed: see dlzmod-logs/update-3.txt on the card";
+    const again = { sum: "a".repeat(64), version: "v0.5.1", failedBefore: true };
+    const back = { sum: "b".repeat(64), version: "v0.4.0" };
+    ctx.DLZMOD_setRelease({ state: "" });
+    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: again });
+    assert.ok(pg.about.usb.visible && pg.about.install.visible && !pg.about.back.visible);
+    assert.deepStrictEqual([pg.about.install.text, pg.about.usb.text], ["Install Update...", "From USB Stick..."]);
+    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), [failed, "red2"]);
+    ctx.DLZMOD_setRelease(Object.assign({}, REL, { version: "v0.5.2" }));
+    assert.strictEqual(pg.about.check.text, "Download Update...");
+    // with Go Back three buttons share the row (451 - 48 px): short names
+    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: again, revert: back });
+    assert.deepStrictEqual([pg.about.install, pg.about.usb, pg.about.back].map((b) => [b.text, b.x, b.w]),
+      [["Install...", 24, 126], ["From USB...", 162, 126], ["Go Back...", 300, 126]]);
+    // Install tapped again: it waits like any other
+    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: Object.assign({ approved: true }, again), revert: back });
+    assert.ok(!pg.about.usb.visible && !pg.about.install.visible);
+    assert.match(ctx.DLZMOD_updateRow()[0], /^v0\.5\.1 installs at the next start/);
+    ctx.DLZMOD_setUpdateStatus({});
+    assert.strictEqual(pg.about.usb.text, "From USB Stick...");
   } finally {
     ctx.DLZMOD_relIdle();
     relDone();

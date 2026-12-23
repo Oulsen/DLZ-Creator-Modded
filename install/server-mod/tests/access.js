@@ -31,6 +31,19 @@ test("files: a refused key is logged once in a while, with its name and reason, 
     ctx.DLZMOD_keyRefusedLog = null;
   }
 });
+test("commands: a mod command's action is text or left out: anything else would throw where it is named", () => {
+  const all = { DLZMOD_NET() {}, DLZMOD_TIME() {}, DLZMOD_RELEASE() {} };
+  const paired = Object.assign(() => {}, { dlzmodPaired: true });
+  for (const cmd of Object.keys(all)) {
+    for (const send of [SCREEN, paired, PHONE]) {
+      for (const op of [{ toString: null }, ["status"], 1, null]) {
+        assert.strictEqual(cmdOk(all, cmd, { op: op }, send, ROOTS), "not an action", cmd + " " + JSON.stringify(op));
+      }
+      assert.notStrictEqual(cmdOk(all, cmd, { op: "status" }, send, ROOTS), "not an action");
+      assert.notStrictEqual(cmdOk(all, cmd, undefined, send, ROOTS), "not an action");
+    }
+  }
+});
 test("files: the screen keeps every file command, with names as stock uses them", () => {
   for (const [cmd, args] of [["MEDIA_DELETE", { path: "sd:/DLZ_Creator_XS_Recordings/REC_0001_otter.wav" }],
     ["MEDIA_RENAME", { path: "/srv/bankPlayer/default/loaded/a.wav", newName: "Vocals....wav" }],

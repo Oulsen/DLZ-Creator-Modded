@@ -2378,7 +2378,7 @@ if case_ "86: the load check cannot run (#346: a stand-in node that exits 127): 
 test_87() {
   tidy
   P=$(craft dlzmod-vretry "printf '\n// retry test\n' >> mod/app-mod/dlzmod.js"); S=$(key "$P")
-  put "$P"; echo "$S" > "$ST"/failed; n1=$(reports); run_asking
+  put "$P"; echo "$S" > "$ST"/failed; echo "$S" > "$ST"/shown-failed; n1=$(reports); run_asking
   if grep -q "failed before, not tried again" "$W"/run.out && [ "$(cat "$ST"/pending 2>/dev/null)" = "$S vretry" ] \
     && [ "$(reports)" = "$n1" ] && [ "$(sha "$R"/srv/app.js)" = "$APP" ]; then
     ok "not tried by itself, offered on the Mod page, no report"
@@ -2387,8 +2387,8 @@ test_87() {
   fi
   # the cause is still there: tried once, failed again, and not again by itself
   chattr +i "$R"/srv/app.js; run; chattr -i "$R"/srv/app.js
-  if said "Install was tapped again" && said "applying failed" && [ ! -e "$ST"/approved ]; then
-    ok "Install: tried once more; it fails again and its Install is used up"
+  if said "Install was tapped again" && said "applying failed" && [ ! -e "$ST"/approved ] && [ ! -e "$ST"/shown-failed ]; then
+    ok "Install: tried once more; it fails again, its Install is used up, and the screen will say so again"
   else
     bad "the second try: $(grep -c 'NOT INSTALLED' "$(last)") refusals, approved: $(cat "$ST"/approved 2>/dev/null || echo none)"
   fi
@@ -2437,7 +2437,7 @@ test_88() {
 if case_ "88: DLZDATA cannot be mounted: Go Back and putting back a cut-off try still work, an Install waits"; then test_88; fi
 
 test_89() {
-  local l kind want got NODATA
+  local l kind want got NODATA DATA_FS
   eval "$(sed -n '/^mount_data() {/,/^}$/p' "$REPO"/install/sd-system/dlzmod-update)"
   truncate -s 64M "$W"/p2.img; mkdir -p "$W"/p2
   for kind in "FAT32, renamed" exFAT ext4 empty "FAT32, damaged"; do
@@ -2451,6 +2451,7 @@ test_89() {
     esac
     l=$(losetup -f --show "$W"/p2.img); NODATA=""
     mount_data "$l" "$W"/p2 2>/dev/null
+    [ "$kind" != exFAT ] || [ "$DATA_FS" = exfat ] || bad "exFAT: not known as such: the clock floor would search it"
     if [ -z "$NODATA" ] && grep -q " $W/p2 [a-z0-9]* ro," /proc/mounts; then got=yes; else got=no; fi
     umount "$W"/p2 2>/dev/null; losetup -d "$l"
     if [ "$got" = "$want" ] && { [ "$got" = yes ] || [ -n "$NODATA" ]; }; then ok "$kind: mounted: $got${NODATA:+ ($NODATA)}"

@@ -105,7 +105,8 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    `dlzmod-v*.tar` with its `.sig` next to it. Without a `.sig`: reported once, not marked failed, so
    adding the `.sig` later works. More than one tar: nothing is installed. DLZDATA is the card's second
    partition, FAT32 or exFAT, whatever its name (`mount_data`; up to v0.9.0 only by its label, so a
-   renamed drive silently got no updates and no Go Back). When it cannot be mounted, Go Back, putting
+   renamed drive silently got no updates and no Go Back). An exFAT one does not set the clock
+   from its files (`dlzmod-clock floor` reads only FAT raw; a search could hold up every start). When it cannot be mounted, Go Back, putting
    back a cut-off try and the missing drop-ins still run; the report then stays on the card's system
    (`report-without-dlzdata.txt` in `/var/lib/dlzmod-update`) [PC rehearsal cases 88, 89].
 3. **Check, on a copy in `/tmp`** (tmpfs, ~500 MiB [static: fstab]), before anything in it is read:

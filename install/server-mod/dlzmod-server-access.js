@@ -77,6 +77,9 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   // but none of the comparisons below knows it
   if (typeof cmd !== "string" || !Object.prototype.hasOwnProperty.call(handlers, cmd)) return "not a command";
   const a = args && typeof args === "object" ? args : {};
+  // the mod's commands name their action in op and put it into texts and log lines; an object without a
+  // toString throws there, and node 18 ends on the rejection nobody waits for
+  if (cmd.startsWith("DLZMOD_") && a.op !== undefined && typeof a.op !== "string") return "not an action";
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
   return DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots);
