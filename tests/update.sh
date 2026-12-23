@@ -102,7 +102,7 @@ run_asking() {
   local rc t0 tl
   t0=$(now); rm -f "$W"/tlock
   # (sh writes the time the lock was taken, for the timing)
-  "${LOCK[@]}" sh -c 'date +%s%N > "$0"; exec "$@"' "$W"/tlock chroot "$R" /usr/bin/env DLZMOD_DATA=/mnt/dlzdata /usr/local/sbin/dlzmod-update > "$W"/run.out 2>&1
+  "${LOCK[@]}" sh -c 'date +%s%N > "$0"; exec "$@"' "$W"/tlock chroot "$R" /usr/bin/env DLZMOD_DATA="${RUN_DATA:-/mnt/dlzdata}" /usr/local/sbin/dlzmod-update > "$W"/run.out 2>&1
   rc=$?; tl=$(cat "$W"/tlock 2>/dev/null || echo "$t0")
   UW=$((UW + tl - t0)); UT=$((UT + $(now) - tl)); NU=$((NU + 1))
   [ $rc != 75 ] || bad "waited 10 min for $UNS_LOCK: another run's updater hangs (the updater did not run)"
@@ -608,7 +608,7 @@ test_4() {
   else
     bad "not refused"
   fi
-  n1=$(reports); run
+  n1=$(reports); run_asking   # (no new Install: with one the file would be tried again)
   if grep -q "not tried again" "$W"/run.out && [ "$(reports)" = "$n1" ]; then
     ok "not retried, no new report"
   else
@@ -1410,14 +1410,14 @@ if case_ "62: a cut-off try whose snapshot cannot be unpacked: restore incomplet
 test_64() {
   rinc
   cutoff "$S"; echo "$S" > "$ST"/failed
-  put "$P"; run
+  put "$P"; run_asking   # (no new Install: with one the file would be tried again)
   if said "could not all be put back then" && said "previous files restored"; then
     ok "put back with the failed file still there"
   else
     bad "not put back"
   fi
   backnow "failed file"
-  n1=$(reports); run
+  n1=$(reports); run_asking
   if [ "$(reports)" = "$n1" ]; then
     ok "no new report once it is back"
   else
@@ -1564,6 +1564,9 @@ test_72() {
   else
     bad "no report of the failed put-back"
   fi
+  # the mixer runs meanwhile, and its owner changes a setting
+  cp -p "$R"/srv/srv_data.json "$W"/srv_data.72; sed -i '0,/{/s//{"dlzmodKeepTest": 1,/' "$R"/srv/srv_data.json
+  DATA1=$(sha "$R"/srv/srv_data.json)
   run
   if [ "$(reports)" = "$((n1 + 1))" ]; then
     ok "the next start: the same news, no new report (without the removed line)"
@@ -1583,6 +1586,12 @@ test_72() {
   else
     bad "not put back afterwards"
   fi
+  if [ "$(sha "$R"/srv/srv_data.json)" = "$DATA1" ]; then
+    ok "the settings changed in between stay"
+  else
+    bad "THE SETTINGS CHANGED IN BETWEEN WERE PUT BACK"
+  fi
+  cp -p "$W"/srv_data.72 "$R"/srv/srv_data.json
   if [ ! -e "$R"/etc/systemd/system/flash-gd32.service.d/zz.conf ]; then
     ok "extra drop-in gone"
   else
@@ -1622,8 +1631,8 @@ test_73() {
   else
     bad "put back $(grep -c 'putting the files from before it back' "$(last)") times (want 2)"
   fi
-  chattr -i "$R"/srv/app.js; run
-  if said "could not all be put back then" && said "previous files restored"; then
+  chattr -i "$R"/srv/app.js; run_asking   # (no new Install: with one the file would be tried again)
+  if said "could not all be put back then" && said "previous files restored" && grep -q "not tried again" "$W"/run.out; then
     ok "put back at the next start"
   else
     bad "not put back at the next start"
@@ -1923,9 +1932,9 @@ test_79() {
   else
     bad "failed: '$(cat "$ST"/failed 2>/dev/null)'"
   fi
-  put "$P"; run
+  put "$P"; run_asking
   if grep -q "failed before, not tried again" "$W"/run.out && ! grep -q "goback test" "$R"/srv/app.js; then
-    ok "the same file again: not installed"
+    ok "the same file again: not installed by itself"
   else
     bad "the same file installed again"
   fi
@@ -2224,6 +2233,9 @@ test_82c() {
   else
     bad "not installed again: $(tail -2 "$W"/run.out)"
   fi
+  # the card as this case found it: a later case installs this package too
+  cut -d' ' -f1 "$ST"/revertable > "$ST"/revert; run
+  gone_back "82c, at its end"
   tidy; rm -f "$ST"/revertable
 }
 if case_ "82c: Go Back after an install, then the same file copied again (#346): asked about as a new file, not deleted as installed at an earlier start"; then test_82c; fi
@@ -2362,6 +2374,90 @@ test_86() {
   tidy
 }
 if case_ "86: the load check cannot run (#346: a stand-in node that exits 127): one line in the report, the update installed as before the check"; then test_86; fi
+
+test_87() {
+  tidy
+  P=$(craft dlzmod-vretry "printf '\n// retry test\n' >> mod/app-mod/dlzmod.js"); S=$(key "$P")
+  put "$P"; echo "$S" > "$ST"/failed; n1=$(reports); run_asking
+  if grep -q "failed before, not tried again" "$W"/run.out && [ "$(cat "$ST"/pending 2>/dev/null)" = "$S vretry" ] \
+    && [ "$(reports)" = "$n1" ] && [ "$(sha "$R"/srv/app.js)" = "$APP" ]; then
+    ok "not tried by itself, offered on the Mod page, no report"
+  else
+    bad "pending '$(cat "$ST"/pending 2>/dev/null)', $(tail -2 "$W"/run.out | tr '\n' ' ')"
+  fi
+  # the cause is still there: tried once, failed again, and not again by itself
+  chattr +i "$R"/srv/app.js; run; chattr -i "$R"/srv/app.js
+  if said "Install was tapped again" && said "applying failed" && [ ! -e "$ST"/approved ]; then
+    ok "Install: tried once more; it fails again and its Install is used up"
+  else
+    bad "the second try: $(grep -c 'NOT INSTALLED' "$(last)") refusals, approved: $(cat "$ST"/approved 2>/dev/null || echo none)"
+  fi
+  run_asking; run_asking   # (the first puts back what the try placed)
+  if [ "$(cat "$ST"/failed 2>/dev/null)" = "$S" ] && [ ! -e "$ST"/inprogress ] && [ "$(sha "$R"/srv/app.js)" = "$APP" ] \
+    && [ "$(cat "$ST"/pending 2>/dev/null)" = "$S vretry" ]; then
+    ok "the starts after: put back, not tried, offered again"
+  else
+    bad "the starts after: $(tail -2 "$W"/run.out | tr '\n' ' ')"
+  fi
+  run
+  if installed && grep -q "retry test" "$R"/srv/app.js && [ ! -e "$ST"/failed ]; then
+    ok "Install once the cause is gone: installed"
+  else
+    bad "not installed after the cause went away"
+  fi
+  tidy
+}
+if case_ "87: a file that failed before: tried again only after a new Install, once per Install"; then test_87; fi
+
+test_88() {
+  tidy
+  goback
+  rm -f "$ST"/confirm
+  cut -d' ' -f1 "$ST"/revertable > "$ST"/revert; n1=$(reports); RUN_DATA=none run_asking
+  if grep -q "GONE BACK to $INST0" "$ST"/report-without-dlzdata.txt && [ "$(reports)" = "$n1" ]; then
+    ok "Go Back works without DLZDATA, its report on the card's system"
+  else
+    bad "Go Back without DLZDATA: $(tail -2 "$W"/run.out | tr '\n' ' ')"
+  fi
+  gone_back "Go Back without DLZDATA"
+  tidy; keep; put "$P"; echo "$S" > "$ST"/approved
+  cutoff other-package; RUN_DATA=none run_asking
+  backnow "a cut-off try, without DLZDATA"
+  if [ "$(cat "$ST"/approved 2>/dev/null)" = "$S" ] && [ -e "$U"/dlzmod-vkeep.tar ] \
+    && grep -q "DLZDATA is not available this start" "$W"/run.out; then
+    ok "the waiting file's Install stays for a start that can see it"
+  else
+    bad "approved: $(cat "$ST"/approved 2>/dev/null || echo none)"
+  fi
+  run_asking
+  if installed && grep -q "keep test" "$R"/srv/app.js; then ok "and that start installs it"; else bad "not installed afterwards"; fi
+  rm -f "$ST"/report-without-dlzdata.txt "$ST"/previous-settings.json
+  tidy
+}
+if case_ "88: DLZDATA cannot be mounted: Go Back and putting back a cut-off try still work, an Install waits"; then test_88; fi
+
+test_89() {
+  local l kind want got NODATA
+  eval "$(sed -n '/^mount_data() {/,/^}$/p' "$REPO"/install/sd-system/dlzmod-update)"
+  truncate -s 64M "$W"/p2.img; mkdir -p "$W"/p2
+  for kind in "FAT32, renamed" exFAT ext4 empty "FAT32, damaged"; do
+    want=yes; dd if=/dev/zero of="$W"/p2.img bs=1M count=8 conv=notrunc 2>/dev/null
+    case $kind in
+      "FAT32, renamed") mkfs.vfat -F 32 -n "MY CARD" "$W"/p2.img > /dev/null 2>&1 ;;
+      exFAT) if ! python3 "$HERE"/fixtures/mkexfat.py "$W"/p2.img; then bad "no exFAT image"; continue; fi ;;
+      ext4) mkfs.ext4 -qF "$W"/p2.img; want=no ;;
+      empty) want=no ;;
+      *) mkfs.vfat -F 32 "$W"/p2.img > /dev/null 2>&1; printf '\000' | dd of="$W"/p2.img bs=1 seek=16 conv=notrunc 2>/dev/null; want=no ;;
+    esac
+    l=$(losetup -f --show "$W"/p2.img); NODATA=""
+    mount_data "$l" "$W"/p2 2>/dev/null
+    if [ -z "$NODATA" ] && grep -q " $W/p2 [a-z0-9]* ro," /proc/mounts; then got=yes; else got=no; fi
+    umount "$W"/p2 2>/dev/null; losetup -d "$l"
+    if [ "$got" = "$want" ] && { [ "$got" = yes ] || [ -n "$NODATA" ]; }; then ok "$kind: mounted: $got${NODATA:+ ($NODATA)}"
+    else bad "$kind: mounted: $got, expected $want"; fi
+  done
+}
+if case_ "89: DLZDATA by its place, not its name: renamed and exFAT mount, read-only; anything else says why not"; then test_89; fi
 
 test_63() {
   chroot "$R" /usr/local/sbin/dlzmod-update > "$W"/run.out 2>&1

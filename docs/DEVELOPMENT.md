@@ -384,7 +384,7 @@ once over SSH: `systemctl disable --now dlzdev-pinlog.service; rm -f
 
 **Back to an older build** of the same version (bisecting): equal versions install, so check out
 the older commit and push again, or push its package from before: `bash dev/push.sh
-build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again; a new build is a new
+build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again by itself (the Mod page offers Install for it); a new build is a new
 file.
 
 **An older version** (a patch to try, "Patches" below, on a card that runs `develop`): from v0.6.1 on

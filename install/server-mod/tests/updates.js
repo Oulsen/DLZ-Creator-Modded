@@ -118,9 +118,9 @@ const { DLZMOD_updatePendingFrom: pendingFrom, DLZMOD_updateApprove: approve } =
 const onScreen = (sent) => Object.assign((m) => sent.push(plain(m)), { dlzmodLocal: true });
 test("update pending: the record and the checked version; anything else is no update", () => {
   assert.deepStrictEqual(plain(pendingFrom(files({ pending: SUM_A + " v0.2.0 (dev-c0e3084)" }))),
-    { sum: SUM_A, version: "v0.2.0 (dev-c0e3084)", approved: false });
+    { sum: SUM_A, version: "v0.2.0 (dev-c0e3084)", approved: false, failedBefore: false });
   assert.deepStrictEqual(plain(pendingFrom(files({ pending: SUM_A + " v0.2.0", approved: SUM_A }))),
-    { sum: SUM_A, version: "v0.2.0", approved: true });
+    { sum: SUM_A, version: "v0.2.0", approved: true, failedBefore: false });
   assert.strictEqual(pendingFrom(files({ pending: SUM_A + " v0.2.0", approved: SUM_B })).approved, false);
   for (const bad of ["", SUM_A, SUM_A + " ", "xyz v0.2.0", SUM_A.slice(1) + " v0.2.0", SUM_A.toUpperCase() + " v0.2.0"]) {
     assert.strictEqual(pendingFrom(files({ pending: bad })), null, JSON.stringify(bad));
@@ -133,7 +133,7 @@ test("update ask: on the mixer's own screen at every load until Install; other d
     const sent = [];
     noteSend(onScreen(sent), dir);
     assert.deepStrictEqual(sent.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK", "DLZMOD_RELEASE_STATE"]);
-    assert.deepStrictEqual(sent[1].data, { sum: SUM_A, version: "v0.2.0 (dev-c0e3084)", approved: false });
+    assert.deepStrictEqual(sent[1].data, { sum: SUM_A, version: "v0.2.0 (dev-c0e3084)", approved: false, failedBefore: false });
     assert.strictEqual(sent[0].data.local, true);
   }
   const phone = [];

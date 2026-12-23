@@ -102,13 +102,11 @@ function DLZMOD_uploadRefusal(state) {
 // the mixer's screen asks Install right after the files are in place, so Install and one switch
 // off and on install it. "pending" gets the updater's record of exactly these two files (sha256 of
 // the tar, then its .sig), written durably: the switch may come right after. Returns "asked";
-// "failed" (these files failed before and the updater never retries them, so no question);
 // "noscreen" (saved, the screen asks when it loads); "" (not saved: the next start asks)
 function DLZMOD_uploadAsk(state, sum, name) {
   const fs = require("fs");
   try {
     if (!/^[0-9a-f]{64}$/.test(String(sum))) throw new Error("no record of the upload");
-    if (DLZMOD_updateFile(state)("failed") === sum) return "failed";
     fs.mkdirSync(state, { recursive: true });
     DLZMOD_writeDurable(state + "/pending", sum + " " + DLZMOD_uploadLabel(name) + "\n", 0o644);
   } catch (e) {
@@ -131,9 +129,8 @@ function DLZMOD_uploadAsk(state, sum, name) {
 }
 
 // the answer for a phone or computer when DLZMOD_uploadAsk could not ask ("asked" has the caller's
-// own text): "failed", "noscreen", and "" (the question was not saved)
+// own text): "noscreen", and "" (the question was not saved)
 const DLZMOD_ASK_TEXT = {
-  failed: "This same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card.",
   noscreen: "The mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it.",
   "": "Switch the mixer off and on:\nits screen then asks whether to install it.",
 };

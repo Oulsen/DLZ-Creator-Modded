@@ -1280,6 +1280,22 @@ SERVER_PATCHES = [
         'if("function"!=typeof pa[a])',
     ),
     (
+        # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
+        # deep enough, overflow the stack, and node 18 ends on the rejection nobody catches. One level
+        # is all Mackie's clients send
+        "hub: a list of messages, no lists in it",
+        "if(Array.isArray(e))for(let a of e)await la(a,t);",
+        'if(Array.isArray(e))for(let a of e)Array.isArray(a)?DLZMOD_keyRefused("[]","a list in a list"):await la(a,t);',
+    ),
+    (
+        # separate track files named after their channels, once a multitrack recording ends. A rename
+        # that fails (a name with a "/" typed on the mixer, a track that is not there) would end node 18
+        # as an unhandled rejection; the track keeps its number then
+        "recordings: a track that cannot be renamed keeps its name",
+        'l.promises.rename(t+"track_"+e+".wav",t+a+".wav")',
+        'l.promises.rename(t+"track_"+e+".wav",t+a+".wav").catch(e=>console.error("dlzmod: track not renamed:",e.message))',
+    ),
+    (
         # plain key/value messages: no prototype keys; file paths dspserver opens only from the screen.
         # A refused key is also taken out of the message: after this loop stock passes the whole
         # message on to every socket.io client, dspserver included (entries() is a copy, so deleting

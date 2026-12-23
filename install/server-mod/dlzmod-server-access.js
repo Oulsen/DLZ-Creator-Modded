@@ -73,7 +73,9 @@ function DLZMOD_inMedia(p, roots, subs) {
 
 // "" = allowed, else the reason it is refused (logged; the client gets false)
 function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
-  if (!Object.prototype.hasOwnProperty.call(handlers, cmd)) return "not a command";
+  // text only: a list with one name in it finds the same handler (JavaScript turns it into its text),
+  // but none of the comparisons below knows it
+  if (typeof cmd !== "string" || !Object.prototype.hasOwnProperty.call(handlers, cmd)) return "not a command";
   const a = args && typeof args === "object" ? args : {};
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
@@ -101,8 +103,14 @@ function DLZMOD_cmdArgsRefusal(cmd, a, local, roots) {
   // names stock uses as they come (saving and a snapshot's new name go through its own cleanup, st())
   if (DLZMOD_RAW_NAME.includes(cmd) && !DLZMOD_plainName(a.name)) return "not a plain name";
   if (DLZMOD_RAW_NEW_NAME.includes(cmd) && !DLZMOD_plainName(a.newName)) return "not a plain name";
+  if (!local && !DLZMOD_padKeyOk(cmd, a.bankKey)) return "not a pad";
   if (!local && cmd === "MEDIA_SWITCH_TRACK" && !DLZMOD_inMedia(a.path, roots)) return "not on the SD card or USB stick";
   return "";
+}
+
+// stock sets <bankKey>name, file and ok itself (setDataKey), past DLZMOD_keyAllowed: only a pad's
+function DLZMOD_padKeyOk(cmd, bankKey) {
+  return !/^(SAMPLE|PAD)_/.test(cmd) || !bankKey || /^B\.\w+\.\d+\.$/.test(bankKey);
 }
 
 // plain key/value messages (stock stores and relays every key): no prototype keys; keys with a file
@@ -134,7 +142,7 @@ function DLZMOD_keyRefusal(key, value, local) {
     return "only from the mixer's own screen";
   }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
-  if (!local && DLZMOD_isTrackName(key) && typeof value === "string" && value !== "" && !DLZMOD_plainName(value)) {
+  if (!local && DLZMOD_isTrackName(key) && value !== "" && !DLZMOD_plainName(value)) {
     return "a name that is not a plain file name";
   }
   return "";

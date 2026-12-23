@@ -103,7 +103,11 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 2. **Find** (`dlzmod-update`, before evolve-node, evolve-app and dspserver; with DLZDATA mounted
    read-only it first runs the clock floor, `dlzmod-clock floor`, since #1: [mod.md](mod.md)): exactly one
    `dlzmod-v*.tar` with its `.sig` next to it. Without a `.sig`: reported once, not marked failed, so
-   adding the `.sig` later works. More than one tar: nothing is installed.
+   adding the `.sig` later works. More than one tar: nothing is installed. DLZDATA is the card's second
+   partition, FAT32 or exFAT, whatever its name (`mount_data`; up to v0.9.0 only by its label, so a
+   renamed drive silently got no updates and no Go Back). When it cannot be mounted, Go Back, putting
+   back a cut-off try and the missing drop-ins still run; the report then stays on the card's system
+   (`report-without-dlzdata.txt` in `/var/lib/dlzmod-update`) [PC rehearsal cases 88, 89].
 3. **Check, on a copy in `/tmp`** (tmpfs, ~500 MiB [static: fstab]), before anything in it is read:
    size at most 64 MiB (a real package is ~1 MB); the ed25519 signature against the card's trusted
    keys (a withdrawn one verifies nothing: "Signing keys"), and `CHANNEL` = the channel of the key
@@ -143,7 +147,9 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    (named like the package, `v0.1.0` or `v0.1.0-dev-c0e3084`; `unknown-version` when it stopped before
    reading the package; N one past the highest, so the newest report has the highest number).
    Failure restores the snapshot and removes what the update added; the files stay, and the same file
-   is not tried again until a different one is there. A package gets 3 tries; a failure that is not
+   is not tried again by itself: the start writes `pending` for it (named after the file), the Mod page
+   offers **Install**, whose question says that it did not install before, and one new Install gives it
+   one new round (3 tries) [static, PC rehearsal case 87]. A package gets 3 tries; a failure that is not
    the package's fault (no eMMC seen yet, the sandbox setup failing) is `later` and gives back the try
    that start counted (the earlier ones stay counted).
    A try that a start does not go on with is put back at that start, whatever the folder holds (#108):
@@ -296,8 +302,9 @@ rehearsal: `tests/update.sh` case 3a]:
   start to find the files, Install, a second start). The updater's checks (signature, version) only
   come at that start: a refused file gets its red popup then, as a copied one, and an Install on the
   question for files the upload replaced is refused (the record differs). The very files that failed
-  before (`failed` holds their record) get no question: the updater never tries them again ("failed
-  before, not tried again"), and the answer says so. A question that cannot be
+  before (`failed` holds their record) are asked about too, and the question says so ("Did not install
+  before. Try again?", `failedBefore`); at a start they get no question by themselves, only the Mod
+  page's Install. A question that cannot be
   saved: the start after the switch asks, as before. Files copied with a card reader are asked about
   at the start after it, as before [static; unit tests]. On the dev card [device, 2026-11-02]: the
   upload of a dev build from a paired browser put the question on the mixer's screen at once,
@@ -535,7 +542,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   it back undoes the update whole, without a start-up script or an installer. It stays after an
   install until the next update's snapshot. `go_back` in the updater, at a start before it looks at
   update files (not while a cut-off try waits, not with the eMMC writable), with `restore
-  keep-settings`: file by file and atomically as a failed try's put-back, the mixer's settings
+  keep-settings` (since v0.9.1 every put-back keeps the settings: the mixer may have run since a try
+  whose put-back failed at first): file by file and atomically as a failed try's put-back, the mixer's settings
   (`srv/srv_data.json`, its whole live state and the PIN) left as they are now, and the updater's
   own files last and only when everything else went back, so a cut or failed Go Back leaves this
   copy, which goes on at the next start (3 starts, then "RESTORE INCOMPLETE" as a failed put-back).

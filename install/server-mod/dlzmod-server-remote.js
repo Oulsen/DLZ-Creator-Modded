@@ -26,7 +26,9 @@ function DLZMOD_noOrig(req, res, next) {
 // HttpOnly); the card keeps only its sha256. A random PIN pairs one device: a new one after each
 // pairing. Or the owner's own PIN (6 digits, not an obvious one): it stays until changed, for pairing
 // several devices without the screen. Wrong PINs, counted for all devices together: after 5 a pause
-// of 60 s, doubling up to 15 min. Off forgets every device and the own PIN; "Forget all devices"
+// of 60 s, doubling up to 15 min; after 10 pauses in a row (about two hours of guessing) nothing more
+// until Show PIN is tapped on the mixer: an own PIN stays the same, so slow guessing would find it in
+// the end. Off forgets every device and the own PIN; "Forget all devices"
 // forgets the devices (an own PIN stays, a random one is new); both drop paired connections.
 // State in /var/lib/dlzmod-remote/state.json (root only; an update keeps it, a fresh card has none,
 // so it starts off). The PIN never goes into a hub key or a log line, only to the screen.
@@ -44,6 +46,9 @@ function DLZMOD_newPin() {
   const crypto = require("crypto");
   return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 }
+
+// this many pauses in a row, then no pairing until Show PIN (DLZMOD_pairResume)
+const DLZMOD_PAIR_PAUSES = 10;
 
 // the state, read once per folder (the tests swap DLZMOD_pairDir); fails/until: the wrong-PIN pause, in memory
 function DLZMOD_pair() {
@@ -146,10 +151,26 @@ function DLZMOD_originOk(headers) {
   return h.origin === "http://" + h.host;
 }
 
-// a PIN tried by another device: {ok, token} or {ok: false, wait (seconds), off}
-function DLZMOD_pairTry(pin, now = DLZMOD_monoNow()) {
+function DLZMOD_pairStopped(p) {
+  return p.pauses >= DLZMOD_PAIR_PAUSES;
+}
+
+// Show PIN on the mixer's own screen: somebody is there, pairing goes on
+function DLZMOD_pairResume() {
+  const p = DLZMOD_pair();
+  if (!DLZMOD_pairStopped(p)) return;
+  p.fails = 0;
+  p.pauses = 0;
+  p.until = 0;
+  console.log("dlzmod: pairing goes on (Show PIN on the mixer)");
+}
+
+// a PIN tried by another device (from: its address, for the log): {ok, token} or {ok: false,
+// wait (seconds), off, stopped}
+function DLZMOD_pairTry(pin, now = DLZMOD_monoNow(), from = "?") {
   const p = DLZMOD_pair();
   if (!p.on) return { ok: false, off: true, wait: 0 };
+  if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
   if (now < p.until) return { ok: false, wait: Math.ceil((p.until - now) / 1000) };
   const crypto = require("crypto");
   const given = Buffer.from(String(pin || "").trim());
@@ -159,7 +180,9 @@ function DLZMOD_pairTry(pin, now = DLZMOD_monoNow()) {
       p.fails = 0;
       p.until = now + Math.min(60000 * 2 ** p.pauses, 900000);
       p.pauses++;
-      console.error("dlzmod: 5 wrong PINs, pairing paused");
+      console.error("dlzmod: 5 wrong PINs, the last from " + from + ": pairing " +
+        (DLZMOD_pairStopped(p) ? "stopped until Show PIN is tapped on the mixer" : "paused"));
+      if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
     }
     return { ok: false, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0 };
   }
@@ -169,7 +192,7 @@ function DLZMOD_pairTry(pin, now = DLZMOD_monoNow()) {
     tokens: p.tokens.concat(DLZMOD_pairHash(token)).slice(-16) }, false)) return { ok: false, wait: 0, failed: true };
   p.fails = 0;
   p.pauses = 0;
-  console.log("dlzmod: a device was paired");
+  console.log("dlzmod: a device was paired, from " + from);
   return { ok: true, token: token };
 }
 
@@ -236,7 +259,7 @@ function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
     // best effort: the addresses are only a hint on the screen, the status goes out without them
   }
   return { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
-    ips: ips };
+    stopped: DLZMOD_pairStopped(p), ips: ips };
 }
 
 // paired socket.io connections, dropped when the switch goes off or the devices are forgotten
@@ -358,13 +381,15 @@ function DLZMOD_pairPost(req, res) {
   });
   req.on("end", () => {
     if (tooBig) return;
-    const r = DLZMOD_pairTry(new url.URLSearchParams(body).get("pin") || "");
+    const r = DLZMOD_pairTry(new url.URLSearchParams(body).get("pin") || "", DLZMOD_monoNow(),
+      String((req.socket && req.socket.remoteAddress) || "?").replace(/^::ffff:/, ""));
     if (r.ok) {
       res.writeHead(303, { Location: "/", "Cache-Control": "no-store",
         "Set-Cookie": "dlzmod_pair=" + r.token + "; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict" });
       return res.end();
     }
     if (r.off) return DLZMOD_remotePage(res, 403, "Control from other devices is off.");
+    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Tap Show PIN on the mixer, then try again.", true);
     if (r.failed) return DLZMOD_remotePage(res, 503, "The mixer could not save the pairing. Try again.", true);
     DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds." : "Wrong PIN, try again.", true);
   });

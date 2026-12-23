@@ -79,7 +79,12 @@ function DLZMOD_pairPinButtons(panel, w) {
   // Random PIN, same size, centred on the PIN's line
   panel.showPin = new E1Button(panel, {
     anchors: [w - 24 - 200 - 12 - 200, 210], size: [200, 56], text: "Show PIN",
-    onPress: () => panel.revealPin(!panel.shown),
+    onPress: () => {
+      panel.revealPin(!panel.shown);
+      // after too many wrong PINs the server pairs nobody until this (DLZMOD_pairResume)
+      const p = DLZMOD_netState().pair;
+      if (panel.shown && p && p.stopped) $NET.cmd("DLZMOD_NET", { op: "pairShow" });
+    },
     // enabled, never hidden: Mackie's widgets only run getState while visible, so a button that
     // hides itself here stays hidden after the switch goes on [device]
     getState: function () {
@@ -116,9 +121,9 @@ function DLZMOD_pairPinPaint(panel, t, p) {
     { color: "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
   t.drawText(panel.shown ? p.pin.slice(0, 3) + " " + p.pin.slice(3) : "••• •••", panel.w - 24, 238,
     { color: DLZMOD_accent(), font: Font.font(600, "34pt"), align: "right", valign: "middle" });
-  t.drawText(p.wait ? "Too many wrong PINs: wait " + p.wait + " s"
+  t.drawText(p.stopped ? "Too many wrong PINs: tap Show PIN" : p.wait ? "Too many wrong PINs: wait " + p.wait + " s"
     : p.own ? "Stays until you change it" : "A new one after each pairing", panel.w - 24, 276,
-    { color: p.wait ? Color.red2 : "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
+    { color: p.stopped || p.wait ? Color.red2 : "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
 }
 
 // turning it on asks first, as SSH does; the switch goes back to the server's state meanwhile

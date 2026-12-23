@@ -31,6 +31,27 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
     ctx.DLZMOD_setNetState(undefined);
   }
 });
+test("Remote Control: Show PIN lets pairing go on after too many wrong PINs, and only then says so to the server", () => {
+  reset();
+  settings();
+  const pg = settingsPage();
+  pg.tabs[4].onToggleON();
+  const pair = pg.pair, shows = () => ui.cmds.filter((c) => c[1] && c[1].op === "pairShow").length;
+  try {
+    ctx.DLZMOD_setNetState({ pair: { on: true, own: true, pin: "246813", stopped: false } });
+    pair.showPin.onPress();
+    assert.strictEqual(shows(), 0);
+    pair.showPin.onPress();
+    ctx.DLZMOD_setNetState({ pair: { on: true, own: true, pin: "246813", stopped: true } });
+    pair.showPin.onPress();
+    assert.deepStrictEqual([pair.shown, shows()], [true, 1]);
+    pair.showPin.onPress();
+    assert.strictEqual(shows(), 1, "not when hiding it");
+  } finally {
+    pair.revealPin(false);
+    ctx.DLZMOD_setNetState(undefined);
+  }
+});
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
   try {
     ctx.DLZMOD_setNetState(undefined);

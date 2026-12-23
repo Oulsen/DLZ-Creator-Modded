@@ -60,6 +60,9 @@ function DLZMOD_askUpdate(p) {
       t.drawText(lang.UPDATE_VERSION, x, y + 20, { color: Color.white, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
       t.drawText(p.version, x, y + 60, { color: Color.main, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
       t.drawText($FA.arrow_to_top, x, 92, { font: Font.fa("36px"), color: Color.main, align: "center" });
+      if (p.failedBefore) {
+        t.drawText("Did not install before. Try again?", x, y + 92, { color: Color.red2, font: Font.font(500, "14pt"), align: "center", valign: "middle" });
+      }
     },
     buttons: [
       { text: "Install", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
