@@ -96,6 +96,37 @@ case_ "e the card's superblock magic" fail "flip \$((OFF + 1024 + 56))" "flip \$
 case_ "f the card side killed"       fail "killcard &" ":"
 case_ "g a byte of p1 behind the fs" fail "flip \$((OFF + FS * 512 + 10))" "flip \$((OFF + FS * 512 + 10))"
 case_ "h a byte of a backup superblock" fail "flip \$((OFF + 32768 * 4096 + 1024 + 100))" "flip \$((OFF + 32768 * 4096 + 1024 + 100))"
+# an unreadable spot in the eMMC: e2image ends with 0 all the same, and the card, made from the same
+# spot, compares equal. A device over the snapshot with one block of /etc/passwd that gives errors
+# stands in for it; then the same on the card's side
+# (the PC's own dmsetup: under qemu the device's cannot pass a table of several lines on. The kernel
+# refuses a table over the card itself while its DLZDATA is mounted, so that goes through a loop)
+bad_block() {   # bad_block <device> <sectors> <first bad sector>: /dev/mapper/ic-bad, here and in the chroot
+  printf '%s\n' "0 \$3 linear \$1 0" "\$3 8 error" "\$((\$3 + 8)) \$((\$2 - \$3 - 8)) linear \$1 \$((\$3 + 8))" \\
+    | /usr/sbin/dmsetup create ic-bad && mkdir -p \$CH/dev/mapper && cp -aL /dev/mapper/ic-bad \$CH/dev/mapper/ic-bad \\
+    && ! dd if=/dev/mapper/ic-bad of=/dev/null bs=512 skip=\$3 count=1 2>/dev/null \\
+    || { echo "  FAIL: no device with a bad block"; F=\$((F + 1)); }
+}
+bad_gone() { rm -f \$CH/dev/mapper/ic-bad; /usr/sbin/dmsetup remove ic-bad; }
+why_is() {   # why_is <text or nothing>: the reason left for the screen
+  w=\$(cat /tmp/ic-why 2>/dev/null)
+  case "\$w" in *"\$1"*) [ -n "\$1" ] || [ -z "\$w" ] ;; *) false ;; esac \\
+    && echo "      (the reason on the screen: '\$w')" || { echo "  FAIL: the reason on the screen: '\$w'"; F=\$((F + 1)); }
+  rm -f /tmp/ic-why
+}
+S0=\$IC_SNAP_DEV
+rm -f /tmp/ic-why
+# (the bad device goes before ic_verify takes the snapshot down: a hook in its place)
+sed -n '/^ic_snap_down() {/,/^}/p' $R/install/installer/install-card.sh | sed 's/^ic_snap_down()/real_snap_down()/' > /tmp/ic-real.sh
+. /tmp/ic-real.sh
+ic_snap_down() { bad_gone > /dev/null 2>&1; real_snap_down; }
+case_ "i an unreadable block in the eMMC" fail "bad_block \$CH\$S0 \$p1_size \$((DATA * 8)) && IC_SNAP_DEV=/dev/mapper/ic-bad" "IC_SNAP_DEV=\$S0"
+why_is "internal storage cannot be read"
+CARD=\$SD
+CARDL=\$(/usr/sbin/losetup -r -f --show \$CARD)
+case_ "j an unreadable block on the card" fail "bad_block \$CARDL \$(cat /sys/block/${SDL#/dev/}/size) \$((p1_start + DATA * 8)) && SD=/dev/mapper/ic-bad" "SD=\$CARD"
+why_is ""
+/usr/sbin/losetup -d \$CARDL
 ic_bk_release
 [ \$F = 0 ] && echo "ALL NEGATIVE TESTS PASSED" || echo "\$F TEST(S) FAILED"
 EOF

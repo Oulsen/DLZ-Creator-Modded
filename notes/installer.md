@@ -59,7 +59,11 @@ onto a card is checked by the `device-review` skill first.
    rewritten, then `DLZDATA/dlzmod-logs/install-N-<version>.txt` with
    `dmesg-N.txt` and the last screen as `screen-N.png`. Before DLZDATA exists, a failure leaves its
    log on a small rescue partition, DLZLOG (Windows may give it no drive letter: Disk Management,
-   Change Drive Letter). Every line carries the uptime; the card's maker, OEM, name and date are
+   Change Drive Letter). For an install that is cut off (power, a hang), `ic_note` leaves
+   `INSTALL-NOT-FINISHED.txt` on DLZDATA as soon as it exists, and `ic_log_keep` copies the log so far to
+   `dlzmod-logs/install-not-finished.txt` about every minute of the copy and the compare; `/init`
+   removes both at the very end [PC rehearsal]. A failure is drawn before the card is touched again, so
+   a card that no longer answers cannot hold it back [static]. Every line carries the uptime; the card's maker, OEM, name and date are
    logged, never its serial or full CID (the log is meant to be posted).
 6. **Dependencies checked before anything is written, at each layer.** The core checks the 37
    commands it calls, its files, python3 >= 3.8, `VERSION` and the 9 ffmpeg filters it uses. `/init`
@@ -116,6 +120,16 @@ onto a card is checked by the `device-review` skill first.
      (`version="17.01.2024 (build 1731)"`, which the software does not write while it runs), the
      state file only when that has none [static]
 
+## The size test
+
+`ic_size_test` (`install-card.sh`, before DLZDATA is formatted) writes 1 MiB of its own text at 8 MiB,
+at that plus every power of two from 1 GiB, at eight places in between and in the card's last MiB,
+drops the caches and reads all of them back. A counterfeit card reports more than it has and either
+starts over at its real size (a power of two, so two of the places land on each other) or drops what
+lies past it; the install itself only uses the first ~9 GB and would never notice.
+`tests/card-size.sh` runs it on stand-ins of each kind [PC]; not tried on a real counterfeit card. A
+card whose real size is not a power of two and that starts over there could pass [guess].
+
 ## Copy and compare
 
 - **Used blocks only, from a snapshot** (#49): a device-mapper snapshot over a read-only loop on the
@@ -130,6 +144,13 @@ onto a card is checked by the `device-review` skill first.
 - **The compare** reads card and eMMC side at the same time (two controllers) into GNU `cmp`, so it
   takes about the card's read time. `tests/compare-negative.sh` plants faults (a data byte, the group
   table, a backup superblock, p1's tail, a killed card side) that it must catch
+- **Read errors:** `e2image` 1.46.5 goes on after a block it cannot read and still ends with 0, and the
+  compare reads the same bad spot, so both would call a wrong copy equal [reproduced on the PC with the
+  mixer's own binary]. `ic_e2_ok` therefore reads its messages: any error in the copy, the backup or
+  either side of the compare stops the install (a good run prints only its version)
+- **After the build** the files `card-core.sh` wrote are read back from the card against their
+  checksums (`check_written`), and `ic_final` runs a read-only `e2fsck` over the finished system
+  before the bootloader goes on
 - **The backup** streams from the same read through `zstd -1`; the eMMC's rest behind the file system
   goes in 1 MiB reads (the largest block size both start and length fill)
 - **What bounds the speed:** Mackie's DTB gives the SD slot no UHS, so High Speed, 50 MHz x 4 bit,

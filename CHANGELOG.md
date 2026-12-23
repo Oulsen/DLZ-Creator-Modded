@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.1
+
+- (MOD FEATURE) The installer notices an SD card that holds less than it says
+- (MOD FEATURE) A card says so when its installation was cut off, with a log of how far it came
+- (MOD BUG) The installer does not notice a part of the mixer's internal storage that cannot be read
+
 ## v0.9.0
 
 - (DLZ FEATURE) Use exFAT-formatted USB sticks

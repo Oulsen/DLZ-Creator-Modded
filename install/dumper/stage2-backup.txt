@@ -13,18 +13,26 @@ env export -t ${ramdisk_addr_r} msg
 fatwrite mmc 0:1 ${ramdisk_addr_r} stage2_started.txt ${filesize}
 mmc dev 1
 setenv blk 0
+setenv bad 0
 while mmc read ${buf} ${blk} 0x20000; do
   gpio toggle PB2
-  fatwrite mmc 0:1 ${buf} emmc_${blk}.bin 0x4000000
+  if fatwrite mmc 0:1 ${buf} emmc_${blk}.bin 0x4000000; then true; else setenv bad 1; echo "NOT WRITTEN: block ${blk}"; fi
   setexpr blk ${blk} + 0x20000
   mmc dev 1
 done
 mmc dev 1
 while mmc read ${buf} ${blk} 0x800; do
-  fatwrite mmc 0:1 ${buf} emmc_${blk}.bin 0x100000
+  if fatwrite mmc 0:1 ${buf} emmc_${blk}.bin 0x100000; then true; else setenv bad 1; echo "NOT WRITTEN: block ${blk}"; fi
   setexpr blk ${blk} + 0x800
   mmc dev 1
 done
+if test ${bad} = 1; then
+  setenv msg "stage2 FAILED: not every block was written (card full or faulty), end block ${blk}"
+  env export -t ${ramdisk_addr_r} msg
+  fatwrite mmc 0:1 ${ramdisk_addr_r} failed.txt ${filesize}
+  echo "== FAILED: the backup is not complete =="
+  while true; do gpio toggle PB2; sleep 0.1; done
+fi
 setenv msg "stage2 finished, end block ${blk}"
 env export -t ${ramdisk_addr_r} msg
 fatwrite mmc 0:1 ${ramdisk_addr_r} done2.txt ${filesize}

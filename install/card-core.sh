@@ -98,7 +98,7 @@ preflight() {
   local c f missing=""
   for c in sfdisk blockdev mkfs.vfat e2fsck tune2fs blkid mount umount mountpoint zstd cpio ffmpeg \
       python3 sed grep awk install split cmp date sync touch mktemp readlink basename head tr cp ln \
-      rm rmdir mkdir chmod stat sleep cat sh openssl unshare setpriv; do
+      rm rmdir mkdir chmod stat sleep cat sh openssl unshare setpriv find xargs sort sha256sum; do
     command -v "$c" >/dev/null || missing="$missing $c"
   done
   for f in check-rootfs.sh mkvisuals.sh logobbox.py bootsplash.py patch.py modversion.py \
@@ -350,6 +350,7 @@ umount "$MNT"
 tune2fs -U "$NEW" "$PART" >/dev/null
 echo "rootfs UUID: $OLD -> $NEW$([ "$FS_UUID" = "$OLD" ] || echo " (filesystem had $FS_UUID)")"
 
+STARTED=$(mktemp)   # older than everything written from here on (check_written)
 mount "$PART" "$MNT"
 
 sed -i "s/$OLD/$NEW/g" "$MNT/boot/armbianEnv.txt" "$MNT/etc/fstab"
@@ -546,6 +547,20 @@ install_update_keys() {
   echo "update keys: $keys"
 }
 
+# Every file written since the mount, read back from the card itself: sync alone says nothing about a
+# write that failed later, and the page cache would only show what should be there. (sync -f reports
+# such an error since kernel 5.8.) The file system's own structure: the installer's ic_final
+check_written() {
+  local sums
+  sums=$(cd "$MNT" && find . -xdev -type f -cnewer "$STARTED" -print0 | sort -z | xargs -0r sha256sum)
+  [ -n "$sums" ] || die "no written files found to check"
+  sync -f "$MNT" || die "the card reported a write error"
+  echo 3 > /proc/sys/vm/drop_caches
+  (cd "$MNT" && sha256sum -c --quiet <<< "$sums") || die "files on the card are not what was written: the card may be faulty"
+  rm -f "$STARTED"
+  echo "read back from the card: $(grep -c . <<< "$sums") written files, all correct"
+}
+
 step 5 "boot screens"
 install_visuals
 step 6 "safety guards"
@@ -568,5 +583,5 @@ install_ssh
 
 step 8 "finishing"
 date -u -d "@$BUILD_TIME" +"%Y-%m-%dT%H:%M:%SZ" > "$MNT/root/.sd-build"
-sync
+check_written
 echo "card done: $DEV"

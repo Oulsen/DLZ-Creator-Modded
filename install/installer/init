@@ -120,22 +120,30 @@ finish() {  # ui screen options for the last screen (title, lines, text)
   while true; do sleep 60; done
 }
 
+# fail_why <reason>: fail with the reason a step left (ic_why), else this one
+fail_why() { fail "$(cat /tmp/ic-why 2>/dev/null || echo "$1")"; }
 fail() {  # reason; what it says depends on how far the real install got (STAGE)
-  log "FAIL: $1"
   stopped="Installation stopped"
   [ "$DRYRUN" = yes ] && stopped="Dry run stopped"
   case $STAGE in
+    clear) said="The mixer itself was not changed. Remove this card before switching on again, then flash the installer onto it again." ;;
     card) said="The mixer itself was not changed. This card cannot start anything yet, so the mixer starts normally even with it inserted. To try again, flash the installer onto the card again." ;;
     bootloader) said="The mixer itself was not changed. Remove this card before switching on again, then flash the installer onto it again." ;;
     dump) said="The mixer itself was not changed. The backup on this card is not complete; the installer on it still works, so you can try again." ;;
     *) said="Nothing was written to the mixer or the card (only the log). The mixer starts normally without this card." ;;
   esac
+  [ -e /tmp/ic-newcard ] && said="The mixer itself was not changed. This card cannot start anything, so the mixer starts normally even with it inserted. Install again with another card."
   [ "$UI_READY" = yes ] || printf '\n\n  DLZ Creator Modded installer stopped:\n  %s\n  %s\n' "$1" "$said" > /dev/tty1
   # during the write phase the log may be lost with the card: its last lines go on screen for a photo
-  # (the 3 lines before the FAIL line just logged, which the red line above already says), taken
-  # now, before saving the log adds lines of its own
+  # (the last 3, under the red line with the reason), taken now, before saving the log adds lines of
+  # its own
   printf 'fail|%s\n' "$1" > /emmc/tmp/fail-lines 2>/dev/null
-  [ -n "$STAGE" ] && grep -v '^\[[0-9.]*] progress: ' "$LOG" | tail -n 4 | head -n 3 | sed 's/^/info|/' >> /emmc/tmp/fail-lines 2>/dev/null
+  [ -n "$STAGE" ] && grep -v '^\[[0-9.]*] progress: ' "$LOG" | tail -n 3 | sed 's/^/info|/' >> /emmc/tmp/fail-lines 2>/dev/null
+  # on screen before the card is touched again: one that no longer answers can hold everything below
+  # up for minutes
+  [ "$UI_READY" = yes ] && ui screen --banner "$BANNER" --title "$stopped" --title-colour red --lines-file /tmp/fail-lines \
+    --text "$said" --notice "wait|Saving the log..." --notice-text "Do not switch off yet" > /dev/null 2>&1
+  log "FAIL: $1"
   [ "$STAGE" = dump ] && pr_dump_abort   # an unfinished backup holds the mixer's settings
   [ -n "$STAGE" ] && ic_snap_down    # the copy's snapshot of the eMMC (RAM store, read-only loop), if any
   [ -n "$STAGE" ] && ic_bk_release   # DLZDATA mounted for the backup: free for the log below (ic_guard)
@@ -147,7 +155,7 @@ fail() {  # reason; what it says depends on how far the real install got (STAGE)
       rm -f /sd/dlzmod-backup/*.part && log "unfinished backup deleted" || log "unfinished backup could not be deleted"
     fi
     log_n "$LOGDIR"   # a fresh DLZDATA: install-1-<version>.txt, and finish() writes dmesg-1.txt next to it
-    cat "$LOG" > "$LOGDIR/$LOGF" && LOG=$LOGDIR/$LOGF
+    cat "$LOG" > "$LOGDIR/$LOGF" && LOG=$LOGDIR/$LOGF && rm -f "$LOGDIR/$IC_RUNLOG"   # (all of it is in this one)
     LOGNAME_SHOWN="DLZDATA/dlzmod-logs/$LOGF"
   elif [ "$STAGE" = card ] && [ -z "$LOGDIR" ] && ic_rescue_log; then
     LOGDIR=/sd/dlzmod-logs   # no DLZDATA yet: a small DLZLOG partition on the card holds the log
@@ -453,20 +461,22 @@ if [ "$DRYRUN" != yes ]; then
     fi
     fail "Safety check before writing failed (see the log)"
   fi
-  STAGE=card   # from here on fail() says the card is unusable (but not bootable)
+  rm -f /tmp/ic-why /tmp/ic-newcard
+  STAGE=clear   # until the first write is through the card may still start the installer
   ui screen --title "Installing" --line "ok|All checks passed" --line "wait|Preparing the card" --line "$HINT" --footer "$WIP" > /dev/null 2>&1
   ic_clear || fail "Preparing the card failed (see the log)"
-  ic_data || fail "Preparing the card failed (see the log)"
+  STAGE=card   # from here on fail() says the card is unusable (but not bootable)
+  ic_data || fail_why "Preparing the card failed (see the log)"
   rm -f /tmp/ic-copy-ok /tmp/ic-verify-ok /tmp/ic-bk-ok
   t0=$(cut -d' ' -f1 /proc/uptime)
   ic_copy | ui serve --title "Installing" --line "ok|All checks passed" --line "wait|Copying the mixer's software to the card, with a backup" \
     --line "$HINT" --footer "$WIP" > /dev/null 2>>"$LOG"
-  [ -e /tmp/ic-copy-ok ] || fail "Copying to the card failed (see the log)"
+  [ -e /tmp/ic-copy-ok ] || fail_why "Copying to the card failed (see the log)"
   t1=$(cut -d' ' -f1 /proc/uptime)
   log "step 2: copy and backup done in $(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.0f", b - a }') s"
   { ic_verify && ic_bk_finish; } | ui serve --title "Installing" --line "ok|All checks passed" --line "ok|Copied to the card, with a backup" \
     --line "wait|Comparing the card with the mixer's own software" --line "$HINT" --footer "$WIP" > /dev/null 2>>"$LOG"
-  [ -e /tmp/ic-verify-ok ] || fail "The copy on the card is not correct (see the log). The card may be faulty"
+  [ -e /tmp/ic-verify-ok ] || fail_why "The copy on the card is not correct (see the log). The card may be faulty"
   [ -e /tmp/ic-bk-ok ] || fail "The backup on the card is not correct (see the log). The card may be faulty"
   t2=$(cut -d' ' -f1 /proc/uptime)
   log "step 2: checked in $(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.0f", b - a }') s"
@@ -490,6 +500,7 @@ if [ "$DRYRUN" != yes ]; then
     log_n /sd/dlzmod-logs
     LOGDIR=/sd/dlzmod-logs
     cat "$LOG" > "$LOGDIR/$LOGF" && LOG=$LOGDIR/$LOGF
+    rm -f "/sd/$IC_NOTE" "$LOGDIR/$IC_RUNLOG" || log "$IC_NOTE could not be removed from DLZDATA: the install did finish"
     LOGNAME_SHOWN="DLZDATA/dlzmod-logs/$LOGF"
   fi
   finish --title "Installation done" --line "ok|All checks passed" --line "ok|Copied to the card and compared with the mixer" \
