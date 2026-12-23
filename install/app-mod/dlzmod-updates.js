@@ -60,6 +60,9 @@ function DLZMOD_askUpdate(p) {
       t.drawText(lang.UPDATE_VERSION, x, y + 20, { color: Color.white, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
       t.drawText(p.version, x, y + 60, { color: Color.main, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
       t.drawText($FA.arrow_to_top, x, 92, { font: Font.fa("36px"), color: Color.main, align: "center" });
+      if (p.failedBefore) {
+        t.drawText("Did not install before. Try again?", x, y + 92, { color: Color.red2, font: Font.font(500, "14pt"), align: "center", valign: "middle" });
+      }
     },
     buttons: [
       { text: "Install", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
@@ -187,6 +190,13 @@ function DLZMOD_updatePending() {
   return p && p.sum ? p : null;
 }
 
+// the same, but null for one that did not install before (until Install is tapped again): it is only
+// offered, and leaves the row and the buttons for another update as they are without it
+function DLZMOD_updateWaits() {
+  const p = DLZMOD_updatePending();
+  return p && (p.approved || !p.failedBefore) ? p : null;
+}
+
 // the Mod page's Updates row: [text, colour or null for grey]
 function DLZMOD_updateRow() {
   return DLZMOD_updateRowCard() || DLZMOD_updateRowRelease();
@@ -194,7 +204,7 @@ function DLZMOD_updateRow() {
 
 // the row while an update waits on the card or Go Back is chosen; null otherwise
 function DLZMOD_updateRowCard() {
-  const p = DLZMOD_updatePending();
+  const p = DLZMOD_updateWaits();
   if (p && p.approved) return [p.version + " installs at the next start: switch the mixer off and on", DLZMOD_accent()];
   const back = DLZMOD_updateRevertable();
   if (back && back.asked) return ["Goes back to " + back.version + " at the next start: switch the mixer off and on", DLZMOD_accent()];
@@ -270,7 +280,7 @@ function DLZMOD_relOffline() {
 
 // Check for Updates... / Download Update... on the Mod page
 function DLZMOD_releasePress() {
-  if (DLZMOD_release().state === "newer" && !DLZMOD_updatePending()) return DLZMOD_askRelease(DLZMOD_release());
+  if (DLZMOD_release().state === "newer" && !DLZMOD_updateWaits()) return DLZMOD_askRelease(DLZMOD_release());
   DLZMOD_releaseSend("check");
 }
 
@@ -442,7 +452,7 @@ function DLZMOD_releaseNotes(r) {
       });
       new E1Button(this, {
         anchors: [null, null, 212, 22], size: [180, 50], text: "Download",
-        visible: r.state === "newer" && !DLZMOD_updatePending(),
+        visible: r.state === "newer" && !DLZMOD_updateWaits(),
         onPress: () => {
           this.close();
           DLZMOD_releaseSend("download");

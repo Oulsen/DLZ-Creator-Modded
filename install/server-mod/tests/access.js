@@ -31,6 +31,19 @@ test("files: a refused key is logged once in a while, with its name and reason, 
     ctx.DLZMOD_keyRefusedLog = null;
   }
 });
+test("commands: a mod command's action is text or left out: anything else would throw where it is named", () => {
+  const all = { DLZMOD_NET() {}, DLZMOD_TIME() {}, DLZMOD_RELEASE() {} };
+  const paired = Object.assign(() => {}, { dlzmodPaired: true });
+  for (const cmd of Object.keys(all)) {
+    for (const send of [SCREEN, paired, PHONE]) {
+      for (const op of [{ toString: null }, ["status"], 1, null]) {
+        assert.strictEqual(cmdOk(all, cmd, { op: op }, send, ROOTS), "not an action", cmd + " " + JSON.stringify(op));
+      }
+      assert.notStrictEqual(cmdOk(all, cmd, { op: "status" }, send, ROOTS), "not an action");
+      assert.notStrictEqual(cmdOk(all, cmd, undefined, send, ROOTS), "not an action");
+    }
+  }
+});
 test("files: the screen keeps every file command, with names as stock uses them", () => {
   for (const [cmd, args] of [["MEDIA_DELETE", { path: "sd:/DLZ_Creator_XS_Recordings/REC_0001_otter.wav" }],
     ["MEDIA_RENAME", { path: "/srv/bankPlayer/default/loaded/a.wav", newName: "Vocals....wav" }],
@@ -60,6 +73,47 @@ test("files: other devices keep mixing and presets, but no delete, rename, sampl
   assert.strictEqual(cmdOk(HANDLERS, "MEDIA_SWITCH_TRACK", { path: "usb:/a.wav" }, PHONE, ROOTS), "not on the SD card or USB stick",
     "no stick mounted");
 });
+test("files: a command's name is text: in a list it reaches no handler, from any device", () => {
+  const paired = { dlzmodPaired: true };
+  const handlers = {};
+  const names = vm.runInContext("[...DLZMOD_SCREEN_ONLY, ...DLZMOD_RAW_NAME, 'PRESET_WRITE', 'REC_START']", ctx);
+  for (const cmd of names) handlers[cmd] = () => {};
+  for (const cmd of names) {
+    for (const send of [paired, PHONE, SCREEN]) {
+      for (const c of [[cmd], [[cmd]], { toString: () => cmd }]) {
+        assert.strictEqual(cmdOk(handlers, c, { type: "eq", name: "a", newName: "b" }, send, ROOTS), "not a command", cmd);
+      }
+    }
+  }
+});
+test("files: a pad's commands from another device only name a pad", () => {
+  const paired = { dlzmodPaired: true };
+  const handlers = { SAMPLE_REC_STORE: 1, PAD_CLEAR: 1, SAMPLE_CLEAR: 1 };
+  for (const cmd of Object.keys(handlers)) {
+    for (const bankKey of ["i.0.", "", "B.0.3.", "B.temp.5."]) {
+      assert.strictEqual(cmdOk(handlers, cmd, { bankKey, name: "x" }, SCREEN, ROOTS), "", "the screen: " + bankKey);
+    }
+    assert.strictEqual(cmdOk(handlers, cmd, { bankKey: "B.0.3.", name: "x" }, paired, ROOTS), "");
+    for (const bankKey of ["i.0.", "rec", "B.0.3.x.", "B.0.3.\ni.0.", ["i.0."]]) {
+      assert.strictEqual(cmdOk(handlers, cmd, { bankKey, name: "../x" }, paired, ROOTS), "not a pad", String(bankKey));
+    }
+  }
+});
+test("hub: a list in a list is not followed; a track that cannot be renamed ends nothing (patch.py)", async () => {
+  const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
+  const loop = /'(if\(Array\.isArray\(e\)\)for\(let a of e\)Array[^\r\n]*)',\r?\n/.exec(src);
+  const rename = /'(l\.promises\.rename\(t\+"track_"[^\r\n]*\.catch[^\r\n]*)',\r?\n/.exec(src);
+  assert.ok(loop && rename, "both patches found in patch.py");
+  const refused = [], ran = [], said = [];
+  const c = vm.createContext({ ran, DLZMOD_keyRefused: (k, why) => refused.push(why), console: { error: (...a) => said.push(a.join(" ")) },
+    l: { promises: { rename: () => Promise.reject(new Error("ENOENT")) } } });
+  vm.runInContext("async function la(e,t){if('string'==typeof e)e=JSON.parse(e);" + loop[1] + "else ran.push(e.n)}", c);
+  await c.la("[".repeat(20000) + "]".repeat(20000), {});
+  await c.la([{ n: 1 }, [{ n: 2 }], { n: 3 }], {});
+  assert.deepStrictEqual([refused, plain(ran)], [["a list in a list", "a list in a list"], [1, 3]]);
+  await vm.runInContext("(t,e,a)=>" + rename[1], c)("/m/", 0, "Mic 1/2");
+  assert.deepStrictEqual(said, ["dlzmod: track not renamed: ENOENT"]);
+});
 test("files: known attack inputs are refused, from any device", () => {
   for (const send of [SCREEN, PHONE]) {
     assert.strictEqual(cmdOk(HANDLERS, "PRESET_WRITE", { type: "../../etc/cron.d", name: "x", data: "* * * * * root id" }, send, ROOTS),
@@ -83,6 +137,7 @@ test("files: data keys: no prototype keys, file paths only from the screen, trac
   }
   assert.ok(!keyOk("i.1.name", "../../srv/server", PHONE) && !keyOk("p.2.name", "a/b", PHONE));
   for (const k of ["v.0.name", "s.name", "m.name"]) assert.ok(!keyOk(k, "../x", PHONE) && keyOk(k, "Pads", PHONE), k);
+  for (const v of [["../../x"], [["x"]], { toString: 1 }, null, 5]) assert.ok(!keyOk("i.1.name", v, PHONE), "not text: " + JSON.stringify(v));
   assert.ok(keyOk("i.1.name", "Mic 1/2", SCREEN), "the screen keeps stock's names");
   assert.ok(keyOk("i.1.name", "Vocals...", PHONE) && keyOk("i.1.name", "", PHONE) && keyOk("m.fader", 0.5, PHONE));
   assert.ok(keyOk("settings.rec.toUSB", 0, PHONE) && keyOk("filename", "x", PHONE), "only whole .file / recFile names");

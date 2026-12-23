@@ -106,9 +106,14 @@ test("update popups: an update waiting asks Install or Later with both versions;
     const texts = [];
     p.opts.paintCustom.call({ w: 600, h: 400 }, { drawText: (s) => texts.push(s) });
     assert.deepStrictEqual(texts.slice(0, 4), ["Current version", "v0.1.0", "Update version", "v0.2.0"]);
+    assert.strictEqual(texts.length, 5, "nothing about an earlier failure");
     assert.deepStrictEqual(ui.cmds, [], "Later: nothing sent");
     p.yes();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_UPDATE_APPROVE", { sum: "abc" }]]);
+    ctx.DLZMOD_askUpdate({ sum: "abc", version: "v0.2.0", failedBefore: true });
+    const again = [];
+    ui.popups[1].opts.paintCustom.call({ w: 600, h: 400 }, { drawText: (s) => again.push(s) });
+    assert.strictEqual(again[5], "Did not install before. Try again?");
   } finally {
     ctx.DLZMOD_setUpdateStatus(null);
   }

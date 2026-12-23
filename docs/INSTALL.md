@@ -136,7 +136,8 @@ mixer has no other way to switch off; this is normal.
   - `dlzmod-logs/`: the install log (`install-1-vX.Y.Z.txt`: its number, then the mod version), a picture of the installer's last
     screen (`screen-1.png`) and start-up logs. Add these to a bug report.
   - Your recordings, when you record to the SD card.
-- Again: when the card is in your computer, **never click Format** in a Windows prompt.
+- Again: when the card is in your computer, **never click Format** in a Windows prompt. Leave the name
+  **DLZDATA** as it is too: up to v0.9.0 a renamed drive gets no updates (from v0.9.1 on any name works).
 - **Updates keep your recordings**: when a release has update files, copy both
   (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into `DLZDATA/dlzmod-update/` and switch on.
   The screen asks whether to install it: tap **Install**, then switch the mixer off and on with the

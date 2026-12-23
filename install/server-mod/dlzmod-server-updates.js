@@ -116,10 +116,17 @@ function DLZMOD_startReached(dir = "/var/lib/dlzmod-update") {
 // checks a package in DLZDATA/dlzmod-update and, without an approval, leaves it and writes "pending":
 // "<record> <version>" (record: sha256 of the tar and its .sig together; version as in "installed",
 // checked). Install writes that record to "approved" (DLZMOD_updateApprove); the updater installs at
-// the next start only when the file is still the same. Pure part: {sum, version, approved} or null.
+// the next start only when the file is still the same. failedBefore: this same file did not go in
+// earlier (the question says so; Install tries it again). Pure part: {sum, version, approved,
+// failedBefore} or null.
 function DLZMOD_updatePendingFrom(f) {
   const m = /^([0-9a-f]{64}) (\S.*)$/.exec(f("pending"));
-  return m ? { sum: m[1], version: m[2], approved: f("approved") === m[1] } : null;
+  return m ? { sum: m[1], version: m[2], approved: f("approved") === m[1], failedBefore: f("failed") === m[1] } : null;
+}
+
+// whether the screen asks about it by itself when it loads
+function DLZMOD_updateAsks(p) {
+  return !!p && !p.approved && !p.failedBefore;
 }
 
 // Install, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): any device on the network
@@ -166,7 +173,8 @@ function DLZMOD_updateFile(dir) {
 // called first thing in GUI_LOADED; send is the loading screen's own channel. Also the card check's
 // failure (sd-system/dlzmod-cardcheck, before the FPGA loader): its screen text in /run, every start;
 // and the question for an update that waits for Install (DLZMOD_UPDATE_ASK), on the mixer's own
-// screen only, every time it loads until Install (Later only closes it)
+// screen only, every time it loads until Install (Later only closes it). Not for a file that failed
+// before: the Mod page has its Install, a question at every start would only nag
 function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = "/run/dlzmod-cardcheck") {
   const path = require("path");
   try {
@@ -186,7 +194,7 @@ function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = 
     send({ cmd: "DLZMOD_UPDATE_STATUS", id: 0, data: status });
     const note = DLZMOD_updateNoteFrom(f);
     if (note) send({ cmd: "DLZMOD_UPDATE_NOTE", id: 0, data: note });
-    if (local && status.pending && !status.pending.approved) {
+    if (local && DLZMOD_updateAsks(status.pending)) {
       send({ cmd: "DLZMOD_UPDATE_ASK", id: 0, data: status.pending });
     }
     // what the last check for a new release found (the screen's dot on the cogwheel)

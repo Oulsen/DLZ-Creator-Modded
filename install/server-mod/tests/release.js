@@ -203,7 +203,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     // dlzmod-update: SUM=$(cat "$PKG" "$SIGF" | sha256sum); the version named as the updater names it
     assert.strictEqual(fs.readFileSync(path.join(up.state, "pending"), "utf8"), sum + " v0.5.0 (dev-fa646fa)\n");
     assert.strictEqual(fs.readFileSync(path.join(up.state, "approved"), "utf8"), "b".repeat(64) + "\n", "not approved by the upload");
-    const ask = { sum: sum, version: "v0.5.0 (dev-fa646fa)", approved: false };
+    const ask = { sum: sum, version: "v0.5.0 (dev-fa646fa)", approved: false, failedBefore: false };
     assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"]);
     assert.deepStrictEqual(screen[0].data.pending, ask);
     assert.deepStrictEqual(screen[1].data, ask);
@@ -223,7 +223,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     assert.strictEqual(fs.readFileSync(path.join(none.state, "pending"), "utf8"), sum + " v0.2.0\n");
     const later = [];
     ctx.DLZMOD_updateNoteSend(sendTo(later), none.state, path.join(none.state, "no-card-note"));
-    assert.deepStrictEqual(later.find((m) => m.cmd === "DLZMOD_UPDATE_ASK").data, { sum: sum, version: "v0.2.0", approved: false });
+    assert.deepStrictEqual(later.find((m) => m.cmd === "DLZMOD_UPDATE_ASK").data, { sum: sum, version: "v0.2.0", approved: false, failedBefore: false });
     // a state folder that is not there yet is made (a card that never had an update)
     const fresh = upMedia();
     const deeper = path.join(fresh.state, "lib", "dlzmod-update");
@@ -237,18 +237,28 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     assert.strictEqual(r2.status, 200);
     assert.match(r2.body, /\nSwitch the mixer off and on:\nits screen then asks whether to install it\.$/);
     assert.deepStrictEqual(ls(broken.dir), ["dlzmod-v0.2.0.tar", "dlzmod-v0.2.0.tar.sig"]);
-    // these very files failed before: the updater never tries them again, so no question that would
-    // install nothing (dlzmod-update: "failed before, not tried again")
+    // these very files failed before: asked about too, and the question says so (the updater tries them
+    // again only after a new Install)
     const failedUp = upMedia();
     fs.writeFileSync(path.join(failedUp.state, "failed"), sum + "\n");
     const failedScreen = [];
     ctx.DLZMOD_noteState.screen = local((m) => failedScreen.push(plain(m)));
     const r3 = await upCall(failedUp, upReq([SIG, PKG]));
     assert.strictEqual(r3.status, 200);
-    assert.match(r3.body, /\nThis same update failed on this mixer before\nand is not tried again: see dlzmod-logs on the card\.$/);
-    assert.ok(!fs.existsSync(path.join(failedUp.state, "pending")));
-    assert.deepStrictEqual(failedScreen, []);
-    // another file than the one that failed is asked about
+    assert.match(r3.body, /Tap Install on the mixer's screen/);
+    const asks = failedScreen.filter((m) => m.cmd === "DLZMOD_UPDATE_ASK");
+    assert.deepStrictEqual(asks.map((m) => m.data), [{ sum, version: "v0.2.0", approved: false, failedBefore: true }]);
+    // no screen to ask, or the question not saved: the start will not ask for these files, the Mod page
+    // has the Install
+    ctx.DLZMOD_noteState.screen = null;
+    const AGAIN = /did not install before\.\nSwitch the mixer off and on, then tap Install Update\.\.\.\non its Mod page/;
+    assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, AGAIN);
+    fs.rmSync(path.join(failedUp.state, "pending"));
+    fs.mkdirSync(path.join(failedUp.state, "pending"));
+    assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, AGAIN);
+    fs.rmdirSync(path.join(failedUp.state, "pending"));
+    ctx.DLZMOD_noteState.screen = local((m) => failedScreen.push(plain(m)));
+    // another file than the one that failed: just the question
     fs.writeFileSync(path.join(failedUp.state, "failed"), "c".repeat(64) + "\n");
     assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, /Tap Install on the mixer's screen/);
     // an upload that did not finish asks nothing and leaves the question as it was
@@ -532,7 +542,7 @@ relTest("release: Download Update puts the release's two files on the card, then
   assert.ok(fs.readFileSync(path.join(up.dir, "dlzmod-v0.5.1.tar.sig")).equals(REL_SIG));
   const sum = require("crypto").createHash("sha256").update(Buffer.concat([REL_TAR, REL_SIG])).digest("hex");
   assert.strictEqual(fs.readFileSync(path.join(up.state, "pending"), "utf8"), sum + " v0.5.1\n");
-  assert.deepStrictEqual(screen.find((m) => m.cmd === "DLZMOD_UPDATE_ASK").data, { sum: sum, version: "v0.5.1", approved: false });
+  assert.deepStrictEqual(screen.find((m) => m.cmd === "DLZMOD_UPDATE_ASK").data, { sum: sum, version: "v0.5.1", approved: false, failedBefore: false });
   assert.ok(!fs.existsSync(path.join(up.state, "approved")), "Install stays the screen's");
   assert.ok(!ctx.DLZMOD_updateWrite.running);
   assert.deepStrictEqual(up.remounts, [["/usr/bin/mount", "-o", "remount,rw", up.root]]);

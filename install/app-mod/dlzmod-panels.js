@@ -229,9 +229,10 @@ function DLZMOD_aboutPanel(parent, x, y, w) {
       this.bk.setVisible(!!bk.local && !!bk.card && (!!bk.present || !!bk.partial));
       const p = DLZMOD_updatePending();
       DLZMOD_aboutSyncInstallBack(this, p);
-      this.usb.setVisible(!DLZMOD_external() && !p);
+      const waits = DLZMOD_updateWaits();
+      this.usb.setVisible(!DLZMOD_external() && !waits);
       const r = DLZMOD_release();
-      DLZMOD_aboutSetText(this.check, r.state === "newer" && !p ? "Download Update..." : "Check for Updates...");
+      DLZMOD_aboutSetText(this.check, r.state === "newer" && !waits ? "Download Update..." : "Check for Updates...");
       DLZMOD_aboutSetText(this.diag, DLZMOD_diagLabel());
       DLZMOD_aboutButtonRow(this, cw);
     },
@@ -382,6 +383,10 @@ function DLZMOD_aboutSetText(b, text) {
 function DLZMOD_aboutButtonRow(about, cw) {
   const full = cw - 48, gap = 12;
   const shown = [about.install, about.usb, about.upload, about.back].filter((b) => b.visible);
+  // (three only next to an update that did not install before: short names, or they would not fit)
+  const three = shown.length > 2;
+  DLZMOD_aboutSetText(about.install, three ? "Install..." : "Install Update...");
+  DLZMOD_aboutSetText(about.usb, three ? "From USB..." : "From USB Stick...");
   const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
   let bx = 24;
   // (anchors: Mackie's layout places a widget by them again later)
