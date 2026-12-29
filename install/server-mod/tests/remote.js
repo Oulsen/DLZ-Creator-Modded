@@ -389,8 +389,11 @@ test("pairing: the PIN page sends the PIN at the sixth digit, once, and is ready
   type("12345");
   assert.ok(!button.disabled, "a changed PIN may be sent again");
   type("123457");
-  assert.strictEqual(sends, 2);
-  window.on.pageshow();
+  type("123458");
+  assert.strictEqual(sends, 3, "another PIN pasted over it goes too");
+  window.on.pageshow({ persisted: false });
+  assert.strictEqual(enter(), false, "the page only finished loading: still sent");
+  window.on.pageshow({ persisted: true });
   assert.ok(!button.disabled, "back on the page: ready again");
   assert.strictEqual(enter(), true, "the button works by itself");
   assert.strictEqual(enter(), false, "and also only once");

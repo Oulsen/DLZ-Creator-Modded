@@ -395,26 +395,28 @@ function DLZMOD_pairPost(req, res) {
   });
 }
 
-// runs in the browser (its source goes into the PIN page): the sixth digit sends the PIN. Never twice:
-// Enter pressed out of habit would try a random PIN again that the first try has just used up, and
-// show "Wrong PIN" on a device that is paired. Changing the PIN, or coming back to the page, frees it.
+// runs in the browser (its source goes into the PIN page): the sixth digit sends the PIN. The same PIN
+// never twice: Enter pressed out of habit would try a random PIN again that the first try has just used
+// up, and show "Wrong PIN" on a device that is paired. Another PIN, or coming back to the page, frees it.
 function DLZMOD_pinAutoSend(doc, win) {
   const form = doc.querySelector("form");
   const pin = form.querySelector("input");
   const button = form.querySelector("button");
-  let sent = false;
-  const setSent = (on) => { sent = on; button.disabled = on; };
+  let sent = "";
+  const setSent = (value) => { sent = value; button.disabled = value !== ""; };
   pin.addEventListener("input", () => {
-    if (!/^[0-9]{6}$/.test(pin.value)) return setSent(false);
-    if (sent) return;
-    setSent(true);
-    form.submit();
+    if (sent !== "" && pin.value === sent) return;
+    const complete = /^[0-9]{6}$/.test(pin.value);
+    setSent(complete ? pin.value : "");
+    if (complete) form.submit();
   });
   form.addEventListener("submit", (e) => {
-    if (sent) return e.preventDefault();
-    setSent(true);
+    if (sent !== "") return e.preventDefault();
+    setSent(pin.value);
   });
-  win.addEventListener("pageshow", () => setSent(false));
+  // persisted: back to a page the browser kept. The first pageshow can come after the PIN was sent (a
+  // slow logo), and must not free it; it does wake a button that a reload brought back disabled
+  win.addEventListener("pageshow", (e) => setSent(e.persisted ? "" : sent));
 }
 
 // the mod's own small page for other devices, in Mackie's look (Settings' panels: black, thin #333
