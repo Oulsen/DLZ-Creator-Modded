@@ -59,6 +59,10 @@ function DLZMOD_recRefused(bus, why, dest) {
 // start's own object, null when there is none
 let DLZMOD_recStarting = null;
 
+function DLZMOD_recStartRuns() {
+  return !!DLZMOD_recStarting;
+}
+
 // REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
 // mount point). Looks before stock does anything, and after: a start that throws or returns without
 // a recording (no free name) is told too. A press while one start is still on its way is dropped, for

@@ -34,6 +34,8 @@ dlzmod-time.js
 dlzmod-network.js
 # Remote Control: pairing other devices, the PIN
 dlzmod-remote.js
+# OSC: its page behind Remote's button, the devices that may control the mixer
+dlzmod-osc.js
 # the Wi-Fi network list
 dlzmod-wifi.js
 # the headphone page's switches and the pads' Ducking page

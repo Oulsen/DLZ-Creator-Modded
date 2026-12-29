@@ -1,8 +1,8 @@
 // Remote Control: other devices control the mixer in a web browser, run by the server mod
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the Network status (pair: {on, pin, devices, wait, ips}),
-// which the server sends only to this screen; nothing of it is a hub key.
-function DLZMOD_pairPanel(parent, x, y, w) {
+// which the server sends only to this screen; nothing of it is a hub key. onOsc: what OSC... opens.
+function DLZMOD_pairPanel(parent, x, y, w, onOsc) {
   return new Widget(parent, {
     anchors: [x, y],
     size: [w, DLZMOD_panelH()],
@@ -18,6 +18,9 @@ function DLZMOD_pairPanel(parent, x, y, w) {
         },
       });
       DLZMOD_pairPinButtons(this, w);
+      this.osc = DLZMOD_button(this, {
+        anchors: [316, 310], size: [150, 56], text: "OSC...", onPress: onOsc,
+      });
       this.shown = false;
     },
     revealPin: function (on) {

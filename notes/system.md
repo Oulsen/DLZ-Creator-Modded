@@ -209,6 +209,7 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 | 22 | sshd | all | password + keys | [static] |
 | 80 | server.js (HTTP + socket.io) | all | **none** (mod: other devices only paired, #45) | [device] (`ss -ltnp`) |
 | 89 | server.js (newline-JSON) | all (mod: 127.0.0.1 and ::1) | **none** | [device] |
+| UDP 8000 | server.js, the mod's OSC (only while switched on; the port can be changed) | all | only devices allowed on the mixer's screen, by address | [static] |
 | 8011 | glesgui (WebSocket) | 127.0.0.1 only (app.js uses it) | none | [device] |
 | ? | upgradedaemon (Prologue, default 8080) | `0.0.0.0` | RSA-signed upload | [guess] |
 
