@@ -1468,7 +1468,7 @@ power cuts); the mixer still to come]:
   (up to 64 MiB, before the mixer software starts; the same for one copied with a card reader). The
   upload runs inside evolve-node at its high priority (nice -20; real-time before #140), so playback from the card could stutter
   while one writes [guess: to listen for on the mixer]. Node 18's 300 s `requestTimeout` ends a body
-  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 5 MB), which also
+  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 3.5 MB), which also
   bounds how long a stalled client keeps the card writable. No free-space check first: a full card is
   `ENOSPC`, cleaned up.
 - **Then** (#207): once both files are in place and synced, the server writes their question to

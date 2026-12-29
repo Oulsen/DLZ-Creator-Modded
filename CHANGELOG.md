@@ -2,6 +2,8 @@
 
 ## v0.11.0
 
+- (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
+
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab

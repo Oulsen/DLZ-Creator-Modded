@@ -327,12 +327,13 @@ All from one vendor maintainer [static: `/var/lib/dpkg/status`]:
 
 **Ubuntu's packages**: 22.04 (jammy) armhf. Sources [static]: `/etc/apt/sources.list` (Ubuntu's ports
 archive: jammy, -security, -updates, -backports) and `sources.list.d/` (box86, nala, NodeSource). Mackie's
-software calls no apt, and automatic updates are off (`APT::Periodic::Enable "0"`, the apt-daily timers
-disabled) [static]. On the mod card the sources are off and newer OpenSSH and OpenSSL files come with the
-mod ([updates.md](updates.md), "Ubuntu's packages").
+software calls no apt, and automatic updates are already off in stock (`APT::Periodic::Enable "0"`, the
+apt-daily timers disabled) [static]: only one started by hand ever changed a mixer. On the mod card the
+sources are off, so that does nothing either, and newer OpenSSH files come with the mod; OpenSSL stays
+the card's own ([updates.md](updates.md), "Ubuntu's packages").
 
 **Who loads OpenSSL** (`libssl.so.3`, `libcrypto.so.3`) [static: readelf over every program and library of the
-dump; PC test: they start with the newer ones, `tests/ubuntu-libs.sh`]:
+dump; PC test: they also start with Ubuntu's newer ones, `tests/ubuntu-libs.sh`]:
 
 - Of Mackie's programs only **dspserver**, through others: `libavformat` → `librabbitmq` → `libssl`. So a
   library that does not load means no sound.
