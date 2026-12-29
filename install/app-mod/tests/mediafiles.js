@@ -100,6 +100,21 @@ test("Save Logs: says where they go, and sends on Save", () => {
   assert.match(ui.popups[0].text, /on the SD card\?[^]*With a USB stick in, they go there\.$/);
   ctx.DLZMOD_filesIdle();
 });
+test("Save Settings and Save Logs: a settings file's question closes theirs, so one tap does not answer both", () => {
+  const old = ctx.app;
+  try {
+    for (const ask of [ctx.DLZMOD_askSaveSettings, ctx.DLZMOD_askSaveLogs]) {
+      start();
+      ask();
+      const gone = [];
+      ctx.app = { mWidgets: [Object.assign({ destroy: () => gone.push("ours") }, ui.popups[0].opts), { destroy: () => gone.push("other") }] };
+      ctx.DLZMOD_askSettings({ id: "a", mod: "v1", made: "" });
+      assert.deepStrictEqual(gone, ["ours"]);
+    }
+  } finally {
+    ctx.app = old;
+  }
+});
 test("Load Settings: the list in pages, a tap sends that file; an empty list, an error, an answer too late", () => {
   start();
   ctx.$F = { shortenMid: (n, max) => (n.length <= max ? n : n.slice(0, max)) };   // Mackie's, near enough

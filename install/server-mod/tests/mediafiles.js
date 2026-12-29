@@ -375,6 +375,31 @@ test("load settings: a stick pulled while it is read, a full card, a recording, 
   assert.strictEqual(ctx.DLZMOD_filesPickError({ cut: true, message: "started a recording" }, {}), "The mixer started a recording, so this stopped.\nTry again when it has finished.");
   assert.strictEqual(ctx.DLZMOD_filesPickError(new Error("x"), {}), "The mixer could not load this file. Try again.");
 }));
+test("load settings: a recording that starts while the file is copied is the reason given, not the stick", () => withRig({}, async (r) => {
+  const name = await saved(r, "usb");
+  const create = fs.createReadStream;
+  // the job sees it first: the store then only sees a file that ends too early
+  fs.createReadStream = () => require("stream").Readable.from((async function* () {
+    yield Buffer.alloc(600);
+    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    await tick(60);
+    yield Buffer.alloc(600);
+  })());
+  try {
+    const [m] = await r.go({ op: "pick", medium: "usb", dir: DIR, name }, undefined, { every: 5 });
+    assert.strictEqual(m.data.text, "The mixer started a recording, so this stopped.\nTry again when it has finished.");
+  } finally {
+    fs.createReadStream = create;
+  }
+  assert.deepStrictEqual(ls(path.join(r.root, DIR)), []);
+}));
+test("load settings: the copy on the card is synced on the way, not only at its end", async () => {
+  let syncs = 0;
+  const fh = { write: async (b, off, n) => ({ bytesWritten: n }), sync: async () => syncs++ };
+  const body = require("stream").Readable.from(Array.from({ length: 5 }, () => Buffer.alloc(4 * 1024 * 1024)));
+  assert.strictEqual(await ctx.DLZMOD_settingsReceive(body, fh, 20 * 1024 * 1024, { on: false }), 20 * 1024 * 1024);
+  assert.strictEqual(syncs, 2);
+});
 test("load settings: the screen gone before the question: no copy stays on the card", () => withRig({}, async (r) => {
   const name = await saved(r, "usb");
   const gone = Object.assign(() => {

@@ -112,7 +112,8 @@ function DLZMOD_settingsQuestion(s) {
 // A settings file was uploaded, or picked on this screen, and checked (dlzmod-server-settingsfile.js; sent
 // to the mixer's own screen only): Load or Cancel. A tap next to it does not close it (Mackie's default):
 // the browser has said to answer here, and the file waits for that. A newer file's question takes the
-// place of an earlier one: a tap goes to every popup under it, and would answer both
+// place of an earlier one, and of Save Settings' and Save Logs': a tap goes to every popup under it, and
+// would answer both
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
   DLZMOD_filesIdle();
@@ -120,7 +121,7 @@ function DLZMOD_askSettings(s) {
     this.parent.destroy();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: false });
   };
-  (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk).forEach((w) => w.destroy());
+  (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk || w.DLZMOD_filesAsk).forEach((w) => w.destroy());
   askConfirm(DLZMOD_settingsQuestion(s), {
     DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
     buttons: [

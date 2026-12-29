@@ -21,7 +21,8 @@ function DLZMOD_filesNone(title) {
   return true;
 }
 
-// Save Settings...: where to, only what is in the mixer
+// Save Settings...: where to, only what is in the mixer. DLZMOD_filesAsk, here and at Save Logs: the
+// question about a settings file closes this one (DLZMOD_askSettings)
 function DLZMOD_askSaveSettings() {
   const title = "Save Settings";
   if (DLZMOD_filesNone(title)) return;
@@ -35,7 +36,7 @@ function DLZMOD_askSaveSettings() {
   askConfirm("Save all settings, presets and pad sounds\nas one file. Where to?\n" +
     "A file on the SD card is lost when the card\nis written again; one on a USB stick stays.\n" +
     "Not in it: Wi-Fi, the lock PIN, paired devices.", {
-    title: title, w: 760, font: Font.font(500, "16pt"), textDY: 30,
+    DLZMOD_filesAsk: true, title: title, w: 760, font: Font.font(500, "16pt"), textDY: 30,
     buttons: media.concat(Object.assign({ text: "Cancel", onPress: function () {
       this.parent.destroy();
     } }, style)),
@@ -56,7 +57,7 @@ function DLZMOD_askSaveLogs() {
   askConfirm("Save the logs as one file, for a bug report,\non the " + (usb ? "USB stick" : "SD card") +
     "?\nIt can take a few minutes.\nPasswords and keys are left out,\nnetwork names are in it." +
     (usb ? "" : "\nWith a USB stick in, they go there."), {
-    title: title, font: Font.font(500, "16pt"), textDY: 30,
+    DLZMOD_filesAsk: true, title: title, font: Font.font(500, "16pt"), textDY: 30,
     buttons: [
       { text: "Save", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
       { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },

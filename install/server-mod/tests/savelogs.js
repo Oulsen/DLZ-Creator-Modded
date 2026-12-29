@@ -11,8 +11,10 @@ const rig = (o = {}) => {
   if (o.usb) fs.appendFileSync(up.mounts, "/dev/sda1 " + usb + " vfat rw,relatime 0 0\n");
   const dir = path.join(tmpDir("logsrun"), "savelogs");
   const calls = [];
-  const run = async (file, args) => {
+  const times = [];
+  const run = async (file, args, input, timeout) => {
     calls.push([file].concat(plain(args)));
+    times.push(timeout);
     if (o.fails) return { ok: false, out: "", err: "boom" };
     if (file === "/usr/bin/dmesg") return { ok: true, out: "usb 1-1: caf\u00e9\nwpa_psk=hunter2\n", err: "" };
     if (file === "/bin/sh") return { ok: true, out: "snapshot line\n", err: "" };
@@ -34,7 +36,7 @@ const rig = (o = {}) => {
     }
     return sent[0].data;
   };
-  return Object.assign(up, { usb, dir, calls, save });
+  return Object.assign(up, { usb, dir, calls, times, save });
 };
 const logsOf = (root) => ls(path.join(root, "dlzmod-logs"));
 
@@ -67,6 +69,7 @@ test("save logs: no stick: the SD card; no snapshot of its own with Diagnostic L
   assert.match(d.text, /saved on the SD card,\n.*\n.*\.txt\nPasswords and keys are left out,\nnetwork names are in it\.$/);
   assert.strictEqual(logsOf(r.root).length, 1);
   assert.ok(!r.calls.some((c) => c[0] === "/bin/sh"));
+  assert.ok(r.times[0] >= 180000, "that run takes the snapshot too");
   assert.strictEqual((await rig({ sd: false }).save()).text, "There is no SD card or USB stick to save to.");
 });
 test("save logs: scripts that fail are said in the file; a medium that fails gives a message and no file", async () => {
@@ -79,6 +82,18 @@ test("save logs: scripts that fail are said in the file; a medium that fails giv
   assert.match((await r2.save()).text, /^The logs could not be saved on the USB stick\.\nIs it still in/);
   assert.deepStrictEqual(logsOf(r2.usb), []);
   assert.ok(!fs.existsSync(r2.dir));
+});
+test("save logs: the card's own logs cannot be read: the rest still goes to the stick, and the file says so", async () => {
+  const r = rig({ usb: true });
+  const list = ctx.DLZMOD_logsList;
+  ctx.DLZMOD_logsList = async () => Promise.reject(new Error("EIO"));
+  try {
+    assert.strictEqual((await r.save()).ok, true);
+  } finally {
+    ctx.DLZMOD_logsList = list;
+  }
+  const text = fs.readFileSync(path.join(r.usb, "dlzmod-logs", logsOf(r.usb)[0]), "utf8");
+  assert.match(text, /boot 1 of 1\n[^]*===== dlzmod-logs on the SD card: cannot be read =====/);
 });
 test("save logs: a recording that starts while the logs are collected stops it", async () => {
   const r = rig({ usb: true });

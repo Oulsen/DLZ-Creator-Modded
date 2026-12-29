@@ -295,6 +295,7 @@ function DLZMOD_settingsMalformed(req, h) {
 // the request's body into fh as it comes; stops early when rec.on (a recording started) or more than
 // len came. The number of bytes that came
 async function DLZMOD_settingsReceive(req, fh, len, rec) {
+  const write = DLZMOD_syncedWriter(fh);
   let got = 0;
   let writeErr = null;
   try {
@@ -303,7 +304,7 @@ async function DLZMOD_settingsReceive(req, fh, len, rec) {
       if (rec.on) break;
       got += c.length;
       if (got > len) break;
-      await DLZMOD_writeAll(fh, c).catch((e) => Promise.reject((writeErr = e)));
+      await write(c).catch((e) => Promise.reject((writeErr = e)));
     }
   } catch (e) {
     // the card (a full one) throws on; the computer that went away: the caller sees too few bytes

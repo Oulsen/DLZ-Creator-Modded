@@ -72,18 +72,19 @@ function DLZMOD_logsTail(text, cap) {
 // the logs that have to be made first: the last starts' syslog into dir (RAM; the script that makes
 // the boot log, with its folder set, so its own file and the copy of it on the card stay as they are),
 // the kernel's messages and the snapshot. The syslog has the snapshot already with Diagnostic
-// Logging on. Each limited in time; what fails is left out and says so
+// Logging on, so that run gets the time of both. Each limited in time; what fails is left out and says so
 async function DLZMOD_logsCollect(job, dir, run, diag) {
   const fs = require("fs");
   await fs.promises.rm(dir, { recursive: true, force: true });
   const limit = job.limit;
+  const logging = fs.existsSync(diag);
   job.limit = 300000;
   try {
-    await run("/usr/bin/env", ["DLZMOD_BOOTLOG_DIR=" + dir, "/usr/local/sbin/dlzmod-bootlog"], undefined, 90000);
+    await run("/usr/bin/env", ["DLZMOD_BOOTLOG_DIR=" + dir, "/usr/local/sbin/dlzmod-bootlog"], undefined, logging ? 260000 : 90000);
     DLZMOD_filesAlive(job);
     const kernel = await run("/usr/bin/dmesg", [], undefined, 10000);
     DLZMOD_filesAlive(job);
-    const snap = fs.existsSync(diag) ? null
+    const snap = logging ? null
       : await run("/bin/sh", ["/usr/local/sbin/dlzmod-diagsnap"], undefined, 170000);
     DLZMOD_filesAlive(job);
     return { boots: dir + "/syslog-last-boots.txt",
@@ -95,10 +96,17 @@ async function DLZMOD_logsCollect(job, dir, run, diag) {
 }
 
 // the card's own logs worth sending along: not the boot log's copies (made anew above) and not a file
-// Save Logs made; the last ones by name when there are many
+// Save Logs made; the last ones by name when there are many. null: a card that cannot be read, which
+// must not keep the rest from the stick
 async function DLZMOD_logsOwn(sd) {
   if (!sd) return [];
-  const all = await DLZMOD_logsList(sd.root + "/" + DLZMOD_LOGS_DIR);
+  let all;
+  try {
+    all = await DLZMOD_logsList(sd.root + "/" + DLZMOD_LOGS_DIR);
+  } catch (e) {
+    console.error("dlzmod: save logs: the card's own logs:", e.message);
+    return null;
+  }
   return all.filter((f) => /\.(txt|log)$/i.test(f.name) && !/^(syslog-last-boots|dlzmod-logs-)/.test(f.name))
     .slice(-DLZMOD_LOGS_LIMITS.files);
 }
@@ -117,7 +125,8 @@ async function DLZMOD_logsFill(out, made, own) {
     await head("snapshot of the system");
     await say(made.snap + "\n");
   }
-  for (const f of own) {
+  if (!own) await head(DLZMOD_LOGS_DIR + " on the SD card: cannot be read");
+  for (const f of own || []) {
     await head(DLZMOD_LOGS_DIR + "/" + f.name);
     await DLZMOD_logsPart(out, f.path, DLZMOD_LOGS_LIMITS.own);
   }
@@ -127,7 +136,7 @@ async function DLZMOD_logsFill(out, made, own) {
 // the file's size, about: the texts in memory and what is taken of each log
 async function DLZMOD_logsSize(made, own) {
   let sum = 65536 + made.kernel.length + (made.snap || "").length;
-  for (const [path, cap] of [[made.boots, Infinity]].concat(own.map((f) => [f.path, DLZMOD_LOGS_LIMITS.own]))) {
+  for (const [path, cap] of [[made.boots, Infinity]].concat((own || []).map((f) => [f.path, DLZMOD_LOGS_LIMITS.own]))) {
     // not there: only a line that says so
     const st = await require("fs").promises.stat(path).catch(() => null);
     if (st) sum += Math.min(st.size, cap);

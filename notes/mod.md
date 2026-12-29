@@ -1448,7 +1448,8 @@ screen only: a paired browser has the download and the load. Both models, the sa
   replaced, and a stick pulled after the question does not matter. [static]
 - **A medium that hangs**: 60 s without progress (300 s while the logs are collected) and the screen gets a
   message; the write stays held until the stuck call ends, so no second writer comes next to it. A look for
-  files gives up after 10 s and is not started twice. [static; a real hang is a [guess]]
+  files gives up after 10 s and is not started twice. Large files are synced every 8 MB, so a slow medium does
+  not look like one that hangs. [static; a real hang is a [guess]]
 - **Save Logs** goes to the stick when one is in, else the card: `dlzmod-logs/dlzmod-logs-<model>-<date>-<time>.txt`
   with the syslog of the last starts (`dlzmod-bootlog` with its folder set to `/run/dlzmod-savelogs`, removed
   afterwards), the kernel's messages, `dlzmod-diagsnap` (already in the first with Diagnostic Logging on) and the

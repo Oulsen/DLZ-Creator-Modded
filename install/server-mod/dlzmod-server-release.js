@@ -718,6 +718,19 @@ async function DLZMOD_writeAll(fh, buf) {
   }
 }
 
+// DLZMOD_writeAll for a large file, piece by piece, synced every 8 MB: a slow medium then never has
+// minutes of data left for one sync, which would look like one that hangs
+function DLZMOD_syncedWriter(fh) {
+  let fresh = 0;
+  return async (buf) => {
+    await DLZMOD_writeAll(fh, buf);
+    fresh += buf.length;
+    if (fresh < 8 * 1024 * 1024) return;
+    fresh = 0;
+    await fh.sync();
+  };
+}
+
 // a file's data and folder entry (its inode) to the card (opened for writing, not written: Windows,
 // where the unit tests also run, syncs only such a handle)
 async function DLZMOD_syncFile(file) {

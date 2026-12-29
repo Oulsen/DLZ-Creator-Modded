@@ -116,18 +116,13 @@ function DLZMOD_filesMedium(to, roots) {
 }
 
 // what the tar writers (DLZMOD_logsWrite) see as the connection: each piece to the end of the open
-// file fh, synced every 8 MB (a slow stick then never has minutes of data left for one sync).
-// error: why it closed
+// file fh. error: why it closed
 function DLZMOD_filesSink(fh, job) {
   const out = new (require("events").EventEmitter)();
-  let fresh = 0;
+  const write = DLZMOD_syncedWriter(fh);
   const put = async (buf) => {
     DLZMOD_filesAlive(job);
-    await DLZMOD_writeAll(fh, buf);
-    fresh += buf.length;
-    if (fresh < 8 * 1024 * 1024) return;
-    fresh = 0;
-    await fh.sync();
+    await write(buf);
   };
   return Object.assign(out, {
     destroyed: false, error: null,
@@ -406,7 +401,8 @@ async function DLZMOD_settingsPicked(a, job, roots, send, o = {}) {
     return null;
   } catch (e) {
     console.error("dlzmod: settings file from the " + f.medium.name + ":", e.message);
-    return { ok: false, text: DLZMOD_filesPickError(e, f.medium) };
+    // the job's own reason first: what it ends looks like a file that was cut off
+    return { ok: false, text: job.stop || DLZMOD_filesPickError(e, f.medium) };
   } finally {
     src.destroy();
   }
