@@ -1286,7 +1286,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
 ## Control with OSC (#62)
 
 Apps such as TouchOSC, QLab and Companion control the mixer over UDP. Off by default: no socket, no
-timer. Tried in the PC sandbox on both models with a small OSC client; not on a mixer yet, nor with a real app.
+timer. Tried with a small OSC client, in the PC sandbox on both models and on an XS [device]; not with a real app, nor on a full-size.
 
 - **Where**: `dlzmod-server-oscnet.js` (packets, socket, devices, limits, state),
   `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the page). Inside server.js:
@@ -1682,7 +1682,7 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
   the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
 - Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; the message:
-  `tests/crashed.js` in the app mod, the sandbox, and Mackie's app under node on the PC; not yet on a mixer. On a card image
+  `tests/crashed.js` in the app mod, the sandbox, and Mackie's app under node on the PC. On an XS the popup came 6 s after a crash of the screen, and its Save Logs worked [device]. On a card image
   v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) [device]: glesgui killed 7
   times, ~10-20 s apart, came back each time (within ~5 s, the 7th ~9 s), with a new Weston at the 3rd and 6th;
   dspserver ran on. Not tried there: a crash of server.js during a recording.
