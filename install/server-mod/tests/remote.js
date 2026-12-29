@@ -360,6 +360,41 @@ test("pairing: HTTP: the PIN form sets an HttpOnly, same-site cookie; wrong PINs
   assert.strictEqual(rebound.headers["Set-Cookie"], undefined);
   assert.strictEqual(pairStatus().pin, before, "refused before the PIN is tried");
 });
+test("pairing: the PIN page sends the PIN at the sixth digit, once, and is ready again after a change", () => {
+  pairIn("autosend");
+  pairSet(true);
+  const page = gate(httpReq("192.168.1.50", "/")).body;
+  assert.ok(page.includes("<script>(" + ctx.DLZMOD_pinAutoSend + ")(document, window)</script>"), "on the page");
+  const element = (more) => Object.assign({ on: {}, addEventListener(name, f) { this.on[name] = f; } }, more);
+  let sends = 0;
+  const pin = element({ value: "" });
+  const button = { disabled: false };
+  const form = element({ submit: () => sends++, querySelector: (q) => ({ input: pin, button })[q] });
+  const window = element();
+  ctx.DLZMOD_pinAutoSend({ querySelector: () => form }, window);
+  const type = (v) => { pin.value = v; pin.on.input(); };
+  // Enter or the button: true when the browser would send the form
+  const enter = () => {
+    let goes = true;
+    form.on.submit({ preventDefault: () => { goes = false; } });
+    return goes;
+  };
+  for (const v of ["1", "12345", "12345a"]) type(v);
+  assert.strictEqual(sends, 0, "not before six digits");
+  type("123456");
+  type("123456");
+  assert.strictEqual(sends, 1, "once");
+  assert.ok(button.disabled);
+  assert.strictEqual(enter(), false, "Enter out of habit sends nothing more");
+  type("12345");
+  assert.ok(!button.disabled, "a changed PIN may be sent again");
+  type("123457");
+  assert.strictEqual(sends, 2);
+  window.on.pageshow();
+  assert.ok(!button.disabled, "back on the page: ready again");
+  assert.strictEqual(enter(), true, "the button works by itself");
+  assert.strictEqual(enter(), false, "and also only once");
+});
 test("pairing: only by the mixer's IP address, its .local name or localhost (DNS rebinding)", () => {
   pairIn("host");
   pairSet(true);

@@ -395,6 +395,28 @@ function DLZMOD_pairPost(req, res) {
   });
 }
 
+// runs in the browser (its source goes into the PIN page): the sixth digit sends the PIN. Never twice:
+// Enter pressed out of habit would try a random PIN again that the first try has just used up, and
+// show "Wrong PIN" on a device that is paired. Changing the PIN, or coming back to the page, frees it.
+function DLZMOD_pinAutoSend(doc, win) {
+  const form = doc.querySelector("form");
+  const pin = form.querySelector("input");
+  const button = form.querySelector("button");
+  let sent = false;
+  const setSent = (on) => { sent = on; button.disabled = on; };
+  pin.addEventListener("input", () => {
+    if (!/^[0-9]{6}$/.test(pin.value)) return setSent(false);
+    if (sent) return;
+    setSent(true);
+    form.submit();
+  });
+  form.addEventListener("submit", (e) => {
+    if (sent) return e.preventDefault();
+    setSent(true);
+  });
+  win.addEventListener("pageshow", () => setSent(false));
+}
+
 // the mod's own small page for other devices, in Mackie's look (Settings' panels: black, thin #333
 // border, Proxima Nova, Mackie green; the model's logo from About), with the mod's marker at the
 // bottom as in the SD card panel: a message, and the PIN form when form is set. Before pairing it
@@ -427,7 +449,7 @@ function DLZMOD_remotePage(res, status, text, form) {
       "</b><br>then tap Show PIN.</p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
-      "<button>Pair</button></form>" : "") +
+      "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script>" : "") +
     "<p class=\"f\"><span>DLZ Creator Modded</span></p></div></body></html>";
   res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(html);

@@ -1153,6 +1153,11 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   `Origin` (a web page elsewhere cannot drive the mixer). The connection is checked once more when it
   opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the Network panel's changes
   do not.
+- **The sixth digit sends the PIN** (`DLZMOD_pinAutoSend`, a script in the PIN page) [static, tried in
+  Edge]: typed, pasted or filled in by the browser. Only one send until the PIN is changed: Enter out of
+  habit would try a random PIN again that the first send has just used up, and say "Wrong PIN" on a
+  device that is paired. Without scripts the Pair button and Enter work as before. The own PIN's pad on
+  the mixer keeps its check mark: there the PIN is chosen, not checked.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`
