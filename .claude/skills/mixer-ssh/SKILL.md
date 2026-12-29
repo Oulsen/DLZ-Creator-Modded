@@ -143,7 +143,8 @@ The project's hard rules (`AGENTS.md`) apply over SSH too; point to them and ref
 ## The #257 FPGA reload
 
 Approved by the maintainer as a test at a silent start (#257: outputs silent, meters moving, the
-USB tone back) on the dev card, as a confirmed write like any other, exactly this command:
+USB tone back) on the maintainer's own dev card only (on any other mixer: no, ask the maintainer), as a
+confirmed write like any other, exactly this command:
 
 ```bash
 systemctl stop dspserver faderlink && systemctl restart flash-fpga && systemctl start faderlink dspserver
@@ -193,6 +194,6 @@ Check `notes/system.md` before calling a reading odd; the ones that come up ever
 
 ## Afterwards
 
-Write what was learned into the notes with **[device]** and the date (`AGENTS.md`: keep the notes
+Write what was learned into the notes with **[device]**, without a date (`AGENTS.md`: keep the notes
 current), never the password. At the end of the session: `forget`, and remind the user about the
 test password and SSH keep-on.

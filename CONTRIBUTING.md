@@ -59,7 +59,7 @@ Fine, with the same rules as for everyone:
   - With only the repo: the checks GitHub runs on every pull request, such as the unit tests, the
     build tools' guards, the updater's checks and the linters (`.github/workflows/checks.yml`).
   - With a dump of your own mixer (the backup the installer makes): the mixer's UI on your PC, the
-    patches on Mackie's code and the rehearsals on card images. That is much of what matters for a
+    patches on Mackie's code and the rehearsals on card images (these expect an XS's dump). That is much of what matters for a
     change to the mod, and nobody can share a dump with you: it holds Mackie's software.
   - Sound, faders, touch, Wi-Fi and a real start only show on a mixer.
 

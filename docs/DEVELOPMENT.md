@@ -323,7 +323,7 @@ release image trusts only the release keys: use a second microSD for development
    never asks for anything: a key with a passphrase goes into `ssh-agent` first, and the dev key is
    used as `mkkeys.sh` makes it (without a passphrase).
 5. Put the key on the card: `bash dev/cardkey.sh`, in your own Git Bash window (it asks for a
-   password, so not through Claude Code). It forgets the old card's host key
+   password, so not through an AI tool). It forgets the old card's host key
    (`~/.ssh/known_hosts` and `push.sh`'s own list), shows the new one, asks once for the SSH password
    from step 2 and adds the key (logging in with the password only: the mixer allows 3 tries, and an
    SSH agent with several keys uses them up before it), then checks a key login. **After every new
@@ -485,8 +485,8 @@ issue's technical notes point to the note section instead of copying it.
   failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent:
   Claude reads it itself for consistency with the other docs and correctness. Findings are fixed as
   new commits on the PR, or named in the PR description as accepted, before the merge; Claude
-  checks the fixes itself, without a second reviewer pass. Reviews are kept lean on purpose (a Pro
-  plan's usage).
+  checks the fixes itself, without a second reviewer pass. Reviews are kept lean on
+  purpose.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
   PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →

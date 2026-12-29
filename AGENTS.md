@@ -6,7 +6,7 @@ Mods run from a microSD clone of the eMMC; the eMMC stays stock. Our dump and te
 the full-size runs the same firmware (build 1731); one owner's full-size installed and ran v0.1.0, another's runs a recent version (v0.7.0 [guess])
 (`notes/hardware.md`, "Full-size DLZ Creator").
 
-These rules hold for every AI tool and every agent it starts. "You" is the agent, "the user" the
+These rules hold for every AI tool and every agent it starts, except the last section. "You" is the agent, "the user" the
 person you work for, "the maintainer" the owner of `Oulsen/DLZ-Creator-Modded`. `CLAUDE.md` adds only
 how the maintainer works with Claude Code. For people: `CONTRIBUTING.md`.
 
@@ -29,7 +29,8 @@ how the maintainer works with Claude Code. For people: `CONTRIBUTING.md`.
 
 The guides are plain text with scripts next to them. Claude Code loads them as skills; with another
 tool, read the file and follow it. What is Claude Code's own in them:
-- `/code-review` is a review of the whole diff by a separate reviewer.
+- `/code-review` is a review of the whole diff by a separate reviewer. Your tool has none: say so in
+  the PR.
 - A background task, Monitor or the Read tool: your tool's own way to run something in the
   background, follow its output or look at a file.
 
@@ -72,11 +73,13 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   changes, `install/**`, U-Boot scripts, `uboot.env`, initramfs, installer, spikes, rebuilt images)
   before the device review (`.claude/skills/device-review/SKILL.md`) is done: as much review as the
   change's risk tier there asks for, the brick angle part of every review, claims verified, findings
-  fixed or consciously accepted. On a PR that changes what runs on the mixer it comes after the code
+  fixed, or accepted by the user (never by you). On a PR that changes what runs on the mixer it comes after the code
   review and its fixes, and before the PR is tried on a mixer and merged; on an image, spike or card
   it covers what no merged PR's review covered (build scripts, the card, the installer, a spike).
   If the tier asks for a separate reviewer and your tool cannot start one, the review is not done:
   say so in the PR, and run nothing on a mixer.
+- **Ask before each build**: put something on a mixer or a card (`dev/push.sh`, flashing, a write over
+  SSH) only after the user's yes for that build or command.
 
 ### Private and copyrighted material
 
@@ -118,7 +121,7 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   - or `(ANALYSIS) ...?` for an idea that first needs research
 
   The type label matches the prefix: `dlz-feature`, `dlz-bug`, `mod-feature`, `mod-bug`, `dev`,
-  `analysis`.
+  `analysis`. The maintainer sets labels and milestones; a contributor only writes the title.
 - Lasting knowledge lives in the topic notes and the issue's body points to it; work details of one
   issue go into its own body (a collapsed `<details>` block under "Technical notes").
 - A defect found in what the release being worked on brings (not shipped yet) is simply fixed,
@@ -143,6 +146,9 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   mixer also gets the device review on its final diff and is then tried on a mixer, before the merge;
   a fix from either is a new commit, which the device review reads again at its tier. Docs and DEV
   PRs skip both (`docs/DEVELOPMENT.md`, "Review" and "On the mixer before the merge").
+- On a contributor's PR the maintainer does the reviews and the try on the mixer: do what you can, and
+  say in the PR what is missing. To try a build on the user's own mixer before that, do the device
+  review on that build first.
 - `VERSION` is the mod version shown in Settings and on the installer's screens (`v0.1.0` .. `v9.99.99`).
   A feature or fix branch never bumps it: the maintainer does, right after a release. A new version
   is released only when functionality is added or changed, not for cosmetic tweaks.
@@ -150,29 +156,6 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   section of the version being worked on (newest version first), in the order DLZ FEATURE, DLZ BUG,
   MOD FEATURE, MOD BUG, no DEV. The same PR updates the README's "What the mod does" (the current mod,
   by group) when it changes what the mod does.
-
-## Only for the maintainer
-
-Not for contributors or their agents. The pushes to `main` and `develop` below the maintainer does by hand.
-
-- When work on an issue starts or finishes, move its card on the board (Todo, Next Version, In
-  progress; after the merge close the issue with "Fixed in develop, comes with vX.Y.Z." and move it to
-  Fixed in develop; Released at the release).
-- A release is a PR `develop` → `main`, fast-forwarded by the maintainer with
-  `git push origin <commit>:main` (never the merge button), so `main` and `develop` stay one commit
-  (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). Once the milestone's issues are done, it gets
-  one final review of its whole diff before the fast-forward ("Releases", step 2).
-- A patch to the released version (a correction that should not wait for the next release): a
-  `patch/...` branch from `main`, a PR into `main` (merge commit, the only method there; same review
-  as into `develop`), then right after `main` merged into a `sync/...` branch from `develop`
-  (`git merge --no-ff origin/main`, never a squash or a PR: `develop` only squashes), which the maintainer
-  fast-forwards `develop` to with `git push origin <commit>:develop`, so `develop` contains `main`
-  and the next release still fast-forwards. Docs-only patches get no
-  version; one that changes what runs on the mixer is `vX.Y.Z+1` (`docs/DEVELOPMENT.md`, "Patches").
-- Right after a release, bump `VERSION` in `develop` as its own PR (`docs/vX.Y.Z-bump`), before any
-  other change of the new cycle (`docs/DEVELOPMENT.md`, "Version bump"). The bump PR opens a
-  `## vX.Y.Z` section in `CHANGELOG.md`; the release PR and the release notes use the changelog's
-  order, as sections.
 
 ## UI sandbox (the dev page, http://127.0.0.1/)
 
@@ -197,3 +180,27 @@ Not for contributors or their agents. The pushes to `main` and `develop` below t
   `L=/mnt/dlz/usr/lib/arm-linux-gnueabihf` (blas/lapack are absolute `/etc/alternatives` links).
 - Bundles `/srv/server.js` and `/srv/app.js` are minified one-liners: search with
   `grep -o ".\{40\}ANCHOR.\{40\}"`, never print whole lines.
+
+## Only for the maintainer
+
+Skip this section unless the user is the maintainer; if you are not sure, they are not. No agent pushes
+to `main` or `develop`, the maintainer's neither: the maintainer does that by hand.
+
+- When work on an issue starts or finishes, move its card on the board (Todo, Next Version, In
+  progress; after the merge close the issue with "Fixed in develop, comes with vX.Y.Z." and move it to
+  Fixed in develop; Released at the release).
+- A release is a PR `develop` → `main`, fast-forwarded by the maintainer with
+  `git push origin <commit>:main` (never the merge button), so `main` and `develop` stay one commit
+  (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). Once the milestone's issues are done, it gets
+  one final review of its whole diff before the fast-forward ("Releases", step 2).
+- A patch to the released version (a correction that should not wait for the next release): a
+  `patch/...` branch from `main`, a PR into `main` (merge commit, the only method there; same review
+  as into `develop`), then right after `main` merged into a `sync/...` branch from `develop`
+  (`git merge --no-ff origin/main`, never a squash or a PR: `develop` only squashes), which the maintainer
+  fast-forwards `develop` to with `git push origin <commit>:develop`, so `develop` contains `main`
+  and the next release still fast-forwards. Docs-only patches get no
+  version; one that changes what runs on the mixer is `vX.Y.Z+1` (`docs/DEVELOPMENT.md`, "Patches").
+- Right after a release, bump `VERSION` in `develop` as its own PR (`docs/vX.Y.Z-bump`), before any
+  other change of the new cycle (`docs/DEVELOPMENT.md`, "Version bump"). The bump PR opens a
+  `## vX.Y.Z` section in `CHANGELOG.md`; the release PR and the release notes use the changelog's
+  order, as sections.

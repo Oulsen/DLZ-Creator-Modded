@@ -2,8 +2,9 @@
 
 @AGENTS.md
 
-The rules above hold for everyone. Below is only what the maintainer's way of working with Claude
-Code adds; "the user" is the maintainer. A rule for everyone goes into `AGENTS.md`, not here.
+`AGENTS.md` above holds the project's rules. The rest of this file is only for the maintainer's own
+sessions (GitHub user `Oulsen`), where "the user" is the maintainer. If you work for anybody else, or are
+not sure, ignore it. A new rule for everyone goes into `AGENTS.md`, not here.
 
 ## Reviews and models
 
