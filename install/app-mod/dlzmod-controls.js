@@ -185,7 +185,7 @@ function DLZMOD_ctlPhonesStrips(mixer) {
   try {
     if (mixer.DLZMOD_phonesDone) return;
     mixer.DLZMOD_phonesDone = true;
-    const n = typeof chConfig === "object" && chConfig.aux > 0 ? chConfig.aux : LITE_MODE ? 2 : 4;
+    const n = DLZMOD_hpCount();
     const w0 = (mixer.widgets[0] && mixer.widgets[0].w) || (LITE_MODE ? _DimsLite.stripWidth : _Dims.stripWidth);
     for (let a = 0; a < n; a++) {
       const key = "a." + a + ".";
