@@ -42,6 +42,10 @@ dlzmod-server-backup.js
 dlzmod-server-settingsfile.js
 # reading a settings file: the tar checks
 dlzmod-server-settingstar.js
+# Save Settings, Load Settings from the SD card or a USB stick: files on the media, on the mixer's own screen
+dlzmod-server-mediafiles.js
+# Save Logs: the logs in one text file, without secrets
+dlzmod-server-savelogs.js
 # port 89 on loopback, the Network panel: Wi-Fi state and commands
 dlzmod-server-network.js
 # Mixer Name (the hostname)
