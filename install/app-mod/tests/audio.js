@@ -3,23 +3,135 @@ const assert = require("assert");
 const path = require("path");
 const vm = require("vm");
 const fs = require("fs");
-const { test, ctx, APP_DIR, plain, regs, tick, duckGraph, modText, kind, fakeTimers } = require("./harness");
+const { test, ctx, ui, APP_DIR, plain, regs, tick, duckGraph, modText, kind, fakeTimers, settings, reset, canvasLog,
+  marksOf, textsOf } = require("./harness");
 
-test("headphones: each Send to USB names its own pair, the same as the graph's (#60)", () => {
+test("headphones: the USB pairs named as the graph sends them, headphone N on pair N without a choice (#418)", () => {
   const before = { SEND_TO: ctx.lang.SEND_TO, USB: ctx.lang.USB };
   Object.assign(ctx.lang, { SEND_TO: "Send to", USB: "USB" });
   try {
     const graphFile = path.join(APP_DIR, "..", "graph-mod", "dlzmod-graph.js");
     const g = vm.createContext({});
     vm.runInContext(fs.readFileSync(graphFile, "utf8"), g, { filename: graphFile });
-    [0, 1, 2, 3].forEach((hp) => {
-      const label = ctx.DLZMOD_hpUsbLabel(hp);
-      const want = `Send to\nUSB ${g.DLZMOD_hpUsbOut(hp, 0) + 1}-${g.DLZMOD_hpUsbOut(hp, 1) + 1}`;
-      assert.strictEqual(label, want, "headphone " + (hp + 1));
-    });
-    assert.strictEqual(ctx.DLZMOD_hpUsbLabel(0), "Send to\nUSB 3-4", "headphone 1 as stock");
+    const name = (hp, pair) => `USB ${g.DLZMOD_hpUsbOut(hp, 0, pair) + 1}-${g.DLZMOD_hpUsbOut(hp, 1, pair) + 1}`;
+    for (const hp of [0, 1, 2, 3]) {
+      for (const pair of [0, 1, 2, 3, undefined, null, 4, -1, 0.5, "1"]) {
+        settings({ [`a.${hp}.dlzmodUsb`]: pair });
+        assert.strictEqual(ctx.DLZMOD_hpUsbName(ctx.DLZMOD_hpUsbPair(hp)), name(hp, pair), `headphone ${hp + 1}, ${pair}`);
+      }
+    }
+    settings();
+    assert.deepStrictEqual([0, 1, 2, 3].map((hp) => ctx.DLZMOD_hpUsbName(ctx.DLZMOD_hpUsbPair(hp))),
+      ["USB 3-4", "USB 5-6", "USB 7-8", "USB 9-10"], "headphone 1 as stock");
+  } finally {
+    settings();
+    Object.assign(ctx.lang, before);
+  }
+});
+// the headphone page's column on one model: x as Mackie counts it (815, the XS 824), the two switches
+// and the button with their geometry, and what the mod's two labels paint
+const hpColumn = (lite) => {
+  const page = { aux: 1, sw: { visible: true }, swLabel: "Send to\nUSB 3-4" }, x = lite ? 824 : 815;
+  const place = (w) => {
+    const [ax, ay] = plain(w.anchors), [aw, ah] = plain(w.size);
+    return Object.assign(w, { x: ax, y: ay, w: aw, h: ah, geomCenterX: () => ax + aw / 2, geomCenterY: () => ay + ah / 2 });
+  };
+  page.dlzmodSolo = place(ctx.DLZMOD_hpSoloSwitch(page, x));
+  page.dlzmodUsb = place(ctx.DLZMOD_hpUsbButton(page, x));
+  const t = canvasLog();
+  ctx.DLZMOD_hpSoloLabel(page, t);
+  ctx.DLZMOD_hpUsbLabel(page, t);
+  return { page, x, t };
+};
+test("headphones: the pair's button carries the mod's mark; nothing in the column overlaps, on both models (#418)", () => {
+  const before = { SEND_TO: ctx.lang.SEND_TO, SOLO: ctx.lang.SOLO };
+  Object.assign(ctx.lang, { SEND_TO: "Send to", SOLO: "Solo" });
+  try {
+    for (const lite of [true, false]) {
+      const { page, x, t } = hpColumn(lite), model = lite ? "XS" : "full-size";
+      const solo = page.dlzmodSolo, usb = page.dlzmodUsb;
+      assert.deepStrictEqual(marksOf(t), [[solo.x - 12, 283], [usb.x - 12, 341]], model + ": both marked, left of each");
+      assert.deepStrictEqual(textsOf(t), ["Hear Solo", "Send to"]);
+      assert.strictEqual(page.swLabel, "", "Mackie's own label with the fixed channels is gone");
+      // boxes [what, left, top, right, bottom]: a text line is 16 high, about 9 a character; a switch is
+      // drawn 10 inside its box; Mackie's Color button, Send to USB's switch and Send to NDI's label
+      const line = (s, cx, cy) => [s, cx - s.length * 4.5, cy - 8, cx + s.length * 4.5, cy + 8];
+      const lane = (what, sx, y) => [what, sx + 10, y + 10, sx + 58, y + 34];
+      const boxes = [["Color", x + 18, 192, x + 68, 242], lane("Hear Solo's switch", solo.x, solo.y),
+        ["the pair's button", usb.x, usb.y, usb.x + usb.w, usb.y + usb.h], lane("Send to USB's switch", x + 11, 367),
+        line("Send to", x + 45, 426), ...t.texts.map((s) => line(s[0], s[1], s[2])),
+        ...marksOf(t).map(([mx, my], i) => ["mark " + i, mx, my - 9, mx + 3, my + 9])];
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+        const apart = a[3] <= b[1] || b[3] <= a[1] || a[4] <= b[2] || b[4] <= a[2];
+        assert.ok(apart, `${model}: ${a} and ${b}`);
+      }));
+      // the faders' area ends at 775 (XS 800), the page at 938
+      for (const b of boxes) assert.ok(b[1] > (lite ? 800 : 775) && b[3] < 938, `${model}: ${b} in the column`);
+      assert.ok(usb.y + usb.h <= 367 && solo.y + solo.size[1] <= usb.y, model + ": no touch area over another");
+      page.sw.visible = false;
+      ctx.DLZMOD_hpUsbSync(page);
+      const rec = canvasLog();
+      ctx.DLZMOD_hpUsbLabel(page, rec);
+      assert.deepStrictEqual([usb.visible, rec.texts, rec.rects], [false, [], []], "record to computer: gone with the switch");
+      page.sw.visible = true;
+      ctx.DLZMOD_hpUsbSync(page);
+      assert.strictEqual(usb.visible, true);
+    }
+    ctx.DLZMOD_hpUsbSync({ sw: {} });
+    ctx.DLZMOD_hpUsbLabel({}, null);
   } finally {
     Object.assign(ctx.lang, before);
+  }
+});
+test("headphones: the list of pairs says who has each, a tap sends the choice alone (#418)", () => {
+  const before = ctx.lang.USB, ndc = ctx.chConfig;
+  ctx.lang.USB = "USB";
+  const open = (hp) => {
+    const n = ui.widgets.length;
+    ctx.DLZMOD_hpUsbPopup(hp);
+    const w = ctx.DLZMOD_hpUsbState.popup;
+    return { w, rows: ui.widgets.slice(n).filter((b) => b.parent === w && /^USB /.test(b.text || "")) };
+  };
+  const shown = (rows) => rows.map((b) => {
+    b.getState();
+    const t = canvasLog();
+    Object.assign(b, { w: 428, h: 50 }).paintOverlay(t);
+    return [b.text, textsOf(t).join(), b.colors[0] === "main@0.5"];
+  });
+  try {
+    for (const n of [2, 4]) {
+      reset();
+      ctx.chConfig = { aux: n };
+      settings({ "a.0.dlzmodUsb": 1, "a.1.dlzmodUsb": 0, "a.2.dlzmodUsb": 2, "a.3.dlzmodUsb": 3 });
+      const b = ctx.DLZMOD_hpUsbButton({ aux: 1 }, 824);
+      b.getState();
+      assert.strictEqual(b.text, "USB 3-4", "the button names the chosen pair");
+      b.onPress();
+      assert.strictEqual(ui.windows.length, 1);
+      b.onPress();
+      assert.strictEqual(ui.windows.length, 1, "a second tap opens no second list");
+      ctx.DLZMOD_hpUsbState.popup.close();
+      const { w, rows } = open(1);
+      assert.deepStrictEqual(shown(rows), [["USB 3-4", "check", true], ["USB 5-6", "Headphone 1", false],
+        ["USB 7-8", n === 4 ? "Headphone 3" : "", false], ["USB 9-10", n === 4 ? "Headphone 4" : "", false]]);
+      const t = canvasLog();
+      w.paint(t);
+      assert.strictEqual(textsOf(t)[0], "Headphone 2 to the computer");
+      const last = rows[3], [, top] = plain(last.anchors);
+      assert.ok(top + last.size[1] < w.h && w.h < 464, "the rows fit the popup, the popup the screen");
+      rows[1].onPress();
+      assert.deepStrictEqual(ui.sets, [["a.1.dlzmodUsb", 1]], "the server swaps the other one");
+      assert.strictEqual(ctx.DLZMOD_hpUsbState.popup, null, "closed");
+      open(1).rows[1].onPress();
+      assert.strictEqual(ui.sets.length, 1, "its own pair: closes, nothing sent");
+    }
+  } finally {
+    if (ctx.DLZMOD_hpUsbState.popup) ctx.DLZMOD_hpUsbState.popup.close();
+    if (ndc === undefined) delete ctx.chConfig;
+    else ctx.chConfig = ndc;
+    ctx.lang.USB = before;
+    settings();
+    reset();
   }
 });
 test("headphones: the Hear Solo switch in the right column, between Color and Send to USB (#60)", () => {
@@ -27,7 +139,7 @@ test("headphones: the Hear Solo switch in the right column, between Color and Se
   const [x, y] = plain(w.anchors);
   assert.strictEqual(x, 826, "Mackie's switches' column (x + 11)");
   // Mackie's Color box ends at 192 + 50 + 5; Send to USB's two-line label starts ~30 above its 367
-  assert.ok(y - 30 > 247 && y + 44 < 367 - 30, "room for its label above, clear of Send to USB's: " + y);
+  assert.ok(y - 11 >= 247 && y + 44 <= 322, "room for its label above, clear of the pair's button: " + y);
 });
 test("ducking: the same settings and defaults as the server's, all known to the app (#18)", () => {
   const srv = modText(path.join(APP_DIR, "..", "server-mod"));
