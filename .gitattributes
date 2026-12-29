@@ -19,3 +19,5 @@ install/keys/** text eol=lf
 *.cmd text eol=crlf
 # except U-Boot scripts (the card's start-up script, #221: its text is also in dlzmod-update, LF)
 install/sd-system/*.cmd text eol=lf
+# settings files of released versions (tests/settings-file-make.js): tars, byte for byte
+tests/fixtures/settings-files/*.tar binary
