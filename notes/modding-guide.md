@@ -93,7 +93,7 @@ likely FEL (unconfirmed, [hardware.md](hardware.md)).
 Where a setting belongs: ground rule 9 (stock place first, the Mod tab for the mod itself and first
 tests). The storage and widget pattern below is the same wherever the setting is drawn.
 
-The pattern, as used by "Hide header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
+The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
 
 - A setting is a hub key named `dlzmod.*`, stored like Mackie's own keys: the hub saves any key in
   `srv_data.json`, keeps unknown keys across restarts (it merges the saved file over its defaults)
@@ -356,12 +356,12 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
   localhost. Never run server.js outside the shim, and never as root in WSL. It takes the mixer's
   absolute paths (`/srv`, `/tmp`, `/root`, `/etc`, `/dev`, `/proc`, `/boot`, `/var`, `/run`) into the
   sandbox folder, so nothing it writes there lands on the PC's drive, the server mod's
-  `/var/lib/dlzmod*` (remote pairing, Diagnostics' marker) and `/run/dlzmod*` (clock source, SSH
+  `/var/lib/dlzmod*` (remote pairing, Diagnostic Logging's marker) and `/run/dlzmod*` (clock source, SSH
   switch) included [static; `tests/ui-sandbox.js`].
 - **A phone on the network, on this PC** (#45): `DLZ_SANDBOX_REMOTE=1 bash dev/ui-sandbox.sh`. Then
   http://localhost/ plays another device (the shim gives that connection the address 192.0.2.10 and
   leaves `index.html` to Mackie's server, so it opens in remote mode), while http://127.0.0.1/ stays
-  the mixer's screen. Turn "Control from other devices" on in the screen's Remote tab and pair
+  the mixer's screen. Turn Remote Control on in the screen's Remote tab and pair
   the localhost tab with the PIN; the browser keeps a cookie per host, so the two stay apart. Still
   this PC only. Without clicking: `node dev/ui-sandbox/pair.js` turns it on from the screen's side
   (port 89), pairs with the PIN as localhost and prints the token; `DLZ_SHOT_URL=http://localhost/

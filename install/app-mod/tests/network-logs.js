@@ -1,14 +1,14 @@
-// Tests for keep on after a restart, Diagnostic Logging, Download Logs (dlzmod-network.js).
+// Tests for Keep On After a Restart, Diagnostic Logging, Download Logs (dlzmod-network.js).
 const assert = require("assert");
 const { test, reset, settings, settingsPage, ui, ctx, plain, tick, hrefs } = require("./harness");
 
 // Small ones
-test("Network: Keep on after a restart, on and off, behind the spinner", () => {
+test("Network: Keep On After a Restart, on and off, behind the spinner", () => {
   reset();
   settings();
   const ssh = settingsPage().network.ssh;
   try {
-    for (const [press, on, text] of [["onToggleON", true, "Keeping SSH on…"], ["onToggleOFF", false, "SSH turns off at the next start…"]]) {
+    for (const [press, on, text] of [["onToggleON", true, "Keeping Remote Login on…"], ["onToggleOFF", false, "Remote Login turns off at the next start…"]]) {
       ssh.keepOn[press]();
       assert.strictEqual(ui.progress.at(-1).text, text);
       assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "sshKeep", on }]);
@@ -19,7 +19,7 @@ test("Network: Keep on after a restart, on and off, behind the spinner", () => {
   }
 });
 // #302: Diagnostic Logging on the mixer's own screen, Download Logs in a browser
-test("Diagnostics: the button shows the server's state; the popup explains, then turns it on or off behind the spinner", () => {
+test("Diagnostic Logging: the button shows the server's state; the popup explains, then turns it on or off behind the spinner", () => {
   reset();
   settings();
   const pg = settingsPage();
@@ -27,20 +27,20 @@ test("Diagnostics: the button shows the server's state; the popup explains, then
   try {
     assert.strictEqual(pg.about.diag.visible, true, "on the mixer's own screen");
     assert.strictEqual(pg.about.logs.visible, false, "Download Logs: only in a browser");
-    assert.strictEqual(pg.about.diag.text, "Diagnostics…", "no status yet");
+    assert.strictEqual(pg.about.diag.text, "Diagnostic Logging…", "no status yet");
     pg.about.diag.onPress();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "status" }], "no status: asks for it, no popup");
     assert.ok(!ui.popups.some((p) => p.kind === "popupConfirm"));
-    for (const [diag, label, button, on] of [[false, "Diagnostics: Off", "Turn on", true], [true, "Diagnostics: On", "Turn off", false]]) {
+    for (const [diag, label, button, on] of [[false, "Diagnostic Logging: Off", "Turn On", true], [true, "Diagnostic Logging: On", "Turn Off", false]]) {
       ctx.DLZMOD_setNetState({ stick: false, ssh: false, sshKeep: false, diag });
       assert.strictEqual(pg.about.diag.text, label);
       ui.popups.length = 0;
       pg.about.diag.onPress();
       const p = ui.popups.at(-1);
       assert.strictEqual(p.kind, "popupConfirm");
-      assert.strictEqual(p.opts.title, "Diagnostic Logging");
+      assert.strictEqual(p.opts.title, button + " Diagnostic Logging?");
       assert.strictEqual(p.opts.buttons[0].text, button);
-      assert.match(p.text, on ? /off after 7 days of use/ : /DLZDATA\/dlzmod-logs/);
+      assert.match(p.text, on ? /off by itself after 7 days of use/ : /about 2 minutes after a start/);
       p.opts.func();
       assert.match(ui.progress.at(-1).text, on ? /on…$/ : /off…$/);
       assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "diag", on }]);

@@ -1,4 +1,4 @@
-// Tests for dlzmod-server-release.js: Upload Update from a browser, Check for Updates, the download, the USB stick
+// Tests for dlzmod-server-release.js: Upload Update from a browser, Check for Updates, the download, the USB drive
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -170,7 +170,7 @@ test("update upload: refused before anything is written, with a text for the bro
     fs.writeFileSync(gone.mounts, table);
     const g = await upCall(gone, upReq([SIG, PKG]));
     assert.strictEqual(g.status, 500, JSON.stringify(table));
-    assert.match(g.body, /could not store the update\. Nothing was kept/);
+    assert.match(g.body, /could not store the update\.\nNothing was kept/);
     assert.strictEqual(gone.remounts.length, 1, "asked to be writable first");
     assert.deepStrictEqual(ls(gone.root), [], "no folder made");
   }
@@ -549,9 +549,9 @@ relTest("release: Download Update puts the release's two files on the card, then
 });
 relTest("release: a download that does not fit leaves nothing; refused while busy", async () => {
   const fails = [
-    [{ tarHeaders: { "content-length": "499" } }, "The download did not finish. Nothing was kept."],
-    [{ sig: Buffer.alloc(63) }, "The download did not finish. Nothing was kept."],
-    [{ sig: Buffer.alloc(65) }, "The download did not finish. Nothing was kept."],
+    [{ tarHeaders: { "content-length": "499" } }, "The download did not finish.\nNothing was kept."],
+    [{ sig: Buffer.alloc(63) }, "The download did not finish.\nNothing was kept."],
+    [{ sig: Buffer.alloc(65) }, "The download did not finish.\nNothing was kept."],
   ];
   for (const [o, text] of fails) {
     const up = relMedia();
@@ -569,7 +569,7 @@ relTest("release: a download that does not fit leaves nothing; refused while bus
   const s1 = [];
   await relCall({ op: "download" }, sendTo(s1), short);
   assert.ok(s1.length, "an answer when cut off");
-  assert.strictEqual(relLast(s1).error, "The download did not finish. Nothing was kept.");
+  assert.strictEqual(relLast(s1).error, "The download did not finish.\nNothing was kept.");
   assert.deepStrictEqual(ls(short.dir), []);
   // in the meantime the card got the version: nothing downloaded
   const now = relMedia("v0.5.1");
@@ -600,7 +600,7 @@ relTest("release: a download that does not fit leaves nothing; refused while bus
   }
   const s3 = [];
   await ctx.DLZMOD_release({ op: "download" }, sendTo(s3), { state: busy.state, root: () => "-", mounts: busy.mounts });
-  assert.match(relLast(s3).error, /does not see its SD card/);
+  assert.match(relLast(s3).error, /cannot find DLZDATA/);
 });
 relTest("release: the check by itself: on unless turned off, 5 minutes after the internet clock, then every 6 hours", async () => {
   const up = relMedia();
@@ -685,7 +685,7 @@ relTest("release: a card that does not say its version is never told \"up to dat
   assert.deepStrictEqual([relLast(s).state, relLast(s).error],
     ["error", "This card does not say which mod version it has.\nCopy the update to the card by hand."]);
 });
-// #220: a USB stick (read-only FAT in the mount table, as stock mounts it) next to the card
+// #220: a USB drive (read-only FAT in the mount table, as stock mounts it) next to the card
 const usbMedia = (o = {}) => {
   const up = relMedia();
   const stick = fs.mkdtempSync(path.join(os.tmpdir(), "dlzup-usb-"));
@@ -813,17 +813,17 @@ relTest("usb stick: refused with a text, nothing copied: no stick, not FAT, no u
     return relLast(s);
   };
   const none = usbMedia();
-  assert.match((await last(none, "-")).error, /does not see a USB stick/);
-  assert.match((await last(none, none.root)).error, /does not see a USB stick/, "never the card itself");
-  assert.match((await last(none)).error, /^No mod update on the USB stick/);
+  assert.match((await last(none, "-")).error, /does not see a USB drive/);
+  assert.match((await last(none, none.root)).error, /does not see a USB drive/, "never the card itself");
+  assert.match((await last(none)).error, /^No mod update on the USB drive/);
   const ntfs = usbMedia({ fs: "ntfs" });
   ntfs.put("dlzmod-update", "dlzmod-v0.5.1.tar");
-  assert.match((await last(ntfs)).error, /cannot read this USB stick/);
+  assert.match((await last(ntfs)).error, /cannot read this USB drive/);
   // a folder that only looks like a mounted stick (not in the mount table)
   const gone = usbMedia();
   gone.put("dlzmod-update", "dlzmod-v0.5.1.tar");
   fs.writeFileSync(gone.mounts, fs.readFileSync(gone.mounts, "utf8").split("\n").filter((l) => !l.startsWith("/dev/sda1")).join("\n"));
-  assert.match((await last(gone)).error, /cannot read this USB stick/);
+  assert.match((await last(gone)).error, /cannot read this USB drive/);
   const two = usbMedia();
   two.put("dlzmod-update", "dlzmod-v0.5.1.tar");
   two.put(".", "dlzmod-v0.5.2.tar");
@@ -876,10 +876,10 @@ relTest("usb stick: refused with a text, nothing copied: no stick, not FAT, no u
 });
 test("usb stick: a copy that fails says why: a full card, a cut copy in the copy's words, else that nothing was kept", () => {
   const text = ctx.DLZMOD_relUsbError;
-  assert.strictEqual(text(Object.assign(new Error("ENOSPC: nothing written"), { code: "ENOSPC" })), "The SD card is full. Nothing was kept.");
-  assert.strictEqual(text(Object.assign(new Error("The upload was cut off. Nothing was kept."), { cut: true })),
-    "The copy was cut off. Nothing was kept.");
-  assert.strictEqual(text(new Error("EIO: i/o error")), "The copy from the USB stick did not finish. Nothing was kept.");
+  assert.strictEqual(text(Object.assign(new Error("ENOSPC: nothing written"), { code: "ENOSPC" })), "The SD card is full.\nNothing was kept.");
+  assert.strictEqual(text(Object.assign(new Error("The upload was cut off.\nNothing was kept."), { cut: true })),
+    "The copy was cut off.\nNothing was kept.");
+  assert.strictEqual(text(new Error("EIO: i/o error")), "The copy from the USB drive did not finish.\nNothing was kept.");
 });
 test("update upload: a failure after the old update files are removed leaves no update files at all", async () => {
   const up = upMedia();
@@ -892,7 +892,7 @@ test("update upload: a failure after the old update files are removed leaves no 
   try {
     const r = await upCall(up, upReq([SIG, PKG]));
     assert.strictEqual(r.status, 500);
-    assert.match(r.body, /could not store the update\. Nothing was kept/);
+    assert.match(r.body, /could not store the update\.\nNothing was kept/);
   } finally {
     fsp.rename = rename;
   }
@@ -920,14 +920,14 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
   old(short);
   const sres = await upCall(short, upReq([SIG, PKG.subarray(0, 10)], { len: 64 + PKG.length }));
   assert.strictEqual(sres.status, 500);
-  assert.match(sres.body, /^The upload was cut off\. Nothing was kept\.$/);
+  assert.match(sres.body, /^The upload was cut off\.\nNothing was kept\.$/);
   assert.deepStrictEqual(ls(short.dir), kept);
   const up = upMedia();
   old(up);
   ctx.DLZMOD_run = async () => ({ ok: false, out: "", err: "mount: busy\n" });
   const res = await upCall(up, upReq([SIG, PKG]));
   assert.strictEqual(res.status, 500);
-  assert.match(res.body, /could not store the update\. Nothing was kept/);
+  assert.match(res.body, /could not store the update\.\nNothing was kept/);
   assert.deepStrictEqual(ls(up.dir), kept);
   // the card's writes: the package's file handle's write replaced (the signature's still writes, so
   // only a stop at the package's error passes)
@@ -952,7 +952,7 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
     old(full);
     const r = await withWrite(write, () => upCall(full, upReq([SIG, PKG])));
     assert.strictEqual(r.status, 507);
-    assert.match(r.body, /SD card is full\. Nothing was kept/);
+    assert.match(r.body, /SD card is full\.\nNothing was kept/);
     assert.deepStrictEqual(ls(full.dir), kept);
   }
   // a write that says it wrote what it did not: the size check before anything is replaced
@@ -960,7 +960,7 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
   old(liar);
   const l = await withWrite(async (real, buf, off, n) => ({ bytesWritten: n }), () => upCall(liar, upReq([SIG, PKG])));
   assert.strictEqual(l.status, 500);
-  assert.match(l.body, /could not store the update\. Nothing was kept/);
+  assert.match(l.body, /could not store the update\.\nNothing was kept/);
   assert.deepStrictEqual(ls(liar.dir), kept);
   // short writes (a nearly full card writes less without an error): written to the end all the same
   const bits = upMedia();

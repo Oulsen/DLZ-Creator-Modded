@@ -184,7 +184,7 @@ test("pairing: socket.io from other devices only paired and from the mixer's own
 test("pairing: an own PIN pairs several devices, stays until changed or switched off; obvious ones refused", async () => {
   const dir = pairIn("own");
   const { DLZMOD_pairSetPin: setPin, DLZMOD_pinWeak: weak } = ctx;
-  assert.strictEqual(setPin("482915"), "Turn control from other devices on first");
+  assert.strictEqual(setPin("482915"), "Turn Remote Control on first");
   pairSet(true);
   for (const w of ["000000", "999999", "123456", "234567", "456789", "012345", "987654", "654321", "543210", "121212", "112233", "696969", "123123", "120120", "100001"]) {
     assert.ok(weak(w), w);
@@ -281,7 +281,7 @@ test("pairing: HTTP: the mixer itself as stock; other devices: off page, PIN pag
   assert.strictEqual(gate(httpReq("127.0.0.1", "/srv_data.json")), "next", "the mixer itself: unchanged");
   const off = gate(httpReq("192.168.1.50", "/"));
   assert.strictEqual(off.status, 403);
-  assert.match(off.body, /Control from other devices is off/);
+  assert.match(off.body, /Remote Control is off/);
   assert.ok(!/<form/.test(off.body), "no PIN form while off");
   pairSet(true);
   const form = gate(httpReq("192.168.1.50", "/"));
@@ -469,7 +469,7 @@ test("pairing: the switch and Forget only from the mixer's screen; the PIN only 
   pairIn("net");
   const s1 = [];
   await net({ op: "pair", on: true }, sendTo(s1), fakeNet());
-  assert.deepStrictEqual(result(s1), [{ ok: true, text: "Control from other devices is on" }]);
+  assert.deepStrictEqual(result(s1), [{ ok: true, text: "Remote Control is on" }]);
   const st = s1.find((m) => m.cmd === "DLZMOD_NET_STATE").data.pair;
   assert.strictEqual(st.on, true);
   assert.match(st.pin, /^\d{6}$/);
@@ -487,6 +487,6 @@ test("pairing: the switch and Forget only from the mixer's screen; the PIN only 
   assert.ok(!pairValid(cookie(token)));
   const s4 = [];
   await net({ op: "pair", on: false }, sendTo(s4), fakeNet());
-  assert.deepStrictEqual(result(s4), [{ ok: true, text: "Control from other devices is off.\nAll devices are forgotten." }]);
+  assert.deepStrictEqual(result(s4), [{ ok: true, text: "Remote Control is off.\nAll devices are forgotten." }]);
   assert.strictEqual(s4.find((m) => m.cmd === "DLZMOD_NET_STATE").data.pair.on, false);
 });

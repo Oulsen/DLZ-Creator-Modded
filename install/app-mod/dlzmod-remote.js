@@ -9,7 +9,7 @@ function DLZMOD_pairPanel(parent, x, y, w) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.on = DLZMOD_pairSwitch(this, w);
-      this.forget = new E1Button(this, {
+      this.forget = DLZMOD_button(this, {
         anchors: [24, 310], size: [280, 56], text: "Forget All Devices",
         onPress: () => DLZMOD_confirmPairForget(),
         getState: function () {
@@ -47,7 +47,7 @@ function DLZMOD_pairSwitch(panel, w) {
     },
     onToggleON: () => DLZMOD_confirmPair(),
     onToggleOFF: () => {
-      DLZMOD_netBusy("Switching control from other devices off…", 30, $FA.lock);
+      DLZMOD_netBusy("Turning Remote Control off…", 30, $FA.lock);
       $NET.cmd("DLZMOD_NET", { op: "pair", on: false });
     },
   });
@@ -56,7 +56,7 @@ function DLZMOD_pairSwitch(panel, w) {
 // Random PIN, Own PIN... and Show PIN, set on the panel in that order
 function DLZMOD_pairPinButtons(panel, w) {
   // the owner's own PIN (stays until changed), or back to a random one (new after each pairing)
-  panel.random = new E1Button(panel, {
+  panel.random = DLZMOD_button(panel, {
     anchors: [w - 24 - 200 - 12 - 200, 310], size: [200, 56], text: "Random PIN",
     onPress: () => {
       DLZMOD_netBusy("Making a random PIN…", 30, $FA.lock);
@@ -67,7 +67,7 @@ function DLZMOD_pairPinButtons(panel, w) {
       this.enabled = !!(p && p.on && p.own);
     },
   });
-  panel.ownPin = new E1Button(panel, {
+  panel.ownPin = DLZMOD_button(panel, {
     anchors: [w - 24 - 200, 310], size: [200, 56], text: "Own PIN...",
     onPress: () => DLZMOD_askOwnPin(),
     getState: function () {
@@ -77,7 +77,7 @@ function DLZMOD_pairPinButtons(panel, w) {
   });
   // the PIN stays hidden (the screen is often on camera) until asked for, then for 30 s. Above
   // Random PIN, same size, centred on the PIN's line
-  panel.showPin = new E1Button(panel, {
+  panel.showPin = DLZMOD_button(panel, {
     anchors: [w - 24 - 200 - 12 - 200, 210], size: [200, 56], text: "Show PIN",
     onPress: () => {
       panel.revealPin(!panel.shown);
@@ -97,46 +97,42 @@ function DLZMOD_pairPinButtons(panel, w) {
 
 function DLZMOD_pairPaint(panel, t) {
   DLZMOD_paintPanel(panel, t, "Remote Control", Color.white, Font.font(500, "20pt"));
-  const s = DLZMOD_netState(), p = s.pair, max = panel.w - 48;
-  DLZMOD_paintRow(t, 24, panel.on.geomCenterY(), "Control from other devices",
-    "A computer on the same network, in a web browser", panel.w - 24 - 120);
-  const warn = { color: Color.red2, font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max };
-  t.drawText("A paired device can change every setting and delete recordings, presets and snapshots.", 24, 140, warn);
-  t.drawText("Only on a network you trust: the connection is not encrypted.", 24, 160, warn);
-  const grey = { color: "#888888", font: Font.font(500, "14pt"), align: "left", valign: "middle", max: max };
-  if (s.remote) return t.drawText("Only on the mixer's own screen", 24, 220, grey);
-  if (!p) return t.drawText("…", 24, 220, grey);
-  if (!p.on) return t.drawText("Off: only this screen and the mixer's own controls work.", 24, 220, grey);
+  const s = DLZMOD_netState(), p = s.pair, note = DLZMOD_note({ max: panel.w - 48 });
+  DLZMOD_paintRow(t, 24, panel.on.geomCenterY(), !p || s.remote ? "…" : p.on ? "On" : "Off",
+    "From a phone or computer on the same network, in a web browser", panel.w - 24 - 120);
+  if (s.remote) return t.drawText("Only on the mixer's own screen", 24, 220, note);
+  if (!p || !p.on) return;
   const addr = p.ips && p.ips.length ? p.ips.map((ip) => "http://" + ip).join("  or  ")
     : "the address in Settings, About";
-  DLZMOD_paintRow(t, 24, 222, "Open in a web browser", addr, panel.w - 24 - 200 - 12 - 200 - 48);
+  DLZMOD_paintRow(t, 24, 222, "Open in a Web Browser", addr, panel.w - 24 - 200 - 12 - 200 - 48);
   t.drawText(p.devices === 1 ? "1 device paired" : p.devices ? p.devices + " devices paired" : "No devices paired yet",
-    24, 272, grey);
+    24, 272, note);
   DLZMOD_pairPinPaint(panel, t, p);
 }
 
 // the PIN, hidden unless asked for, its kind, and the wait after wrong PINs
 function DLZMOD_pairPinPaint(panel, t, p) {
-  t.drawText(p.own ? "Your own PIN" : "PIN", panel.w - 24, 200,
-    { color: "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
+  t.drawText(p.own ? "Your own PIN" : "PIN", panel.w - 24, 198, DLZMOD_note({ align: "right" }));
   t.drawText(panel.shown ? p.pin.slice(0, 3) + " " + p.pin.slice(3) : "••• •••", panel.w - 24, 238,
     { color: DLZMOD_accent(), font: Font.font(600, "34pt"), align: "right", valign: "middle" });
   t.drawText(p.stopped ? "Too many wrong PINs: tap Show PIN" : p.wait ? "Too many wrong PINs: wait " + p.wait + " s"
-    : p.own ? "Stays until you change it" : "A new one after each pairing", panel.w - 24, 276,
-    { color: p.stopped || p.wait ? Color.red2 : "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
+    : p.own ? "Stays until you change it" : "A new one after each pairing", panel.w - 24, 282,
+    DLZMOD_note({ color: p.stopped || p.wait ? Color.red2 : Color.text, align: "right" }));
 }
 
-// turning it on asks first, as SSH does; the switch goes back to the server's state meanwhile
+// turning it on asks first, as SSH does, with the whole warning: the panel itself has none. The switch goes
+// back to the server's state meanwhile
 function DLZMOD_confirmPair() {
   const page = DLZMOD_page();
   if (page) page.pair.update();
   new PopupConfirm(app, {
-    title: "Control from other devices",
-    text: "Computers on this network can control the mixer\nin a web browser after entering the PIN shown here.\nOnly on a network you trust.",
-    buttons: [{ text: "Turn on", colors: [Color.deny, Color.red] }, { text: lang.CANCEL }],
+    title: "Turn On Remote Control?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
+    text: "A device with the PIN can change every setting and delete\n" +
+      "recordings, presets and snapshots. Only on a network\nyou trust: the connection is not encrypted.",
+    buttons: [DLZMOD_popupButton("Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => {
-      DLZMOD_netBusy("Switching control from other devices on…", 30, $FA.lock);
+      DLZMOD_netBusy("Turning Remote Control on…", 30, $FA.lock);
       $NET.cmd("DLZMOD_NET", { op: "pair", on: true });
     },
   });
@@ -218,10 +214,10 @@ function DLZMOD_screenOnly() {
 function DLZMOD_confirmPairForget() {
   const own = !!(DLZMOD_netState().pair || {}).own;
   new PopupConfirm(app, {
-    title: "Forget all devices",
-    text: own ? "Every paired device is disconnected and needs your PIN again.\nChange the PIN too if others know it."
-      : "Every paired device is disconnected and needs the new PIN again.",
-    buttons: [{ text: "Forget", colors: [Color.deny, Color.red] }, { text: lang.CANCEL }],
+    title: "Forget All Devices?", w: 640, font: Font.font(500, "17pt"), textDY: 32,
+    text: own ? "Paired devices are disconnected and need your PIN again.\nChange the PIN too if others know it."
+      : "Paired devices are disconnected and need the new PIN.",
+    buttons: [DLZMOD_popupButton("Forget", "delete"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.lock,
     func: () => {
       DLZMOD_netBusy("Forgetting all devices…", 30, $FA.lock);

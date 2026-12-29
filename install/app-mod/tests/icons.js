@@ -373,7 +373,7 @@ test("channel icons: the search paints the title, the hint with the Font Awesome
   const t = sheet();
   ctx.DLZMOD_iconSearchPaint(p, t);
   const texts = t.texts.map((x) => x[0]);
-  assert.ok(texts.includes("More icons"));
+  assert.ok(texts.includes("More Icons"));
   assert.ok(texts.includes("Browse the icons at fontawesome.com/v5/search (version 5, Regular)"));
   assert.ok(texts.includes("107 icons"));
   assert.strictEqual(texts.filter((x) => x.length === 1).length, 44, "4 rows of 11");

@@ -155,7 +155,7 @@ async function DLZMOD_logsSize(made, own) {
 async function DLZMOD_logsSave(job, roots, o = {}) {
   const sd = DLZMOD_filesMedium("sd", roots);
   const to = DLZMOD_filesMedium("usb", roots) || sd;
-  if (!to) throw DLZMOD_settingsRefuse("There is no SD card or USB stick to save to.");
+  if (!to) throw DLZMOD_settingsRefuse("There is no SD card or USB drive to save to.");
   const dir = o.dir || "/run/dlzmod-savelogs";
   try {
     const made = await DLZMOD_logsCollect(job, dir, o.run || DLZMOD_run, o.diag || DLZMOD_diagFile(), o);

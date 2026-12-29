@@ -4,6 +4,8 @@
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
+- (MOD FEATURE) The mod's pages are easier to read, with shorter texts
+- (MOD BUG) Delete and Load Settings have the green button of a harmless choice
 
 ## v0.9.1
 

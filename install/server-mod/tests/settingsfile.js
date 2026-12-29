@@ -459,7 +459,7 @@ test("settings upload: refused before a byte is stored: method, origin, size, a 
   const noCard = recRes();
   ctx.DLZMOD_settingsUpload("-", upReq(good), noCard, {});
   assert.strictEqual((await noCard.done).status, 503);
-  assert.match(noCard.body, /does not see its SD card/);
+  assert.match(noCard.body, /cannot find DLZDATA/);
   assert.deepStrictEqual(ls(settingsDir(up)), []);
   assert.deepStrictEqual(up.remounts, [], "the card was not touched");
 });

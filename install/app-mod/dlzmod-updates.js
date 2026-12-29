@@ -35,11 +35,11 @@ function DLZMOD_showUpdateNote(n) {
   if (notes) {
     opts.buttons = [
       { text: $FA.check, textStyle: { font: Font.fa("36px") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "What's New", textStyle: { font: Font.font(600, "16pt") }, onPress: function () {
+      DLZMOD_popupButton("What's New", "", function () {
         this.parent.destroy();
         seen();
         DLZMOD_releaseNotes({ version: n.version, notes: notes });
-      } },
+      }),
     ];
   }
   showMessage(text, opts);
@@ -52,7 +52,7 @@ function DLZMOD_showUpdateNote(n) {
 function DLZMOD_askUpdate(p) {
   if (!p || !p.sum) return;
   askConfirm("", {
-    title: DLZMOD_tabLabel() + " update", font: Font.font(500, "17pt"), textDY: 32,
+    title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
     paintCustom: function (t) {
       const x = this.w / 2 | 0, y = (this.h / 2 + 35 | 0) - 26;
       t.drawText(lang.CURRENT_VERSION, x, y - 60, { color: Color.white, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
@@ -64,10 +64,7 @@ function DLZMOD_askUpdate(p) {
         t.drawText("Did not install before. Try again?", x, y + 92, { color: Color.red2, font: Font.font(500, "14pt"), align: "center", valign: "middle" });
       }
     },
-    buttons: [
-      { text: "Install", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Later", textStyle: { font: Font.font(600, "16pt") } },
-    ],
+    buttons: [DLZMOD_popupButton("Install", "go"), DLZMOD_popupButton("Later")],
   }, () => DLZMOD_approveUpdate(p.sum));
 }
 
@@ -95,12 +92,9 @@ function DLZMOD_updateRevertable() {
 function DLZMOD_askRevert(r) {
   if (!r) return;
   if (r.asked) return $NET.cmd("DLZMOD_UPDATE_REVERT", { sum: r.sum, cancel: true });
-  askConfirm("Go back to " + r.version + "?\nThe mixer's settings stay as they are.\nIt goes back at the next start.", {
-    title: DLZMOD_tabLabel() + " update", font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [
-      { text: "Go Back", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },
-    ],
+  askConfirm("The mixer's settings stay as they are.\nIt goes back at the next start.", {
+    title: "Go Back to " + r.version + "?", font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [DLZMOD_popupButton("Go Back", "go"), DLZMOD_popupButton("Cancel")],
   }, () => $NET.cmd("DLZMOD_UPDATE_REVERT", { sum: r.sum }));
 }
 
@@ -127,15 +121,15 @@ function DLZMOD_setBackupState(s) {
   if (page && page.visible) page.about.update();
 }
 
-// the Mod page's Backup row: [text, colour or null for grey]
+// the Mod page's Installer's Backup row: [text, colour or null for the usual one]
 function DLZMOD_backupRow() {
   const s = DLZMOD_backupState();
   if (s.card === undefined) return ["…", null];
-  if (!s.card) return ["The mixer does not see the DLZDATA partition of its SD card", null];
-  if (s.busy) return ["Not looked at while the mixer records", null];
-  if (s.present) return [DLZMOD_size(s.size) + " in DLZDATA/dlzmod-backup", null];
-  if (s.partial) return ["An unfinished backup (" + DLZMOD_size(s.partial) + ") is on the card", null];
-  return ["None on the card: installing the mod again makes a new one", null];
+  if (!s.card) return ["The mixer cannot read the card's files", null];
+  if (s.busy) return ["Shown when the recording has finished", null];
+  if (s.present) return [DLZMOD_size(s.size) + " on the SD card", null];
+  if (s.partial) return ["Unfinished (" + DLZMOD_size(s.partial) + ")", null];
+  return ["None on the card: only a new install makes one", null];
 }
 
 // Delete Backup...: asked first, with the reminder to copy it to a computer
@@ -143,13 +137,11 @@ function DLZMOD_askBackupDelete() {
   const s = DLZMOD_backupState();
   if (!s.local || !(s.present || s.partial)) return;
   askConfirm(s.present
-    ? "Delete the backup of the internal memory?\nIt is the internal memory as it was at the\ninstall; only installing again makes a new one.\nCopy it to a computer first, and keep it\nprivate: it holds the mixer's settings."
-    : "Delete the unfinished backup?\nIt cannot be used. Installing the mod\nagain makes a new one.", {
-    title: "Backup", font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [
-      { text: "Delete", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },
-    ],
+    ? "Only a new install can make it again.\nCopy it to a computer first and keep it private."
+    : "It cannot be used.\nA new install makes a new one.", {
+    title: s.present ? "Delete the Installer's Backup?" : "Delete the Unfinished Backup?", icon: $FA.exclamation,
+    textColor: s.present ? Color.red2 : Color.text, font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [DLZMOD_popupButton("Delete", "delete"), DLZMOD_popupButton("Cancel")],
   }, () => $NET.cmd("DLZMOD_BACKUP_DELETE", {}));
 }
 
@@ -157,7 +149,7 @@ function DLZMOD_askBackupDelete() {
 function DLZMOD_backupResult(r) {
   if (!r) return;
   showMessage(r.text, {
-    title: "Backup", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
+    title: "Installer's Backup", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
   });
 }
 
@@ -170,7 +162,7 @@ function DLZMOD_showCardNote(text) {
   });
 }
 
-// {installed: "v0.1.0 (dev-b2f2852)", failed: "Last update not installed: ...", pending: {sum, version,
+// {installed: "v0.1.0 (dev-b2f2852)", failed: "The last update was not installed", pending: {sum, version,
 // approved} or null, local} (dlzmod-server.js, DLZMOD_updateStatusFrom), every start and after Install;
 // installed and failed may be ""
 function DLZMOD_setUpdateStatus(s) {
@@ -197,7 +189,7 @@ function DLZMOD_updateWaits() {
   return p && (p.approved || !p.failedBefore) ? p : null;
 }
 
-// the Mod page's Updates row: [text, colour or null for grey]
+// the Mod page's Updates row: [text, colour or null for the usual one]
 function DLZMOD_updateRow() {
   return DLZMOD_updateRowCard() || DLZMOD_updateRowRelease();
 }
@@ -205,29 +197,28 @@ function DLZMOD_updateRow() {
 // the row while an update waits on the card or Go Back is chosen; null otherwise
 function DLZMOD_updateRowCard() {
   const p = DLZMOD_updateWaits();
-  if (p && p.approved) return [p.version + " installs at the next start: switch the mixer off and on", DLZMOD_accent()];
+  if (p && p.approved) return ["Switch off and on to install " + p.version, DLZMOD_accent()];
   const back = DLZMOD_updateRevertable();
-  if (back && back.asked) return ["Goes back to " + back.version + " at the next start: switch the mixer off and on", DLZMOD_accent()];
-  if (p && (DLZMOD_updateInfo.status || {}).local) return ["Update " + p.version + " is on the card", DLZMOD_accent()];
-  if (p) return ["Update " + p.version + " is on the card: install it on the mixer's own screen", DLZMOD_accent()];
+  if (back && back.asked) return ["Switch off and on to go back to " + back.version, DLZMOD_accent()];
+  if (p && (DLZMOD_updateInfo.status || {}).local) return [p.version + " is ready to install", DLZMOD_accent()];
+  if (p) return ["Install " + p.version + " on the mixer's own screen", DLZMOD_accent()];
   return null;
 }
 
-// the row from the last check for a release, the last update's failure, or how to get one
+// the row from the last check for a release, the last update's failure, or that nothing was looked for yet
 function DLZMOD_updateRowRelease() {
   const r = DLZMOD_release();
   if (r.state === "checking") return ["Looking for a new version on GitHub...", null];
   if (r.state === "downloading") return ["Downloading " + (r.version || "the update") + "...", DLZMOD_accent()];
-  if (r.state === "copying") return ["Copying " + (r.version || "the update") + " from the USB stick...", DLZMOD_accent()];
-  if (DLZMOD_relOffline()) return ["No internet: connect the mixer to a network to check for updates", null];
+  if (r.state === "copying") return ["Copying " + (r.version || "the update") + " from the USB drive...", DLZMOD_accent()];
+  if (DLZMOD_relOffline()) return ["No internet: cannot check for updates", null];
   if (r.state === "newer") return [r.version + " is available (" + DLZMOD_size(r.size) + ")", DLZMOD_accent()];
-  if (r.state === "full") return [r.version + " is out: it needs a full install with the installer image", DLZMOD_accent()];
+  if (r.state === "full") return [r.version + " is out and needs a full install", DLZMOD_accent()];
   const failed = DLZMOD_updateFailed();
   if (failed) return [failed, Color.red2];
   if (r.state === "error") return [r.error.split("\n")[0], Color.red2];
   if (r.state === "current") return ["Up to date: " + r.version + " is the latest release", null];
-  if (DLZMOD_external()) return ["Upload the update's .tar and .sig with the button below", null];
-  return ["Copy the update's .tar and .sig to DLZDATA/dlzmod-update", null];
+  return ["Not checked yet", null];
 }
 
 // What the last check for a new release found (dlzmod-server.js, DLZMOD_relPublic: state,
@@ -303,7 +294,7 @@ function DLZMOD_relBusy(op) {
   DLZMOD_releaseState.popup = new PopupShowProgress(app, {
     title: "", icon: $FA.save,
     text: op === "download" ? "Downloading " + (v || "the update") + "…"
-      : op === "usb" ? "Copying the update from the USB stick…" : "Checking for updates…",
+      : op === "usb" ? "Copying the update from the USB drive…" : "Checking for updates…",
   });
   DLZMOD_releaseState.timer = setTimeout(() => {
     DLZMOD_releaseState.asked = "";
@@ -337,7 +328,7 @@ function DLZMOD_releaseAnswer(op, r) {
   if (r.state === "done") return DLZMOD_releaseDone(op, r, title);
 }
 
-// a download or a copy from a stick that is over: the mixer's own screen gets the Install question
+// a download or a copy from a USB drive that is over: the mixer's own screen gets the Install question
 // from the server; a browser is told where a download is
 function DLZMOD_releaseDone(op, r, title) {
   if (op !== "usb" && op !== "download") return;
@@ -348,7 +339,7 @@ function DLZMOD_releaseDone(op, r, title) {
   }
 }
 
-// From USB Stick... (the mixer's own screen): the server copies the update from the stick
+// From USB Drive... (the mixer's own screen): the server copies the update from the drive
 // (dlzmod-server.js, DLZMOD_relUsb). Greyed out without one (hub key usb: 0 none, 1 FAT, 2 another
 // file system); the line under the buttons says what it needs (DLZMOD_usbHint)
 function DLZMOD_usbReady() {
@@ -359,21 +350,24 @@ function DLZMOD_usbPress() {
   if (DLZMOD_usbReady()) DLZMOD_releaseSend("usb");
 }
 
-// the line under the Mod page's buttons: what a stick needs, nothing once a FAT one is in
+// the line under the Mod page's buttons: what a USB drive needs, nothing once a usable one is in
 function DLZMOD_usbHint() {
   const usb = Data.get("usb");
   if (usb === 1) return "";
-  if (usb === 2) return "The mixer cannot read this USB stick: use FAT32 or exFAT";
-  return "USB stick: the update in a folder dlzmod-update";
+  if (usb === 2) return "USB drive not readable: use FAT32 or exFAT";
+  return "Put in a USB drive with the update on it";
 }
 
 // Download's question, laid out as the Install question (DLZMOD_askUpdate): the installed and the new
 // version, the size and the first sentence of the release notes; Download, What's New and Later
 function DLZMOD_askRelease(r) {
   if (!r || r.state !== "newer") return;
-  const style = { textStyle: { font: Font.font(600, "16pt") } };
+  const press = (then) => function () {
+    this.parent.destroy();
+    then();
+  };
   askConfirm("", {
-    title: DLZMOD_tabLabel() + " update", w: 760, h: 420, font: Font.font(500, "17pt"), textDY: 32,
+    title: "Download This Update?", w: 760, h: 420, font: Font.font(500, "17pt"), textDY: 32,
     paintCustom: function (t) {
       const x = this.w / 2 | 0;
       const big = { font: Font.font(500, "18pt"), align: "center", valign: "middle" };
@@ -383,21 +377,12 @@ function DLZMOD_askRelease(r) {
       t.drawText(lang.UPDATE_VERSION, x, 204, Object.assign({ color: Color.white }, big));
       t.drawText(r.version + "  (" + DLZMOD_size(r.size) + ")", x, 236, Object.assign({ color: Color.main }, big));
       DLZMOD_wrap(t, r.summary || "", Font.font(500, "13pt"), this.w - 80).slice(0, 2).forEach((line, i) =>
-        t.drawText(line, x, 274 + i * 24, { color: "#AAAAAA", font: Font.font(500, "13pt"), align: "center", valign: "middle" }));
+        t.drawText(line, x, 274 + i * 24, DLZMOD_note({ font: Font.font(500, "13pt"), align: "center" })));
     },
     buttons: [
-      Object.assign({ text: "Download", textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main],
-        onPress: function () {
-          this.parent.destroy();
-          DLZMOD_releaseSend("download");
-        } }, style),
-      Object.assign({ text: "What's New", onPress: function () {
-        this.parent.destroy();
-        DLZMOD_releaseNotes(r);
-      } }, style),
-      Object.assign({ text: "Later", onPress: function () {
-        this.parent.destroy();
-      } }, style),
+      DLZMOD_popupButton("Download", "go", press(() => DLZMOD_releaseSend("download"))),
+      DLZMOD_popupButton("What's New", "", press(() => DLZMOD_releaseNotes(r))),
+      DLZMOD_popupButton("Later", "", press(() => {})),
     ],
   });
 }
@@ -436,29 +421,29 @@ function DLZMOD_releaseNotes(r) {
   DLZMOD_releaseState.notes = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup, page: 0, lines: null,
     initWidgets: function () {
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [24, null, null, 22], size: [140, 50], text: "<",
         onPress: () => this.show(this.page - 1),
         getState: function () {
           this.enabled = this.parent.page > 0;
         },
       });
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [176, null, null, 22], size: [140, 50], text: ">",
         onPress: () => this.show(this.page + 1),
         getState: function () {
           this.enabled = this.parent.page < this.parent.pages() - 1;
         },
       });
-      new E1Button(this, {
-        anchors: [null, null, 212, 22], size: [180, 50], text: "Download",
+      DLZMOD_button(this, {
+        anchors: [null, null, 212, 22], size: [180, 50], text: "Download", colors: DLZMOD_buttonColors("go"),
         visible: r.state === "newer" && !DLZMOD_updateWaits(),
         onPress: () => {
           this.close();
           DLZMOD_releaseSend("download");
         },
       });
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CLOSE || "Close",
         onPress: () => this.close(),
       });
@@ -581,8 +566,9 @@ function DLZMOD_uploadFiles(files) {
   if (DLZMOD_uploadBusy()) return;
   const f = DLZMOD_uploadCheck(files);
   if (typeof f === "string") return showMessage(f, { title: title });
-  askConfirm("Send " + f.tar.name + " (" + DLZMOD_size(f.tar.size) + ") to the mixer?\n" +
-    "The mixer's screen then asks to install it.", { title: title }, () => {
+  askConfirm(f.tar.name + " (" + DLZMOD_size(f.tar.size) + ")\nThe mixer's screen then asks to install it.", {
+    title: "Send This Update to the Mixer?", w: 640, buttons: [DLZMOD_popupButton("Send", "go"), DLZMOD_popupButton("Cancel")],
+  }, () => {
     if (s.busy) return;
     s.busy = true;
     showToast("Sending: " + f.tar.name);
@@ -602,13 +588,13 @@ function DLZMOD_uploadBusy() {
 }
 
 // what the mixer answered, for the popup: the upload's own text (text/plain); the pairing gate's
-// pages (HTML: no longer paired, control from other devices off) get a sentence instead
+// pages (HTML: no longer paired, Remote Control off) get a sentence instead
 function DLZMOD_uploadReply(r, text) {
   const plain = /^text\/plain/i.test((r.headers && r.headers.get("content-type")) || "");
   if (plain && text) return text;
   if (r.ok) return "Sent.";
   if (r.status === 403 || r.status === 421) {
-    return "This browser is not paired with the mixer any more,\nor control from other devices is off. Reload this page.";
+    return "This browser is not paired with the mixer any more,\nor Remote Control is off. Reload this page.";
   }
   return "The mixer refused it (HTTP " + r.status + ").";
 }

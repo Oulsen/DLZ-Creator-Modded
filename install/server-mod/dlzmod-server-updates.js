@@ -27,10 +27,9 @@ function DLZMOD_updateNoteFrom(f) {
 // last refusal ("" when the last update went in) and the update waiting for Install (null: none);
 // local: the mixer's own screen, the only one that can install it
 function DLZMOD_updateStatusFrom(f, local = false) {
-  const report = f("last-report") ? "dlzmod-logs/" + f("last-report") : "dlzmod-logs";
   return {
     installed: f("installed"),
-    failed: f("failed") ? "Last update not installed: see " + report + " on the card" : "",
+    failed: f("failed") ? "The last update was not installed" : "",
     pending: DLZMOD_updatePendingFrom(f),
     revert: DLZMOD_updateRevertFrom(f),
     local: local,

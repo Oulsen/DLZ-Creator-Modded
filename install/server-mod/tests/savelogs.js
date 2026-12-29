@@ -56,7 +56,7 @@ test("save logs: one text file on the stick, with the card's own logs and no sec
   const d = await r.save();
   const [name] = logsOf(r.usb);
   assert.match(name, /^dlzmod-logs-full-\d{4}-\d\d-\d\d-\d{4}\.txt$/);
-  assert.deepStrictEqual(d, { title: "Save Logs", ok: true, text: "The logs are saved on the USB stick,\nin the folder dlzmod-logs:\n" + name + "\nYou can take the stick out now." });
+  assert.deepStrictEqual(d, { title: "Save Logs", ok: true, text: "The logs are saved on the USB drive,\nin the folder dlzmod-logs:\n" + name + "\nYou can take the USB drive out now." });
   const text = fs.readFileSync(path.join(r.usb, "dlzmod-logs", name), "utf8");
   for (const has of ["model: full-size", "boot 1 of 1\n", "\nlast line\n", "caf\u00e9", "snapshot line", "install-1-v0.9.1.txt =====\ninstalled fine"]) {
     assert.ok(text.includes(has), has + " in " + text);
@@ -75,7 +75,7 @@ test("save logs: no stick: the SD card; no snapshot of its own with Diagnostic L
   assert.strictEqual(logsOf(r.root).length, 1);
   assert.ok(!r.calls.some((c) => c[0] === "/bin/sh"));
   assert.ok(r.times[0] >= 180000, "that run takes the snapshot too");
-  assert.strictEqual((await rig({ sd: false }).save()).text, "There is no SD card or USB stick to save to.");
+  assert.strictEqual((await rig({ sd: false }).save()).text, "There is no SD card or USB drive to save to.");
 });
 test("save logs: scripts that fail are said in the file; a medium that fails gives a message and no file", async () => {
   const r = rig({ fails: true });
@@ -84,7 +84,7 @@ test("save logs: scripts that fail are said in the file; a medium that fails giv
   assert.match(text, /no start in reach\) =====\n\(not there: ENOENT\)\n[^]*kernel messages =====\n\(none\)\n[^]*snapshot of the system =====\n\(none\)/);
   const r2 = rig({ usb: true });
   ctx.DLZMOD_run = async () => ({ ok: false, out: "", err: "I/O error" });
-  assert.match((await r2.save()).text, /^The logs could not be saved on the USB stick\.\nIs it still in/);
+  assert.match((await r2.save()).text, /^The logs could not be saved on the USB drive\.\nIs it still in/);
   assert.deepStrictEqual(logsOf(r2.usb), []);
   assert.ok(!fs.existsSync(r2.dir));
 });

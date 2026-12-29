@@ -144,7 +144,7 @@ test("Clock picker: opens at the mixer's time, arrows change it, Set sends it; e
   arrows[9].onPress();   // minute down
   assert.deepStrictEqual(plain(w.f), { y: 2025, mo: 12, d: 1, h: 23, mi: 57 });
   ui.cmds.length = 0;
-  ui.buttons.find((b) => b.parent === w && b.text === "Set").onPress();
+  ui.buttons.find((b) => b.parent === w && b.text === "Set Clock").onPress();
   assert.strictEqual(w.closed, true);
   assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "clock", time: { y: 2025, mo: 12, d: 1, h: 23, mi: 57 } }]]);
   ctx.DLZMOD_clockPicker();

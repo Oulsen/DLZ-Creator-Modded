@@ -30,7 +30,7 @@ test("Backup and Logs: Save and Load Settings and Save Logs are on the mixer's o
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
   a.svSettings.onPress();
   a.saveLogs.onPress();
-  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Save Settings", "Save Logs"]);
+  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Where to Save the Settings?", "Save the Logs on the USB Drive?"]);
   a.openSettings.onPress();
   assert.deepStrictEqual(filesCmds(), [{ op: "list" }]);
   ctx.DLZMOD_filesIdle();
@@ -43,14 +43,14 @@ test("Backup and Logs: Save and Load Settings and Save Logs are on the mixer's o
   }
 });
 test("Save Settings: only what is in the mixer can be picked; with nothing in it says so", () => {
-  for (const [data, names] of [[{}, ["USB Stick", "SD Card", "Cancel"]], [{ usb: 0 }, ["SD Card", "Cancel"]], [{ sd: 0 }, ["USB Stick", "Cancel"]],
+  for (const [data, names] of [[{}, ["USB Drive", "SD Card", "Cancel"]], [{ usb: 0 }, ["SD Card", "Cancel"]], [{ sd: 0 }, ["USB Drive", "Cancel"]],
     [{ usb: 2 }, ["SD Card", "Cancel"]]]) {
     start(data);
     ctx.DLZMOD_askSaveSettings();
     assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), names);
-    assert.match(ui.popups[0].text, /SD card is lost when the card\nis written again/);
+    assert.match(ui.popups[0].text, /SD card is lost when the card is written again/);
   }
-  for (const [data, text] of [[{ sd: 0, usb: 0 }, /^The mixer sees no SD card or USB stick/], [{ sd: 0, usb: 2 }, /use FAT32 or exFAT\.$/]]) {
+  for (const [data, text] of [[{ sd: 0, usb: 0 }, /^The mixer sees no SD card or USB drive/], [{ sd: 0, usb: 2 }, /use FAT32 or exFAT\.$/]]) {
     for (const [title, open] of [["Save Settings", ctx.DLZMOD_askSaveSettings], ["Load Settings", ctx.DLZMOD_loadSettingsList],
       ["Save Logs", ctx.DLZMOD_askSaveLogs]]) {
       start(data);
@@ -66,17 +66,17 @@ test("Save Settings: the pick is sent behind a message that stays; the answer cl
   ctx.DLZMOD_askSaveSettings();
   press(ui.popups[0], "Cancel");
   assert.deepStrictEqual([filesCmds(), ui.progress.length], [[], 0]);
-  press(ui.popups[0], "USB Stick");
+  press(ui.popups[0], "USB Drive");
   assert.deepStrictEqual(filesCmds(), [{ op: "save", to: "usb" }]);
   const busy = ui.progress[0];
-  assert.match(busy.text, /Do not switch the mixer off\nor take the stick out/);
+  assert.match(busy.text, /Do not switch the mixer off\nor take the USB drive out/);
   assert.strictEqual(busy.autoCloseModal, false);
   ctx.DLZMOD_filesResult({ ok: true, title: "Save Settings", text: "saved", left: null });
   assert.ok(busy.closed);
   assert.deepStrictEqual([ui.popups.at(-1).text, ui.popups.at(-1).opts.textColor, ui.popups.at(-1).opts.buttons], ["saved", "green", undefined]);
   press(ui.popups[0], "SD Card");
   assert.deepStrictEqual(filesCmds().at(-1), { op: "save", to: "sd" });
-  assert.doesNotMatch(ui.progress.at(-1).text, /stick/);
+  assert.doesNotMatch(ui.progress.at(-1).text, /USB drive/);
   ctx.DLZMOD_filesResult({ ok: true, title: "Save Settings", text: "saved", left: { n: 3, names: ["a.wav", "b"] } });
   const n = ui.popups.length;
   press(ui.popups.at(-1), "check");
@@ -90,14 +90,16 @@ test("Save Settings: the pick is sent behind a message that stays; the answer cl
 test("Save Logs: says where they go, and sends on Save", () => {
   start();
   ctx.DLZMOD_askSaveLogs();
-  assert.match(ui.popups[0].text, /on the USB stick\?\nIt can take a few minutes\.\nPasswords and keys are left out,\nnetwork names are in it\.$/);
+  assert.strictEqual(ui.popups[0].opts.title, "Save the Logs on the USB Drive?");
+  assert.match(ui.popups[0].text, /it can take a few minutes\.\nPasswords and keys are left out, network names are in it\.$/);
   assert.deepStrictEqual(filesCmds(), []);
   ui.popups[0].yes();
   assert.deepStrictEqual(filesCmds(), [{ op: "logs" }]);
-  assert.match(ui.progress[0].text, /Leave the stick in/);
+  assert.match(ui.progress[0].text, /Leave the USB drive in/);
   start({ usb: 0 });
   ctx.DLZMOD_askSaveLogs();
-  assert.match(ui.popups[0].text, /on the SD card\?[^]*With a USB stick in, they go there\.$/);
+  assert.strictEqual(ui.popups[0].opts.title, "Save the Logs on the SD Card?");
+  assert.match(ui.popups[0].text, /With a USB drive in, it goes there\.$/);
   ctx.DLZMOD_filesIdle();
 });
 test("Save Settings and Save Logs: a settings file's question closes theirs, so one tap does not answer both", () => {
@@ -130,7 +132,7 @@ test("Load Settings: the list in pages, a tap sends that file; an empty list, an
     return textsOf(t);
   };
   assert.strictEqual(rows.length, 6);
-  assert.deepStrictEqual(look().slice(0, 7), ["Load Settings  1/2", FILES[0].name, FILES[0].time, "USB Stick", FILES[1].name, FILES[1].time, "SD Card"]);
+  assert.deepStrictEqual(look().slice(0, 7), ["Load Settings  1/2", FILES[0].name, FILES[0].time, "USB Drive", FILES[1].name, FILES[1].time, "SD Card"]);
   assert.strictEqual(look().length, 1 + 6 * 3);
   const next = ui.buttons.find((b) => b.parent === w && b.text === ">");
   assert.strictEqual(enabled(next), true);
@@ -144,7 +146,7 @@ test("Load Settings: the list in pages, a tap sends that file; an empty list, an
   assert.ok(w.closed);
   assert.deepStrictEqual(filesCmds().at(-1), { op: "pick", medium: "usb", dir: "dlzmod-settings", name: FILES[7].name });
   assert.strictEqual(ctx.DLZMOD_filesUi.list, null);
-  for (const [l, text] of [[{ files: [], error: "" }, /^No settings files found/], [{ files: [], error: "The USB stick cannot be read." }, /^The USB stick cannot be read\.$/], [{}, /^No settings/]]) {
+  for (const [l, text] of [[{ files: [], error: "" }, /^No settings files found/], [{ files: [], error: "The USB drive cannot be read." }, /^The USB drive cannot be read\.$/], [{}, /^No settings/]]) {
     start();
     ctx.DLZMOD_loadSettingsList();
     ctx.DLZMOD_filesListed(l);
@@ -154,10 +156,10 @@ test("Load Settings: the list in pages, a tap sends that file; an empty list, an
   // one page: no page number; a medium that could not be read is still said with the other's files
   start();
   ctx.DLZMOD_loadSettingsList();
-  ctx.DLZMOD_filesListed({ files: FILES.slice(0, 2), error: "The USB stick cannot be read." });
+  ctx.DLZMOD_filesListed({ files: FILES.slice(0, 2), error: "The USB drive cannot be read." });
   const t = canvasLog();
   ui.windows[0].paint(t);
-  assert.deepStrictEqual([textsOf(t)[0], textsOf(t).at(-1)], ["Load Settings", "The USB stick cannot be read."]);
+  assert.deepStrictEqual([textsOf(t)[0], textsOf(t).at(-1)], ["Load Settings", "The USB drive cannot be read."]);
   const row = canvasLog();
   ctx.DLZMOD_filesRowPaint(row, FILES[1], 10);
   assert.deepStrictEqual(textsOf(row), [FILES[1].name, FILES[1].time, "SD Card"]);

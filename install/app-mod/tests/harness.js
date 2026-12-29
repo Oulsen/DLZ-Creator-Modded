@@ -238,7 +238,7 @@ const relDone = () => {
   ctx.DLZMOD_setUpdateStatus(null);
 };
 // the Network and Remote Control status colours (the server's status: DLZMOD_setNetState)
-const GREY = "#888888", YELLOW = "#FFD600";
+const GREY = "text", YELLOW = "#FFD600";
 // Mackie runs getState only while a widget is on screen: a control checked on a hidden panel would hide a
 // getState that hides its own widget
 const enabled = (b) => {

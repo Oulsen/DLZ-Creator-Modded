@@ -54,7 +54,7 @@ test("Wi-Fi list: a tap closes it and connects, asks for the password, offers to
     tapNet("Corp");
     assert.match(ui.popups.at(-1).text, /^Corp uses a login this mixer\ndoes not support/);
     assert.strictEqual(ui.cmds.length, 1);
-    for (const [ssid, text] of [["Studio", "Connected. Forget this network?"], ["Office", "Saved. Forget this network?"]]) {
+    for (const [ssid, text] of [["Studio", "Studio\nThe mixer is connected to it now."], ["Office", "Office\nIt is saved on the mixer."]]) {
       tapNet(ssid);
       assert.deepStrictEqual([ui.popups.at(-1).kind, ui.popups.at(-1).text], ["popupConfirm", text]);
       assert.strictEqual(ui.cmds.length, 1, "nothing before Forget");
