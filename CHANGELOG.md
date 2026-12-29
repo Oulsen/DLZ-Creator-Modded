@@ -3,6 +3,7 @@
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
+- (DLZ FEATURE) Control the mixer with OSC, from apps such as TouchOSC
 - (DLZ FEATURE) Choose which USB channels each headphone mix uses
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
 - (MOD FEATURE) The mod's pages are easier to read, with shorter texts

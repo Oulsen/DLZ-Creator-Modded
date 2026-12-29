@@ -144,8 +144,9 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
 
 | Goal | Hook | Survives a Mackie package update? | Notes |
 |---|---|---|---|
-| Control/automate the mixer, bridge to other gear (MIDI, OSC, HTTP API ...) | **Own daemon as a client on TCP :89** (newline JSON) | Yes | Sees every state change, can set any key / call any command. Best first mod |
-| Same, from a laptop | socket.io on `:80` from the LAN | Yes | No install on the device at all |
+| Control/automate the mixer, bridge to other gear (MIDI, OSC, HTTP API ...) | **A part of the server mod**, as OSC is (`dlzmod-server-oscnet.js`, `dlzmod-server-osc.js`) | No (evolve-node) | Changes through `la()` with a connection object of its own (not local), what changed from `DLZMOD_ctlLeds`; a fixed list of what may be controlled, and every callback guarded: an error there would stop the hub |
+| Same, as an own daemon on TCP :89 (newline JSON) | - | Yes | Not advised: with the mod a client on port 89 is the mixer's own screen (`DLZMOD_screenConnect`), with all its rights, and a node process costs about 40 MB of the ~120 MB free |
+| Same, from a laptop | socket.io on `:80` from the LAN | Yes | Nothing to install on the device; with the mod only after pairing |
 | Change presets/defaults | JSON in `/srv/presets_factory/<type>/`, `/srv/presets/` | Factory dir: no; user dir: yes | Plain flat JSON |
 | Change UI behaviour/look | Patch `/srv/app.js` by string anchor | No (evolve-node) | `systemctl restart evolve-app` to reload |
 | Change hub logic (new commands, auth) | Patch `/srv/server.js` | No (evolve-node) | Restart evolve-node; offsets change per build |

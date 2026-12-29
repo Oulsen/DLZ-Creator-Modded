@@ -219,6 +219,9 @@ All [static].
   control modes `E_PAD_CONTROL_MODE`: `censor mute locals intercom fade ducking` (with
   `ctrl.hold` = momentary vs. latching). A new pad action needs a case here plus the pad editor in
   app.js.
+- **Stop active pads** (`STOP_ACTIVE_PADS`, used by stock's setup wizard only): stock compares a string channel index
+  plus 1 with the hand-muted digits, so it unmutes channels muted by hand too [device]; the mod patches that. It also
+  leaves a latched mute pad's `.active` at 1 [static].
 - **Ducking**: the ducking pad sets `pad.ducking` and `autoDucking` (the graph key). The setting
   `settings.rec.autoDucking` sets both to its own value and keeps the ducking pad lit, so ducking can
   stay on without a pad. Stock never shows that setting: app.js has its text (`lang.AUTO_DUCKING`,
