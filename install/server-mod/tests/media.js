@@ -202,3 +202,91 @@ test("read-only: the timer remounts once idle and looks again while busy", async
     ctx.DLZMOD_roNow = roNow;
   }
 });
+
+// #374: size and date in the Media page's list
+const mediaZone = (zone) => ctx.DLZMOD_mediaOffsets(zone);
+const NOW = Date.UTC(2027, 11, 23, 12, 0);
+const mediaRig = (mounts = MOUNTS) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzlist-"));
+  fs.writeFileSync(path.join(dir, "mounts"), mounts);
+  return { now: () => NOW, mounts: path.join(dir, "mounts") };
+};
+
+test("media list: a folder's size is the sum of its files, folders in it too", () => {
+  const tree = [{ isdir: false, size: 5 }, { isdir: true, children: [{ isdir: false, size: 7 }, { isdir: false }] }, { isdir: true }];
+  assert.strictEqual(ctx.DLZMOD_mediaSum(tree), 12);
+  assert.strictEqual(ctx.DLZMOD_mediaSum([]), 0);
+});
+
+test("media list: time this year, the year for another one, in the mixer's zone", () => {
+  const date = (ms, zone = "Europe/Amsterdam") => ctx.DLZMOD_mediaDate(ms, NOW, mediaZone(zone));
+  assert.strictEqual(date(Date.UTC(2027, 11, 14, 6, 13)), "14 Dec 07:13");
+  assert.strictEqual(date(Date.UTC(2027, 6, 1, 22, 5)), "2 Jul 00:05", "summer time, over midnight");
+  assert.strictEqual(date(Date.UTC(2026, 11, 14, 6, 13)), "14 Dec 2026");
+  assert.strictEqual(date(Date.UTC(2026, 11, 31, 23, 30)), "1 Jan 00:30", "the year is the zone's too");
+  assert.strictEqual(date(Date.UTC(1980, 0, 1)), "", "FAT's first day: no date");
+  assert.strictEqual(date(Date.UTC(2023, 10, 16, 12, 0)), "", "a clock never set, from the factory's day");
+  assert.strictEqual(date(Date.UTC(2026, 9, 14, 12, 0)), "", "from before the mod: maybe never set");
+  assert.strictEqual(date(Date.UTC(2026, 9, 15, 12, 0)), "15 Oct 2026");
+  assert.strictEqual(date(NaN), "");
+  assert.strictEqual(date(NOW, "Mars/Olympus"), "", "an unknown zone: no date");
+});
+
+test("media list: the offset is right on both sides of a change, and looked up once for a quiet month", () => {
+  const off = mediaZone("Europe/Amsterdam");
+  assert.strictEqual(off(Date.UTC(2026, 2, 29, 0, 59)), 60);
+  assert.strictEqual(off(Date.UTC(2026, 2, 29, 1, 0)), 120);
+  assert.strictEqual(off(Date.UTC(2026, 9, 25, 0, 59)), 120);
+  assert.strictEqual(off(Date.UTC(2026, 9, 25, 1, 0)), 60);
+  const real = ctx.DLZMOD_tzOffsetMin;
+  let calls = 0;
+  ctx.DLZMOD_tzOffsetMin = (...a) => {
+    calls++;
+    return real(...a);
+  };
+  try {
+    const january = mediaZone("Europe/Amsterdam");
+    for (let i = 0; i < 300; i++) january(Date.UTC(2026, 0, 10) + i * 60000);
+    assert.strictEqual(calls, 2);
+  } finally {
+    ctx.DLZMOD_tzOffsetMin = real;
+  }
+});
+
+test("media list: on FAT the time as it was written, also from the other half of the year; elsewhere the date's own offset", () => {
+  const opts = mediaRig();
+  const zone = ctx.DLZMOD_tzCurrent;
+  ctx.DLZMOD_tzCurrent = () => "Europe/Amsterdam";
+  try {
+    const at = (file, ms) => plain(ctx.DLZMOD_mediaInfo([{ name: "a.wav", path: file, time: new Date(ms), size: 1 }], opts))["a.wav"][1];
+    // written on 1 Jul at 14:00 in summer time; in winter the kernel reads FAT's 14:00 as 13:00 UTC
+    assert.strictEqual(at("/tmp/mnt/mmcblk0p2/a.wav", Date.UTC(2027, 6, 1, 13, 0)), "1 Jul 14:00");
+    assert.strictEqual(at("/tmp/mnt/my stick/a.wav", Date.UTC(2027, 6, 1, 13, 0)), "1 Jul 14:00", "a mount point with a space");
+    assert.strictEqual(at("/tmp/mnt/sdd1/a.wav", Date.UTC(2027, 6, 1, 12, 0)), "1 Jul 14:00", "NTFS keeps UTC");
+    assert.strictEqual(at("/tmp/mnt/sda10/a.wav", Date.UTC(2027, 6, 1, 12, 0)), "1 Jul 14:00", "sda10 is not on sda1's mount");
+  } finally {
+    ctx.DLZMOD_tzCurrent = zone;
+  }
+  assert.deepStrictEqual(plain(ctx.DLZMOD_mediaInfo([], opts)), {});
+});
+
+test("media list: the answer carries size and date by name; other answers and an error leave it stock's", () => {
+  const folder = "/tmp/mnt/mmcblk0p2/";
+  const entries = [{ name: "REC_0001_otter\\", path: folder + "REC_0001_otter", time: new Date(NOW), size: 12 },
+    { name: "a.mp3", path: folder + "a.mp3", time: new Date(0), size: 3 }];
+  const names = ctx.DLZMOD_mediaNames(entries, ["REC_0001_otter\\", "a.mp3"], mediaRig());
+  assert.deepStrictEqual(plain(names), ["REC_0001_otter\\", "a.mp3"], "stock's names as they were");
+  const answer = plain(ctx.DLZMOD_mediaAnswer({ path: "sd:\\", list: names }));
+  assert.deepStrictEqual(answer.list, ["REC_0001_otter\\", "a.mp3"]);
+  assert.strictEqual(answer.dlzmodInfo["REC_0001_otter\\"][0], 12);
+  assert.match(answer.dlzmodInfo["REC_0001_otter\\"][1], /^2[34] Dec /);
+  assert.deepStrictEqual(answer.dlzmodInfo["a.mp3"], [3, ""]);
+  assert.deepStrictEqual(plain(ctx.DLZMOD_mediaAnswer({ path: "", list: ["usb:\\", "sd:\\"] })), { path: "", list: ["usb:\\", "sd:\\"] });
+  const error = console.error;
+  console.error = () => {};
+  try {
+    assert.deepStrictEqual(plain(ctx.DLZMOD_mediaInfo(null)), {});
+  } finally {
+    console.error = error;
+  }
+});
