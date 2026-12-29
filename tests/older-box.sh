@@ -42,6 +42,7 @@ BOX=$'> [!IMPORTANT]\n> **This is an older version.** Get the newest one here: [
     {id: 10, tag_name: "v0.10.0", draft: true, prerelease: false, body: "Draft"},
     {id: 7, tag_name: "v0.9.0-test1", draft: false, prerelease: false, body: "Test"},
     {id: 6, tag_name: "v0.8.5", draft: false, prerelease: true, body: "Pre"},
+    {id: 11, tag_name: "v0.11.0", draft: false, prerelease: false, body: "Newer, not set as the latest"},
     {id: 8, tag_name: "v0.8.0", draft: false, prerelease: false, body: "**Update** \"a\" $(id) `b` \\n\r\n- One\r\n"}
   ], [
     {id: 5, tag_name: "v0.7.0", draft: false, prerelease: false, body: ($box + "Old")},
@@ -58,6 +59,7 @@ wait
 
 check "publishing the latest release: exit 0" [ "$(rc normal)" = 0 ]
 check "the box for older releases without it only, on every page" [ "$(sent normal)" = "sent-4 sent-8 " ]
+check "a newer version that is not the latest gets no box" [ ! -e "$T/normal/sent-11" ]
 check "box on top, the notes under it as they were" "$JQ" -e --arg box "$BOX" --slurpfile l "$T/list" \
   '.body == $box + ($l[0][0][] | select(.id == 8).body)' "$T/normal/sent-8"
 check "empty notes: the box alone" "$JQ" -e --arg box "$BOX" '.body == $box' "$T/normal/sent-4"
