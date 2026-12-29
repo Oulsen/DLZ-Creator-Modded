@@ -165,12 +165,11 @@ function DLZMOD_crashLine(text) {
 function DLZMOD_crashPopup(say) {
   const part = DLZMOD_crashPart(say), bad = part.silent || say.often;
   const text = DLZMOD_crashText(part, say.often).concat(say.often ? "Save the logs for a bug report." : []);
-  const button = (label, first, after) => Object.assign({ text: label, textStyle: { font: Font.font(600, "16pt") },
-    onPress: function () {
-      const seen = DLZMOD_crashSeen();
-      this.parent.destroy();   // before what comes next: closing it wipes a popup opened on top
-      if (seen) after();
-    } }, first ? { textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] } : {});
+  const button = (label, first, after) => DLZMOD_popupButton(label, first ? "go" : "", function () {
+    const seen = DLZMOD_crashSeen();
+    this.parent.destroy();   // before what comes next: closing it wipes a popup opened on top
+    if (seen) after();
+  });
   showMessage(text.join("\n"), {
     DLZMOD_crashed: true, autoCloseModal: false, title: part.title, icon: $FA.exclamation, w: 640,
     textColor: bad ? Color.red2 : Color.yellow, font: Font.font(500, "17pt"), textDY: 32,
