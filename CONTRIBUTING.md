@@ -67,8 +67,8 @@ Fine, with the same rules as for everyone:
   in the pull request what you could not test.
 - **You answer for what you submit**, not the tool: read the whole diff, understand it, and only write
   that a test ran if it did.
-- **Changing the rules** (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/`) goes in its own pull request that
-  says what an AI tool does differently afterwards.
+- **Changing the rules** (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/` and what else AGENTS.md names under
+  "The rules themselves") goes in its own pull request that says what an AI tool does differently afterwards.
 - **Only the maintainer approves and merges.** A review by an AI tool does not replace that.
 
 By contributing you agree that your work is published under the project's [GPL-3.0](LICENSE).

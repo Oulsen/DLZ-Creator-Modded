@@ -106,9 +106,9 @@ checked programs take no unquoted `*` `?` `[` (quote the pattern). Refused outri
 and `2>&1`), a lone `&`. A read stops after 120 s (`DLZ_SSH_TIMEOUT`), so `-f`/`-w` follows end
 there; a confirmed write (`DLZ_SSH_WRITE=1`) has no limit, so it is never cut off halfway. `get` takes remote names of `A-Z a-z 0-9 _ . / + ~ -` only, and overwrites the local file
 without asking. A refusal is a stop sign, not an obstacle: do not rephrase the
-command to get past it. A refused *read* is a false positive in the wrapper: widen the list, add the
-case to `test-guard.sh` (offline, never connects; CI runs it), run it until ALL OK, then rerun the
-same command.
+command to get past it. A refused *read* may be a false positive in the wrapper: tell the user and
+leave it at that. The list is only widened in a PR of its own (`AGENTS.md`, "The rules themselves"), with
+the case added to `test-guard.sh` (offline, never connects; CI runs it) and ALL OK.
 
 ## Anything else: strict confirmation
 
