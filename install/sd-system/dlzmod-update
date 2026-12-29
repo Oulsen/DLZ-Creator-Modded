@@ -4,7 +4,7 @@
 # mixer's own screen said Install (#65: "pending" for the screen, "approved" back from it), its mod files
 # are applied with the same code as the install (apply-mod.sh: guards and units, the app/server
 # patches, mod defaults): run in a sandbox on a copy (step 3), then placed by this script from its
-# allowlist (the mod's own files). Not boot.scr (only this script's own fixed text, #221), the boot visuals, the installer, the card layout or
+# allowlist (the mod's own files, and the few Ubuntu files of SYSTEM_FILES). Not boot.scr (only this script's own fixed text, #221), the boot visuals, the installer, the card layout or
 # the safety guards themselves: a package that changes those needs the full install (REINSTALL=yes,
 # REINSTALL_BELOW, or refused here) (notes/updates.md, "Drop-in update"). A package signed with the
 # spare release key can withdraw the release or dev key on this card for good (WITHDRAWN, #63).
@@ -76,6 +76,11 @@ a58c5fcfa7b2c3e7b62abb0548f5b9ee460d916cc5e63b77b0ab3636ddadc0b2 etc/systemd/sys
 GUARD_SRC="sd-system/flash-gd32.service.d/dlzmod.conf sd-system/upgradedaemon.service.d/dlzmod.conf
 sd-system/upgraderun.service.d/dlzmod.conf sd-system/dlzmod-emmc-ro sd-system/dlzmod-emmc-ro.service
 sd-system/60-dlzmod-emmc-ro.rules sd-system/dlzmod-cardcheck sd-system/flash-fpga.service.d/dlzmod.conf"
+# A second complete list, of the same files in the same order, that this copy takes wherever it takes
+# GUARDS: on the card, in a package and as its next copy's own. Empty: only GUARDS. It is how a guard can
+# change without a full install, in two updates (notes/updates.md, "Changing a guard"): the first brings
+# a copy with the coming list here, the second the new files and a copy with the two lists swapped
+GUARDS_ALSO=""
 # stock units the guards act on: they must not change at all during an update
 STOCK_UNITS="flash-gd32.service flash-fpga.service upgradedaemon.service upgraderun.service"
 # markers the patched server.js must keep: Format SD and firmware updates refused
@@ -92,6 +97,36 @@ etc/systemd/system/*.service.d/dlzmod.conf etc/systemd/system/*.wants/dlzmod-*.s
 var/lib/dlzmod-update/version var/lib/dlzmod-update/installed boot/boot.scr usr/local/share/dlzmod-keys/*
 usr/local/share/evolve-a1/mixergraph.js usr/local/share/evolve-a1/mixergraph-dlzlite.js usr/local/share/evolve-a1/mixergraph*.js.orig"
 
+# Ubuntu's own files an update may replace: the programs and libraries that differ between the builds of
+# openssh-server, -client, -sftp-server, openssl and libssl3 for 22.04. Never their settings, keys,
+# scripts, units or dpkg's records, and not ssh-agent and ssh-keysign (setgid, setuid). Apart from
+# SNAP_GLOBS, because a put-back removes what those match and its snapshot lacks: an older updater's
+# snapshot lacks these, and without libcrypto systemd itself does not start. They are only ever replaced
+SYSTEM_FILES="usr/bin/openssl
+usr/bin/scp
+usr/bin/sftp
+usr/bin/ssh
+usr/bin/ssh-add
+usr/bin/ssh-keygen
+usr/bin/ssh-keyscan
+usr/lib/arm-linux-gnueabihf/engines-3/afalg.so
+usr/lib/arm-linux-gnueabihf/engines-3/loader_attic.so
+usr/lib/arm-linux-gnueabihf/engines-3/padlock.so
+usr/lib/arm-linux-gnueabihf/libcrypto.so.3
+usr/lib/arm-linux-gnueabihf/libssl.so.3
+usr/lib/arm-linux-gnueabihf/ossl-modules/legacy.so
+usr/lib/openssh/sftp-server
+usr/lib/openssh/ssh-pkcs11-helper
+usr/lib/openssh/ssh-sk-helper
+usr/sbin/sshd"
+
+system_list() {   # the SYSTEM_FILES this card has as plain files (no link, setuid or setgid), one per line
+  local f
+  while IFS= read -r f; do
+    [ -f "$ROOT/$f" ] && [ ! -L "$ROOT/$f" ] && [ ! -u "$ROOT/$f" ] && [ ! -g "$ROOT/$f" ] || continue
+    echo "$f" || return 1
+  done <<< "$SYSTEM_FILES"
+}
 snap_list() {   # the paths matching SNAP_GLOBS that exist now, one per line; not 0 when it cannot list them
   local l
   l=$(cd "$ROOT/" && shopt -s nullglob && for g in $SNAP_GLOBS; do for f in $g; do
@@ -131,9 +166,16 @@ extra_dropins() {   # drop-ins anywhere systemd 249 reads them that could overri
     done
   done
 }
+guards_are() {   # guards_are <list> <root>: every guard there is exactly the list's (never for an empty list)
+  local sum f
+  [ -n "$1" ] || return 1
+  while read -r sum f; do
+    [ "$(sha256sum < "$2/$f" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || return 1
+  done <<< "$1"
+}
 guards_ok() {   # checked by this installed script, never by the package's code
   local sum f ok=yes extra
-  while read -r sum f; do
+  guards_are "$GUARDS_ALSO" "$ROOT" || while read -r sum f; do
     [ "$(sha256sum < "$ROOT/$f" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || { log "guard changed or missing: /$f"; ok=no; }
   done <<< "$GUARDS"
   extra=$(extra_dropins)
@@ -267,10 +309,12 @@ if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ "$DATA_F
   /usr/local/sbin/dlzmod-clock floor "$DATA" || echo "dlzmod-update: the clock floor failed"
 fi
 clean_new() {   # half-written files from a write cut off before its rename (put_file/put_link/restore)
+  local system
+  mapfile -t system <<< "$SYSTEM_FILES"
   (cd "$ROOT/" && shopt -s nullglob && rm -f etc/systemd/system/*.dlzmod-new etc/systemd/system/*.service.d/*.dlzmod-new \
     etc/systemd/system/*.wants/*.dlzmod-new usr/local/sbin/*.dlzmod-new etc/udev/rules.d/*.dlzmod-new srv/*.dlzmod-new \
     var/lib/dlzmod-update/*.dlzmod-new usr/local/share/dlzmod-keys/*.dlzmod-new boot/*.dlzmod-new \
-    usr/local/share/evolve-a1/*.dlzmod-new)
+    usr/local/share/evolve-a1/*.dlzmod-new "${system[@]/%/.dlzmod-new}")
 }
 SELF_FILES='^(usr/local/sbin/dlzmod-update|etc/systemd/system/dlzmod-update\.service|etc/systemd/system/multi-user\.target\.wants/dlzmod-update\.service)$'
 # restore [keep-settings]: the snapshot back, and what the update added removed; not stopped halfway by
@@ -302,7 +346,9 @@ restore() {
     done
   }
   put_back "${1:-}" < <(grep -Ev "$SELF_FILES" "$STATE/previous.list")
-  # what the update added goes before this script's own files: an older copy may not know to finish it.
+  # what the update added goes before this script's own files: an older copy may not know to finish it
+  # (never one of SYSTEM_FILES: an update cannot add those, and the snapshot may be from an updater
+  # that did not know them).
   # The lists first, the loops in this shell (not at the end of a pipeline), so a removal that fails
   # counts; snap_list's own status (a list that could not be made is not an empty one); the loops fed
   # through a pipe, not a here-string (a temp file in /tmp, which may be full), and a feed that could
@@ -1043,6 +1089,11 @@ for f in $GUARD_SRC; do
   [ -n "$sum" ] && [ "$(sha256sum < "$T/$f" | cut -d' ' -f1)" = "$sum" ] || changed="$changed $f"
 done
 [ "$i" = 8 ] || fail "guard list broken ($i)"
+# (or every one of them exactly GUARDS_ALSO's)
+if [ -n "$changed" ] && [ -n "$GUARDS_ALSO" ] \
+   && [ "$(for f in $GUARD_SRC; do sha256sum < "$T/$f" | cut -d' ' -f1; done)" = "$(cut -d' ' -f1 <<< "$GUARDS_ALSO")" ]; then
+  changed=""
+fi
 [ -z "$changed" ] || fail "changes a safety guard ($changed): needs a full install"
 bash -n "$T/apply-mod.sh" && bash -n "$T/sd-system/dlzmod-update" || fail "its scripts do not parse"
 # (whether its patches fit this firmware: patch.py --check, the package's own code, runs in the
@@ -1124,7 +1175,8 @@ else
   # files do not end up in this snapshot; a progress marker without a snapshot has nothing to put
   # back and is replaced). #56: what the old snapshot offered (going back to it) ends with it
   rm -f "$STATE/revertable" "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries"
-  snap_list > "$STATE/previous.list.new" && tar -cpf "$STATE/previous.tar.new" -C "$ROOT/" -T "$STATE/previous.list.new" \
+  snap_list > "$STATE/previous.list.new" && system_list >> "$STATE/previous.list.new" \
+    && sort -u -o "$STATE/previous.list.new" "$STATE/previous.list.new" && tar -cpf "$STATE/previous.tar.new" -C "$ROOT/" -T "$STATE/previous.list.new" \
     && sync && mv -f "$STATE/previous.list.new" "$STATE/previous.list" && mv -f "$STATE/previous.tar.new" "$STATE/previous.tar" \
     || { rm -f "$STATE/previous.list.new" "$STATE/previous.tar.new"; later "snapshot not written (card full?)"; }
   echo "$SUM" > "$STATE/inprogress.new" && sync && mv -f "$STATE/inprogress.new" "$STATE/inprogress" \
@@ -1150,8 +1202,11 @@ SB=$WORK/sandbox
 S=$SB/stage
 mkdir -p "$S" "$SB/tmp" || later "no room for the update's stage"
 command -v unshare > /dev/null && command -v setpriv > /dev/null || refuse "unshare or setpriv is missing on this card"
-# seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers)
+# seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers).
+# Of SYSTEM_FILES only what the snapshot holds: a try an older updater began goes on without them, and
+# the package's steps replace only the ones they find in the stage (notes/updates.md, "System files")
 { snap_list
+  grep -xF -- "$SYSTEM_FILES" "$STATE/previous.list"
   (cd "$ROOT/" && shopt -s nullglob && for f in srv/app.js.orig srv/server.js.orig srv/srv_data.json.orig \
       var/lib/dlzmod-update/factory-access-removed; do [ -e "$f" ] && echo "$f"; done)
 } | LC_ALL=C sort -u > "$SB/seeds"
@@ -1218,9 +1273,38 @@ done
 exit 0
 NODE_CHECK_EOF
 )
+# The library check: a new libcrypto must work before it is on the card. systemd (the first program of
+# every start) and udev load it, so with a bad one the next start ends before this script could put the
+# old one back. With the libraries under $1 and every symbol looked up: systemd and udev start, and
+# $1's openssl verifies the package again ($2 key, $3 package, $4 signature) and not another file.
+# Fails closed (216); only a kill for memory passes on as 137 (later, not the package's fault)
+LIB_CHECK=$(cat << 'LIB_CHECK_EOF'
+set -u
+lib_try() {   # lib_try <what> <command...>
+  local what=$1 c=0 e; shift
+  e=$(LD_BIND_NOW=1 LD_LIBRARY_PATH=$L "$@" 2>&1 > /dev/null) || c=$?
+  [ "$c" != 0 ] || return 0
+  echo "library check: $what: exit $c: ${e:0:160}"
+  [ "$c" != 137 ] || exit 137
+  exit 216
+}
+L=$1/usr/lib/arm-linux-gnueabihf
+# (the loader passes over a library for another processor and takes the card's own: these must be used)
+for l in libcrypto libssl; do
+  /lib/ld-linux-armhf.so.3 --library-path "$L" --list "$1/usr/bin/openssl" 2>&1 | grep -qF "$l.so.3 => $L/$l.so.3 " \
+    || { echo "library check: $l.so.3 is not one this card's programs load"; exit 216; }
+done
+lib_try "systemd does not start with it" /usr/lib/systemd/systemd --version
+lib_try "udev does not start with it" /usr/bin/udevadm --version
+lib_try "openssl does not verify this update" "$1/usr/bin/openssl" pkeyutl -verify -pubin -inkey "$2" -rawin -in "$3" -sigfile "$4"
+if LD_LIBRARY_PATH=$L "$1/usr/bin/openssl" pkeyutl -verify -pubin -inkey "$2" -rawin -in "$4" -sigfile "$4" > /dev/null 2>&1; then
+  echo "library check: openssl verifies a file that was not signed"; exit 216
+fi
+LIB_CHECK_EOF
+)
 SANDBOX=$(cat << 'SANDBOX_EOF'
 set -euo pipefail
-SB=$1 P=$2 NODE_CHECK=$3
+SB=$1 P=$2 NODE_CHECK=$3 LIB_CHECK=$4 KEY=$5
 mount -t tmpfs -o mode=755,size=64k,nosuid,nodev tmpfs /run
 mkdir /run/sb /run/pkg
 mount --bind "$SB" /run/sb
@@ -1262,10 +1346,18 @@ setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-cap
 # while it is checked)
 kill -9 -1 2> /dev/null || true
 [ "$c" = 0 ] || exit "$c"
+libs=no
+for f in usr/bin/openssl usr/lib/arm-linux-gnueabihf/libcrypto.so.3 usr/lib/arm-linux-gnueabihf/libssl.so.3; do
+  [ ! -f "/run/sb/stage/$f" ] || cmp -s "/run/sb/stage/$f" "/$f" || libs=yes
+done
+[ "$libs" = no ] || setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
+  /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c "$LIB_CHECK" _ /run/sb/stage "$KEY" /run/sb/package.tar /run/sb/package.tar.sig
 exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs \
   /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c "$NODE_CHECK" _ /run/sb/stage
 SANDBOX_EOF
 )
+# (for the library check: links to the copies, no room taken; root's, so the steps can only read them)
+chmod 644 "$PKG" "$SIGF" && ln "$PKG" "$SIGF" "$SB/" || later "the update's stage could not be filled"
 # user namespaces off while the sandbox runs (a global count, back at once after it and in finish;
 # nothing else on the mixer starts one this early)
 if [ -e "$UNS" ]; then
@@ -1273,16 +1365,17 @@ if [ -e "$UNS" ]; then
 fi
 rl=$(wc -l < "$REPORT")   # (the sandbox's own lines follow this one)
 ready=$(unshare -m -p -n -f --kill-child --mount-proc --propagation private /bin/bash -c "$SANDBOX" _ "$SB" "$T/.." \
-  "$NODE_CHECK" 3>&1 >> "$REPORT" 2>&1)
+  "$NODE_CHECK" "$LIB_CHECK" "$KEYS/$KEYFILE.pub" 3>&1 >> "$REPORT" 2>&1)
 rc=$?
 [ -z "$UNS_OLD" ] || { echo "$UNS_OLD" > "$UNS"; UNS_OLD=""; }
 [ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"
-# 213-215: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
+# 213-216: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
 case $rc in
   0) rm -f "$STATE/laters" ;;   # the steps ran to an end: a row of starts that put it off ends
   213) refuse "does not fit this firmware (patch.py --check)" ;;
   214) refuse "its patches could not be checked (patch.py --check failed, not on an anchor: see above)" ;;
   215) refuse "the mixer software it changed does not load (node --check, see above); nothing on the card changed" ;;
+  216) refuse "its new security library does not work on this card (see above); nothing on the card changed" ;;
   *)
     # stopped by a signal (the out-of-memory killer: 137) or no room in /tmp: not the package's fault
     [ "$rc" -le 128 ] || later "a step was stopped (exit $rc: out of memory?); nothing on the card was changed"
@@ -1306,6 +1399,7 @@ changed=$( { comm -23 "$SB/seeds" "$SB/after"
 allowed() {
   local p=$1 d=${1%/*} b=${1##*/} rest
   case $p in */*) ;; *) return 1 ;; esac
+  case $'\n'$SYSTEM_FILES$'\n' in *$'\n'"$p"$'\n'*) return 0 ;; esac
   case $d in
     srv) case $b in app.js|server.js|srv_data.json) return 0 ;; esac ;;
     # the audio graph (v0.5.0's sound features patch it like app.js, with a .orig): not changed by
@@ -1341,9 +1435,16 @@ allowed() {
   esac
   return 1
 }
+# one of SYSTEM_FILES: replaced only (never added or removed), by a plain file that is not empty and has
+# the old one's mode, and only when the snapshot holds the old one
+system_ok() {
+  [ -f "$S/$1" ] && [ ! -L "$S/$1" ] && [ -s "$S/$1" ] && [ -f "$ROOT/$1" ] && [ ! -L "$ROOT/$1" ] \
+    && [ "$(stat -c %a "$S/$1")" = "$(stat -c %a "$ROOT/$1")" ] && grep -qxF -- "$1" "$STATE/previous.list"
+}
 # links only where systemd expects them, pointing where install_sd_system puts them
 shape_ok() {
   local p=$1
+  case $'\n'$SYSTEM_FILES$'\n' in *$'\n'"$p"$'\n'*) system_ok "$p"; return ;; esac
   if [ -L "$S/$p" ]; then
     case $p in
       etc/systemd/system/ssh.socket) [ "$(readlink "$S/$p")" = /dev/null ] ;;
@@ -1383,7 +1484,7 @@ while IFS= read -r p; do
 done <<< "$changed"
 # the guards as they would be placed: exactly this script's known content (step 2 checked the
 # package's sources; this checks what its steps actually made of them)
-while read -r sum f; do
+guards_are "$GUARDS_ALSO" "$S" || while read -r sum f; do
   [ "$(sha256sum < "$S/$f" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || refuse "the update's steps changed a safety guard (/$f)"
 done <<< "$GUARDS"
 log "files the update changes: $(grep -c . <<< "$changed")"
@@ -1393,7 +1494,8 @@ log "files the update changes: $(grep -c . <<< "$changed")"
 new=$S/usr/local/sbin/dlzmod-update
 if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then
   [ -f "$new" ] && bash -n "$new" || refuse "its new update script does not parse"
-  [ "$(sed -n '/^GUARDS="/,/"$/p' "$new" | sed 's/^GUARDS="//; s/"$//')" = "$GUARDS" ] \
+  newguards=$(sed -n '/^GUARDS="/,/"$/p' "$new" | sed 's/^GUARDS="//; s/"$//')
+  [ "$newguards" = "$GUARDS" ] || { [ -n "$GUARDS_ALSO" ] && [ "$newguards" = "$GUARDS_ALSO" ]; } \
     || refuse "its new update script changes the guard list: needs a full install"
   # the gates are looked for outside this block of the new copy: its own list names every one of them,
   # so a check dropped from the code would still be found there; a copy without the block's first
@@ -1425,6 +1527,11 @@ place() {
     rm -f "$t"
   fi && echo "placed /$p" >> "$REPORT" || { rm -f "$t.dlzmod-new"; return 1; }
 }
+libs_ok() {   # the library check again, on the card itself, when one of SYSTEM_FILES was replaced
+  grep -qxF -- "$SYSTEM_FILES" <<< "$changed"
+  [ $? != 1 ] || return 0
+  bash -c "$LIB_CHECK" _ "$ROOT" "$KEYS/$KEYFILE.pub" "$PKG" "$SIGF" >> "$REPORT" 2>&1
+}
 self=$SELF_FILES
 guards='^(etc/systemd/system/[^/]+\.service\.d/dlzmod\.conf|etc/udev/rules\.d/60-dlzmod-emmc-ro\.rules|usr/local/sbin/dlzmod-emmc-ro|etc/systemd/system/dlzmod-emmc-ro\.service|etc/systemd/system/sysinit\.target\.wants/dlzmod-emmc-ro\.service)$'
 stock_before=$(stock_sums)
@@ -1442,7 +1549,7 @@ sync
 [ "$rc" = 0 ] || log "a file could not be placed"
 [ "$(stock_sums)" = "$stock_before" ] || { log "the update changed a stock unit the guards act on"; rc=1; }
 [ "$(key_sums)" = "$keys_before" ] || { log "the update changed the update keys"; rc=1; }
-if [ "$rc" = 0 ] && guards_ok; then
+if [ "$rc" = 0 ] && guards_ok && libs_ok; then
   while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-self"
   sync
   [ "$rc" = 0 ] && guards_ok && [ "$(key_sums)" = "$keys_before" ] || rc=1
