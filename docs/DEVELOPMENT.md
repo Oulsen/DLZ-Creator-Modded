@@ -99,7 +99,8 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
 | `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`) |
-| `.claude/skills/` | Workflows for Claude Code: the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
+| `AGENTS.md`, `CLAUDE.md` | The rules for work with an AI tool: `AGENTS.md` for every tool, `CLAUDE.md` loads it and adds how the maintainer works with Claude Code |
+| `.claude/skills/` | Step-by-step guides, skills in Claude Code and plain text for any other tool (`AGENTS.md` says which for which work): the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
 ## Notes
 
@@ -322,7 +323,7 @@ release image trusts only the release keys: use a second microSD for development
    never asks for anything: a key with a passphrase goes into `ssh-agent` first, and the dev key is
    used as `mkkeys.sh` makes it (without a passphrase).
 5. Put the key on the card: `bash dev/cardkey.sh`, in your own Git Bash window (it asks for a
-   password, so not through Claude Code). It forgets the old card's host key
+   password, so not through an AI tool). It forgets the old card's host key
    (`~/.ssh/known_hosts` and `push.sh`'s own list), shows the new one, asks once for the SSH password
    from step 2 and adds the key (logging in with the password only: the mixer allows 3 tries, and an
    SSH agent with several keys uses them up before it), then checks a key login. **After every new
@@ -446,7 +447,7 @@ issue's technical notes point to the note section instead of copying it.
   then put together on the PR's branch, one commit per issue, the fast tests run over the whole.
   An issue that fails its drop-in gets a fix commit, or its commit leaves the PR and the issue
   moves to the next one; the rest merges. While the maintainer looks at one PR on the mixer, the
-  next is coded. 3-5 issues per PR keep the agents within a Pro plan's usage. The squash makes the
+  next is coded. 3-5 issues per PR keep the agents' usage in bounds. The squash makes the
   PR one commit in `develop`; the changelog still gets a bullet per issue.
 - **Issue body**: "What's wrong" / "What it adds" (plain, changelog tone), "Done when" (checklist,
   tested), "Technical notes" (short: approach, risk, device-review tier, test group, pointer
@@ -481,14 +482,15 @@ issue's technical notes point to the note section instead of copying it.
   once the repo is public; a ruleset makes it required). The maintainer's own PRs: right after the
   PR opens, the maintainer runs one review pass by an AI reviewer on the opened PR (`/code-review`,
   Claude Code's built-in review skill), so the whole diff that will be merged is read (bugs,
-  failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent:
+  failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent, unless it
+  changes the rules for AI tools (`AGENTS.md`, "The rules themselves"):
   Claude reads it itself for consistency with the other docs and correctness. Findings are fixed as
   new commits on the PR, or named in the PR description as accepted, before the merge; Claude
-  checks the fixes itself, without a second reviewer pass. Reviews are kept lean on purpose (a Pro
-  plan's usage).
+  checks the fixes itself, without a second reviewer pass. Reviews are kept lean on
+  purpose.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
-  PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
+  PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →
   device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
   looks at it → merge. A PR with several issues ("Several issues in one PR" above) goes this way once. So `develop` only holds changes that were reviewed for the device and seen on the mixer. A
