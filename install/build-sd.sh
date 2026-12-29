@@ -6,7 +6,7 @@
 # - refuses any source other than the firmware our patches are made for, on the DLZ Creator or XS
 #   (check-rootfs.sh, before copying)
 # - copies the dump to <output.img> and attaches it as a loop device
-# - fetches Ubuntu's newer SSH and encryption packages, pinned (release/ubuntu.sh), once: they stay in build/ubuntu/
+# - fetches Ubuntu's newer SSH packages, pinned (release/ubuntu.sh), once: they stay in build/ubuntu/
 # - renders our boot-visual layers (mklayers.py, Pillow; no version on them, #97)
 # - card-core.sh does the rest: DLZDATA partition, new rootfs UUID, visuals, brick guards, UI and
 #   server mods, optional Wi-Fi/SSH from a config file (see sd.env.example)

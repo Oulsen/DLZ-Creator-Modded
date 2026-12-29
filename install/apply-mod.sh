@@ -127,10 +127,10 @@ install_sd_system() {
   echo "guards: eMMC read-only unit, GD32 flash and Mackie updater disabled, FPGA load only in this card's mixer; DLZDATA grower, boot log, clock saver, update and dspserver start guard enabled"
 }
 
-# Ubuntu's newer files for remote login and encryption (release/ubuntu-packages.txt: which versions),
-# each over the card's own, with its mode. Only where the card has one as a plain file: an updater from
-# before v0.10.0 has none of them in its stage and may not place them, so they are left out there and come
-# with the update after. No package's setup script runs, and dpkg's records keep the old versions.
+# Ubuntu's newer files that the mod brings (release/ubuntu-packages.txt: which, and which stay as on the
+# card), each over the card's own, with its mode. Only where the card has one as a plain file: an updater
+# from before v0.10.0 has none of them in its stage and may not place them, so they are left out there and
+# come with the update after. No package's setup script runs, and dpkg's records keep the old versions.
 # DLZMOD_UBUNTU (build-sd.sh only): their folder, when it is not next to this script
 install_ubuntu_files() {
   local list="$TOOLS/ubuntu/files.txt" f placed=0 left=0
@@ -144,8 +144,8 @@ install_ubuntu_files() {
     fi
   done < "$list"
   sync
-  echo "SSH and encryption: $placed of Ubuntu's files as this version brings them"
-  [ "$left" = 0 ] || echo "SSH and encryption: $left files left out, this card's updater does not place them yet: they come with the next update"
+  echo "Ubuntu's security fixes: $placed files as this version brings them"
+  [ "$left" = 0 ] || echo "Ubuntu's security fixes: $left files left out, this card's updater does not place them yet: they come with the next update"
 }
 
 # Mackie's factory network access, removed from the card once (a new card, or the first update that

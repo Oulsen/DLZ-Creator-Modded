@@ -1,11 +1,14 @@
 #!/bin/bash
-# Do the mixer's programs start with Ubuntu's newer SSH and encryption files (install/release/ubuntu-packages.txt),
-# in every mix of old and new? An update replaces the files one by one, so a power cut can leave any mix
-# until the next start puts it right. The dump's own ARM programs run under qemu, in an overlay over the
-# read-only dump that only this script sees (nothing reaches the dump). About a minute.
-#   wsl -d Ubuntu -u root -e bash tests/ubuntu-libs.sh      (from the repo root; the dump at /mnt/dlz)
-# After every change of ubuntu-packages.txt, together with ubuntu-check.sh.
+# Do the mixer's programs work with the Ubuntu files the mod brings (install/release/ubuntu-packages.txt), in
+# every mix with the card's own? An update replaces the files one by one, so a power cut can leave any
+# mix until the next start puts it right. The dump's own ARM programs run under qemu, in an overlay over
+# the read-only dump that only this script sees (nothing reaches the dump). About a minute.
+#   wsl -d Ubuntu -u root -e bash tests/ubuntu-libs.sh [<pins file>]    (from the repo root; the dump at /mnt/dlz)
+# After every change of ubuntu-packages.txt, together with ubuntu-check.sh. The pins file: another one to
+# try before it goes in, for example with OpenSSL taken in.
 #
+# The mixes: libcrypto and libssl each old and new when the mod brings them (now it does not), the other
+# files old and new; then a login and a file copy with the client, the server and sftp-server each old and new.
 # Checked per mix: each program that loads libssl or libcrypto, itself or through another library,
 # finds the same libraries and symbols as in stock (every symbol looked up); and those that can do a
 # small job without the mixer's hardware do it. dspserver only loads: it needs the FPGA.
@@ -16,6 +19,7 @@ DUMP=/mnt/dlz
 mountpoint -q "$DUMP" || { echo "no dump at $DUMP (install/mount-ro.sh)"; exit 2; }
 command -v qemu-arm > /dev/null || { echo "needs qemu-arm (binfmt)"; exit 2; }
 . install/release/ubuntu.sh
+[ -z "${1:-}" ] || UBUNTU_PINS=$1
 W=$(mktemp -d)
 M=$W/m
 cleanup() {
@@ -78,9 +82,11 @@ for x in $LOADS; do
   loaded "$x" > "$W/stock/${x//\//_}"
   grep -qE 'lib(crypto|ssl)\.so\.3 =>' "$W/stock/${x//\//_}" || bad "$x does not load them (the list here is wrong)"
 done
+put() { local from=$DUMP; [ "$1" = old ] || from=$W/new; cp "$from/$2" "$M/$2"; }
+ages() { if grep -qxF "$1" "$W/new/files.txt"; then echo old new; else echo old; fi; }
 RUNS=$(grep -vE '/lib(crypto|ssl)\.so\.3$' "$W/new/files.txt")
-for c in old new; do for s in old new; do for p in old new; do
-  put() { local from=$DUMP; [ "$1" = old ] || from=$W/new; cp "$from/$2" "$M/$2"; }
+echo "the mod brings: $(tr '\n' ' ' < "$W/new/files.txt")"
+for c in $(ages $A/libcrypto.so.3); do for s in $(ages $A/libssl.so.3); do for p in old new; do
   put $c $A/libcrypto.so.3; put $s $A/libssl.so.3
   for f in $RUNS; do put $p "$f"; done
   n=0 wrong=""
@@ -90,7 +96,36 @@ for c in old new; do for s in old new; do for p in old new; do
   jobs_ok "$c$s$p"
   [ -z "$wrong" ] && ok "libcrypto $c, libssl $s, the programs $p: $n checks" || bad "libcrypto $c, libssl $s, the programs $p$wrong"
 done; done; done
-# the check can fail: a libcrypto without a symbol its users need
-sed 's/EVP_DigestInit_ex/EVP_DigestInit_xx/g' "$W/new/$A/libcrypto.so.3" > "$M/$A/libcrypto.so.3"
+# a login with a key and a file copied over it, the way a computer does it (the libraries as the last mix
+# left them: all the mod brings are new). sshd as inetd starts it, so nothing listens on the PC
+cat > "$M/tmp/login.sh" <<'EOF'
+set -e
+cd /tmp; rm -rf l; mkdir -p l /run/sshd
+ssh-keygen -q -t ed25519 -N '' -f l/host; ssh-keygen -q -t ed25519 -N '' -f l/me
+printf '%s\n' 'HostKey /tmp/l/host' 'AuthorizedKeysFile /tmp/l/me.pub' 'StrictModes no' 'UsePAM no' 'PermitRootLogin yes' \
+  'Subsystem sftp /usr/lib/openssh/sftp-server' > l/server
+printf '%s\n' 'Host mixer' 'User root' 'IdentityFile /tmp/l/me' 'BatchMode yes' 'StrictHostKeyChecking no' \
+  'UserKnownHostsFile /dev/null' 'ProxyCommand /usr/sbin/sshd -i -f /tmp/l/server' > l/client
+[ "$(ssh -F l/client mixer 'echo in as $(id -un)')" = "in as root" ]
+echo "get /etc/hostname l/copy" | sftp -q -F l/client -b - mixer > /dev/null
+cmp /etc/hostname l/copy
+echo "login and copy ok"
+EOF
+CLIENT=$(grep -vxE 'usr/sbin/sshd|usr/lib/openssh/sftp-server' <<< "$RUNS")
+login() {   # login <client> <server> <sftp-server>, each old or new
+  local f o
+  for f in $CLIENT; do put "$1" "$f"; done; put "$2" usr/sbin/sshd; put "$3" usr/lib/openssh/sftp-server
+  o=$(timeout 120 chroot "$M" /bin/sh /tmp/login.sh 2>&1 < /dev/null)
+  grep -qx 'login and copy ok' <<< "$o"
+}
+for p in "old old old" "old old new" "old new old" "old new new" "new old old" "new old new" "new new old" "new new new"; do
+  # shellcheck disable=SC2086 # three words
+  if login $p; then ok "a login and a file copy with client, server and sftp-server $p"; else bad "no login or copy with client, server and sftp-server $p"; fi
+done
+# the checks can fail: a server that is cut off, and a libcrypto without a symbol its users need
+truncate -s 100000 "$M/usr/sbin/sshd"
+chroot "$M" /bin/sh /tmp/login.sh > /dev/null 2>&1 < /dev/null && bad "a login with a cut-off sshd passes" || ok "(and a cut-off sshd is noticed)"
+put old usr/sbin/sshd
+sed 's/EVP_DigestInit_ex/EVP_DigestInit_xx/g' "$DUMP/$A/libcrypto.so.3" > "$M/$A/libcrypto.so.3"
 [ "$(loaded usr/sbin/sshd)" != "$(cat "$W/stock/usr_sbin_sshd")" ] && ok "(and a libcrypto that lacks a symbol is noticed)" || bad "a libcrypto that lacks a symbol passes"
 exit $fail

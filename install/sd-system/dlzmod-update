@@ -72,7 +72,7 @@ read_check_only() {
 
 STATE=$ROOT/var/lib/dlzmod-update
 KEYS=$ROOT/usr/local/share/dlzmod-keys   # release.pub, release2.pub, dev.pub: fixed at install
-MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 5 MB
+MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 3.5 MB
 LATER_MAX=3   # starts in a row one file may be put off ("later") before its Install is asked for again
 # (FROZEN: this path)
 UNS=/proc/sys/user/max_user_namespaces

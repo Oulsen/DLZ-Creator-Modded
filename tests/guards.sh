@@ -8,8 +8,9 @@
 # - card-core.sh (install_update_keys, run on its own): which keys a card gets per channel;
 #   DLZMOD_DEV_PUB only without a package.env, never a private key
 # - mkinstaller.sh: a release package's image only from a clean tree at the package's COMMIT
-# - ubuntu-check.sh: a newer SSH or encryption package stops the release build, an index it cannot
-#   trust too; ubuntu.sh: only the pinned packages, only the listed files, no setup script
+# - ubuntu-check.sh: a newer SSH or encryption package stops the release build, also of one that stays as
+#   on the card, an index it cannot trust too; ubuntu.sh: only the pinned packages, only the listed files
+#   without the `stock` ones, no setup script
 # Needs: Linux or WSL (not Git Bash: the tools it checks run there), bash, openssl, git, python3,
 # gpg, gpgv, xz, dpkg.
 # Usage: bash tests/guards.sh (from anywhere)
@@ -204,7 +205,16 @@ entry liba 1.0-1ubuntu1.9 "$S1" | suite jammy-updates
 echo "${take/$S1/$S3}" > "$UB/pins"; uc 1 "not the one in Ubuntu's index" "a pinned sha256 that Ubuntu does not list: stops"
 echo "${take/1ubuntu1.9/1ubuntu2}" > "$UB/pins"; uc 1 "newer than anything Ubuntu offers" "a version Ubuntu never had: stops"
 { echo "$take"; echo "take nolib 1 $S1 pool/nolib.deb"; } > "$UB/pins"; uc 1 "does not have it" "an unknown package: stops"
-{ echo "$take"; echo "tkae liba"; } > "$UB/pins"; uc 1 "neither take nor skip" "a misspelt line: stops"
+{ echo "$take"; echo "tkae liba"; } > "$UB/pins"; uc 1 "neither take, skip nor stock" "a misspelt line: stops"
+{ echo "$take"; grep liba <<< "$take"; } > "$UB/pins"; uc 1 "more than one take line for: liba" "two take lines for one package: stops"
+# a package that stays as on the card: skipped, never taken
+only=$(grep sshb <<< "$take"; echo "skip liba 1.0-1ubuntu1.8 only for big-endian processors")
+{ echo "$only"; echo "stock usr/lib/liba.so"; } > "$UB/pins"
+uc 1 "take liba 1.0-1ubuntu1.9 $S1 pool/liba.deb" "one that stays as on the card, with a version newer than the skipped one: stops"
+grep -qF "liba: stays as on the card, Ubuntu's newest is 1.0-1ubuntu1.9" "$T/out" && ok "and says that it stays as on the card" || bad "the message does not say that it stays as on the card"
+{ echo "${only/1ubuntu1.8/1ubuntu1.9}"; echo "stock usr/lib/liba.so"; } > "$UB/pins"; uc 0 "left out: only for big-endian processors" "skipped again with a reason: goes on"
+{ echo "$only"; echo "skip liba 1.0-1ubuntu1.9"; } > "$UB/pins"; uc 1 "STOP" "skipped again without a reason: stops"
+echo "skip nolib 1.0 only for big-endian processors" > "$UB/pins"; uc 1 "does not have it" "a skipped package Ubuntu does not have: stops"
 : > "$UB/pins"; uc 2 "names no package" "an empty pins file: not checked"
 echo "$take" > "$UB/pins"
 { entry liba 1.0-1ubuntu1.9 "$S1"; entry sshb 1:8-1 "$S2"; } | suite jammy-security gpg2
@@ -239,6 +249,15 @@ mkdeb '\050'; echo x >> "$UB/pool/tool.deb"; expect "a download that is not the 
 mkdeb '\050'; rm "$UB/pool/tool.deb" "$UB/launchpad/tool.deb"; expect "a package that is nowhere stops the build" "not downloaded" UP
 mkdeb '\050' 1:2-4; expect "another version than the pin says is refused" "is not tool 1:2-4" UP
 mkdeb '\267'; expect "a program for another processor is refused" "is no 32-bit ARM program" UP
+# the files that stay as on the card (stock)
+mkdeb '\050'; cp "$UB/pins" "$UB/pins.take"; printf 'SYSTEM_FILES="usr/bin/toola\nusr/lib/libb.so.3\nusr/lib/libz.so.3"\n' > "$UB/updater"
+expect "a listed file neither taken nor stock stops the build" "usr/lib/libz.so.3 is in none of" UP
+rm -rf "$UB/out"; printf 'stock usr/lib/libz.so.3\r\n' >> "$UB/pins"
+UP > "$T/out" 2>&1 && [ "$(cat "$UB/out/files.txt")" = "$(printf 'usr/bin/toola\nusr/lib/libb.so.3')" ] && [ ! -e "$UB/out/usr/lib/libz.so.3" ] \
+  && ok "a stock file is not on the list and not in the package" || { bad "a stock file"; cat "$T/out"; }
+rm -rf "$UB/out"; echo "stock usr/lib/libb.so.3" >> "$UB/pins"; expect "a stock file that a taken package has stops the build" "usr/lib/libb.so.3 is to stay as on the card" UP
+rm -rf "$UB/out"; { cat "$UB/pins.take"; echo "stock usr/lib/libz.so"; } > "$UB/pins"; expect "a stock file the updater does not know stops the build" "not on the updater's list: usr/lib/libz.so" UP
+rm -rf "$UB/out"; printf 'stock usr/bin/toola\nstock usr/lib/libb.so.3\nstock usr/lib/libz.so.3\n' > "$UB/pins"; expect "a list with every file stock stops the build" "every file is stock" UP
 mkdeb '\050'; printf 'SYSTEM_FILES="usr/bin/toolz"\n' > "$UB/updater"; expect "a listed file no package has stops the build" "is in none of" UP
 : > "$UB/updater"; rm -rf "$UB/out"; expect "an updater without its list stops the build" "SYSTEM_FILES not found" UP
 # the build stops at the check, before it builds anything
@@ -248,9 +267,19 @@ for rc in 1 2; do echo $rc > "$T/br/rc"; expect "build-release.sh stops when the
   ! grep -q BUILDS "$T/out" && ok "and builds nothing" || bad "it built after exit $rc"; done
 echo 0 > "$T/br/rc"; bash "$T/br/install/release/build-release.sh" "$T" > "$T/out" 2>&1; grep -q BUILDS "$T/out" && ok "and builds when it passes" || bad "it does not build after a good check"
 for g in gpg gpg2; do gpgconf --homedir "$UB/$g" --kill all 2> /dev/null; done
-# the shipped pins: the packages of one source at one version, as Ubuntu builds them
-[ "$(awk '$1 == "take" { split($5, p, "/"); v[p[4]] = v[p[4]] " " $3; n++ } END { for (s in v) { m = split(v[s], a, " "); for (i = 2; i <= m; i++) if (a[i] != a[1]) print s; } print n }' "$REPO/install/release/ubuntu-packages.txt")" = 5 ] \
-  && ok "ubuntu-packages.txt: five packages, openssh's and openssl's each at one version" || bad "ubuntu-packages.txt mixes versions of one source"
+# the shipped pins: the packages of one source at one version, as Ubuntu builds them, and with OpenSSL
+# left out only OpenSSH's files
+PINS=$REPO/install/release/ubuntu-packages.txt
+[ "$(awk '$1 == "take" { split($5, p, "/"); v[p[4]] = v[p[4]] " " $3 } END { for (s in v) { m = split(v[s], a, " "); for (i = 2; i <= m; i++) if (a[i] != a[1]) print s } }' "$PINS")" = "" ] \
+  && ok "ubuntu-packages.txt: the packages of one source at one version" || bad "ubuntu-packages.txt mixes versions of one source"
+names() { awk -v k="$1" '$1 == k { print $2 }' "$PINS" | LC_ALL=C sort -u | tr '\n' ' '; }
+[ "$(names take)" = "openssh-client openssh-server openssh-sftp-server " ] && [ "$(names skip)" = "libssl3 openssl " ] \
+  && ok "it takes OpenSSH's three packages and leaves OpenSSL's two out" || bad "ubuntu-packages.txt takes: $(names take); leaves out: $(names skip)"
+A=usr/lib/arm-linux-gnueabihf
+got=$(. "$REPO/install/release/ubuntu.sh"; ubuntu_files "$REPO/install/sd-system/dlzmod-update")
+[ "$got" = "$(printf '%s\n' usr/bin/{scp,sftp,ssh,ssh-add,ssh-keygen,ssh-keyscan} usr/lib/openssh/{sftp-server,ssh-pkcs11-helper,ssh-sk-helper} usr/sbin/sshd)" ] \
+  && [ "$(names stock)" = "usr/bin/openssl $A/engines-3/afalg.so $A/engines-3/loader_attic.so $A/engines-3/padlock.so $A/libcrypto.so.3 $A/libssl.so.3 $A/ossl-modules/legacy.so " ] \
+  && ok "the mod brings OpenSSH's ten files; OpenSSL's seven stay as on the card" || bad "the mod brings: $(echo $got); stock: $(names stock)"
 
 echo "== the repo"
 [ "$(cd "$REPO" && git status --porcelain -- install/keys; sha256sum install/keys/*.pub)" = "$keys_before" ] \

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Is what the mod brings of Ubuntu's SSH and encryption packages (ubuntu-packages.txt) still the newest
-# for Ubuntu 22.04? Lists each package with its version and the newest one in Ubuntu's own index, whose
+# for Ubuntu 22.04, and has one that stays as on the card a newer version than the one left out? Lists each package with its version and the newest one in Ubuntu's own index, whose
 # signature is checked with Ubuntu's archive key, and compares the pinned sha256s with that index. Runs
 # on the PC before the release build (build-release.sh); GitHub's build of the tag checks the sha256s only.
 #
@@ -52,22 +52,23 @@ for suite in $SUITES; do
   echo "Ubuntu's $suite of $(sed -n 's/^Date: //p' "$W/Release"), signature good"
 done
 
-# 2. each package the mod brings against the newest one offered
+# 2. each package named there against the newest one offered
 tr -d '\r' < "$PINS" | grep -v '^#' | grep . > "$W/pins"
 bad=0 n=0
 wrong() { echo "  STOP: $*"; bad=1; }
-while read -r kind name version sha path; do
-  [ "$kind" = take ] || continue
+while read -r name; do
+  read -r version sha path < <(awk -v p="$name" '$1 == "take" && $2 == p { print $3, $4, $5; exit }' "$W/pins")
   n=$((n + 1)) newest="" nsha="" npath=""
   while read -r _ v s f; do
     if [ -z "$newest" ] || dpkg --compare-versions "$v" gt "$newest"; then newest=$v nsha=$s npath=$f; fi
   done < <(awk -v p="$name" '$1 == p' "$W/offered")
-  echo "$name: the mod brings $version, Ubuntu's newest is ${newest:-none}"
+  if [ -n "$version" ]; then has="the mod brings $version"; else has="stays as on the card"; fi
+  echo "$name: $has, Ubuntu's newest is ${newest:-none}"
   if [ -z "$newest" ]; then
     wrong "Ubuntu's index does not have it"
   elif [ "$version" = "$newest" ]; then
     [ "$sha $path" = "$nsha $npath" ] || wrong "its sha256 or path is not the one in Ubuntu's index ($nsha $npath)"
-  elif dpkg --compare-versions "$newest" lt "$version"; then
+  elif [ -n "$version" ] && dpkg --compare-versions "$newest" lt "$version"; then
     wrong "the mod's is newer than anything Ubuntu offers"
   else
     reason=$(awk -v p="$name" -v v="$newest" '$1 == "skip" && $2 == p && $3 == v { $1 = $2 = $3 = ""; sub(/^ +/, ""); print; exit }' "$W/pins")
@@ -79,11 +80,13 @@ while read -r kind name version sha path; do
       echo "    skip $name $newest <reason>"
     fi
   fi
-done < "$W/pins"
+done < <(awk '($1 == "take" || $1 == "skip") && !seen[$2]++ { print $2 }' "$W/pins")
 [ "$n" -gt 0 ] || unchecked "$PINS names no package"
 while read -r kind _; do
-  case $kind in take|skip) ;; *) wrong "$(basename "$PINS"): a line that is neither take nor skip: $kind" ;; esac
+  case $kind in take|skip|stock) ;; *) wrong "$(basename "$PINS"): a line that is neither take, skip nor stock: $kind" ;; esac
 done < "$W/pins"
+twice=$(awk '$1 == "take" && seen[$2]++ { print $2 }' "$W/pins")
+[ -z "$twice" ] || wrong "$(basename "$PINS"): more than one take line for: $twice"
 [ "$(date -u +%Y%m%d)" -le "${FREE_UNTIL//-/}" ] \
   || echo "Note: Ubuntu's free fixes for 22.04 ended on $FREE_UNTIL, so \"newest\" says nothing about later holes"
 [ "$bad" = 0 ] || exit 1

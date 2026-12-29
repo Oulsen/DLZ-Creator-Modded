@@ -2460,13 +2460,15 @@ test_89() {
 }
 if case_ "89: DLZDATA by its place, not its name: renamed and exFAT mount, read-only; anything else says why not"; then test_89; fi
 
-# Ubuntu's own files (SYSTEM_FILES). The "newer" ones are the package's with a few bytes added at the end:
-# other files, which work the same
+# Ubuntu's own files (SYSTEM_FILES). The "newer" ones have a few bytes added at the end: other files, which
+# work the same. The mod's package brings only OpenSSH's, but the updater can replace OpenSSL's too, and a
+# later version may bring them: cases 90-97 give the test package this card's own (with_ssl), case 99
+# takes the package as it is
 SYSF="usr/bin/openssl usr/lib/arm-linux-gnueabihf/libcrypto.so.3 usr/lib/arm-linux-gnueabihf/libssl.so.3 usr/sbin/sshd"
 CRYPTO=usr/lib/arm-linux-gnueabihf/libcrypto.so.3
 LIBSSL=usr/lib/arm-linux-gnueabihf/libssl.so.3
-# shellcheck disable=SC2086 # the list is split on purpose
 NOSRC=$R/etc/apt/apt.conf.d/99dlzmod-no-sources
+# shellcheck disable=SC2086 # the list is split on purpose
 syssum() { (cd "$R" && stat -c '%n %a %u:%g' $SYSF && sha256sum $SYSF) | sha256sum | cut -d' ' -f1; }
 newer() { tail -c 13 "$R/$1" | grep -aq "dlzmod newer"; }
 sys_snapshot() {   # the snapshot as this updater takes it: with these files (snap.sh has SNAP_GLOBS alone)
@@ -2477,9 +2479,11 @@ sys_snapshot() {   # the snapshot as this updater takes it: with these files (sn
 place_newer() {   # place_newer <file>: the newer one on the card, as the updater places it
   cp -p "$R/$1" "$R/$1.dlzmod-new" && echo "dlzmod newer" >> "$R/$1.dlzmod-new" && mv -f "$R/$1.dlzmod-new" "$R/$1"
 }
+# craft code: openssl and its two libraries, as this card has them, added to the package and its list
+with_ssl="for f in usr/bin/openssl $CRYPTO $LIBSSL; do mkdir -p mod/ubuntu/\${f%/*}; cp $R/\$f mod/ubuntu/\$f; echo \$f >> mod/ubuntu/files.txt; done"
 sysunchanged() { if [ "$(syssum)" = "$SYS0" ]; then ok "$1: openssl, its libraries and sshd as before"; else bad "$1: openssl, a library or sshd CHANGED"; fi; }
 syspkg() {
-  once dlzmod-vsys "for f in $SYSF; do echo 'dlzmod newer' >> mod/ubuntu/\$f; done; printf '\n// sys test\n' >> mod/app-mod/dlzmod.js; sed -i 's/^BUILD=.*/BUILD=dev-sys/' package.env" \
+  once dlzmod-vsys "$with_ssl; for f in $SYSF; do echo 'dlzmod newer' >> mod/ubuntu/\$f; done; printf '\n// sys test\n' >> mod/app-mod/dlzmod.js; sed -i 's/^BUILD=.*/BUILD=dev-sys/' package.env" \
     "sed -i 's/^BUILD=.*/BUILD=dev-sys/' package.env"
 }
 
@@ -2509,7 +2513,7 @@ test_91() {
   local n
   tidy; SYS0=$(syssum)
   for n in "cut:truncate -s 1000000 mod/ubuntu/$CRYPTO" "other:cp mod/ubuntu/$LIBSSL mod/ubuntu/$CRYPTO"; do
-    put "$(craft dlzmod-vlib"${n%%:*}" "${n#*:}")"; run
+    put "$(craft dlzmod-vlib"${n%%:*}" "$with_ssl; ${n#*:}")"; run
     refused dlzmod-vlib"${n%%:*}" "security library does not work on this card"
     sysunchanged "libcrypto (${n%%:*})"
   done
@@ -2636,6 +2640,30 @@ test_98() {
   tidy
 }
 if case_ "98: Ubuntu's package sources: switched off at a start and by an update, only with the text this updater knows"; then test_98; fi
+
+test_99() {   # the package as it is, on a card whose four files are other ones than Ubuntu's
+  local f n=0
+  tidy; mkdir -p "$W"/sys99
+  # shellcheck disable=SC2086 # the list is split on purpose
+  (cd "$R" && cp -p --parents $SYSF "$W"/sys99/)
+  for f in $SYSF; do place_newer "$f"; done
+  SYS0=$(syssum); rm -f "$ST"/revertable
+  once dlzmod-vreal "printf '\n// real test\n' >> mod/app-mod/dlzmod.js"; put "$P"; run
+  for f in usr/bin/openssl "$CRYPTO" "$LIBSSL"; do if newer "$f"; then n=$((n + 1)); fi; done
+  if installed && [ $n = 3 ] && ! grep -qE "^placed /.*(openssl|libcrypto|libssl|engines-3|ossl-modules)" "$(last)"; then
+    ok "installed, openssl and its libraries as they were on the card"
+  else
+    bad "not installed, or openssl's files changed ($n of 3 as they were)"
+  fi
+  if grep -q "^placed /usr/sbin/sshd" "$(last)" && ! newer usr/sbin/sshd; then ok "sshd is the package's"; else bad "sshd was not replaced"; fi
+  if chroot "$R" /usr/sbin/sshd -V 2>&1 | grep -q "OpenSSH_8.9p1"; then ok "and starts with the card's own libcrypto"; else bad "sshd does NOT start with the card's own libcrypto"; fi
+  cut -d' ' -f1 "$ST"/revertable > "$ST"/revert; run_asking
+  if said "GONE BACK"; then ok "Go Back"; else bad "no Go Back"; fi
+  sysunchanged "Go Back"
+  for f in $SYSF; do cp -p "$W/sys99/$f" "$R/$f.dlzmod-new" && mv -f "$R/$f.dlzmod-new" "$R/$f"; done
+  tidy
+}
+if case_ "99: the mod's own package on a card with other SSH and encryption files: OpenSSH's replaced, OpenSSL's left alone"; then test_99; fi
 
 test_63() {
   chroot "$R" /usr/local/sbin/dlzmod-update > "$W"/run.out 2>&1

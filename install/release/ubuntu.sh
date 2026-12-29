@@ -1,5 +1,5 @@
-# Ubuntu's packages for remote login and encryption, pinned in ubuntu-packages.txt (sourced by
-# mkpackage.sh and build-sd.sh). Fetched on the PC at build time, never by a mixer, into build/ubuntu/
+# Ubuntu's packages that the mod brings, pinned in ubuntu-packages.txt (sourced by mkpackage.sh and
+# build-sd.sh). Fetched on the PC at build time, never by a mixer, into build/ubuntu/
 # (git-ignored); a file whose sha256 is not the pinned one is refused. They are only unpacked: no
 # setup script of a package runs, here or on a mixer. ubuntu-check.sh compares the pins with Ubuntu's
 # signed index.
@@ -24,12 +24,24 @@ ubuntu_fetch() {
     || { echo "$file does not match the pinned sha256: refusing (delete it to download again)" >&2; return 1; }
 }
 
-# ubuntu_files <dlzmod-update>: the files the updater may replace, one per line; only these are taken
-ubuntu_files() { sed -n '/^SYSTEM_FILES="/,/"$/p' "$1" | sed 's/^SYSTEM_FILES="//; s/"$//'; }
+# ubuntu_files <dlzmod-update>: the files the mod brings, one per line: those the updater may replace
+# (SYSTEM_FILES) without the ones that stay as on the card (the `stock` lines). Stops at a `stock` line
+# the updater does not know: a misspelt one would leave its file in
+ubuntu_files() {
+  local all stock unknown
+  all=$(sed -n '/^SYSTEM_FILES="/,/"$/p' "$1" | sed 's/^SYSTEM_FILES="//; s/"$//')
+  [ -n "$all" ] || { echo "$1: SYSTEM_FILES not found" >&2; return 1; }
+  stock=$(tr -d '\r' < "$UBUNTU_PINS" | sed -n 's/^stock  *//p')
+  unknown=$(grep -vxF -- "$all" <<< "$stock" | grep .) \
+    && { echo "${UBUNTU_PINS##*/}: stock, but not on the updater's list: $unknown" >&2; return 1; }
+  [ -n "$stock" ] || { echo "$all"; return; }
+  grep -vxF -- "$stock" <<< "$all" || { echo "${UBUNTU_PINS##*/}: every file is stock" >&2; return 1; }
+}
 
 # ubuntu_prepare <download folder> <dlzmod-update> <new folder>: fills the folder with files.txt (the
 # list install_ubuntu_files reads), those files under their paths and each package's copyright file.
-# Stops when a file is missing from the packages or is no 32-bit ARM program
+# Stops when a file is missing from the packages or is no 32-bit ARM program, and when a package that is
+# taken in has a file that is to stay as on the card
 ubuntu_prepare() {
   local debs=$1 updater=$2 out=$3 work=$3/unpacked kind name version sha path f
   mkdir -p "$out/copyright" "$work" || return 1
@@ -42,8 +54,11 @@ ubuntu_prepare() {
     # (a link to a sister package's in some: the text itself is wanted)
     [ ! -f "$work/usr/share/doc/$name/copyright" ] || cat "$work/usr/share/doc/$name/copyright" > "$out/copyright/$name" || return 1
   done < <(tr -d '\r' < "$UBUNTU_PINS")
-  ubuntu_files "$updater" > "$out/files.txt"
-  [ -s "$out/files.txt" ] || { echo "$updater: SYSTEM_FILES not found" >&2; return 1; }
+  while read -r kind f; do
+    [ "$kind" != stock ] || [ ! -e "$work/$f" ] \
+      || { echo "$f is to stay as on the card (stock), but a package that is taken in has it" >&2; return 1; }
+  done < <(tr -d '\r' < "$UBUNTU_PINS")
+  ubuntu_files "$updater" > "$out/files.txt" || return 1
   while IFS= read -r f; do
     [ -f "$work/$f" ] && [ ! -L "$work/$f" ] || { echo "$f is in none of Ubuntu's pinned packages" >&2; return 1; }
     # ELF, 32 bits, little-endian, ARM (e_machine 40)

@@ -11,7 +11,7 @@
 #   /pkg/probe.sh         the backup of a mixer the mod does not support (analysis only), with a hardware report
 #   /pkg/boards.txt       Mackie bootloaders known to be safe next to the installer's own boot (backup gate)
 #   /pkg/mod/     card-core.sh and what it calls (patch.py, app-mod/ and server-mod/ with their parts.txt, graph-mod/, sd-system/, ...)
-#   /pkg/mod/ubuntu/  Ubuntu's newer files for SSH and encryption (ubuntu.sh: pinned, fetched here), files.txt lists them
+#   /pkg/mod/ubuntu/  Ubuntu's newer files for SSH (ubuntu.sh: pinned, fetched here), files.txt lists them
 #   /pkg/layers/  our boot-visual layers (mklayers.py, Pillow: rendered here, composed on the device)
 #   /pkg/ui/      ui.py + glyphs.bin (mkglyphs.py)
 #   /pkg/manifest sha256 of every file under /pkg (sha256sum -c format, checked by /init)

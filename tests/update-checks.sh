@@ -40,10 +40,11 @@ done
 # on, into a tree that holds that version's updater: apply-mod.sh leaves out what it does not know
 # (the #140/#141 drop-ins, which the new updater places at the next start). `current`: an empty
 # tree, a fresh install.
-# (Ubuntu's own files are downloads: stand-ins here, a list and a line of text per file)
+# (Ubuntu's own files are downloads: stand-ins here, the list as it ships and a line of text per file)
 export DLZMOD_UBUNTU=$TMP/ubuntu
 mkdir -p "$DLZMOD_UBUNTU"
-sed -n '/^SYSTEM_FILES="/,/"$/p' "$NEW" | sed 's/^SYSTEM_FILES="//; s/"$//' > "$DLZMOD_UBUNTU/files.txt"
+. install/release/ubuntu.sh
+ubuntu_files "$NEW" > "$DLZMOD_UBUNTU/files.txt" || { echo "FAIL  no list of Ubuntu's files"; exit 1; }
 while IFS= read -r p; do mkdir -p "$DLZMOD_UBUNTU/${p%/*}"; echo "new $p" > "$DLZMOD_UBUNTU/$p"; done < "$DLZMOD_UBUNTU/files.txt"
 for t in $tags current; do
   if [ $t = current ]; then old=$(cat "$NEW"); else old=$(git -c safe.directory="$PWD" show "$t:$NEW" 2>/dev/null) || continue; fi
@@ -341,19 +342,25 @@ mv "$T411/card/usr/bin/scp" "$T411/scp"; ln -s ssh "$T411/card/usr/bin/scp"; chm
 rm "$T411/card/usr/bin/scp"; mv "$T411/scp" "$T411/card/usr/bin/scp"; chmod 755 "$T411/card/usr/bin/sftp"
 # their shape: a plain file in place of the old one with its mode, and only with the old one in the snapshot
 mkdir -p "$T411/state"; f=$A/libcrypto.so.3
-# what the package's step makes of them (install_ubuntu_files): each over the card's own with its mode,
-# never one the card lacks (an older updater's stage has none), never through a link
+# what the package's step makes of them (install_ubuntu_files): first the list as it ships, then with all of
+# SYSTEM_FILES in it, as when OpenSSL is taken in: each over the card's own with its mode, never one the
+# card lacks (an older updater's stage has none), never through a link
 ubu() { rm -rf "$T411/u"; cp -a "$T411/card" "$T411/u"; (cd "$T411/u" && eval "${1:-:}"); MNT=$T411/u TOOLS=/none bash -c 'set -e; . install/apply-mod.sh; install_ubuntu_files' 2>&1; }
+out=$(ubu); changed=$(while IFS= read -r p; do cmp -s "$T411/card/$p" "$T411/u/$p" || echo "$p"; done <<< "$want")
+[ "$changed" = "$(cat "$DLZMOD_UBUNTU/files.txt")" ] && [ "$(wc -l <<< "$changed")" = 10 ] && ! grep -qE 'openssl|libcrypto|libssl|engines-3|ossl-modules' <<< "$changed" \
+  && ok "the package's step replaces OpenSSH's 10 files; OpenSSL's 7 stay as on the card" || bad "the shipped list replaces: $(echo $changed)"
+SHIPPED=$DLZMOD_UBUNTU; DLZMOD_UBUNTU=$TMP/ubuntu-all; cp -r "$SHIPPED" "$DLZMOD_UBUNTU"; echo "$want" > "$DLZMOD_UBUNTU/files.txt"
+while IFS= read -r p; do mkdir -p "$DLZMOD_UBUNTU/${p%/*}"; echo "new $p" > "$DLZMOD_UBUNTU/$p"; done <<< "$want"
 chmod 700 "$T411/card/usr/bin/ssh"; out=$(ubu); chmod 755 "$T411/card/usr/bin/ssh"
 no=$(while IFS= read -r p; do [ "$(cat "$T411/u/$p")" = "new $p" ] || echo "$p"; done <<< "$want")
 [ -z "$no" ] && [ "$(stat -c %a "$T411/u/usr/bin/ssh" "$T411/u/usr/bin/scp" | tr '\n' ' ')" = "700 755 " ] && grep -q ": 17 of" <<< "$out" && ! grep -q "left out" <<< "$out" \
-  && ok "the package's step replaces all 17, each with the old one's mode" || bad "install_ubuntu_files: $out; old: $(echo $no)"
+  && ok "with all 17 on the list it replaces all 17, each with the old one's mode" || bad "install_ubuntu_files: $out; old: $(echo $no)"
 out=$(ubu 'rm usr/sbin/sshd usr/bin/scp; ln -s ssh usr/bin/scp')
 [ ! -e "$T411/u/usr/sbin/sshd" ] && [ "$(readlink "$T411/u/usr/bin/scp")" = ssh ] && grep -q "2 files left out" <<< "$out" \
   && ok "but none the card lacks or has as a link" || bad "install_ubuntu_files added a file: $out"
 out=$(ubu 'rm -r usr'); [ -z "$(find "$T411/u" -type f)" ] && grep -q "17 files left out" <<< "$out" && ok "an older updater's stage: nothing added, said so" || bad "an older updater's stage: $out"
 mv "$DLZMOD_UBUNTU/usr/sbin/sshd" "$T411/sshd.kept"; ubu > /dev/null && bad "a package without one of them installs" || ok "a file missing in the package stops the step"
-mv "$T411/sshd.kept" "$DLZMOD_UBUNTU/usr/sbin/sshd"
+DLZMOD_UBUNTU=$SHIPPED
 shp() {   # shp <taken|refused> <what> [<code run on the stage and card>]
   local got
   rm -rf "$T411/stage" "$T411/c2"; cp -a "$T411/card" "$T411/stage"; cp -a "$T411/card" "$T411/c2"
