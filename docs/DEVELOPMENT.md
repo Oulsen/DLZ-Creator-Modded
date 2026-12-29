@@ -489,24 +489,28 @@ issue's technical notes point to the note section instead of copying it.
   checks the fixes itself, without a second reviewer pass. Reviews are kept lean on
   purpose.
 - **Check of the rules for AI tools** (`rules`, `.github/workflows/rules.yml`): a safety net for the
-  review, not a replacement. It lists what a pull request changes in the files that steer AI tools
-  (the list `RULES` in `.github/rules-check.js`), and finds hidden characters in every changed text
-  file, links and submodules, files it cannot read, and in the rule files new comments and very long lines.
-  - **Red** on somebody else's pull request until the maintainer confirms. Open the job's summary
-    ("Details"), read the listed files through its link, then create the label it names
-    (`rules-read:` and a code) and set it on the pull request; the check runs again by itself. The code
-    stands for exactly those versions: a later change to a listed file needs a new label, other changes
-    do not. Delete the label after the merge. Something wrong in there: no label, ask for a change.
-  - **The maintainer's own pull requests** (from a branch in this repo) only get a notice, but
-    hidden characters make them red too. GitHub cannot tell the maintainer from an AI tool that uses the
-    maintainer's login: such a tool never sets the label, and its changes to these files are read like
-    anybody's.
+  review, not a replacement. It lists the changed files that steer AI tools (`RULES` in
+  `.github/rules-check.js`), with new comments and very long lines in them, and in every changed file
+  hidden characters, links, submodules and what it cannot read.
+  - **Somebody else's pull request** is red until the maintainer confirms: open the job's summary
+    ("Details"), read the files through its link, create the label it names (`rules-read:` and a code) and
+    set it on the pull request; the check runs again by itself. A later change to a listed file needs a
+    new label, other changes do not. Delete the label after the merge. Something wrong: no label, ask for
+    a change.
+  - **No label helps** when it goes into another branch than `develop` (change the base: GitHub keeps a
+    check's result with the commit, so a second pull request into `main` could turn the same commit green),
+    or lists more than 300 files (split it).
+  - **The maintainer's own** (from a branch in this repo) only gets a notice, into `main` too. Hidden
+    characters or a rule file it cannot read make it red as well, until confirmed. GitHub cannot tell the
+    maintainer from an AI tool with the maintainer's login: such a tool never sets the label, and its
+    changes to these files are read like anybody's.
   - **"Could not finish"**: run the job again; if it stays, read the whole pull request by hand.
   - It runs from `main`: a change to the check or its list counts from the next release or patch on.
     A pull request can bring a workflow of its own with a job called `rules`: when `.github/` is in the
     diff, make sure that the green one is ours, and approve no run of a stranger's workflows before.
-  - Set once, after the check is on `main`: add `rules` to the required checks in the rulesets `develop` and `main`
-    (before that, every pull request would wait for it forever). The maintainer can still bypass it.
+  - Set once, after the check is on `main`: add `rules` to the required checks in the rulesets `develop`
+    and `main` (before that, every pull request would wait for it forever). The maintainer can still
+    bypass it.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
   PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →

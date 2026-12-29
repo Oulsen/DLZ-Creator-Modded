@@ -23,6 +23,7 @@ const RULES = {
     ".aider.conf.yml", "opencode.json", "opencode.jsonc",
     "skill.md",                                                         // a skill, wherever a tool looks for it
     ".gitmodules",                                                      // brings in another repository's files
+    ".gitattributes",                                                   // can fold a file away in GitHub's diff
   ],
   endings: [".instructions.md", ".prompt.md", ".agent.md", ".mdc", ".code-workspace"],
   // everything in them, in any folder
@@ -38,13 +39,16 @@ const RULES = {
   ],
 };
 
+const BASE = "develop";
 const LABEL = "rules-read:";
+// what the summary can show, and so what can be confirmed
+const LISTED = 300;
 const LONG_LINE = 500;
 const MAX_SIZE = 2 * 1024 * 1024;
 // the workflow's token gets 1000 requests an hour for the whole repo
 const MAX_READS = 600;
 // files a tool opens as something else than text: not read
-const BINARY = /\.(png|gif|jpe?g|webp|ico|tar|gz|zip|wav)$/i;
+const BINARY = /\.(png|gif|jpe?g|webp|ico|tar|gz|zip|wav|pdf|ttf|otf|woff2?)$/i;
 const LINK = "120000", SUBMODULE = "160000";
 
 // Characters that show as nothing or change how the text around them shows: control and format
@@ -54,11 +58,13 @@ const codeOf = (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStar
 const HIDDEN = /[\p{Cc}\p{Cf}\p{DI}\p{Zl}\p{Zp}\p{Co}\p{Cn}\u2800]/u;
 // the app mod's icons are private use characters of Mackie's icon font
 const isIcon = (path, c) => path.startsWith("install/app-mod/") && c >= "\ue000" && c <= "\uf8ff";
+// inside an emoji: its colour form (U+FE0F right after it) and the joiner between two of them
+const IN_EMOJI = /(?<=\p{ExtPict})\ufe0f|(?<=\p{ExtPict}[\ufe0f\p{Emoji_Modifier}]?)\u200d(?=\p{ExtPict})/gu;
 
 // a path as a careless file system or tool may read it: case, look-alike forms, characters without
 // width, and Windows' dots, spaces and streams at the end of a name do not count
 const plain = (path) => path.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{DI}]/gu, "").toLowerCase()
-  .split(/[\\/]/).map((s) => s.replace(/:.*$/, "").replace(/[. ]+$/, ""));
+  .split(/[\\/]/).map((s) => s.split(":")[0].replace(/(?<![. ])[. ]+$/, ""));
 
 function isRule(path) {
   const parts = plain(path);
@@ -68,15 +74,15 @@ function isRule(path) {
 }
 
 // Text from the pull request, safe to print: only visible ASCII, no backtick, so inside a code span it is
-// no Markdown, link or mention, and it cannot start a line.
+// no Markdown, link or mention; it cannot start a line, and without # it is no ##[command], which the
+// runner reads anywhere in a line.
 function shown(text) {
-  const s = [...text.slice(0, 300)].map((c) => (/[ -~]/.test(c) && c !== "`" && c !== "\\"
+  const s = [...text.slice(0, 300)].map((c) => (/[ -~]/.test(c) && !"`\\#".includes(c)
     ? c : `\\u{${c.codePointAt(0).toString(16)}}`)).join("");
   return s.length > 200 || text.length > 300 ? s.slice(0, 200) + "..." : s;
 }
 
 const lines = (text) => text.replace(/\r\n/g, "\n").split("\n");
-const lineAt = (text, at) => text.slice(0, at).split("\n").length;
 
 function count(list) {
   const n = new Map();
@@ -84,13 +90,14 @@ function count(list) {
   return n;
 }
 
-const hiddenIn = (path, line) => [...line].filter((c) => c !== "\t" && HIDDEN.test(c) && !isIcon(path, c));
+const hiddenIn = (path, text) => [...text.replace(IN_EMOJI, "")]
+  .filter((c) => c !== "\t" && HIDDEN.test(c) && !isIcon(path, c));
 
 // Notes on hidden characters: only those the file has more of than before, so what the repo holds on
 // purpose needs no list of exceptions.
 function hiddenNotes(path, text, before) {
-  const old = count(hiddenIn(path, lines(before).join("")));
-  const now = count(hiddenIn(path, lines(text).join("")));
+  const old = count(hiddenIn(path, lines(before).join("\n")));
+  const now = count(hiddenIn(path, lines(text).join("\n")));
   const more = new Set([...now].filter(([c, n]) => n > (old.get(c) || 0)).map(([c]) => c));
   const notes = [];
   lines(text).forEach((line, i) => {
@@ -104,13 +111,18 @@ function hiddenNotes(path, text, before) {
 
 // What Markdown leaves out when it is shown: comments (one without an end hides the rest), and link
 // definitions used as comments, such as [//]: # (text)
-const UNSEEN = /<!--[\s\S]*?(?:-->|$(?![\s\S]))|^ {0,3}\[[^\]\n]*\]:[ \t]*<?#?>?[ \t]+["'(].*$/gm;
+const UNSEEN = /<!--[\s\S]*?(?:-->|$(?![\s\S]))|^ {0,3}\[[^\]\n]*\]:[ \t]*(?:(?:#|<#?>)[ \t]*)?["'(].*$/gm;
 
 function ruleNotes(text, before) {
   const [now, old] = [text, before].map((t) => lines(t).join("\n"));
   const oldComments = new Set(old.match(UNSEEN) || []);
-  const notes = [...now.matchAll(UNSEEN)].filter((m) => !oldComments.has(m[0]))
-    .map((m) => ({ line: lineAt(now, m.index), text: "a comment that does not show on the page" }));
+  const notes = [];
+  let line = 1, at = 0;
+  for (const m of now.matchAll(UNSEEN)) {
+    line += now.slice(at, m.index).split("\n").length - 1;
+    at = m.index;
+    if (!oldComments.has(m[0])) notes.push({ line, text: "a comment that does not show on the page" });
+  }
   // longer than any line the file has: a table's long rows can be edited
   const limit = old.split("\n").reduce((n, l) => Math.max(n, l.length), LONG_LINE);
   now.split("\n").forEach((l, i) => {
@@ -119,33 +131,37 @@ function ruleNotes(text, before) {
   return notes;
 }
 
-// one changed file: { path, change, rule, hidden, notes }
+// one changed file: { path, change, rule, stop, notes }; stop: also in the maintainer's own pull request
 function look(f) {
   const rule = isRule(f.path);
-  const notes = [];
+  let notes = [];
   if (f.change !== "removed" && (hiddenIn("", f.path).length || /[\t\ufffd]/.test(f.path))) {
     notes.push({ text: "hidden or unreadable characters in its name" });
   }
-  if (typeof f.text === "string") notes.push(...hiddenNotes(f.path, f.text, f.oldText || ""));
-  const hidden = notes.length > 0;
+  if (typeof f.text === "string") notes = notes.concat(hiddenNotes(f.path, f.text, f.oldText || ""));
+  const stop = notes.length > 0 || (rule && !!f.unread);
   if (f.mode === SUBMODULE) notes.push({ text: "brings in another repository (a submodule)" });
   else if (f.mode === LINK) notes.push({ text: `is a link to \`${shown(f.text || "?")}\`` });
-  else if (rule && typeof f.text === "string") notes.push(...ruleNotes(f.text, f.oldText || ""));
+  else if (rule && typeof f.text === "string") notes = notes.concat(ruleNotes(f.text, f.oldText || ""));
   if (f.unread) notes.push({ text: `could not be checked: ${f.unread}` });
-  return { ...f, rule, hidden, notes };
+  return { ...f, rule, stop, notes };
 }
 
 // The decision, from collect()'s JSON alone: { state, code, files }. In the maintainer's own pull
-// request a changed rule is only a notice, but hidden characters stop it too: nobody types them, and
-// text an AI tool copied in can carry them.
+// request a changed rule is only a notice, but hidden characters stop it too (nobody types them, and
+// text an AI tool copied in can carry them), and so does a rule file that could not be searched for them.
+// Anybody else's must go into develop: GitHub keeps the result with the commit, and against another
+// branch the same commit can show no changed rule and turn green for both.
 function judge(input) {
   const files = input.files.map(look).filter((f) => f.rule || f.notes.length);
   const own = input.author === input.owner && input.sameRepo;
-  const stops = own ? files.filter((f) => f.hidden) : files;
+  if (!own && input.base !== BASE) return { state: "base", code: "", files };
+  const stops = own ? files.filter((f) => f.stop) : files;
   if (!stops.length) return { state: files.length ? "notice" : "clean", code: "", files };
+  if (files.length > LISTED) return { state: "many", code: "", files };
   // names the exact content that was read, so a later change to one of these files needs a new label;
   // long enough that nobody can make two versions with the same code
-  const what = stops.map((f) => [f.path, f.change, f.oldMode, f.oldSha, f.mode, f.sha]);
+  const what = stops.map((f) => [f.path, f.oldMode, f.oldSha, f.mode, f.sha]);
   const code = crypto.createHash("sha256").update(JSON.stringify([input.number, what])).digest("hex").slice(0, 32);
   return { state: input.labels.includes(LABEL + code) ? "confirmed" : "open", code, files };
 }
@@ -155,18 +171,24 @@ const TITLES = {
   notice: "This pull request changes rules for AI tools",
   confirmed: "Rules for AI tools: read and confirmed",
   open: "Read these files before the merge",
+  many: "Too many files to read and confirm here",
+  base: `This pull request must go into ${BASE}`,
+};
+const NEXT = {
+  notice: "The maintainer's own pull request: nothing to confirm here, the review reads them.",
+  many: "Please split this into smaller pull requests: no label can confirm this one.",
+  base: `Please change its base branch to \`${BASE}\` (Edit, next to the title): the check then runs again by`
+    + " itself. No label can confirm it here.",
 };
 
 function fileLines(files) {
   const out = [];
-  for (const f of files.slice(0, 300)) {
+  for (const f of files.slice(0, LISTED)) {
     out.push(`- \`${shown(f.path)}\`: ${f.change}${f.rule ? ", steers AI tools" : ""}`);
     for (const n of f.notes.slice(0, 20)) out.push(`  - ${n.line ? `line ${n.line}: ` : ""}${n.text}`);
     if (f.notes.length > 20) out.push(`  - and ${f.notes.length - 20} more places`);
   }
-  if (files.length > 300) {
-    out.push(`- and ${files.length - 300} more files: too many to confirm, ask for smaller pull requests`);
-  }
+  if (files.length > LISTED) out.push(`- and ${files.length - LISTED} more files`);
   return out;
 }
 
@@ -179,7 +201,9 @@ function howToConfirm(input, code) {
       + " and text that does not show.",
     "2. All fine: create this label and set it on the pull request. By hand: an AI tool never does this.", "",
     "```", label, "```", "", "The same in a terminal:", "", "```",
-    `gh label create '${label}' -R ${input.repo} && gh pr edit ${input.number} -R ${input.repo} --add-label '${label}'`,
+    // --force: no error when the label exists; two lines, as Windows PowerShell 5.1 has no &&
+    `gh label create '${label}' -R ${input.repo} --force`,
+    `gh pr edit ${input.number} -R ${input.repo} --add-label '${label}'`,
     "```", "",
     "The label is for exactly these versions of the files: a later change to one of them needs a new one.", "",
     "**Everyone else:** nothing to do, unless something above should not be there."];
@@ -192,15 +216,14 @@ const inField = (s) => inData(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 // { summary, annotations, failed }
 function report(input, result) {
   const { state, code, files } = result;
-  const level = { open: "error", notice: "warning" }[state] || "notice";
+  const failed = !["clean", "notice", "confirmed"].includes(state);
+  const level = failed ? "error" : state === "notice" ? "warning" : "notice";
   const summary = [`## ${TITLES[state]}`, "", ...fileLines(files)];
   if (state === "open") summary.push(...howToConfirm(input, code));
-  if (state === "notice") {
-    summary.push("", "The maintainer's own pull request: nothing to confirm here, the review reads them.");
-  }
+  if (NEXT[state]) summary.push("", NEXT[state]);
   const start = (at) => `::${level} ${at}title=${inField(TITLES[state])}::`;
-  const annotations = [start("") + (state === "open"
-    ? "The job's summary says which files, and what the maintainer does." : `Files listed: ${files.length}`)];
+  const annotations = [start("")
+    + (failed ? "The job's summary says why, and what to do." : `Files listed: ${files.length}`)];
   // GitHub shows 10 annotations of a level per step
   for (const f of state === "confirmed" ? [] : files.slice(0, 9)) {
     const { line } = f.notes.find((n) => n.line) || { line: 1 };
@@ -208,7 +231,7 @@ function report(input, result) {
     const text = [...(f.rule ? ["steers AI tools"] : []), ...f.notes.slice(0, 3).map((n) => n.text)].join("; ");
     annotations.push(start(at) + inData(`${shown(f.path)} (${f.change}): ${text}`));
   }
-  return { summary: summary.join("\n") + "\n", annotations, failed: state === "open" };
+  return { summary: summary.join("\n") + "\n", annotations, failed };
 }
 
 // the files of a commit: path -> { mode, sha, size }
@@ -278,7 +301,7 @@ async function collect(event, api) {
   return { repo, number: pr.number, author: pr.user.login, owner: event.repository.owner.login,
     // null when the fork is gone
     sameRepo: !!pr.head.repo && pr.head.repo.full_name === repo,
-    mergeBase, head: pr.head.sha, labels: pr.labels.map((l) => l.name), files };
+    base: pr.base.ref, mergeBase, head: pr.head.sha, labels: pr.labels.map((l) => l.name), files };
 }
 
 function gh(path) {
@@ -303,7 +326,7 @@ async function main() {
   if (r.failed) process.exitCode = 1;
 }
 
-module.exports = { RULES, LABEL, MAX_READS, MAX_SIZE, isRule, shown, judge, report, collect };
+module.exports = { LABEL, LISTED, MAX_READS, MAX_SIZE, isRule, shown, judge, report, collect };
 
 // what it could not check stays red
 if (require.main === module) {

@@ -3,11 +3,13 @@
 // A small invented repo per case, served by a stand-in for GitHub's API; and this repo itself: nothing in
 // it trips the check, and the workflow keeps what makes it safe.
 const assert = require("assert");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
-const { LABEL, MAX_READS, MAX_SIZE, isRule, shown, judge, report, collect } = require("../.github/rules-check.js");
+const { LABEL, LISTED, MAX_READS, MAX_SIZE, isRule, shown, judge, report, collect } =
+  require("../.github/rules-check.js");
 
 const ROOT = path.join(__dirname, "..");
 const REPO = "owner/repo";
@@ -78,7 +80,8 @@ async function theList() {
       ".windsurf/rules/a.md",
       ".devin/rules/a.md", ".clinerules", ".clinerules/a.md", ".cline/skills/a/SKILL.md", ".gemini/settings.json",
       ".vscode/tasks.json",
-      "x/copilot-instructions.md", "a/b.instructions.md", "x/SKILL.md", ".env", ".gitmodules"]) assert(isRule(p), p);
+      "x/copilot-instructions.md", "a/b.instructions.md", "x/SKILL.md", ".env", ".gitmodules",
+      ".gitattributes", "x/.gitattributes"]) assert(isRule(p), p);
   });
   await check("other files do not", () => {
     for (const p of ["README.md", "docs/INSTALL.md", "install/patch.py", "tests/hooks.js", "a/CONTRIBUTING.md",
@@ -89,7 +92,7 @@ async function theList() {
     for (const p of ["agents.md", "Agents.MD", ".Claude/x", ".GITHUB/x", "docs/development.MD", "AGENTS.md.",
       "AGENTS.md ",
       `AG${chr(0x200b)}ENTS.md`, `${chr(0xff21)}GENTS.md`, "AGENTS.md::$DATA", ".claude\\settings.json",
-      ".claude ./x"]) assert(isRule(p), JSON.stringify(p));
+      ".claude ./x", "AGENTS.md. ."]) assert(isRule(p), JSON.stringify(p));
   });
 }
 
@@ -117,7 +120,8 @@ async function changes() {
     assert.deepStrictEqual(r.names, [".claude/a.sh"]);
   });
   await check("no rule file: green, and nothing listed", async () => {
-    const r = await run({ "a.txt": "a\n" }, { "a.txt": "b\n", "x.png": Buffer.from([137, 80, 0, 255]) });
+    const r = await run({ "a.txt": "a\n" }, { "a.txt": "b\n", "x.png": Buffer.from([137, 80, 0, 255]),
+      "x.pdf": "\0", "x.ttf": "\0", "x.otf": "\0", "x.woff": "\0", "x.woff2": "\0" });
     assert.strictEqual(r.state, "clean");
     assert(!r.failed);
   });
@@ -151,14 +155,36 @@ async function confirming() {
       assert(r.failed);
     }
   });
-  await check("the label of another pull request, a part of it or another label: still red", async () => {
-    const ev = event({ labels });
-    ev.pull_request.number = 8;
-    const input = await collect(ev, github(before, { "AGENTS.md": "b\n", "a.txt": "2" }).api);
-    assert.strictEqual(judge(input).state, "open");
+  await check("everything that the label stands for: another value of it is red", () => {
+    const { input } = first;
+    const file = input.files.find((f) => f.path === "AGENTS.md");
+    const with1 = (change, f) => judge({ ...input, labels, files: [{ ...file, ...f }], ...change }).state;
+    assert.strictEqual(with1({}), "confirmed");
+    assert.strictEqual(with1({ number: 8 }), "open");
+    for (const f of [{ path: "x/AGENTS.md" }, { oldMode: "100755" }, { oldSha: "x" }, { mode: "100755" },
+      { sha: "x" }]) {
+      assert.strictEqual(with1({}, f), "open", JSON.stringify(f));
+    }
+  });
+  await check("a part of the label or another one: still red", async () => {
     for (const l of [LABEL, LABEL + first.code.slice(0, 12), "dev"]) {
       assert.strictEqual((await run(before, { "AGENTS.md": "b\n", "a.txt": "2" }, { labels: [l] })).state, "open");
     }
+  });
+  await check("more files than the summary shows: red, and no label can change that", async () => {
+    const files = (k) => Object.fromEntries(Array.from({ length: k }, (_, i) => [`.claude/${i}`, "x"]));
+    assert.strictEqual((await run({}, files(LISTED))).state, "open");
+    const r = await run({}, files(LISTED + 1), { labels: [LABEL] });
+    assert.strictEqual(r.state, "many");
+    assert(r.failed && r.summary.includes("- and 1 more files") && r.summary.includes("smaller pull requests"));
+    assert(!r.summary.includes(LABEL) && !r.summary.includes("gh "));
+    assert.strictEqual((await run({}, files(LISTED + 1), OWN)).state, "notice");
+  });
+  await check("the commands: one per line, and an existing label is no error", () => {
+    const label = LABEL + first.code;
+    assert(first.summary.includes("```\n"
+      + `gh label create '${label}' -R ${REPO} --force\ngh pr edit 7 -R ${REPO} --add-label '${label}'\n`
+      + "```\n"));
   });
   await check("a label name GitHub takes (at most 50 characters)", () => {
     assert((LABEL + first.code).length <= 50);
@@ -179,18 +205,30 @@ async function whose() {
       assert((await run(before, after, o)).failed, JSON.stringify(o));
     }
   });
-  await check("hidden characters stop the maintainer's own too, until confirmed", async () => {
-    const bad = { "AGENTS.md": "b\n", "a.txt": `x${chr(0x200b)}y` };
-    const r = await run(before, bad, OWN);
-    assert(r.failed);
-    assert(!(await run(before, bad, { ...OWN, labels: [LABEL + r.code] })).failed);
+  await check("hidden characters or an unreadable rule file: the maintainer's own is red until confirmed", async () => {
+    for (const f of [{ "a.txt": `x${chr(0x200b)}y` }, { ".claude/a.md": "a\0b" }]) {
+      const bad = { "AGENTS.md": "b\n", ...f };
+      const r = await run(before, bad, OWN);
+      assert(r.failed, JSON.stringify(f));
+      assert(!(await run(before, bad, { ...OWN, labels: [LABEL + r.code] })).failed);
+    }
+    assert(!(await run(before, { "a.bin": "a\0b" }, OWN)).failed);
+  });
+  await check("somebody else's into another branch: red whatever it changes, no label, asks for develop", async () => {
+    const { code } = await run(before, after);
+    for (const b of [after, { ...before, "a.txt": "x" }]) {
+      const r = await run(before, b, { base: "main", labels: [LABEL, LABEL + code] });
+      assert.strictEqual(r.state, "base");
+      assert(r.failed && r.summary.includes("base branch to `develop`") && !r.summary.includes(LABEL));
+    }
+    assert.strictEqual((await run(before, after, { ...OWN, base: "main" })).state, "notice");
   });
 }
 
 async function hiddenText() {
   await check("each kind of hidden character, in any text file, with its line", async () => {
     for (const c of [0x200b, 0x200d, 0x2060, 0xfeff, 0x202e, 0x2066, 0x200f, 0xe0041, 0xad, 0x3164, 0x034f, 0x2800,
-      0xfe0f, 0xe0100,      0x2028, 0x1b, 0x08, 0x7f, 0x85, 0x0d, 0xe000, 0xf0000]) {
+      0xfe0f, 0xe0100, 0x2028, 0x1b, 0x08, 0x7f, 0x85, 0x0d, 0xe000, 0xf0000]) {
       const r = await run({ "a.js": "1\n" }, { "a.js": `1\nx${chr(c)}y\n` });
       const code = c.toString(16).toUpperCase().padStart(4, "0");
       assert(r.failed, code);
@@ -203,6 +241,18 @@ async function hiddenText() {
   await check("ordinary text is fine: tabs, CRLF, accents, other scripts, emoji", async () => {
     const r = await run({}, { "a.md": `\ta \u2192 b\r\ncaf\u00e9 \u65e5\u672c ${chr(0x1f600)} \u00b7\r\n` });
     assert.strictEqual(r.state, "clean");
+  });
+  await check("inside an emoji: the colour form and the joiner, there only", async () => {
+    const heart = chr(0x2764), man = chr(0x1f468), laptop = chr(0x1f4bb), tone = chr(0x1f3fd);
+    const Z = chr(0x200d), V = chr(0xfe0f);
+    const state = async (text) => (await run({}, { "a.md": text })).state;
+    for (const t of [heart + V, man + Z + laptop, man + tone + Z + laptop, heart + V + Z + man]) {
+      assert.strictEqual(await state(`a ${t} b\n`), "clean", JSON.stringify(t));
+    }
+    for (const t of [heart + V + V, "a" + V, "1" + V, man + Z, Z + man, man + Z + "a", "a" + Z + man, man + Z + Z + man,
+      heart + chr(0xfe0e), man + chr(0x200b) + man, heart + "\n" + V, man + Z + "\n" + man, tone + Z + man]) {
+      assert.strictEqual(await state(t), "open", JSON.stringify(t));
+    }
   });
   await check("what the file already had is left alone, one more is not", async () => {
     const z = chr(0x200d);
@@ -228,7 +278,12 @@ async function hiddenText() {
     assert.deepStrictEqual(await at(old + "<!-- new\nx -->\n"), [`3 ${COMMENT}`]);
     assert.deepStrictEqual(await at(old + "<!-- new\n"), [`3 ${COMMENT}`]);
     assert.deepStrictEqual(await at("<!-- old\ntext\n"), [`1 ${COMMENT}`]);
-    assert.deepStrictEqual(await at(old + "[//]: # (new)\n"), [`3 ${COMMENT}`]);
+    for (const l of ["[//]: # (new)", "[a]:  'new'", "[a]: <> (new)", "[a]:\t<#>  \"new\""]) {
+      assert.deepStrictEqual(await at(old + l + "\n"), [`3 ${COMMENT}`], l);
+    }
+    assert.deepStrictEqual(await at(old + "[a]: http://a.example (title)\n"), []);
+    assert.deepStrictEqual(await at(old + "<!-- 1 -->\n\n<!-- 2 --> <!-- 3 -->\n"),
+      [3, 5, 5].map((l) => `${l} ${COMMENT}`));
     assert.deepStrictEqual(await at(old + "x".repeat(501) + "\n"), ["3 a very long line (501 characters)"]);
     assert.deepStrictEqual(await at(old + "x".repeat(500) + "\n"), []);
   });
@@ -239,6 +294,24 @@ async function hiddenText() {
   });
   await check("comments and long lines elsewhere are not its business", async () => {
     assert.strictEqual((await run({}, { "a.html": "<!-- x -->" + "x".repeat(900) })).state, "clean");
+  });
+}
+
+// a script of minutes would only be stopped by the job's time limit, with no word on why
+async function hostile() {
+  await check("large files made to be slow: seconds at most, and still red", async () => {
+    const fill = (s) => s.repeat(Math.floor((MAX_SIZE - 10) / Buffer.byteLength(s)));
+    for (const text of ["[a]:" + fill(" "), fill("<!---->\n"), fill("<!--"), fill("[a]: "), fill("["), fill("[a]:\n"),
+      "x" + fill(" "), fill("\u200b\n"), fill("\u{1f468}\u200d")]) {
+      const t = Date.now();
+      assert((await run({}, { "AGENTS.md": text })).failed);
+      assert(Date.now() - t < 20000, `${JSON.stringify(text.slice(0, 12))}: ${Date.now() - t} ms`);
+    }
+  });
+  await check("the same for a name", () => {
+    const t = Date.now();
+    for (const p of [".".repeat(200000) + "x", ":".repeat(200000) + "\u2028", "/".repeat(200000)]) isRule(p);
+    assert(Date.now() - t < 5000, `${Date.now() - t} ms`);
   });
 }
 
@@ -258,21 +331,68 @@ async function unreadable() {
     await fails(run({}, many), /changed files/);
     await fails(run({}, { a: { text: "abc", size: 9 } }), /incomplete/);
   });
-  await check("an error of the script ends red (no event, no network)", () => {
-    const env = { ...process.env, GITHUB_EVENT_PATH: path.join(ROOT, "no-such-file") };
+}
+
+// The script as the workflow starts it, with a stand-in for the gh program: `fails` times without an answer
+async function started(ev, g, { args = [], fails = 0 } = {}) {
+  await collect(ev, g.api);
+  const pr = ev.pull_request;
+  const answers = { [`repos/${REPO}/pulls/7`]: { ...pr, base: { ...pr.base, repo: ev.repository } } };
+  for (const u of [...g.asked]) answers[u] = await g.api(u);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rules-check-"));
+  const file = (name) => path.join(dir, name);
+  try {
+    fs.writeFileSync(file("event.json"), JSON.stringify(ev));
+    fs.writeFileSync(file("gh.js"), `const answers = ${JSON.stringify(answers)};
+      let fails = ${fails};
+      require("child_process").execFile = (cmd, [api, url], options, done) => {
+        const known = cmd === "gh" && api === "api" && url in answers && fails-- <= 0;
+        if (known) setImmediate(done, null, JSON.stringify(answers[url]), "");
+        else setImmediate(done, new Error("x"), "", "no answer");
+      };`);
+    const env = { ...process.env, GITHUB_EVENT_PATH: file("event.json"), GITHUB_STEP_SUMMARY: file("summary.md") };
     const script = path.join(ROOT, ".github/rules-check.js");
-    assert.throws(() => execFileSync(process.execPath, [script], { env, stdio: "pipe" }),
-      (e) => e.status === 1 && /^::error title=/.test(e.stdout));
+    const r = spawnSync(process.execPath, ["-r", file("gh.js"), script, ...args], { encoding: "utf8", env });
+    return { ...r, summary: fs.existsSync(file("summary.md")) ? fs.readFileSync(file("summary.md"), "utf8") : "" };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function wholeScript() {
+  const red = () => github({}, { "AGENTS.md": "b\n" });
+  await check("started by the workflow: exit code 1 for a red one, 0 for a clean one and a confirmed one", async () => {
+    const r = await started(event(), red());
+    assert.strictEqual(r.status, 1, r.stderr);
+    assert.match(r.stdout, /^::error title=Read these files/m);
+    assert.match(r.summary, /^## Read these files[\s\S]*AGENTS\.md/);
+    const clean = await started(event(), github({}, { "a.txt": "b\n" }));
+    assert.strictEqual(clean.status, 0, clean.stdout);
+    assert.match(clean.summary, /^## No rules/);
+    const labels = [LABEL + (await run({}, { "AGENTS.md": "b\n" })).code];
+    assert.strictEqual((await started(event({ labels }), red())).status, 0);
+  });
+  await check("by hand, with a number: the same", async () => {
+    const r = await started(event(), red(), { args: ["7", REPO] });
+    assert.strictEqual(r.status, 1, r.stderr);
+    assert.match(r.summary, /^## Read these files/);
+  });
+  await check("no answer from GitHub: asked once more, then red", async () => {
+    assert.strictEqual((await started(event(), github({}, { "a.txt": "b\n" }), { fails: 1 })).status, 0);
+    const r = await started(event(), red(), { fails: 99 });
+    assert.strictEqual(r.status, 1);
+    assert.match(r.stdout, /^::error title=The rules check could not finish::GitHub did not answer/);
   });
 }
 
 async function safeToPrint() {
-  const evil = "x/`@owner` [a](http://e.example) <b>\n::error::forged%0A::set-output,a:b\u202e/AGENTS.md";
+  const evil = "x/##[error]`@owner` [a](http://e.example) <b>\n::error::forged%0A::set-output,a:b\u202e/AGENTS.md";
   await check("a name from the pull request cannot forge a command, a link or a mention", async () => {
     const r = await run({}, { [evil]: { text: "`\n::warning::x", mode: "120000" } });
     const all = [...r.summary.split("\n"), ...r.annotations.join("\n").split("\n")];
     assert.strictEqual(all.filter((l) => l.startsWith("::")).length, 2);
     assert(all.every((l) => !/^\s*::(?!error (file|title)=)/.test(l)));
+    assert(all.every((l) => !l.includes("##[")), "the runner's old form of a command");
     // in the summary it stands in one code span
     const line = r.summary.split("\n").find((l) => l.includes("@owner"));
     assert.match(line, /^- `[^`]*@owner[^`]*`: added, steers AI tools$/);
@@ -305,7 +425,7 @@ async function thisRepo() {
       files[p] = { mode, text: git("cat-file", "blob", id) };
     }
     const r = await run({}, files);
-    const odd = r.files.filter((f) => f.hidden || f.unread || f.mode === "120000")
+    const odd = r.files.filter((f) => f.stop || f.unread || f.mode === "120000")
       .map((f) => [f.path, ...f.notes.map((x) => x.text.replace("hidden characters: ", ""))]);
     assert.deepStrictEqual(odd, [
       ["install/release/mkglyphs.py", "1 x U+FFFF"],
@@ -317,23 +437,42 @@ async function thisRepo() {
       for (const m of fs.readFileSync(path.join(ROOT, f), "utf8").matchAll(/^@(\S+)/gm)) assert(isRule(m[1]), m[1]);
     }
   });
-  await check("the workflow: the base's version, read-only, nothing of the pull request in it", () => {
+  await check("the workflow, word for word: main's version, read-only, red when the script is", () => {
     const y = fs.readFileSync(path.join(ROOT, ".github/workflows/rules.yml"), "utf8").replace(/\r\n/g, "\n")
-      .split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-    assert.match(y, /\non:\n {2}pull_request_target:\n/);
-    assert.match(y, /\npermissions:\n {2}contents: read\n\n/);
-    assert.strictEqual(y.match(/permissions:|write/g).length, 1);
-    assert.deepStrictEqual(y.match(/\$\{\{.*?\}\}/g),
-      ["${{ github.event.pull_request.number }}", "${{ github.token }}"]);
-    assert.deepStrictEqual(y.match(/run: .*/g), ["run: node .github/rules-check.js"]);
-    const uses = y.match(/uses: \S+/g).map((u) => u.replace(/@[0-9a-f]{40}$/, ""));
-    assert.deepStrictEqual(uses, ["uses: actions/checkout"]);
-    assert(!/\bref:|repository:|\bif:|secrets\./.test(y));
+      .replace(/^\s*#.*\n/gm, "").replace(/(uses: \S+@)[0-9a-f]{40} # v\S+$/gm, "$1<commit>").replace(/\n+/g, "\n");
+    assert.strictEqual(y, WORKFLOW);
   });
 }
 
+// rules.yml without comments, empty lines and the action's version. Each line is there for the check to
+// hold: a change here needs a reason in rules.yml.
+const WORKFLOW = `name: rules
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+permissions:
+  contents: read
+concurrency:
+  group: rules-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@<commit>
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Rules for AI tools and hidden text
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: node .github/rules-check.js
+`;
+
 (async () => {
-  for (const part of [theList, changes, confirming, whose, hiddenText, unreadable, safeToPrint, thisRepo]) await part();
+  for (const part of [theList, changes, confirming, whose, hiddenText, hostile, unreadable, wholeScript, safeToPrint,
+    thisRepo]) await part();
   console.log(`rules-check: ${n - failed} of ${n} passed`);
   process.exitCode = failed ? 1 : 0;
 })();
