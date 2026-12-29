@@ -187,6 +187,7 @@ function DLZMOD_iconSearch(prefix, query, back) {
       this.grid = DLZMOD_iconGrid(this);
       this.field = DLZMOD_button(this, {
         anchors: [G.X, G.FIELD_Y], size: [G.COLS * G.PITCH - 8, 50], text: "",
+        textStyle: { font: Font.font(500, "14pt") },
         onPress: () => this.retype(),
       });
       DLZMOD_button(this, {

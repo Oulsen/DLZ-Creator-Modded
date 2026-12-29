@@ -710,8 +710,9 @@ their 10 [static].
 Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / Colors / Time / Mod); layout and how to add a setting:
 [modding-guide.md](modding-guide.md), "Mod settings". Every default on these tabs equals stock.
 
-- **Look and wording** (#427, #428): white 15 pt semibold button text (`DLZMOD_button`), explanations 14 pt in
-  `Color.text` (`DLZMOD_note`); a warning stands in red in the question, not on the page as well. A question's
+- **Look and wording** (#427, #428): text sizes as on Mackie's own pages (buttons `E1Button`'s 12 pt semibold,
+  explanations 12 pt: larger looked out of place on the mixer), but button text white (`DLZMOD_button`) and
+  explanations in `Color.text` (`DLZMOD_note`); a warning stands in red in the question, not on the page as well. A question's
   first button (`DLZMOD_popupButton`) is red when it deletes or replaces something (Delete, Load, Forget), as in
   Mackie's Factory Reset, else green (`tests/questions.js` has them all). "USB drive" is what recordings, settings
   and updates go on, as Mackie calls it; "Wi-Fi stick" the adapter.

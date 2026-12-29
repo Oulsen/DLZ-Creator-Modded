@@ -8,7 +8,7 @@ function DLZMOD_panelH() {
 
 // how the Mod page writes an explanation or a status, readable at arm's length (o: what differs)
 function DLZMOD_note(o) {
-  return Object.assign({ color: Color.text, font: Font.font(500, "14pt"), align: "left", valign: "middle" }, o);
+  return Object.assign({ color: Color.text, font: Font.font(500, "12pt"), align: "left", valign: "middle" }, o);
 }
 
 // text row of the Mod page's panels: title, explanation below
@@ -17,11 +17,10 @@ function DLZMOD_paintRow(t, x, y, title, sub, max, subColor) {
   if (sub) t.drawText(sub, x, y + 14, DLZMOD_note({ color: subColor || Color.text, max: max }));
 }
 
-// a button on the mod's own pages and popups: white text as on Mackie's Channel page (E1Button's own is
-// grey on grey, hard to read from a distance)
+// a button on the mod's own pages and popups: Mackie's size, with white text as on Mackie's Channel page
+// (E1Button's own is grey on grey, hard to read from a distance)
 function DLZMOD_button(parent, p) {
-  const look = { textColor: Color.white, textStyle: { font: Font.font(600, "15pt") } };
-  return new E1Button(parent, Object.assign(look, p));
+  return new E1Button(parent, Object.assign({ textColor: Color.white }, p));
 }
 
 // a button's colours by what it does. "go": the normal next step, Mackie's green; "delete": it deletes or
@@ -298,7 +297,7 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
       DLZMOD_paintRow(t, 24, 248, "Logs", "For a bug report", max);
       // the credit, no explanation: smaller, as it would not fit otherwise
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
-        DLZMOD_note({ font: Font.font(500, "12pt"), align: "center", max: max }));
+        DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
@@ -420,8 +419,6 @@ function DLZMOD_aboutButtonRow(about, cw) {
   DLZMOD_aboutSetText(about.install, three ? "Install..." : "Install Update...");
   DLZMOD_aboutSetText(about.usb, three ? "From USB..." : "From USB Drive...");
   const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
-  // ("Don't Go Back" has no shorter name: it gets smaller as one of three)
-  about.back.textStyle.font = Font.font(600, three && about.back.text.length > 10 ? "13pt" : "15pt");
   let bx = 24;
   // (anchors: Mackie's layout places a widget by them again later)
   for (const b of shown) {

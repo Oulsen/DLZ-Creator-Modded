@@ -415,7 +415,7 @@ function DLZMOD_controlsPage(parent, y) {
       DLZMOD_button(w, {
         anchors: [cx, top + (n - from) * rowH], size: [w.w - cx - 30, rowH - 8], text: "",
         colors: [Color.buttonBg, Color.red2], textColorON: Color.white,
-        textStyle: { font: Font.font(600, rowH < 50 ? "13pt" : "15pt") },
+        textStyle: { font: Font.font(500, rowH < 50 ? "13pt" : "15pt") },
         ...DLZMOD_ctlIconParams(),
         regKey: ["dlzmod.controls"],
         paintOverlay: function (t) {
@@ -459,7 +459,7 @@ function DLZMOD_controlsPage(parent, y) {
       rows(this, k, ctls.length, rTop, rRow, 170);
       DLZMOD_button(this, {
         anchors: [30, null, 30, 24], size: [null, 50], text: "Back to Default",
-        colors: [Color.buttonBg, Color.main],
+        textStyle: { font: Font.font(500, "14pt") }, colors: [Color.buttonBg, Color.main],
         onPress: () => Data.set("dlzmod.controls", ""),
         getState: function () {
           this.enabled = !!Data.get("dlzmod.controls");
@@ -537,7 +537,7 @@ function DLZMOD_ctlPickerChannel(popup, g, c, i) {
   const n = g.n, ctls = g.ctls, holder = g.holder;
   return DLZMOD_button(popup, {
     anchors: [24 + (i % g.COLS) * (g.BW + g.GAP), g.TOP + (i / g.COLS | 0) * (g.BH + g.GAP)], size: [g.BW, g.BH],
-    text: DLZMOD_ctlName(c),
+    text: DLZMOD_ctlName(c), textStyle: { font: Font.font(500, "15pt") },
     icon: DLZMOD_ctlIcon(c[0]), ...DLZMOD_ctlIconParams(),
     colors: [Color.buttonBg, Color.main], textColorON: Color.black,
     getState: function () {
@@ -594,7 +594,7 @@ function DLZMOD_ctlPickerPaintSwap(popup, t, g) {
   // in the sentence the phones by word (grey text: no room for a drawn headphone)
   const word = (p) => (/^a\./.test(p) ? "Phones " : "") + ch(p)[1];
   t.drawText(word(sw.prefix) + " is on " + ctls[sw.other][0] + " now: that one gets " + word(sw.was) +
-    " instead.", popup.w / 2 | 0, 74, DLZMOD_note({ align: "center" }));
+    " instead.", popup.w / 2 | 0, 74, DLZMOD_note({ font: Font.font(500, "13pt"), align: "center" }));
   [[ctls[n][0], sw.was, sw.prefix], [ctls[sw.other][0], sw.prefix, sw.was]].forEach(([name, from, to], i) => {
     const y = 112 + i * 72;
     t.drawText(name, 60, y + 27, { color: Color.white, font: Font.font(600, "16pt"), align: "left", valign: "middle" });

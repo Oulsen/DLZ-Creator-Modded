@@ -55,7 +55,7 @@ test("questions: red for what deletes or replaces, green for the next step, the 
     }
   }
 });
-test("buttons: on the Mod page's tabs white and semibold, so they can be read from a distance", () => {
+test("buttons: on the Mod page's tabs white, in the size of Mackie's own", () => {
   for (const external of [false, true]) {
     reset();
     settings();
@@ -66,7 +66,8 @@ test("buttons: on the Mod page's tabs white and semibold, so they can be read fr
       const named = ui.buttons.filter((b) => b.text);
       assert.ok(named.length > 15, "the page's buttons: " + named.length);
       for (const b of named) {
-        assert.deepStrictEqual([b.textColor, /^600 1[35]pt$/.test(b.textStyle.font)], ["white", true], b.text);
+        assert.strictEqual(b.textColor, "white", b.text);
+        assert.ok(!(b.textStyle && b.textStyle.font), "no size of its own: " + b.text);
       }
     } finally {
       reset();
@@ -82,5 +83,5 @@ test("buttons: what a caller sets itself stays, also its colours by what the but
   assert.strictEqual(ctx.DLZMOD_popupButton("Later", "", press).onPress, press);
   assert.strictEqual("onPress" in ctx.DLZMOD_popupButton("Later"), false, "none of its own: Mackie's popup only fills in a missing one");
   assert.deepStrictEqual(plain(ctx.DLZMOD_note({ max: 5 })),
-    { color: "text", font: "500 14pt", align: "left", valign: "middle", max: 5 });
+    { color: "text", font: "500 12pt", align: "left", valign: "middle", max: 5 });
 });
