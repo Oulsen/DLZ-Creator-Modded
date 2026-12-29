@@ -130,13 +130,14 @@ function DLZMOD_robotVoice(i) {
   ]
 }
 
-// a headphone's computer send (a.N.send2usb) on its own USB pair: headphone 1 on USB 3/4 (as
-// stock, where every headphone used that pair), 2 on 5/6, and on the full-size 3 on 7/8, 4 on 9/10.
-// ch 0 left, 1 right; the index into the graph's usbOuts. Outside "record to computer" (the send's
-// other condition) Mackie's strips write silence on these slots earlier in each cycle, so a send
-// that is off leaves them silent. app-mod/dlzmod.js labels the switch the same (DLZMOD_hpUsbLabel)
-function DLZMOD_hpUsbOut(hp, ch) {
-  return 2 + 2 * hp + ch
+// a headphone's computer send (a.N.send2usb) on the USB pair chosen for it (a.N.dlzmodUsb: 0 = USB
+// 3/4 .. 3 = 9/10; anything else counts as the default, headphone N's own pair N). ch 0 left, 1 right;
+// the index into the graph's usbOuts. Outside "record to computer" (the send's other condition)
+// Mackie's strips write silence on these slots earlier in each cycle, so a pair no send uses is
+// silent. Two sends on one pair would overwrite each other: the server keeps the pairs apart
+// (dlzmod-server-headphones.js). app-mod/dlzmod-audio.js names the pairs (DLZMOD_hpUsbName)
+function DLZMOD_hpUsbOut(hp, ch, pair) {
+  return 2 + 2 * ([0, 1, 2, 3].includes(pair) ? pair : hp) + ch
 }
 
 // Ducking (the pad editor's Ducking page, app-mod/dlzmod.js DLZMOD_duck*). Stock, mic 1 is the

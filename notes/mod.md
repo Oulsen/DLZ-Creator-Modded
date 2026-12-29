@@ -266,7 +266,7 @@ dev-c34a68f]; on the full-size only the page, in the sandbox.
   A preset without it goes flat in `DLZMOD_eqOld` (a wrap of `Data.apply`, every preset passes there), a
   snapshot in `DLZMOD_snapEq` (server, `SNAP_LOAD`), per channel. Only the gain is set.
 
-## Headphones: solo and the computer send per headphone (#60)
+## Headphones: solo and the computer send per headphone (#60, #418)
 
 Stock, solo replaces only headphone 1's sound, and every headphone's Send to USB writes USB out 3/4,
 so the screen allows one at a time ([components/mixergraph.md](components/mixergraph.md), "Features
@@ -281,13 +281,33 @@ the page in the sandbox (XS and full-size) [static]; sound not heard on a mixer 
   the defaults matter (`srv_data.json` is merged over them: a mixer that has run before gets the key
   at its next start). A snapshot saved before #60 has no such key, and loading sets only the keys
   it has; `DLZMOD_snapEq` (server, as for band 4) gives each headphone in it stock's value.
-- **Send to USB**: headphone N writes USB out `3+2N`/`4+2N` (`DLZMOD_hpUsbOut` in
-  `graph-mod/dlzmod-graph.js`): 1 on 3/4 as stock, 2 on 5/6, full-size 3 on 7/8 and 4 on 9/10. The
-  PC always gets all 14 channels; outside "record to computer" Mackie's strips write silence to
-  USB 3-12 earlier in each cycle, so a send that is off stays silent, and "record to computer" still
-  switches the sends off. The page's switch is no longer greyed out while another headphone's send is
-  on, and its label names the pair (`DLZMOD_hpUsbLabel`). Who used headphone 2's send before now
-  finds it on USB 5/6. Send to NDI stays one headphone at a time (one NDI output).
+- **Send to USB**: each headphone has its own USB pair, by default headphone N on `3+2N`/`4+2N`: 1 on
+  3/4 as stock, 2 on 5/6, full-size 3 on 7/8 and 4 on 9/10. The page's switch is not greyed out while
+  another headphone's send is on. Send to NDI stays one headphone at a time (one NDI output).
+- **Which pair** (#418): key `a.N.dlzmodUsb`, a pair's number (0 = 3/4 .. 3 = 9/10), in the same three
+  copies of the defaults as `a.N.dlzmodSolo`, headphone N on pair N. The graph's send picks its buffer
+  live (`DLZMOD_hpUsbOut` in `graph-mod/dlzmod-graph.js`, inside the condition stock has there): no
+  block more, no dspserver restart; no valid value counts as the default. `tests/graph-check.js` runs the
+  writes to all 14 slots over every way to give out the pairs, sends on and off, on both graphs [static].
+  The switch-over is as abrupt as stock's own Send to USB switch, a click while sound plays is possible
+  [guess].
+- **The other channels**: the PC always gets all 14; outside "record to computer" Mackie's strips write
+  silence to USB 3-12 earlier in each cycle, on both models, so a pair no send uses is silent, also right
+  after a change; "record to computer" uses all 14 and still switches the sends off. 11/12 (silence from a
+  strip) and 13/14 (cleared at the start of a cycle) are free on both models outside it, but not offered:
+  the four pairs are enough for the full-size's four headphones [static].
+- **One headphone per pair**: the sends copy over what is there, so two on one pair would lose one.
+  `dlzmod-server-headphones.js` keeps them apart: `DLZMOD_hpUsbSwap` (each data message, next to
+  `DLZMOD_linkMirror`) gives the headphone that has the chosen pair the other one's in the same message;
+  `DLZMOD_hpUsbSnap` (a snapshot, a settings file) and `DLZMOD_hpUsbStart` (the saved state at a start) put
+  missing, invalid and double values right.
+- **Snapshots and settings files** carry the pairs as they carry `send2usb` (stock's snapshots hold every
+  `a.N.` key). One from before the choice leaves the pairs as they are now, unlike Hear Solo: they suit
+  the computer's software, not the scene.
+- **The page**: between "Send to" and the switch a button names the pair (`DLZMOD_hpUsbButton`, with the
+  mod's mark) and opens the list (`DLZMOD_hpUsbPopup`), which says which headphone has a pair. It goes
+  with the switch while recording to a computer. Hear Solo sits at y 261 with its label on one line to
+  make the room; seen in the sandbox on both models.
 
 ## Ducking: which mics, which strips, how deep and how fast (#18)
 

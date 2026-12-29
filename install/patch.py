@@ -852,18 +852,18 @@ APP_PATCHES = [
         '"b4.slope":12,"b4.type":"bell","hp.bypass":1',
     ),
     # the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
-    # patches) under the Color button, and the computer send on the headphone's own USB pair (stock:
-    # one headphone at a time)
+    # patches) under the Color button, and the computer send on the USB pair chosen for the headphone
+    # (a.N.dlzmodUsb; stock: one headphone at a time, on USB 3-4)
     (
-        "headphones: the state's Hear Solo",
+        "headphones: the state's Hear Solo and USB pair",
         't[i+"send2ndi"]=0}for(let e=0;e<chConfig.fx;e++)',
-        't[i+"send2ndi"]=0,t[i+"dlzmodSolo"]=0===e?1:0}for(let e=0;e<chConfig.fx;e++)',
+        't[i+"send2ndi"]=0,t[i+"dlzmodSolo"]=0===e?1:0,t[i+"dlzmodUsb"]=e}for(let e=0;e<chConfig.fx;e++)',
     ),
     (
-        "headphones: the Hear Solo switch",
+        "headphones: the Hear Solo switch and the USB pair's button",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),this.bclrs=[]",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),"
-        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.bclrs=[]",
+        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.dlzmodUsb=DLZMOD_hpUsbButton(this,e),this.bclrs=[]",
     ),
     (
         "headphones: each sends to the computer on its own",
@@ -872,16 +872,22 @@ APP_PATCHES = [
         'this.enabled=!Data.get("settings.rec.toComputer")',
     ),
     (
+        # stock hides Send to USB while recording to a computer: the pair's button with it
+        "headphones: the USB pair's button shown with its switch",
+        'this.sw.setVisible(0===Data.get("settings.rec.toComputer")),',
+        'this.sw.setVisible(0===Data.get("settings.rec.toComputer")),DLZMOD_hpUsbSync(this),',
+    ),
+    (
         "headphones: the page's headphone",
         'this.sw.setKey(e+"send2usb"),',
-        'this.sw.setKey(e+"send2usb"),this.swLabel=DLZMOD_hpUsbLabel(t),'
+        'this.sw.setKey(e+"send2usb"),this.dlzmodUsb.setKey(e+"dlzmodUsb"),'
         'this.dlzmodSolo.setKey(e+"dlzmodSolo"),',
     ),
     (
-        "headphones: the Hear Solo label",
+        "headphones: the labels of Hear Solo and Send to USB",
         "this.ndi&&this.ndi.visible&&t.drawText(lang.SEND_TO_NDI,this.ndi.geomCenterX(),this.ndi.y-10-2,{dy:18}),",
         "this.ndi&&this.ndi.visible&&t.drawText(lang.SEND_TO_NDI,this.ndi.geomCenterX(),this.ndi.y-10-2,{dy:18}),"
-        "DLZMOD_hpSoloLabel(this,t),",
+        "DLZMOD_hpSoloLabel(this,t),DLZMOD_hpUsbLabel(this,t),",
     ),
     # the pad editor's Ducking page (Pads, a pad in Control mode): the ducking settings
     # (DLZMOD_duck*) in place of stock's text; built with the page's own widgets, shown by its sync
@@ -1331,10 +1337,11 @@ SERVER_PATCHES = [
         # Before it, a level from a channel knob or fader goes to the channel chosen for it, and
         # before that a control-surface key wakes a sleeping mixer (DLZMOD_sleepKeys: a mute, solo
         # or lock that wakes it is taken out). After both, a linked mic's level, mute and solo are
-        # added for the other mic of its pair (DLZMOD_linkMirror)
+        # added for the other mic of its pair (DLZMOD_linkMirror), and a USB pair chosen for a
+        # headphone swaps with the headphone that has it (DLZMOD_hpUsbSwap)
         "files: data keys checked (DLZMOD_keyAllowed)",
         "for(const[a,i]of Object.entries(e))if(null!=a){",
-        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
+        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);DLZMOD_hpUsbSwap(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
     ),
     (
         # the pads' mute on the screen. Stock refuses s.mute from a client (its pads have no mute
@@ -1557,21 +1564,27 @@ SERVER_PATCHES = [
         # a snapshot saved with three bands: its keys are set one by one, so band 4 would stay as it is
         "eq, four bands: an old snapshot leaves the band flat",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
-        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);for(const[e,a]of Object.entries(t))",
+        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);DLZMOD_hpUsbSnap(t);for(const[e,a]of Object.entries(t))",
     ),
-    # Hear Solo per headphone (a.N.dlzmodSolo): in the two copies of Mackie's state defaults, on
-    # for headphone 1 only (as stock). srv_data.json is merged over them, so the graph's headphone
-    # sources, which read the key, have their value from the start (a binding with a key not set
-    # would never apply)
+    # Hear Solo and the USB pair per headphone (a.N.dlzmodSolo, a.N.dlzmodUsb): in the two copies of
+    # Mackie's state defaults, solo on for headphone 1 only (as stock), headphone N on pair N.
+    # srv_data.json is merged over them, so the graph's headphone sources and computer sends, which
+    # read the keys, have their values from the start (a binding with a key not set would never apply)
     (
-        "headphones: the state's Hear Solo",
+        "headphones: the state's Hear Solo and USB pair",
         'e[a+"send2ndi"]=0}for(let t=0;t<s.fx;t++)',
-        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0}for(let t=0;t<s.fx;t++)',
+        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0,e[a+"dlzmodUsb"]=t}for(let t=0;t<s.fx;t++)',
     ),
     (
-        "headphones: the state's Hear Solo, second copy",
+        "headphones: the state's Hear Solo and USB pair, second copy",
         'e[a+"send2ndi"]=0}for(let t=0;t<n.fx;t++)',
-        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0}for(let t=0;t<n.fx;t++)',
+        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0,e[a+"dlzmodUsb"]=t}for(let t=0;t<n.fx;t++)',
+    ),
+    (
+        # right after srv_data.json is merged over the defaults, before anything reads the state
+        "headphones: the saved USB pairs one per headphone (DLZMOD_hpUsbStart)",
+        "Object.assign(dt,a),dt.version=e",
+        "Object.assign(dt,a),DLZMOD_hpUsbStart(dt),dt.version=e",
     ),
     # the ducking settings (dlzmod.duck.*, DLZMOD_duckDefaults) in the two copies of Mackie's
     # defaults, next to settings.rec.autoDucking: global settings like it, so the graph's ducking
@@ -1726,8 +1739,9 @@ GRAPH_ROBOT_PATCHES = [
 GRAPH_HEADPHONE_PATCHES = [
     # the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
     # when its Hear Solo is on (a.N.dlzmodSolo, server patches; stock: headphone 1 only), and its
-    # computer send goes to its own USB pair (DLZMOD_hpUsbOut; stock: all on USB 3/4). Each anchor
-    # once for the left and once for the right
+    # computer send goes to the USB pair chosen for it (a.N.dlzmodUsb, DLZMOD_hpUsbOut; stock: all on
+    # USB 3/4), followed live as stock's own condition there. Each anchor once for the left and once
+    # for the right
     (
         "headphones: solo where Hear Solo is on",
         "(((${i} == 0) && ((${sumSoloDeps}) > 0)) ? solo",
@@ -1737,12 +1751,12 @@ GRAPH_HEADPHONE_PATCHES = [
     (
         "headphones: the computer send, left",
         "!@settings.rec.toComputer? usbOuts[2] : temp`",
-        "!@settings.rec.toComputer? usbOuts[${DLZMOD_hpUsbOut(i, 0)}] : temp`",
+        "!@settings.rec.toComputer? usbOuts[DLZMOD_hpUsbOut(${i}, 0, @a.${i}.dlzmodUsb)] : temp`",
     ),
     (
         "headphones: the computer send, right",
         "!@settings.rec.toComputer? usbOuts[3] : temp`",
-        "!@settings.rec.toComputer? usbOuts[${DLZMOD_hpUsbOut(i, 1)}] : temp`",
+        "!@settings.rec.toComputer? usbOuts[DLZMOD_hpUsbOut(${i}, 1, @a.${i}.dlzmodUsb)] : temp`",
     ),
 ]
 
