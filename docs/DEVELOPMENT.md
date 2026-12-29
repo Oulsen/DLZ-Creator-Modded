@@ -67,7 +67,7 @@ backup the installer makes.
    and which to run for which change: [tests/README.md](../tests/README.md). GitHub runs the unit
    tests, that they call every mod function (`tests/coverage.js`), the code `patch.py` adds as
    pinned (`tests/golden.py`), `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
-   (`test-guard.sh`), a syntax check of every script, ShellCheck at error level on every shell
+   (`test-guard.sh`), the check of the rules for AI tools (`tests/rules-check.js`), a syntax check of every script, ShellCheck at error level on every shell
    script and the installer's scripts parsed by `busybox sh` on each push and pull request
    (`.github/workflows/checks.yml`); Ruff, ESLint and ShellCheck warnings in `install/` and `tests/update.sh` fail it too.
 4. **Look at the UI on the PC**: `bash dev/ui-sandbox.sh` (Git Bash) serves the mixer's UI with the
@@ -98,7 +98,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `vendor/` | Third-party U-Boot, downloaded in Setup (git-ignored) |
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
-| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`) |
+| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
 | `AGENTS.md`, `CLAUDE.md` | The rules for work with an AI tool: `AGENTS.md` for every tool, `CLAUDE.md` loads it and adds how the maintainer works with Claude Code |
 | `.claude/skills/` | Step-by-step guides, skills in Claude Code and plain text for any other tool (`AGENTS.md` says which for which work): the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
@@ -488,6 +488,29 @@ issue's technical notes point to the note section instead of copying it.
   new commits on the PR, or named in the PR description as accepted, before the merge; Claude
   checks the fixes itself, without a second reviewer pass. Reviews are kept lean on
   purpose.
+- **Check of the rules for AI tools** (`rules`, `.github/workflows/rules.yml`): a safety net for the
+  review, not a replacement. It lists the changed files that steer AI tools (`RULES` in
+  `.github/rules-check.js`), with new comments and very long lines in them, and in every changed file
+  hidden characters, links, submodules and what it cannot read.
+  - **Somebody else's pull request** is red until the maintainer confirms: open the job's summary
+    ("Details"), read the files through its link, create the label it names (`rules-read:` and a code) and
+    set it on the pull request; the check runs again by itself. A later change to a listed file needs a
+    new label, other changes do not. Delete the label after the merge. Something wrong: no label, ask for
+    a change.
+  - **No label helps** when it goes into another branch than `develop` (change the base: GitHub keeps a
+    check's result with the commit, so a second pull request into `main` could turn the same commit green),
+    or lists more than 300 files (split it).
+  - **The maintainer's own** (from a branch in this repo) only gets a notice, into `main` too. Hidden
+    characters or a rule file it cannot read make it red as well, until confirmed. GitHub cannot tell the
+    maintainer from an AI tool with the maintainer's login: such a tool never sets the label, and its
+    changes to these files are read like anybody's.
+  - **"Could not finish"**: run the job again; if it stays, read the whole pull request by hand.
+  - It runs from `main`: a change to the check or its list counts from the next release or patch on.
+    A pull request can bring a workflow of its own with a job called `rules`: when `.github/` is in the
+    diff, make sure that the green one is ours, and approve no run of a stranger's workflows before.
+  - Set once, after the check is on `main`: add `rules` to the required checks in the rulesets `develop`
+    and `main` (before that, every pull request would wait for it forever). The maintainer can still
+    bypass it.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
   PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →
