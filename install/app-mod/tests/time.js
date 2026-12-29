@@ -1,7 +1,7 @@
-// Tests for the Time tab: time zone and clock (dlzmod-time.js).
+// Tests for the clock and the time zone on Network / Time, in a browser Time (dlzmod-time.js).
 const assert = require("assert");
 const vm = require("vm");
-const { ctx, test, reset, settings, settingsPage, ui, enabled, plain, GREY, YELLOW, rowsOf } = require("./harness");
+const { ctx, test, reset, settings, settingsPage, onScreen, canvasLog, textsOf, ui, enabled, plain, GREY, YELLOW, rowsOf } = require("./harness");
 
 // Time (#9): the time zone, kept by the server (DLZMOD_TIME)
 const REAL_INTL = ctx.Intl;
@@ -9,35 +9,35 @@ const REAL_INTL = ctx.Intl;
 const browserZone = (z) => {
   ctx.Intl = z === undefined ? undefined : { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: z }) }) };
 };
-test("Time panel: the zone, its offset and the time there; a browser offers its own zone, the mixer does not", () => {
+test("Time: the zone, its offset and the time there; a browser offers its own zone, the mixer does not", () => {
   reset();
   settings();
-  const pg = settingsPage();
-  ctx.app = { pageSettings: { dlzmod: pg } };
+  const pg = onScreen("network");
   try {
-    pg.tabs[2].onToggleON();
-    assert.strictEqual(pg.time.zone.own.visible, false, "on the mixer: no own zone");
+    assert.ok(!ui.buttons.some((b) => /This Computer/.test(b.text)), "on the mixer: no computer of its own");
     ctx.DLZMOD_setTimeState({ zone: "Europe/Amsterdam", offset: "UTC+01:00", time: "14:05" });
-    assert.ok(pg.time.updates > 0, "a new status repaints the panel");
+    assert.ok(pg.network.updates > 0, "a new status repaints the tab");
+    const t = canvasLog();
+    pg.network.clock.paint(t);
+    assert.ok(textsOf(t).includes("Europe / Amsterdam, UTC+01:00"), textsOf(t).join("|"));
     assert.strictEqual(ctx.DLZMOD_zoneName("America/Argentina/Buenos_Aires"), "America / Argentina / Buenos Aires");
     const n = ui.windows.length;
-    pg.time.zone.change.onPress();
+    pg.network.clock.change.onPress();
     assert.strictEqual(ui.windows.length, n + 1, "Change... opens the list");
     ui.windows.at(-1).close();
     ctx.EXTERNAL = true;
-    const web = settingsPage();
-    web.tabs[2].onToggleON();
+    const web = settingsPage("network").network;
     browserZone("Europe/London");
-    assert.strictEqual(enabled(web.time.zone.own), true);
+    assert.strictEqual(enabled(web.zone.own), true);
     ui.cmds.length = 0;
-    web.time.zone.own.onPress();
+    web.zone.own.onPress();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "set", zone: "Europe/London" }]]);
     browserZone("Europe/Amsterdam");
-    assert.strictEqual(enabled(web.time.zone.own), false, "already that zone");
+    assert.strictEqual(enabled(web.zone.own), false, "already that zone");
     browserZone(undefined);
-    assert.strictEqual(enabled(web.time.zone.own), false, "a browser that does not say");
+    assert.strictEqual(enabled(web.zone.own), false, "a browser that does not say");
     ui.cmds.length = 0;
-    web.time.zone.own.onPress();
+    web.zone.own.onPress();
     assert.deepStrictEqual(ui.cmds, [], "nothing sent without a zone");
   } finally {
     ctx.app = undefined;
@@ -45,7 +45,7 @@ test("Time panel: the zone, its offset and the time there; a browser offers its 
     ctx.Intl = REAL_INTL;
   }
 });
-test("Time panel: the outcome of a change in a Time popup", () => {
+test("Time: the outcome of a change in a Time popup", () => {
   reset();
   ctx.DLZMOD_timeResult({ ok: true, text: "Time zone: Europe/Amsterdam" });
   ctx.DLZMOD_timeResult({ ok: false, text: "Unknown time zone" });
@@ -58,35 +58,30 @@ const CLOCK = { zone: "Europe/Amsterdam", offset: "UTC+01:00", time: "23:58",
 test("Clock card: where the time came from; Set... and the computer's time only without internet", () => {
   reset();
   settings();
-  const pg = settingsPage();
-  ctx.app = { pageSettings: { dlzmod: pg } };
+  const c = onScreen("network").network.clock;
   try {
-    pg.tabs[2].onToggleON();
-    const c = pg.time.clock;
-    assert.strictEqual(c.own.visible, false, "on the mixer: not the computer's time");
     assert.strictEqual(enabled(c.set), false, "no status yet");
     assert.deepStrictEqual(plain(ctx.DLZMOD_clockSourceText({})), ["", ""]);
     const text = (clock) => {
       ctx.DLZMOD_setTimeState(Object.assign({}, CLOCK, { clock: clock }));
       return [plain(ctx.DLZMOD_clockSourceText(ctx.DLZMOD_timeState())), enabled(c.set)];
     };
-    assert.deepStrictEqual(text(""), [["Not checked since the start (no internet)", YELLOW], true]);
+    assert.deepStrictEqual(text(""), [["Not checked since the start\n(no internet)", YELLOW], true]);
     assert.deepStrictEqual(text("hand"), [["Set by hand", GREY], true]);
     assert.deepStrictEqual(text("device"), [["From a phone or computer", GREY], true]);
     assert.deepStrictEqual(text("internet"), [["Set from the internet", "green"], false]);
     ctx.EXTERNAL = true;
-    const web = settingsPage();
-    web.tabs[2].onToggleON();
+    const web = settingsPage("network").network;
     ctx.DLZMOD_setTimeState(CLOCK);
-    assert.strictEqual(enabled(web.time.clock.own), true);
+    assert.strictEqual(enabled(web.clock.own), true);
     ui.cmds.length = 0;
     const before = Date.now();
-    web.time.clock.own.onPress();
+    web.clock.own.onPress();
     assert.strictEqual(ui.cmds.length, 1);
     assert.strictEqual(ui.cmds[0][1].op, "clock");
     assert.ok(ui.cmds[0][1].now >= before && ui.cmds[0][1].now <= Date.now(), "the browser's time now");
     ctx.DLZMOD_setTimeState(Object.assign({}, CLOCK, { clock: "internet" }));
-    assert.strictEqual(enabled(web.time.clock.own), false);
+    assert.strictEqual(enabled(web.clock.own), false);
     assert.match(ctx.DLZMOD_ownTime(new Date(2026, 9, 28, 9, 5)), /^Wed 28 Oct 2026  09:05$/);
   } finally {
     ctx.app = undefined;

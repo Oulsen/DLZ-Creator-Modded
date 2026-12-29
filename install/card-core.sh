@@ -215,9 +215,9 @@ load_config() {
     case $key in
       SSH_PUBKEY|SSH_DROP_VENDOR_KEYS|SSH_PASSWORD_LOGIN)
         printf -v "$key" '%s' "$val" ;;
-      # Wi-Fi is set on the mixer's screen (Mod page, Network): an sd.env with these keys still builds
+      # Wi-Fi is set on the mixer's screen (Settings, Network / Time): an sd.env with these keys still builds
       WIFI_SSID|WIFI_PSK|WIFI_KEYMGMT)
-        echo "note: $key in $1 is ignored, set Wi-Fi on the mixer's screen (Mod page, Network)" >&2 ;;
+        echo "note: $key in $1 is ignored, set Wi-Fi on the mixer's screen (Settings, Network / Time)" >&2 ;;
       *) echo "unknown key in $1: $key" >&2; exit 1 ;;
     esac
   done < "$1"
@@ -376,7 +376,7 @@ install_ssh() {
     # remove_factory_access (apply-mod.sh) turned SSH off; with the developer's own key it stays on
     ln -sfn /lib/systemd/system/ssh.service "$MNT/etc/systemd/system/multi-user.target.wants/ssh.service"
     # and at every start: ssh.service.d/dlzmod.conf starts sshd only with a marker, this is the
-    # Mod page's "Keep on after a restart" one (DLZMOD_sshPaths in dlzmod-server.js)
+    # Modded tab's "Keep On After a Restart" one (DLZMOD_sshPaths in dlzmod-server.js)
     mkdir -p "$MNT/var/lib/dlzmod-ssh"
     chmod 700 "$MNT/var/lib/dlzmod-ssh"
     : > "$MNT/var/lib/dlzmod-ssh/keep-on"

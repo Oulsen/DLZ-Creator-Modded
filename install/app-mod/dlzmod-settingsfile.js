@@ -1,4 +1,4 @@
-// The Mod page's Download Settings and Load Settings (a browser), and the question and answer for a
+// The Modded tab's Download Settings and Load Settings (a browser), and the question and answer for a
 // load on the mixer's own screen. The server mod does the work (dlzmod-server-settingsfile.js).
 
 // the file picker in the page, and a send under way; on the mixer's screen the message while Load works
@@ -117,6 +117,7 @@ function DLZMOD_settingsQuestion(s) {
 // would answer both
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
+  DLZMOD_supportLeave();
   DLZMOD_filesIdle();
   const cancel = function () {
     this.parent.destroy();

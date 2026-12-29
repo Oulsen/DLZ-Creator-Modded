@@ -7,7 +7,7 @@ like "Q28" keep working.
 
 ## Live checks (read-only, over SSH)
 
-SSH from the Mod page; the `mixer-ssh` skill wraps it and refuses writes. No load tests on the
+SSH from the Modded tab (Support); the `mixer-ssh` skill wraps it and refuses writes. No load tests on the
 running mixer: it has ~120 MB of free RAM, and a large copy over SSH has hung the screen.
 
 ```bash
@@ -94,7 +94,7 @@ journalctl -b -u dspserver | grep -i i2c    # Q6: does it look for the i2c scrip
     freeze needs a log written through at once or one that does not go through the card [device].
 34. Why does a closed popup stay on the device's screen until the page below it draws again, when
     closing it clears the foreground layer and asks for a frame [static]? The mod works around it on
-    the Mod page (modding-guide.md, "PC sandbox"); other quiet pages may show the same.
+    the Modded tab (modding-guide.md, "PC sandbox"); other quiet pages may show the same.
 35. Why does `glesgui` fail its first start with "Failed to init OpenGL" (about 11 s in) on 2 of the 3
     boots that reached the GUI on a full-size's mod card, then start at systemd's restart [device: owner's logs]?
     Not seen in our XS logs. Full-size timing, or does that mixer do it from the eMMC too?

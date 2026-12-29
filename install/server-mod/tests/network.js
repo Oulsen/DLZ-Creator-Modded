@@ -1,10 +1,10 @@
-// Tests for dlzmod-server-network.js and dlzmod-server-wifi.js: the Network panel, Wi-Fi connect and forget, SSH
+// Tests for dlzmod-server-network.js and dlzmod-server-wifi.js: the Network / Time tab, Wi-Fi connect and forget, SSH
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const { ctx, test, plain, SCAN, sendTo, fakeNet, tmpDir, result, local, remoteTo, HOSTS_XS } = require("./harness");
 
-// Network panel. fakeNet: a pretend nmcli/systemctl that records every call (program, args, stdin)
+// The network commands. fakeNet: a pretend nmcli/systemctl that records every call (program, args, stdin)
 const { DLZMOD_nmSplit: nmSplit, DLZMOD_wifiSecurity: wifiSec, DLZMOD_wifiParseList: parseList,
   DLZMOD_wifiPskOk: pskOk, DLZMOD_sshPasswordOk: sshPwOk, DLZMOD_wifiKeyfile: keyfile,
   DLZMOD_wifiFile: wifiFile, DLZMOD_wifiSaved: wifiSaved, DLZMOD_net: net, DLZMOD_netState: netState } = ctx;

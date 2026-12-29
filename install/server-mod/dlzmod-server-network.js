@@ -1,4 +1,4 @@
-// The Network panel's server side (port 89, Wi-Fi state and the DLZMOD_NET commands) and the helpers
+// The network's server side (port 89, Wi-Fi state and the DLZMOD_NET commands) and the helpers
 // other parts share: DLZMOD_run, DLZMOD_writeDurable, DLZMOD_syncDir.
 
 // what the network command is doing: a status (one at a time), a change (one at a time) and, during an
@@ -260,7 +260,7 @@ async function DLZMOD_netProbeKept(run, links = DLZMOD_netLinks, now = DLZMOD_mo
   return probe;
 }
 
-// status for the Network panel: DLZMOD_netProbe's, and an SSH change still running ("on"/"off"), so
+// status for the Network / Time tab: DLZMOD_netProbe's, and an SSH change still running ("on"/"off"), so
 // the card still says so when the screen lost its own mark (a reload, another network change)
 async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag = DLZMOD_diagFile(), host = DLZMOD_hostPaths(),
   probe = DLZMOD_netProbe) {
@@ -302,7 +302,7 @@ async function DLZMOD_netScan(run, dir, reply) {
     : { networks: [], error: "No Wi-Fi networks found" });
 }
 
-// Remote Control's switch, Forget All and PIN, from the Network panel
+// Remote Control's switch, Forget All and PIN, from the Network / Time tab
 function DLZMOD_netPair(a, result, reply) {
   if (a.op === "pair" && a.on) {
     const r = DLZMOD_pairSet(true);
@@ -322,7 +322,7 @@ function DLZMOD_netPair(a, result, reply) {
   }
   const pin = typeof a.pin === "string" ? a.pin.trim() : "";
   const why = DLZMOD_pairSetPin(pin);
-  // done: no popup on the screen (quiet), its Remote panel shows the new PIN
+  // done: no popup on the screen (quiet), its PIN and Devices popup shows the new PIN
   if (why) result(false, why);
   else reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
 }

@@ -1,6 +1,6 @@
 // Tests for Pair a Device (dlzmod-paircode.js): what its popup asks the server, when the code and PIN show.
 const assert = require("assert");
-const { test, reset, settings, settingsPage, ctx, enabled, ui, plain, canvasLog, textsOf, fakeTimers } = require("./harness");
+const { test, reset, settings, ctx, enabled, ui, plain, canvasLog, textsOf, fakeTimers } = require("./harness");
 
 const KEY = "AbCdEfGhIjKlMnOpQrStUv";
 const PAIR = { on: true, pin: "482915", own: false, devices: 1, wait: 0, stopped: false, pairings: 3, code: false,
@@ -27,19 +27,21 @@ const withPopup = (fn) => {
   }
 };
 
-test("Pair a Device: Remote's button opens it, only while Remote Control is on; one at a time", () => {
+test("Pair a Device: opens from PIN and Devices, only while Remote Control is on; one at a time", async () => {
   reset();
   settings();
-  const pg = settingsPage(), timers = fakeTimers();
+  const timers = fakeTimers();
   try {
-    pg.tabs[4].onToggleON();
+    ctx.DLZMOD_pairDevices();
+    const from = ui.windows[0].pairDevice;
     ctx.DLZMOD_setNetState({ pair: { ...PAIR, on: false } });
-    assert.strictEqual(enabled(pg.pair.pairDevice), false);
+    assert.strictEqual(enabled(from), false);
     ctx.DLZMOD_setNetState({ pair: PAIR });
-    assert.strictEqual(enabled(pg.pair.pairDevice), true);
-    pg.pair.pairDevice.onPress();
+    assert.strictEqual(enabled(from), true);
+    from.onPress();
+    timers.flush();
     ctx.DLZMOD_pairCodePopup();
-    assert.strictEqual(ui.windows.length, 1);
+    assert.deepStrictEqual([ui.windows.length, ui.windows[0].closed], [2, true]);
     assert.deepStrictEqual(shows(), [], "no code before it is asked for");
   } finally {
     timers.restore();

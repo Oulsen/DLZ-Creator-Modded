@@ -29,7 +29,7 @@ const DLZMOD_FAIL_BEFORE = "The SD card did not work properly the last\ntime the
 // read ("")
 var DLZMOD_failState = { timer: null, log: null, retries: [], looked: false, done: false, say: "" };
 
-// From DLZMOD_settingsPage, so once the screen is being built. Only the mixer's own app has the files
+// From DLZMOD_settingsPages, so once the screen is being built. Only the mixer's own app has the files
 // (fs: Mackie's, undefined in a browser)
 function DLZMOD_failStart() {
   const s = DLZMOD_failState;

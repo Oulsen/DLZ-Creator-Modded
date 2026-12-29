@@ -227,7 +227,7 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - **On the mod card** (`apply-mod.sh` `remove_factory_access`, once, marker
   `/var/lib/dlzmod-update/factory-access-removed`): `wlan0.yaml`, the vendor keys and the host keys
   are removed and SSH is off; the card gets its own host keys (`ssh-keygen -A` in
-  `ssh.service.d/dlzmod.conf`) and SSH is turned on from the Mod page with a root password set there.
+  `ssh.service.d/dlzmod.conf`) and SSH is turned on from the Modded tab with a root password set there.
   The eMMC keeps all of it [device]. The SSH switch and its guard rails: [mod.md](mod.md), "Network
   panel: Wi-Fi and SSH"
 - **Ports 80 and 89 give full control to anyone on the LAN**, with no authentication: every mixer

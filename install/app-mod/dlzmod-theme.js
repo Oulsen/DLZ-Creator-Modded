@@ -13,7 +13,7 @@ var DLZMOD_themeState = { stock: null, slots: null, slotOf: null, back: null, ta
 var DLZMOD_meterState = { failed: {}, dimCache: {} };
 
 // The owner's own colours over the theme: the background, and an accent for the faders' knobs, the
-// meters and what shows selected (on the Mod page DLZMOD_accent). Index 0 keeps the theme's; the rest
+// meters and what shows selected (on the Modded tab DLZMOD_accent). Index 0 keeps the theme's; the rest
 // are what dlzmod.bgColor / dlzmod.faderColor save, so only ever add to the end. Dark backgrounds only:
 // the text stays white or Mackie's light grey. "Tinted" (no colour here): a dark shade of the accent.
 function DLZMOD_bgColors() {
@@ -396,7 +396,7 @@ function DLZMOD_themeChanged() {
   if (typeof app !== "undefined" && app && app.update) app.update();
 }
 
-// "Meter Marks" (Mod page): the mod's yellow and red zones, dB tick marks and the dB numbers beside
+// "Meter Marks" (Display): the mod's yellow and red zones, dB tick marks and the dB numbers beside
 // LR; off = Mackie's plain meters. The meters repaint on every VU message; the LR fader, which draws
 // the numbers, is repainted on a change.
 function DLZMOD_meterMarks() {
@@ -408,7 +408,7 @@ function DLZMOD_applyMeterMarks() {
   if (lr && lr.sl) lr.sl.update();
 }
 
-// "Both": the "before the fader" bar's look (Mod page): colour green or grey, strong or soft over the
+// "Both": the "before the fader" bar's look (Display): colour green or grey, strong or soft over the
 // meter background. Green is the strip's own Color.green (a theme's or the owner's fader colour).
 // Strengths per colour, compared in the sandbox: green still shows on the empty track at 15 % and
 // blurs into the bright bar above 50 %; grey vanishes into the track below 25 % and stays apart from
@@ -521,7 +521,7 @@ function DLZMOD_vuPaintMod(m, t, s, e) {
     m.gradient = false;
     m.fillStyle = Color.green;
   }
-  if (!DLZMOD_meterMarks()) return;   // Mackie's plain look (Mod page "Meter Marks" off)
+  if (!DLZMOD_meterMarks()) return;   // Mackie's plain look (Display, "Meter Marks" off)
   const rect = (from, to) => (m.horizontal ? t.fillRect(from, 0, to - from, m.h)
     : t.fillRect(0, m.h - to, m.w, to - from));
   DLZMOD_vuZones(m, t, s, e, rect);

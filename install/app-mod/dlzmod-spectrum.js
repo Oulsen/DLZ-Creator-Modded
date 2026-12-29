@@ -131,7 +131,7 @@ function DLZMOD_rtaLabel(page, t) {
   DLZMOD_stockMark(t, page.dlzmodSpectrum, 18);
 }
 
-// switched, here or from a browser (DLZMOD_settingsPage registers it): the open page measures again
+// switched, here or from a browser (DLZMOD_settingsPages registers it): the open page measures again
 function DLZMOD_rtaSwitched() {
   const page = DLZMOD_rtaState.page;
   if (page) DLZMOD_rtaSync(page, DLZMOD_rtaState.prefix);

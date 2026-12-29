@@ -9,7 +9,7 @@ const DLZMOD_BACKUP_FILES = [DLZMOD_BACKUP_IMAGE, DLZMOD_BACKUP_IMAGE + ".part",
 // a Delete Backup under way: one at a time
 var DLZMOD_backupDeleteState = { running: false };
 
-// what the Mod page shows: {card, busy, present, size, partial, local}. card: DLZDATA is seen; busy: the
+// what the Modded tab shows: {card, busy, present, size, partial, local}. card: DLZDATA is seen; busy: the
 // mixer records, so the card is left alone; present/size: the finished image (a stat, the file is
 // never read); partial: size of a leftover .part, 0 when none. Links and folders under these names
 // do not count as the backup
@@ -39,7 +39,7 @@ async function DLZMOD_backupState(root, local) {
   return s;
 }
 
-// the Mod page asks (DLZMOD_BACKUP): the state, to anyone who asks; the answer goes to the sender only
+// the Modded tab asks (DLZMOD_BACKUP): the state, to anyone who asks; the answer goes to the sender only
 async function DLZMOD_backup(args, send, root) {
   try {
     const local = !!(send && send.dlzmodLocal === true);

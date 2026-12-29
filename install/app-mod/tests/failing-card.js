@@ -327,7 +327,7 @@ test("failing card: an error while watching does not lose a waiting message, one
     assert.match(r.logged[1], /cannot be shown: no popup/);
   });
 });
-test("failing card: the Mod page starts it on the mixer's own screen only, once, and an error in it ends it quietly", () => {
+test("failing card: the Modded tab starts it on the mixer's own screen only, once, and an error in it ends it quietly", () => {
   const t = fakeTimers(), crash = ctx.DLZMOD_crashState.watch;
   ctx.DLZMOD_crashState.watch = false;   // the page starts the crash message too: taken for started here
   try {

@@ -1,4 +1,4 @@
-// The Time tab's server side: the time zone and the clock (DLZMOD_TIME).
+// The clock's server side (Settings, Network / Time): the time zone and the clock (DLZMOD_TIME).
 
 // how the clock was set this start (DLZMOD_clock, read on first use) and whether a change is running
 var DLZMOD_timeRun = { clock: null, busy: false };
@@ -261,7 +261,7 @@ function DLZMOD_timeFrom(send) {
   return { local: local, paired: !local && !!(send && send.dlzmodPaired === true) };
 }
 
-// the command from the Time tab: status (everyone), set (the zone) and clock (by hand) from the
+// the command from the Network / Time tab: status (everyone), set (the zone) and clock (by hand) from the
 // screen and paired devices, sync (a paired browser's time when it connects, no answer)
 async function DLZMOD_time(args, send, opts = {}) {
   const run = opts.run || DLZMOD_run;

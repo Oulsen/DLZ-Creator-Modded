@@ -23,7 +23,7 @@ function DLZMOD_updateNoteFrom(f) {
   return null;
 }
 
-// for the Mod page, every start: the installed build ("" before the first install wrote it), the
+// for the Modded tab, every start: the installed build ("" before the first install wrote it), the
 // last refusal ("" when the last update went in) and the update waiting for Install (null: none);
 // local: the mixer's own screen, the only one that can install it
 function DLZMOD_updateStatusFrom(f, local = false) {
@@ -173,7 +173,7 @@ function DLZMOD_updateFile(dir) {
 // failure (sd-system/dlzmod-cardcheck, before the FPGA loader): its screen text in /run, every start;
 // and the question for an update that waits for Install (DLZMOD_UPDATE_ASK), on the mixer's own
 // screen only, every time it loads until Install (Later only closes it). Not for a file that failed
-// before: the Mod page has its Install, a question at every start would only nag
+// before: the Modded tab has its Install, a question at every start would only nag
 function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = "/run/dlzmod-cardcheck") {
   const path = require("path");
   try {
