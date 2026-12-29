@@ -572,7 +572,7 @@ async function DLZMOD_release(args, send, opts = {}) {
   }
 }
 
-// who sent a Mod page request: "local" (the mixer's own screen), "paired" or "" (neither)
+// who sent a command: "local" (the mixer's own screen), "paired" or "" (neither)
 function DLZMOD_relWho(send) {
   if (!send) return "";
   if (send.dlzmodLocal === true) return "local";

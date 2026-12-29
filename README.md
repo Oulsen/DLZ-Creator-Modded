@@ -82,9 +82,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   channel *(Channel, EQ)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Colors)*
-- Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
-  set time (never while recording); any button, knob, fader or tap wakes it *(Settings → System,
-  Sleep After / Sleep Now; Pads, a pad in Control mode, Sleep)*
+- Sleep mode: screen and lights off while the sound keeps running, from a button, a pad, a paired
+  phone or computer, or after a set time (never while recording); any button, knob, fader or tap
+  wakes it, and so does Wake Up on the phone or computer *(Settings → System, Sleep After / Sleep
+  Now; Pads, a pad in Control mode, Sleep)*
 - The Home, REC and AUTOMIX buttons dimmer, or off; they still light up while recording or AUTOMIX
   is on *(Settings → System)*
 - The mod's own startup screens

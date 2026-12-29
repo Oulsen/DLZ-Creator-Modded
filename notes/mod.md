@@ -570,9 +570,9 @@ on both graphs [static, `tests/graph-check.js`]; tried on the XS only, the full-
 The screen and every LED off, everything else running (sound, USB, Bluetooth, recording). Both
 models: one code path, the same brightness keys and backlight driver [static]; tried on the XS.
 
-- **Into sleep**: Sleep Now (Settings → System, the brightness panel; only on the mixer's own
-  screen), a pad in Control mode set to **Sleep** (`ctrl.mode` "sleep", a seventh mode in the pad
-  editor), or Sleep After (`dlzmod.sleepAfter`, minutes: Off / 10 / 15 / 30 / 60, Off by default:
+- **Into sleep**: Sleep Now (Settings → System, the brightness panel; on the mixer's own screen and
+  in a paired browser, where it is Wake Up while the mixer sleeps: below), a pad in Control mode set
+  to **Sleep** (`ctrl.mode` "sleep", a seventh mode in the pad editor), or Sleep After (`dlzmod.sleepAfter`, minutes: Off / 10 / 15 / 30 / 60, Off by default:
   asleep, the mute lights are dark too); any other value (a device, a backup) counts as Off. The
   timer counts hands on the mixer (control-surface input, touches reported by the screen at most
   every 10 s, a change from the screen or a paired device), not audio, and never runs out while
@@ -608,9 +608,15 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   faderlink is no input. A touch wakes it and does nothing else (#342): the
   screen drops touches while `dlzmod.sleep` is 1 (`DLZMOD_sleepTouch` in glesgui's touch path; a
   release still goes through, so nothing stays held) and a press sends `DLZMOD_SLEEP {wake: 1}`, at
-  most once a second, which the server takes from the mixer's own screen only [static, tests]. `dlzmod.sleep` is set by the server alone
+  most once a second [static, tests]. `dlzmod.sleep` is set by the server alone
   (`DLZMOD_keyAllowed` refuses it from every client); a 1 left in `srv_data.json` by a switch-off
   while asleep is put back to 0 within 10 s of the start (`DLZMOD_sleepTick`).
+- **A paired phone or computer**: `DLZMOD_SLEEP` `{sleep: 1}` and `{wake: 1}` are taken from the
+  mixer's own screen and from paired devices, `{touch: 1}` from the own screen alone, and nothing from
+  anybody else (OSC, a client on port 89) (`DLZMOD_sleepCommand`). In a browser the button's text and
+  what it sends follow `dlzmod.sleep` (`DLZMOD_sleepRow`), so also after a sleep pad, Sleep After or a
+  hand on the mixer. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
+  [static, tests].
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
   nothing for a mode it does not know. Under the System Lock it does nothing, like every pad.
 - Both models: the channel LEDs come from the model's own controls table (`DLZMOD_ctlStock`: 5

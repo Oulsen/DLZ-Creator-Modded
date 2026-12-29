@@ -457,21 +457,17 @@ test("button brightness: to faderlink alone, on its connect, a change and the st
     sleepDone();
   }
 });
-test("sleep: Sleep Now and touches only from the mixer's own screen; dlzmod.sleep from no client", async () => {
+test("sleep: Sleep Now, a wake and touches from the mixer's own screen; dlzmod.sleep from no client", async () => {
   const r = sleepRig();
   try {
     const screen = () => {};
     screen.dlzmodLocal = true;
-    ctx.DLZMOD_sleepCommand({ sleep: 1 }, () => {}, r.get, r.set);
-    assert.strictEqual(r.state["dlzmod.sleep"], 0, "another device");
     ctx.DLZMOD_sleepState().last = 0;
     ctx.DLZMOD_sleepCommand({ touch: 1 }, screen, r.get, r.set);
     assert.ok(ctx.DLZMOD_sleepState().last > 0, "a touch counts");
     ctx.DLZMOD_sleepCommand({ sleep: 1 }, screen, r.get, r.set);
     assert.strictEqual(r.state["dlzmod.sleep"], 1);
-    // #342: a press on the screen wakes it (faderlink may hang with its connection up), from no other device
-    ctx.DLZMOD_sleepCommand({ wake: 1 }, () => {}, r.get, r.set);
-    assert.strictEqual(r.state["dlzmod.sleep"], 1, "another device cannot wake it");
+    // #342: a press on the screen wakes it (faderlink may hang with its connection up)
     ctx.DLZMOD_sleepCommand({ wake: 1 }, screen, r.get, r.set);
     assert.strictEqual(r.state["dlzmod.sleep"], 0, "a press on the screen wakes it");
     ctx.DLZMOD_sleepCommand({ wake: 1 }, screen, r.get, r.set);
@@ -483,6 +479,35 @@ test("sleep: Sleep Now and touches only from the mixer's own screen; dlzmod.slee
     for (const hook of ["DLZMOD_sleepCmd(e,t)", "DLZMOD_sleepKeys(e,t)", "DLZMOD_sleepStart()", "DLZMOD_sleepCommand(e,i)"]) {
       assert.ok(src.includes(hook), hook + " hooked in");
     }
+  } finally {
+    sleepDone();
+  }
+});
+test("sleep: a paired device sleeps and wakes the mixer, its touch does not count; no stamp and OSC do nothing (#454)", () => {
+  const r = sleepRig();
+  try {
+    const paired = Object.assign(() => {}, { dlzmodPaired: true });
+    const others = { "no stamp": () => {}, OSC: Object.assign(() => {}, { dlzmodOsc: true }), "no send": undefined };
+    const say = (args, send) => {
+      ctx.DLZMOD_sleepCommand(args, send, r.get, r.set);
+      return r.state["dlzmod.sleep"];
+    };
+    ctx.DLZMOD_sleepState().last = 0;
+    say({ touch: 1 }, paired);
+    assert.strictEqual(ctx.DLZMOD_sleepState().last, 0, "a touch is the mixer's own screen's");
+    for (const [who, send] of Object.entries(others)) assert.strictEqual(say({ sleep: 1 }, send), 0, who + ": no sleep");
+    assert.strictEqual(say({ sleep: 1 }, paired), 1);
+    for (const [who, send] of Object.entries(others)) assert.strictEqual(say({ wake: 1 }, send), 1, who + ": no wake");
+    // whatever else a paired device does leaves it asleep
+    assert.strictEqual(say({ touch: 1 }, paired), 1);
+    ctx.DLZMOD_sleepKeys({ "i.0.mix": 0.5, "i.0.mute": 1 }, { send: paired }, r.get, r.set, 1);
+    assert.strictEqual(ctx.DLZMOD_sleepCmd({ cmd: "PADPRSD", args: { idx: 0 } }, { send: paired }, r.get, r.set, 1), false);
+    assert.strictEqual(r.state["dlzmod.sleep"], 1, "a change or a pad from it");
+    assert.strictEqual(say({ wake: 1 }, paired), 0);
+    assert.deepStrictEqual(r.bl, [4, 0], "the backlight off, then on");
+    ctx.DLZMOD_ctlFader = null;
+    assert.strictEqual(say({ sleep: 1 }, paired), 0, "no control surface connected: stays awake");
+    assert.deepStrictEqual(r.bl, [4, 0]);
   } finally {
     sleepDone();
   }

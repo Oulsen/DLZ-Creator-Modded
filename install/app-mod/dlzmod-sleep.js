@@ -104,7 +104,8 @@ function DLZMOD_brightKnobs(list) {
 
 // Settings, System, the brightness panel (patch.py): Sleep After (dlzmod.sleepAfter, minutes, Off by
 // default: asleep, the mute lights are dark too) and Sleep Now, under the sliders. x: the sliders'
-// margin. Sleep Now only on the mixer's own screen (the server takes it from there alone)
+// margin. In a browser Sleep Now is Wake Up while the mixer sleeps, however it fell asleep; the mixer's
+// own screen is dark then, and any press on it wakes (DLZMOD_sleepTouch)
 function DLZMOD_sleepRow(page, x) {
   DLZMOD_initKeys();
   const items = DLZMOD_sleepAfterItems(), y = DLZMOD_brightRow(4);
@@ -112,12 +113,17 @@ function DLZMOD_sleepRow(page, x) {
   page.dlzmodSleep.label = "Sleep After (minutes)";
   // the key holds the minutes, not the choice's place (SwitchBox's values)
   page.dlzmodSleep.values = items.map((i) => i[1]);
-  page.dlzmodSleepNow = new E1Button(page, {
-    anchors: [null, y, x, null], w: 108, h: 46, text: "Sleep Now", textColor: Color.white, visible: !DLZMOD_external(),
+  const browser = DLZMOD_external(), asleep = () => browser && !!Data.get("dlzmod.sleep");
+  const now = page.dlzmodSleepNow = new E1Button(page, {
+    anchors: [null, y, x, null], w: 108, h: 46, text: "Sleep Now", textColor: Color.white,
     colors: [Color.buttonBg, DLZMOD_accent()], textColorON: "#000000",
     textStyle: { font: Font.font(500, "13pt") },
-    onPress: () => $NET.cmd("DLZMOD_SLEEP", { sleep: 1 }),
+    getState: function () {
+      this.text = asleep() ? "Wake Up" : "Sleep Now";
+    },
+    onPress: () => $NET.cmd("DLZMOD_SLEEP", asleep() ? { wake: 1 } : { sleep: 1 }),
   });
+  if (browser && now.regKey) now.regKey("dlzmod.sleep");   // a method of Mackie's: not a parameter
 }
 
 // the choices: label, minutes

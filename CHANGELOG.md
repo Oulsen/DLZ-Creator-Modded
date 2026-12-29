@@ -2,6 +2,8 @@
 
 ## v0.11.0
 
+- (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer
+
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab

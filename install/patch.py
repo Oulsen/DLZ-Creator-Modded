@@ -1544,7 +1544,7 @@ SERVER_PATCHES = [
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
         # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
         "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
-        # Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
+        # Sleep Now and Wake Up, from the screen and paired devices (i); the screen's touches for the idle timer
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
     ),
