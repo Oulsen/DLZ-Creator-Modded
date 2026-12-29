@@ -58,8 +58,13 @@ the mod runs glesgui, evolve-node and evolve-app at normal scheduling (nice -20 
 `basic.target`, so they start when stock starts them (#141, `notes/system.md` "Boot and services").
 The six runtime units (faderlink, dspserver, weston-mackie, glesgui, evolve-node, evolve-app) have
 `Restart=always` with no `RestartSec`, start limit or `WatchdogSec`, so systemd's defaults apply:
-restart after 100 ms, give up after 5 starts in 10 s [static]. A process that crash-loops stays
-dead until reboot; a process that hangs without exiting is never restarted.
+restart after 100 ms, give up after 5 starts in 10 s [static, and the dump's systemd 249 under qemu:
+`tests/crash-restart.sh`]. On stock a process that crash-loops stays dead until reboot; the mod keeps
+starting it, with a growing pause ([mod.md](mod.md), "After a crash"). A process that hangs without
+exiting is never restarted, with the mod too.
+A crash takes along what `Requires=` the unit, stock and mod: faderlink's restart also restarts
+dspserver, Weston's also glesgui (systemd queues a restart job, which spreads). It never runs
+`flash-gd32` or `flash-fpga` again: both stay active after their one run (`RemainAfterExit`) [the same test].
 No hardware watchdog either, see [system.md](system.md#kernel-and-boot-config).
 Kernel cmdline isolates CPU 3 (`isolcpus=3 nohz_full=3 rcu_nocbs=3`), presumably for the DSP [static].
 

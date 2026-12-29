@@ -1,0 +1,54 @@
+#!/bin/sh
+# shellcheck shell=dash
+# How soon a mixer service that stopped starts again: dlzmod-restart-pace <service>. ExecStartPre of
+# glesgui, evolve-node, evolve-app, weston-mackie and dspserver (their drop-ins), called by
+# dlzmod-faderlink for faderlink. The first starts after a crash go at once. A service that keeps
+# stopping within SHORT seconds waits longer each time, up to 45 s, and is never given up on:
+# systemd's own limit (5 starts in 10 s) leaves it off until the mixer is switched off and on, and a
+# retry without a pause keeps the processor, the log and the card busy for as long as it lasts.
+# systemd 249 has no growing pause of its own (RestartSteps= came with 254).
+# - 45 s: under every unit's start limit (60 s for dspserver, 90 s for the others)
+# - the third short run already waits: the sixth start then never falls within systemd's 10 s, also for
+#   faderlink, whose drop-in cannot switch that limit off (dlzmod-update takes only its fixed text)
+# Any failure here only means a start without a pause (the drop-ins ignore its exit status).
+set -u
+PROC=${DLZMOD_PACE_PROC:-/proc}
+RUN=${DLZMOD_PACE_RUN:-/run}
+SHORT=30
+unit=${1:?which service}
+state=$RUN/dlzmod-restart-$unit
+
+uptime_s() {
+  read -r up _ < "$PROC/uptime"
+  up=${up%%.*}
+}
+
+# this service's last start: how many short runs came before it, and when it was (s since power-on)
+last=''
+[ -r "$state" ] && read -r short last < "$state"
+case ${short:-x}${last:-x} in *[!0-9]*) last='' ;; esac
+
+uptime_s
+if [ -z "$last" ]; then
+  echo "0 $up" > "$state"
+  exit 0
+fi
+
+# glesgui stops dspserver (SIGSTOP) while its graphics start and lets it go on once it draws: one that
+# died in between leaves the mixer without sound. Weston too: glesgui waits for its start.
+case $unit in
+  glesgui | weston-mackie) killall -CONT /usr/local/bin/dspserver 2> /dev/null || : ;;   # none runs: nothing to wake
+esac
+
+ran=$((up - last))
+if [ "$ran" -lt "$SHORT" ]; then short=$((short + 1)); else short=0; fi
+case $short in
+  0 | 1 | 2) wait=0 ;;
+  3) wait=5 ;;
+  4) wait=15 ;;
+  *) wait=45 ;;
+esac
+echo "dlzmod-restart-pace: $unit stopped after $ran s ($short short runs in a row), starts again in $wait s"
+[ "$wait" = 0 ] || sleep "$wait"
+uptime_s
+echo "$short $up" > "$state"

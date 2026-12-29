@@ -39,6 +39,8 @@ install_sd_system() {
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'dlzmod-update.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || early=no
   # the FPGA loader's gate first: its drop-in calls it (no FPGA load from a card in another mixer)
   put_file 755 "$s/dlzmod-cardcheck" "$MNT/usr/local/sbin/dlzmod-cardcheck"
+  # before the drop-ins that call it
+  put_file 755 "$s/dlzmod-restart-pace" "$MNT/usr/local/sbin/dlzmod-restart-pace"
   for u in flash-gd32 flash-fpga upgradedaemon upgraderun dspserver; do
     put_file 644 "$s/$u.service.d/dlzmod.conf" "$MNT/etc/systemd/system/$u.service.d/dlzmod.conf"
   done
@@ -49,7 +51,7 @@ install_sd_system() {
   put_file 644 "$s/60-dlzmod-emmc-ro.rules" "$MNT/etc/udev/rules.d/60-dlzmod-emmc-ro.rules"
   sync
   # Mackie's GUI and node processes at normal scheduling instead of real-time (they could starve
-  # the rest of the start); dspserver stays real-time
+  # the rest of the start), and started again after every crash; dspserver stays real-time
   if [ "$sched" = yes ]; then
     for u in glesgui evolve-node evolve-app; do
       put_file 644 "$s/$u.service.d/dlzmod.conf" "$MNT/etc/systemd/system/$u.service.d/dlzmod.conf"
