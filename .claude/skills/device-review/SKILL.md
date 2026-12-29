@@ -26,7 +26,7 @@ get no device review; their PR gets the normal `/code-review` review like every 
 (`docs/DEVELOPMENT.md`, "Review").
 
 **Once per PR, before the merge, not per commit or fix.** A PR that changes the mod or anything else
-that runs on the mixer goes `/pr` → `/code-review` → fixes → this review on the PR's final diff → a
+that runs on the mixer goes: open it → `/code-review` → fixes → this review on the PR's final diff → a
 drop-in of the PR branch on the dev card → merge (`docs/DEVELOPMENT.md`, "On the mixer before the
 merge"). A fix from the review or the drop-in is a new commit on the PR: read it again at its tier.
 Docs and DEV PRs skip it. An image, card or spike that goes onto the mixer gets this review for what

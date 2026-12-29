@@ -11,8 +11,8 @@ Code adds; "the user" is the maintainer. A rule for everyone goes into `AGENTS.m
   other mod logic, which Claude reads against the skill's brick checklist; 1 blind brick reviewer for
   a sensitive path; 2 reviewers, all at once, for new write paths and boot routes. Reviews are kept
   lean (Pro plan): no more agents than the tier asks, `model: sonnet` unless the skill names Opus.
-- Every PR: `/pr` → `/code-review` → fixes → the user merges. Right after `/pr`, run `/code-review` on
-  the opened PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets
+- Every PR: open it → `/code-review` → fixes → the user merges. Right after opening it, run `/code-review`
+  on the PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets
   no agent, Claude reads it for consistency and correctness instead. Claude checks the fixes itself,
   no second agent pass.
 - A PR that changes the mod or anything else that runs on the mixer adds two steps before the merge:

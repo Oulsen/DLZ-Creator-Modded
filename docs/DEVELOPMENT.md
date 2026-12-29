@@ -489,7 +489,7 @@ issue's technical notes point to the note section instead of copying it.
   plan's usage).
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
-  PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
+  PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →
   device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
   looks at it → merge. A PR with several issues ("Several issues in one PR" above) goes this way once. So `develop` only holds changes that were reviewed for the device and seen on the mixer. A

@@ -29,8 +29,7 @@ how the maintainer works with Claude Code. For people: `CONTRIBUTING.md`.
 
 The guides are plain text with scripts next to them. Claude Code loads them as skills; with another
 tool, read the file and follow it. What is Claude Code's own in them:
-- `/pr` is opening the pull request, `/commit` a commit the user approved, `/code-review` a review of
-  the whole diff by a separate reviewer.
+- `/code-review` is a review of the whole diff by a separate reviewer.
 - A `general-purpose` agent is a separate agent with a fresh context. `model: sonnet` is a mid-size
   model, `model: opus` a large one.
 - A background task, Monitor or the Read tool: your tool's own way to run something in the
@@ -133,6 +132,12 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
 - Never commit to `main` or `develop` directly: every change on its own branch from `develop`, a PR
   into `develop` with `Refs #N` (`CONTRIBUTING.md`, "Code and notes"). Only the maintainer approves
   and merges (squash), makes releases and patches, and moves `main`.
+- Commit, push and open a PR only after the user agreed. Name the files (`git add <file>`, never
+  `git add -A`) and look through the diff for secrets and Mackie code first. A commit message is one
+  short line that says what changed.
+- The PR's title is the issue's title, or one in the same form; its text follows
+  `.github/pull_request_template.md`, also when a tool creates the PR (`gh pr create --body-file`
+  skips the template).
 - Issues of one area can share a branch and PR (`docs/DEVELOPMENT.md`, "Several issues in one PR");
   a new write path or boot route goes alone.
 - Every PR is reviewed on its whole diff before the merge; findings are fixed as new commits on the
