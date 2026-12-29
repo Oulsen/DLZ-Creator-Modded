@@ -217,7 +217,7 @@ f=$T/etc/run.data
 echo "2000-01-01 00:00:00" > "$f"
 calls > /dev/null
 echo +0100 > "$T/offset"
-DLZMOD_CLOCK_FILE=$f DLZMOD_CLOCK_INTERVAL=1 sh "$CLOCK" run & pid=$!
+DLZMOD_CLOCK_FILE=$f DLZMOD_CLOCK_INTERVAL=1 DLZMOD_CLOCK_ALIVE=$T/alive sh "$CLOCK" run & pid=$!
 for i in $(seq 50); do [ "$(cat "$f")" != "2000-01-01 00:00:00" ] && break; sleep 0.1; done
 [ "$(cat "$f")" != "2000-01-01 00:00:00" ] && ok "saves at once" || bad "no save at the start"
 sleep 2.5
@@ -231,6 +231,32 @@ is "a TERM ends it with exit 0" 0 $rc
 [ $(( $(date +%s) - t0 )) -le 3 ] && ok "at once, not after the minute" || bad "it took $(( $(date +%s) - t0 )) s"
 [ "$(cat "$f")" != "2000-01-01 00:00:00" ] && ok "and saves once more" || bad "no save at the TERM"
 is "no temp file left" "" "$(ls "$T/etc" | grep -v -e '^fake-hwclock.data$' -e '^run.data$')"
+
+# the sign of life the message about a failing card goes by (dlzmod-failingcard.js): $T/slow-sync/sync
+# hangs like one on a card that does not answer, while $T/hang exists
+echo "== the sign of life"
+grep -qxE "$pid [0-9]+" "$T/alive" && ok "run's pid and the seconds since power-on" || bad "alive: '$(cat "$T/alive")'"
+mkdir -p "$T/slow-sync"
+printf '#!/bin/sh\nwhile [ -e "%s/hang" ]; do /bin/sleep 0.1; done\n' "$T" > "$T/slow-sync/sync"
+chmod +x "$T/slow-sync/sync"
+since() { echo $(( $(cut -d. -f1 /proc/uptime) - $(cut -d' ' -f2 "$T/alive") )); }
+rm -f "$T/alive"; touch "$T/hang"
+PATH=$T/slow-sync:$PATH DLZMOD_CLOCK_FILE=$f DLZMOD_CLOCK_INTERVAL=1 DLZMOD_CLOCK_ALIVE=$T/alive sh "$CLOCK" run & pid=$!
+sleep 4
+[ "$(since)" -ge 3 ] && ok "a first save that hangs: there, and it gets older" || bad "hanging: $(since) s old"
+rm "$T/hang"; sleep 2.5
+[ "$(since)" -le 2 ] && ok "fresh again once the save comes back" || bad "after the hang: $(since) s old"
+touch "$T/hang"; sleep 4
+[ "$(since)" -ge 2 ] && ok "a later save that hangs: it gets older" || bad "hanging later: $(since) s old"
+rm "$T/hang"; kill -TERM $pid; wait $pid
+# a save that fails at once (a read-only system) is an answer: no hanging card
+DLZMOD_CLOCK_FILE=$T/none/clock DLZMOD_CLOCK_INTERVAL=1 DLZMOD_CLOCK_ALIVE=$T/alive sh "$CLOCK" run > /dev/null 2>&1 & pid=$!
+sleep 4
+[ "$(since)" -le 2 ] && ok "fresh while saves fail at once" || bad "failing saves: $(since) s old"
+kill -TERM $pid; wait $pid
+DLZMOD_CLOCK_FILE=$f DLZMOD_CLOCK_INTERVAL=1 DLZMOD_CLOCK_ALIVE=$T/none/alive sh "$CLOCK" run > "$T/out" 2>&1 & pid=$!
+sleep 1.5; kill -TERM $pid; wait $pid; rc=$?
+[ $rc = 0 ] && ! grep -v "kernel time zone" "$T/out" && ok "nowhere to write it: the saves go on, nothing in the log" || bad "exit $rc: $(cat "$T/out")"
 
 echo "== usage"
 sh "$CLOCK" > /dev/null 2>&1; is "no command: usage, exit 2" 2 $?
