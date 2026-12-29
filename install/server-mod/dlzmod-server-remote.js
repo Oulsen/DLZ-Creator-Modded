@@ -404,7 +404,7 @@ function DLZMOD_pairPost(req, res) {
       return res.end();
     }
     if (r.off) return DLZMOD_remotePage(res, 403, "Remote Control is off.");
-    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Tap Show PIN on the mixer, then try again.", true);
+    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Open Pair a Device on the mixer, then try again.", true);
     if (r.failed) return DLZMOD_remotePage(res, 503, "The mixer could not save the pairing. Try again.", true);
     DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds."
       : key === null ? "Wrong PIN, try again."
@@ -470,9 +470,9 @@ function DLZMOD_remotePage(res, status, text, form, more) {
     "<img class=\"l\" src=\"/img1x/" + logo + ".png\" alt=\"DLZ Creator\"><h1>Remote Control</h1>" +
     (text ? "<p class=\"m\">" + esc(text) + "</p>" : "") +
     (form ? "<div id=\"pin\"><p>Enter the PIN from the mixer:<br><b>" +
-      (DLZMOD_remoteTab() + " → PIN and Devices").split(" → ")
+      (DLZMOD_remoteTab() + " → Pair a Device → Use a PIN Instead").split(" → ")
         .map((s) => "<span class=\"n\">" + esc(s) + "</span>").join(" → ") +
-      "</b><br>then tap Show PIN.</p>" +
+      "</b></p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
       "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script></div>" : "") +

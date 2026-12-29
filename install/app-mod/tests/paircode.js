@@ -1,6 +1,6 @@
-// Tests for Pair a Device (dlzmod-paircode.js): what its popup asks the server, when the code and PIN show.
+// Tests for Pair a Device (dlzmod-paircode.js): what its popup asks the server, when the code or the PIN shows.
 const assert = require("assert");
-const { test, reset, settings, ctx, enabled, ui, plain, canvasLog, textsOf, fakeTimers } = require("./harness");
+const { test, reset, settings, onScreen, ctx, enabled, ui, plain, canvasLog, textsOf, fakeTimers } = require("./harness");
 
 const KEY = "AbCdEfGhIjKlMnOpQrStUv";
 const PAIR = { on: true, pin: "482915", own: false, devices: 1, wait: 0, stopped: false, pairings: 3, code: false,
@@ -27,98 +27,151 @@ const withPopup = (fn) => {
   }
 };
 
-test("Pair a Device: opens from PIN and Devices, only while Remote Control is on; one at a time", async () => {
+const LINK = "http://192.168.1.42/dlzmod-pair#" + KEY;
+const labels = (popup) => ["again", "other", "devices"].map((n) => (popup[n].getState(), popup[n].text));
+
+test("Pair a Device: Remote's button opens it, only while Remote Control is on; it asks for a code; one at a time", () => {
   reset();
   settings();
-  const timers = fakeTimers();
+  const from = onScreen("network").network.pair.pairDevice;
   try {
-    ctx.DLZMOD_pairDevices();
-    const from = ui.windows[0].pairDevice;
-    ctx.DLZMOD_setNetState({ pair: { ...PAIR, on: false } });
-    assert.strictEqual(enabled(from), false);
+    for (const pair of [undefined, { ...PAIR, on: false }]) {
+      ctx.DLZMOD_setNetState({ pair });
+      assert.strictEqual(enabled(from), false);
+    }
     ctx.DLZMOD_setNetState({ pair: PAIR });
     assert.strictEqual(enabled(from), true);
     from.onPress();
-    timers.flush();
-    ctx.DLZMOD_pairCodePopup();
-    assert.deepStrictEqual([ui.windows.length, ui.windows[0].closed], [2, true]);
-    assert.deepStrictEqual(shows(), [], "no code before it is asked for");
+    from.onPress();
+    assert.strictEqual(ui.windows.length, 1);
+    assert.deepStrictEqual(shows(), [true]);
   } finally {
-    timers.restore();
     reset();
   }
 });
-test("Pair a Device: code and PIN hidden until asked for, the address always there; Hide hides both", () => withPopup((popup) => {
-  let s = seen();
-  assert.ok(!s.code && s.words.includes("••• •••") && s.words.includes("Code hidden"));
-  assert.ok(s.words.includes("192.168.1.42") && s.words.includes("or 10.0.0.7"));
-  assert.ok(!s.words.some((w) => /482|915/.test(w)));
-  popup.showCode.onPress();
-  assert.deepStrictEqual(shows(), [true]);
+test("Pair a Device: the code alone, large, with what to do; the key only inside the code", () => withPopup((popup) => {
   assert.ok(!seen().code, "not before the server made a key");
   answer({ code: true }, KEY);
-  s = seen();
-  assert.ok(s.code && s.words.includes("482 915"));
-  assert.ok(!s.words.some((w) => w.includes(KEY)), "the key only inside the code");
-  assert.deepStrictEqual(plain(ctx.DLZMOD_pairCodeUi.rows), plain(ctx.DLZMOD_qrRows("http://192.168.1.42/dlzmod-pair#" + KEY)));
+  const s = seen();
+  assert.ok(s.code && s.words.includes("Scan it with your phone's camera"));
+  assert.ok(!s.words.some((w) => /482|915|•|PIN/.test(w)), "no PIN beside the code");
+  assert.ok(!s.words.some((w) => w.includes(KEY)));
+  assert.deepStrictEqual(plain(ctx.DLZMOD_pairCodeUi.rows), plain(ctx.DLZMOD_qrRows(LINK)));
   assert.ok(!JSON.stringify(ctx.DLZMOD_netState()).includes(KEY), "not kept with the status");
-  popup.showCode.getState();
-  assert.strictEqual(popup.showCode.text, "Hide");
-  popup.showCode.onPress();
-  assert.deepStrictEqual(shows(), [true, false], "the server is told");
-  s = seen();
-  assert.ok(!s.code && s.words.includes("••• •••"));
-  answer({ code: true }, KEY);
-  assert.ok(!seen().code, "a late answer after Hide shows nothing");
+  assert.deepStrictEqual(labels(popup), ["New Code", "Use a PIN Instead...", "PIN and Devices..."]);
 }));
-test("Pair a Device: after a pairing both go and it says Paired; after the time is over only hidden", () => withPopup((popup) => {
-  popup.showCode.onPress();
+test("Pair a Device: Use a PIN Instead ends the code, then shows the address and the PIN for 30 s; back makes a new code", () =>
+  withPopup((popup, timers) => {
+    answer({ code: true }, KEY);
+    popup.other.onPress();
+    assert.deepStrictEqual(shows(), [true, false], "the server ends the code");
+    let s = seen();
+    assert.ok(!s.code && s.words.includes("482 915"));
+    assert.ok(s.words.includes("192.168.1.42") && s.words.includes("or 10.0.0.7"));
+    answer({ code: true }, KEY);
+    assert.ok(!seen().code, "a late answer shows no code beside the PIN");
+    assert.deepStrictEqual(labels(popup), ["Hide PIN", "Scan a Code Instead...", "PIN and Devices..."]);
+    const timer = timers.timeouts.at(-1);
+    assert.strictEqual(timer.ms, 30000);
+    timer.fn();
+    s = seen();
+    assert.ok(s.words.includes("••• •••") && !s.words.some((w) => /482|915/.test(w)));
+    popup.again.onPress();
+    assert.ok(seen().words.includes("482 915"), "Show PIN");
+    const id = timers.timeouts.length;
+    popup.other.onPress();
+    assert.ok(timers.cleared.includes(id), "no clock left");
+    assert.deepStrictEqual(shows(), [true, false, true]);
+    assert.ok(!seen().words.some((w) => /482|915/.test(w)), "the PIN goes before the code comes");
+    answer({ code: true }, KEY);
+    assert.ok(seen().code);
+  }));
+test("Pair a Device: after a pairing code or PIN goes and it says Paired; a code whose time is over says so", () => withPopup((popup) => {
   answer({ code: true }, KEY);
   answer({ code: true });
   assert.ok(seen().code, "still waiting");
   answer({ code: false, pairings: 4, devices: 2, pin: "111222" });
   let s = seen();
-  assert.ok(!s.code && s.words.includes("Paired") && s.words.includes("••• •••"));
-  popup.showCode.onPress();
+  assert.ok(!s.code && s.words.includes("Paired"));
+  popup.again.onPress();
   answer({ code: true, pairings: 4 }, KEY);
   assert.ok(seen().code, "the next device");
   answer({ code: false, pairings: 4 });
   s = seen();
-  assert.ok(!s.code && !s.words.includes("Paired") && s.words.includes("Code hidden"));
+  assert.ok(!s.code && !s.words.includes("Paired") && s.words.includes("This code has ended"));
+  popup.other.onPress();
+  answer({ pairings: 4 });
+  assert.ok(seen().words.includes("482 915"), "nobody paired yet");
+  answer({ pairings: 5, pin: "333444" });
+  s = seen();
+  assert.ok(s.words.includes("Paired") && !s.words.some((w) => /333|482/.test(w)), "not the next PIN by itself");
 }));
 test("Pair a Device: any way out ends the code; while open it says so every 2 s, but not asleep", () => withPopup((popup, timers) => {
   const polls = () => ui.cmds.filter((c) => c[1].op === "status" && c[1].only === "pair" && c[1].code === true).length;
-  assert.strictEqual(polls(), 1);
   const [poll] = timers.intervals;
   assert.strictEqual(poll.ms, 2000);
   poll.fn();
-  assert.strictEqual(polls(), 2);
+  assert.strictEqual(polls(), 1);
   settings({ "dlzmod.sleep": 1 });
   poll.fn();
-  assert.strictEqual(polls(), 2, "asleep: the server ends the code");
-  popup.showCode.onPress();
+  assert.strictEqual(polls(), 1, "asleep: the server ends the code");
   answer({ code: true }, KEY);
   popup.onDestroy();   // a tap outside: without close()
   assert.deepStrictEqual(shows(), [true, false]);
-  assert.strictEqual(ctx.DLZMOD_pairCodeUi.key, "");
   assert.strictEqual(ctx.DLZMOD_pairCodeUi.popup, null);
   answer({ code: true }, KEY);
   assert.strictEqual(ctx.DLZMOD_pairCodeUi.key, "", "an answer after it closed");
 }));
-test("Pair a Device: without a network it says so, with no code; too many wrong PINs in red; drawn again only for a change", () => withPopup((popup) => {
-  answer({ ips: [] });
-  let s = seen();
-  assert.ok(s.words.includes("The mixer is not on a network") && !s.words.includes("••• •••") && !s.code);
-  assert.strictEqual(enabled(popup.showCode), false);
-  answer({ on: false });
-  assert.ok(seen().words.includes("Remote Control is off"));
-  assert.strictEqual(enabled(popup.showCode), false);
+test("Pair a Device: PIN and Devices takes its place and ends the code; the page then asks for this part alone", () => withPopup((popup, timers) => {
+  const pg = onScreen("network");
+  const asked = () => {
+    ui.cmds.length = 0;
+    ctx.DLZMOD_pagePoll(pg);
+    return plain(ui.cmds[0]);
+  };
+  assert.deepStrictEqual(asked(), ["DLZMOD_NET", { op: "status", only: "pair" }]);
+  answer({ code: true }, KEY);
+  timers.timeouts.length = 0;
+  popup.devices.onPress();
+  assert.ok(popup.closed);
+  assert.deepStrictEqual(shows(), [false]);
+  timers.flush();
+  assert.ok(ctx.DLZMOD_pairUi.popup);
+  assert.strictEqual(ctx.DLZMOD_pairUi.popup.shown, false, "its PIN hidden");
+}));
+test("Pair a Device: no code without a network, and one by itself once there is one; nothing works with Remote Control off", () => {
+  reset();
+  settings();
+  try {
+    answer({ ips: [] });
+    ctx.DLZMOD_pairCodePopup();
+    const popup = ui.windows[0], on = () => ["again", "other", "devices"].map((n) => enabled(popup[n]));
+    assert.deepStrictEqual(shows(), []);
+    assert.ok(seen().words.includes("The mixer is not on a network"));
+    assert.deepStrictEqual(on(), [false, false, true]);
+    answer({});
+    assert.deepStrictEqual(shows(), [true]);
+    answer({ on: false });
+    assert.ok(seen().words.includes("Remote Control is off"));
+    assert.deepStrictEqual(on(), [false, false, false]);
+  } finally {
+    reset();
+  }
+});
+test("Pair a Device: too many wrong PINs in red; Show PIN lets pairing go on; drawn again only for a change", () => withPopup((popup) => {
+  const resumes = () => ui.cmds.filter((c) => c[1].op === "pairShow").length;
   answer({ wait: 30 });
-  assert.strictEqual(enabled(popup.showCode), true);
-  s = seen();
-  assert.strictEqual(s.texts.find((x) => x[0] === "Too many wrong PINs: wait 30 s")[3].color, "red2");
+  assert.strictEqual(seen().texts.find((x) => x[0] === "Too many wrong PINs: wait 30 s")[3].color, "red2");
+  popup.other.onPress();
+  assert.strictEqual(resumes(), 0);
+  popup.again.onPress();
   answer({ stopped: true });
-  assert.ok(seen().words.includes("Too many wrong PINs: tap Show Code and PIN"));
+  assert.ok(seen().words.includes("Too many wrong PINs: tap Show PIN"));
+  popup.again.onPress();
+  assert.strictEqual(resumes(), 1);
+  popup.other.onPress();
+  answer({ stopped: true });
+  assert.ok(seen().words.includes("Too many wrong PINs: tap New Code"));
   const n = popup.updates;
   answer({ stopped: true });
   assert.strictEqual(popup.updates, n);

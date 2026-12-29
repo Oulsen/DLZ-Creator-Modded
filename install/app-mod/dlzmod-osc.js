@@ -70,7 +70,8 @@ function DLZMOD_oscPick(d) {
   if (!d.asking) return DLZMOD_oscDevice(d);
   DLZMOD_askOver({
     title: "Allow " + d.ip + "?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
-    text: "It can move faders, mute, play pads,\nand start and stop recordings.\nOnly allow a device you know.",
+    text: "It can move faders, mute, play pads and record.\n" +
+      "Only allow a device you know, on a network you trust:\nanother device could pretend to be this one.",
     buttons: [DLZMOD_popupButton("Allow", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => DLZMOD_oscSend("oscAllow", { ip: d.ip }),
@@ -98,7 +99,7 @@ function DLZMOD_oscPopup() {
         return [!!(o && o.on), !!o];
       }, () => DLZMOD_oscSend("osc", { on: true }), () => DLZMOD_oscSend("osc", { on: false }));
       this.port = DLZMOD_button(this, {
-        anchors: [24, 250], size: [200, 56], text: "Port...",
+        anchors: [24, 196], size: [200, 56], text: "Port...",
         onPress: () => {
           this.close();
           setTimeout(DLZMOD_oscChangePort, 0);   // the keyboard needs the screen to itself
@@ -138,10 +139,9 @@ function DLZMOD_oscPaint(popup, t) {
     valign: "middle" });
   DLZMOD_paintRow(t, 24, popup.on.geomCenterY(), "Control With OSC", "For apps such as TouchOSC, QLab, Companion",
     L.LEFT - 72 - 12);
-  t.drawText(o && o.stopped || "Only on a network you trust: another device\ncould pretend to be an allowed one.",
-    24, 156, DLZMOD_note({ color: Color.red2, max: L.LEFT, dy: 20 }));
   if (!o) return;
-  DLZMOD_paintRow(t, 24, 218, "In the App, Send To", DLZMOD_oscTarget(o), L.LEFT);
+  if (o.stopped) t.drawText(o.stopped, 24, 280, DLZMOD_note({ color: Color.red2, max: L.LEFT, dy: 20 }));
+  DLZMOD_paintRow(t, 24, 158, "In the App, Send To", DLZMOD_oscTarget(o), L.LEFT);
   t.drawText("Devices", L.LIST, 80, { color: Color.white, font: Font.font(500, "16pt"), align: "left",
     valign: "middle" });
   DLZMOD_oscListPaint(popup.list(), o.on, t);

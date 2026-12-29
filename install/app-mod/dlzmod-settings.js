@@ -33,7 +33,7 @@ function DLZMOD_hookPopups() {
   };
 }
 
-// What a tab has too much of for its cards is in a popup over it: PIN and Devices, OSC, Support. A popup
+// What a tab has too much of for its cards is in a popup over it: Pair a Device, PIN and Devices, OSC, Support. A popup
 // that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to itself, so a
 // question asked from such a popup takes its place, and this opens it again afterwards: only while its tab is
 // still on screen (tab: "network" or "about") and nothing else has come up meanwhile
@@ -69,14 +69,15 @@ function DLZMOD_askOver(opts, back, answered) {
   })));
 }
 
-// every 3 s: the status of the tab on screen. With PIN and Devices or OSC open only that part, which starts no
-// program (the PIN changes after each pairing). Nothing on the mixer's own
+// every 3 s: the status of the tab on screen. With Pair a Device, PIN and Devices or OSC open only that part, which
+// starts no program (the PIN changes after each pairing). Nothing on the mixer's own
 // screen while it sleeps: off, but the tab still counts as visible
 function DLZMOD_pagePoll(page) {
   const external = DLZMOD_external();
   if (!external && Data.get("dlzmod.sleep")) return;
   if (page.network && page.network.globalVisible()) {
-    const only = DLZMOD_pairUi.popup ? { only: "pair" } : DLZMOD_oscUi.popup ? { only: "osc" } : {};
+    const only = DLZMOD_pairUi.popup || DLZMOD_pairCodeUi.popup ? { only: "pair" }
+      : DLZMOD_oscUi.popup ? { only: "osc" } : {};
     if (!external) $NET.cmd("DLZMOD_NET", Object.assign({ op: "status" }, only));
     $NET.cmd("DLZMOD_TIME", { op: "status" });
   }

@@ -48,6 +48,7 @@ test("Save Settings: only what is in the mixer can be picked; with nothing in it
     ctx.DLZMOD_askSaveSettings();
     assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), names);
     assert.match(ui.popups[0].text, /SD card is lost when the card is written again/);
+    assert.match(ui.popups[0].text, /Not in it: Wi-Fi, the lock PIN, paired devices, OSC\.$/);
   }
   for (const [data, text] of [[{ sd: 0, usb: 0 }, /^The mixer sees no SD card or USB drive/], [{ sd: 0, usb: 2 }, /Use FAT32 or exFAT\.$/]]) {
     for (const [title, open] of [["Save Settings", ctx.DLZMOD_askSaveSettings], ["Load Settings", ctx.DLZMOD_loadSettingsList],

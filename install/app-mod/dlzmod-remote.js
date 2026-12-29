@@ -2,7 +2,8 @@
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the network status (pair: {on, pin, devices, wait, ips}),
 // which the server sends only to this screen; nothing of it is a hub key. Its card on Network / Time
-// has the switch, OSC and what is on; the PIN and the devices are in a popup.
+// has the switch, OSC and what is on; Pair a Device is a popup (dlzmod-paircode.js), from which one gets to
+// the other: PIN and Devices.
 
 // the open PIN and Devices popup, or null: one at a time
 var DLZMOD_pairUi = { popup: null };
@@ -25,8 +26,8 @@ function DLZMOD_pairCard(parent, x, w) {
       });
       // enabled, never hidden: Mackie's widgets only run getState while visible, so a button that
       // hides itself here stays hidden after the switch goes on [device]
-      this.devices = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "PIN and Devices...", onPress: () => DLZMOD_pairDevices(),
+      this.pairDevice = DLZMOD_button(this, {
+        anchors: [24, TOP], size: [w - 48, 56], text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup(),
         getState: function () {
           const p = DLZMOD_pairInfo();
           this.enabled = !!(p && p.on);
@@ -56,7 +57,7 @@ function DLZMOD_pairStatusText(p, remote) {
   if (remote) return ["Only on the\nmixer's own screen", false];
   if (!p) return ["", false];
   if (!p.on) return ["From a web browser on\na phone or computer", false];
-  if (p.stopped) return ["Too many wrong PINs:\nopen PIN and Devices", true];
+  if (p.stopped) return ["Too many wrong PINs:\nopen Pair a Device", true];
   return [DLZMOD_pairAddresses(p)[0] + "\n" + DLZMOD_pairCount(p), false];
 }
 
@@ -137,13 +138,6 @@ function DLZMOD_pairButtons(popup) {
       this.text = popup.shown ? "Hide PIN" : "Show PIN";
     },
   });
-  popup.pairDevice = DLZMOD_button(popup, {
-    anchors: [24, null, null, 18], size: [280, 50], text: "Pair a Device...", getState: on(),
-    onPress: () => {
-      popup.close();
-      setTimeout(DLZMOD_pairCodePopup, 0);
-    },
-  });
   DLZMOD_button(popup, {
     anchors: [null, null, 24, 18], size: [180, 50], text: "Close", onPress: () => popup.close(),
   });
@@ -175,7 +169,7 @@ function DLZMOD_confirmPair() {
   DLZMOD_netRepaint();
   new PopupConfirm(app, {
     title: "Turn On Remote Control?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
-    text: "A device with the PIN can change every setting and delete\n" +
+    text: "A paired device can change every setting and delete\n" +
       "recordings, presets and snapshots. Only on a network\nyou trust: the connection is not encrypted.",
     buttons: [DLZMOD_popupButton("Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,

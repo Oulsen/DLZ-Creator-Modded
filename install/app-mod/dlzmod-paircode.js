@@ -1,13 +1,16 @@
-// Pair a Device: a code for a phone's camera, the address and the PIN for a computer. The code holds the
-// address and a one-time key the server mod makes (dlzmod-server-paircode.js), never the PIN. Code and PIN stay
-// hidden until asked for (the screen is often on camera), and go together: after a pairing, when the server
-// ends the code, or with Hide. While it is open the popup tells the server so; without that the code ends.
+// Pair a Device: a code for a phone's camera, or, with Use a PIN Instead, the address and the PIN for a computer.
+// The code holds the address and a one-time key the server mod makes (dlzmod-server-paircode.js), never the PIN,
+// and the two are never on the screen together. Opening it asks for the code; a pairing, the server or any way
+// out ends it. While it is open the popup tells the server so; without that the code ends.
 
-// popup: the open one, or null. key: of the code on screen, "" while hidden, and rows, its drawing. asked: Show
-// was tapped and Hide was not. before: the server's count of pairings when the code was made. paired: one came
-// since. drawn: what the popup shows, to draw it again only for a change
-var DLZMOD_pairCodeUi = { popup: null, key: "", rows: null, asked: false, before: 0, paired: false, drawn: "" };
+// popup: the open one, or null. pin: it shows the address and the PIN, not the code. key: of the code on screen,
+// "" without one, and rows, its drawing. asked: a code was asked for. over: it ended unused. shown: the PIN is
+// readable, until hideTimer. before: the server's count of pairings when the code or the PIN came up. paired: one
+// came since. drawn: what the popup shows, to draw it again only for a change
+var DLZMOD_pairCodeUi = { popup: null, pin: false, key: "", rows: null, asked: false, over: false, shown: false,
+  hideTimer: null, before: 0, paired: false, drawn: "" };
 
+// left the square with the code or the PIN, CODE wide; right, from RIGHT on, what to do with it
 const DLZMOD_PAIR_CODE_LAYOUT = { W: 780, H: 440, CODE: 287, TOP: 66, RIGHT: 344 };
 
 // what the code opens in the phone's browser. The IP address, not the .local name: not every phone finds that
@@ -16,10 +19,15 @@ function DLZMOD_pairCodeText(ip, key) {
   return "http://" + ip + "/dlzmod-pair#" + key;
 }
 
+function DLZMOD_pairCodeReady(p) {
+  return !!(p && p.on && p.ips && p.ips.length);
+}
+
 function DLZMOD_pairCodePopup() {
   const { W, H } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi;
   if (ui.popup) return;
-  Object.assign(ui, { key: "", rows: null, asked: false, paired: false, drawn: "" });
+  DLZMOD_pairCodeHide();
+  Object.assign(ui, { pin: false, asked: false });
   const timer = setInterval(() => DLZMOD_pairCodePoll(), 2000);
   ui.popup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup,
@@ -29,7 +37,8 @@ function DLZMOD_pairCodePopup() {
     // a tap outside ends here too, without close() (as the Wi-Fi list)
     onDestroy: function () {
       clearInterval(timer);
-      Object.assign(ui, { popup: null, key: "", rows: null });
+      DLZMOD_pairCodeHide();
+      ui.popup = null;
       $NET.cmd("DLZMOD_NET", { op: "pairCode", show: false });
       PopupWindow.prototype.onDestroy.call(this);
     },
@@ -38,14 +47,34 @@ function DLZMOD_pairCodePopup() {
       DLZMOD_pairCodePaint(t);
     },
   });
-  DLZMOD_pairCodePoll();
+  if (DLZMOD_pairCodeReady(DLZMOD_pairInfo())) DLZMOD_pairCodeAsk();
+  else DLZMOD_pairCodePoll();
 }
 
-// the Show and Hide button; the code itself comes with the server's answer
-function DLZMOD_pairCodeShow(on) {
-  Object.assign(DLZMOD_pairCodeUi, { key: "", rows: null, asked: on, paired: false, drawn: "" });
-  $NET.cmd("DLZMOD_NET", { op: "pairCode", show: on });
+// neither code nor PIN on the screen
+function DLZMOD_pairCodeHide() {
+  clearTimeout(DLZMOD_pairCodeUi.hideTimer);
+  Object.assign(DLZMOD_pairCodeUi, { key: "", rows: null, over: false, shown: false, paired: false, drawn: "" });
+}
+
+// a new code; it comes with the server's answer
+function DLZMOD_pairCodeAsk() {
+  DLZMOD_pairCodeHide();
+  Object.assign(DLZMOD_pairCodeUi, { pin: false, asked: true });
+  $NET.cmd("DLZMOD_NET", { op: "pairCode", show: true });
   DLZMOD_pairCodeUi.popup.update();
+}
+
+// the address and the PIN, readable for 30 s (the screen is often on camera). The code ends first
+function DLZMOD_pairCodePin(shown) {
+  const ui = DLZMOD_pairCodeUi, p = DLZMOD_pairInfo();
+  if (ui.asked) $NET.cmd("DLZMOD_NET", { op: "pairCode", show: false });
+  DLZMOD_pairCodeHide();
+  Object.assign(ui, { pin: true, asked: false, shown: shown, before: p ? p.pairings : 0 });
+  if (shown) ui.hideTimer = setTimeout(() => DLZMOD_pairCodePin(false), 30000);
+  // after too many wrong PINs the server pairs nobody until this (DLZMOD_pairResume)
+  if (shown && p && p.stopped) $NET.cmd("DLZMOD_NET", { op: "pairShow" });
+  ui.popup.update();
 }
 
 // nothing while the mixer sleeps: the server then ends the code
@@ -53,19 +82,28 @@ function DLZMOD_pairCodePoll() {
   if (!Data.get("dlzmod.sleep")) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair", code: true });
 }
 
+// under the square a new code, or the PIN shown and hidden; right the other way to pair; then what is already
+// paired, in its own popup
 function DLZMOD_pairCodeButtons(popup) {
-  const { CODE } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi;
-  popup.showCode = DLZMOD_button(popup, {
-    anchors: [24, null, null, 18], size: [CODE, 56], text: "Show Code and PIN",
-    onPress: () => DLZMOD_pairCodeShow(!ui.key),
+  const { W, CODE, TOP, RIGHT } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi;
+  const button = (name, place, size, press, text, on) => (popup[name] = DLZMOD_button(popup, {
+    anchors: place, size: size, text: text(), onPress: press,
     getState: function () {
-      const p = DLZMOD_netState().pair;
-      this.enabled = !!(p && p.on && p.ips && p.ips.length);
-      this.text = ui.key ? "Hide" : "Show Code and PIN";
+      this.enabled = on(DLZMOD_pairInfo());
+      this.text = text();
     },
-  });
+  }));
+  button("again", [24, null, null, 18], [CODE, 56], () => (ui.pin ? DLZMOD_pairCodePin(!ui.shown) : DLZMOD_pairCodeAsk()),
+    () => (!ui.pin ? "New Code" : ui.shown ? "Hide PIN" : "Show PIN"), DLZMOD_pairCodeReady);
+  button("other", [RIGHT, TOP + CODE - 56], [W - 24 - RIGHT, 56],
+    () => (ui.pin ? DLZMOD_pairCodeAsk() : DLZMOD_pairCodePin(true)),
+    () => (ui.pin ? "Scan a Code Instead..." : "Use a PIN Instead..."), DLZMOD_pairCodeReady);
+  button("devices", [RIGHT, null, null, 18], [232, 56], () => {
+    popup.close();
+    setTimeout(DLZMOD_pairDevices, 0);   // once this one has closed
+  }, () => "PIN and Devices...", (p) => !!(p && p.on));
   DLZMOD_button(popup, {
-    anchors: [null, null, 24, 18], size: [200, 56], text: "Close", onPress: () => popup.close(),
+    anchors: [null, null, 24, 18], size: [168, 56], text: "Close", onPress: () => popup.close(),
   });
 }
 
@@ -73,55 +111,83 @@ function DLZMOD_pairCodeButtons(popup) {
 function DLZMOD_pairCodeAnswer(s) {
   const ui = DLZMOD_pairCodeUi, p = s && s.pair;
   if (!ui.popup || !p) return;
+  // the network came up only now
+  if (!ui.pin && !ui.asked && DLZMOD_pairCodeReady(p)) return DLZMOD_pairCodeAsk();
   if (s.key && ui.asked) Object.assign(ui, { key: s.key, before: p.pairings });
-  else if (ui.key && !p.code) Object.assign(ui, { key: "", asked: false, paired: p.pairings > ui.before });
-  const now = JSON.stringify([ui.key, ui.paired, p]);
+  else DLZMOD_pairCodeEnded(p);
+  const now = JSON.stringify([ui.key, ui.paired, ui.over, p]);
   if (now === ui.drawn) return;
   ui.drawn = now;
-  ui.rows = ui.key && p.ips.length ? DLZMOD_qrRows(DLZMOD_pairCodeText(p.ips[0], ui.key)) : null;
+  ui.rows = ui.key && DLZMOD_pairCodeReady(p) ? DLZMOD_qrRows(DLZMOD_pairCodeText(p.ips[0], ui.key)) : null;
   ui.popup.update();
 }
 
+// after a pairing the code or the PIN goes, after its time the code
+function DLZMOD_pairCodeEnded(p) {
+  const ui = DLZMOD_pairCodeUi, paired = p.pairings > ui.before;
+  if (!(ui.key && !p.code) && !(ui.shown && paired)) return;
+  DLZMOD_pairCodeHide();
+  Object.assign(ui, { paired: paired, over: !paired });
+}
+
+// ---- drawing
+
 function DLZMOD_pairCodePaint(t) {
-  const { W, CODE, TOP, RIGHT } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi, p = DLZMOD_netState().pair;
-  const mid = 24 + CODE / 2 | 0;
+  const { W } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi, p = DLZMOD_pairInfo();
   t.drawText("Pair a Device", W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
     valign: "middle" });
   if (!p) return;
-  if (!p.on || !p.ips.length) {
+  if (!DLZMOD_pairCodeReady(p)) {
     const lines = !p.on ? ["Remote Control is off"]
       : ["The mixer is not on a network", "Connect a network cable or Wi-Fi first"];
     return lines.forEach((line, i) => t.drawText(line, W / 2 | 0, 190 + i * 34,
       DLZMOD_note({ color: i ? Color.text : Color.white, font: Font.font(500, "16pt"), align: "center" })));
   }
-  if (ui.rows) {
-    DLZMOD_qrPaint(t, ui.rows, 24, TOP, CODE);
-  } else {
-    t.fRect(Color.bgDark, 24, TOP, CODE, CODE, 8);
-    if (ui.paired) {
-      t.drawText($FA.check, mid, TOP + 110, { color: Color.main, font: Font.fa("64px"), align: "center",
-        valign: "middle" });
-    }
-    t.drawText(ui.paired ? "Paired" : "Code hidden", mid, TOP + (ui.paired ? 184 : 143),
-      DLZMOD_note({ color: ui.paired ? Color.white : Color.text, font: Font.font(500, "16pt"), align: "center" }));
-  }
-  DLZMOD_pairCodeSteps(t, p, W - 24 - RIGHT);
+  DLZMOD_pairCodeSquare(t, p);
+  if (ui.pin) DLZMOD_pairCodePinSteps(t, p);
+  else DLZMOD_pairCodeSteps(t);
+  // the count of wrong PINs holds up a code as well
+  const wrong = p.stopped ? "Too many wrong PINs: tap " + (ui.pin ? "Show PIN" : "New Code")
+    : p.wait ? "Too many wrong PINs: wait " + p.wait + " s" : "";
+  if (wrong) DLZMOD_pairCodeLine(t, 252, wrong, { color: Color.red2 });
 }
 
-// beside the code: what to do on a phone, and the address and the PIN for a computer
-function DLZMOD_pairCodeSteps(t, p, max) {
-  const { TOP, RIGHT } = DLZMOD_PAIR_CODE_LAYOUT, name = DLZMOD_netState().name;
-  DLZMOD_paintRow(t, RIGHT, TOP + 24, "On a Phone", "Scan the code with the camera", max);
-  t.fRect(Color.menuSeparator, RIGHT, TOP + 62, max, 1);
-  DLZMOD_paintRow(t, RIGHT, TOP + 98, "On a Computer", "Open this address in a web browser, then enter the PIN", max);
-  t.drawText(p.ips[0], RIGHT, TOP + 146, { color: Color.white, font: Font.font(500, "24pt"), align: "left",
-    valign: "middle", max: max });
+// a line of the right side, y from the popup's top
+function DLZMOD_pairCodeLine(t, y, text, more) {
+  const { W, RIGHT } = DLZMOD_PAIR_CODE_LAYOUT;
+  t.drawText(text, RIGHT, y, DLZMOD_note(Object.assign({ max: W - 24 - RIGHT }, more)));
+}
+
+// the code, the PIN, or what became of them
+function DLZMOD_pairCodeSquare(t, p) {
+  const { CODE, TOP } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi, mid = 24 + CODE / 2 | 0;
+  if (ui.rows) return DLZMOD_qrPaint(t, ui.rows, 24, TOP, CODE);
+  t.fRect(Color.bgDark, 24, TOP, CODE, CODE, 8);
+  const line = (dy, text, more) => t.drawText(text, mid, TOP + dy, DLZMOD_note(Object.assign({ align: "center",
+    max: CODE - 16 }, more)));
+  if (ui.paired) {
+    t.drawText($FA.check, mid, TOP + 110, { color: Color.main, font: Font.fa("64px"), align: "center",
+      valign: "middle" });
+    return line(184, "Paired", { color: Color.white, font: Font.font(500, "16pt") });
+  }
+  if (!ui.pin) return line(143, ui.over ? "This code has ended" : "…", { font: Font.font(500, "16pt") });
+  line(84, p.own ? "Your own PIN" : "PIN", { font: Font.font(500, "16pt") });
+  line(143, ui.shown ? p.pin.slice(0, 3) + " " + p.pin.slice(3) : "••• •••",
+    { color: Color.main, font: Font.font(600, "40pt") });
+  line(202, p.own ? "Stays until you change it" : "A new one after each pairing");
+}
+
+function DLZMOD_pairCodeSteps(t) {
+  DLZMOD_pairCodeLine(t, 88, "Scan it with your phone's camera", { color: Color.white, font: Font.font(500, "18pt") });
+  DLZMOD_pairCodeLine(t, 124, "The phone must be on the same network as the mixer.");
+  DLZMOD_pairCodeLine(t, 148, "The code works once, for 3 minutes.");
+}
+
+function DLZMOD_pairCodePinSteps(t, p) {
+  const step = { color: Color.white, font: Font.font(500, "16pt") }, name = DLZMOD_netState().name;
+  DLZMOD_pairCodeLine(t, 88, "Open this address in a web browser", step);
+  DLZMOD_pairCodeLine(t, 126, p.ips[0], { color: Color.white, font: Font.font(500, "24pt") });
   const others = p.ips.slice(1).concat(name ? name + ".local" : []);
-  if (others.length) t.drawText("or " + others.join("  or  "), RIGHT, TOP + 178, DLZMOD_note({ max: max }));
-  t.drawText(DLZMOD_pairCodeUi.key ? p.pin.slice(0, 3) + " " + p.pin.slice(3) : "••• •••", RIGHT, TOP + 228,
-    { color: DLZMOD_accent(), font: Font.font(600, "34pt"), align: "left", valign: "middle" });
-  const [text, look] = p.stopped ? ["Too many wrong PINs: tap Show Code and PIN", true]
-    : p.wait ? ["Too many wrong PINs: wait " + p.wait + " s", true]
-    : ["The device must be on the same network as the mixer", false];
-  t.drawText(text, RIGHT, TOP + 274, DLZMOD_note({ color: look ? Color.red2 : Color.text, max: max }));
+  if (others.length) DLZMOD_pairCodeLine(t, 160, "or " + others.join("  or  "));
+  DLZMOD_pairCodeLine(t, 204, "Then enter the PIN", step);
 }

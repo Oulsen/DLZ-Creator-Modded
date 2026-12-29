@@ -49,8 +49,8 @@ function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?") {
     crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from);
 }
 
-// Show and Hide in the popup, only from the mixer's own screen (DLZMOD_net). Somebody is there: pairing goes on
-// after too many wrong PINs, as with Show PIN
+// a new code (show), or none any more, only from the mixer's own screen (DLZMOD_net). Somebody is there: with a new
+// one pairing goes on after too many wrong PINs, as with Show PIN
 function DLZMOD_pairCodeCommand(a, reply) {
   const answer = { only: "pair" };
   if (a.show) {

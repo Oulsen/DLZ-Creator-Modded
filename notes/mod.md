@@ -743,7 +743,8 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
 - **Network / Time**: three cards on the mixer's screen. **Network** (#12, #44): Wi-Fi and the mixer's name, below.
   **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52). Its switch and the address are on the
-  card, the rest in the popup **PIN and Devices...**; **OSC...** opens OSC's popup ("Control with OSC", below), and
+  card, the rest in the popup **Pair a Device...** ("Pairing by scanning a code", below) and, from there, **PIN and
+  Devices...** (own or random PIN, Forget All Devices); **OSC...** opens OSC's popup ("Control with OSC", below), and
   the line above that button says whether OSC is on or a device asks. **Date and Time** (#9, #13): the clock and the
   time zone, below; a browser has only these, on two cards.
 - **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
@@ -1233,9 +1234,9 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
 - **Off by default** (a fresh card has no state file): another device gets a page saying where to turn
   it on, socket.io refuses its handshake (`allowRequest`).
 - **On** (Settings → Network / Time, asks first, with the whole warning: the card has none;
-  only from the screen): the popup PIN and Devices
-  shows the address(es) to open and a 6-digit PIN, hidden as dots until "Show PIN" (30 s; the screen
-  is often on camera). A browser without a pairing gets the mod's PIN page;
+  only from the screen): Pair a Device, "Use a PIN Instead...",
+  shows the address(es) to open and a 6-digit PIN for 30 s, then dots until "Show PIN" (the screen
+  is often on camera); PIN and Devices has it too, hidden at first. A browser without a pairing gets the mod's PIN page;
   the right PIN sets a random 32-byte token as cookie `dlzmod_pair` (`HttpOnly`, `SameSite=Strict`,
   400 days). A random PIN pairs one device: a new PIN shows after each pairing. Or the owner's own
   PIN ("Own PIN...", 6 digits on a PIN pad in the layout of Mackie's System Lock; at most two different digits, straight runs like 123456 or 987654,
@@ -1260,15 +1261,17 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   the mixer keeps its check mark: there the PIN is chosen, not checked.
 - **Pairing by scanning a code** (#430, "Pair a Device...": `dlzmod-paircode.js`, `dlzmod-qr.js`,
   `dlzmod-server-paircode.js`) [static, tried in the sandbox with Edge as the phone; not yet with a real phone]:
+  - The popup opens with the code: tapping the button counts as asking for it. The PIN is never on the screen with
+    it: "Use a PIN Instead..." ends the code first, the way back hides the PIN and makes a new code.
   - The code is `http://<IP>/dlzmod-pair#<key>`. The key: 128 random bits, one pairing, 3 minutes at most, and
     gone 15 s after the popup last polled (every 2 s; not while the mixer sleeps). The server keeps only its
     sha256, in memory; the key goes once to the screen that asked. Every saved change of the pairing state
-    (`DLZMOD_pairCommit`: a pairing, off, Forget, another PIN), a new code and Hide or Close end it.
+    (`DLZMOD_pairCommit`: a pairing, off, Forget, another PIN), a new code, the PIN instead and Close end it.
   - After the `#` it never leaves the phone's browser by itself: opening the address (a preview, a camera app)
     pairs nothing. The page's script takes it out of the address, then posts it as the PIN form does, only
     while the page is visible, not prerendered and not in a frame (`X-Frame-Options: DENY`). Without scripts the
     PIN form is there.
-  - Wrong and old keys count with the wrong PINs (`DLZMOD_pairGuess`); Show also lets pairing go on after too
+  - Wrong and old keys count with the wrong PINs (`DLZMOD_pairGuess`); a new code also lets pairing go on after too
     many, as Show PIN does. A device that is paired already goes on to the mixer and leaves the code unused.
   - The address: IP, not `.local` (not every Android phone finds that one [guess]). Wi-Fi before the cable, as
     phones are on Wi-Fi; 169.254 and `usb*` last (`DLZMOD_pairAddresses`).
@@ -1333,12 +1336,15 @@ timer. Tried with a small OSC client, in the PC sandbox on both models and on an
   Mackie's own `VtoMix` one way, halving over it the other way. Outside 0 to 1 is dropped, not
   clamped (an app counting to 100 would be at +10 dB from its first step). First argument only, types
   `i f d T F`; an address alone asks for its value. No wildcards; bundles one level deep, their time ignored.
-- **Devices**: only addresses allowed on the mixer's own screen (at most 5). An unknown sender does nothing and gets
+- **Devices**: only addresses allowed on the mixer's own screen (at most 5); the question before that has the
+  warning (another device could pretend to be an allowed one), the popup has none. An unknown sender does nothing and gets
   nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
   from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
 - **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
   when it still differs (a snapshot changes a mute without counting the press); a mute held by a pad (`.lock`) is left alone.
-  Under the System Lock the pads and `/pads/stop` do nothing, the rest works, as in a paired browser. A pad is let go after 30 s without
+  Under the System Lock the pads and `/pads/stop` do nothing, the rest works, as in a paired browser. `/pads/stop` also
+  does nothing while `Bleep.sample.mute` is 9, stock's mute of the start, which it would end early [static].
+  A pad is let go after 30 s without
   its release, and when its device is removed or the socket closes (off, a flood, errors, another port). Stock drops a release under the lock:
   then it is tried every second until the lock is off, also with OSC closed (the one timer it can leave behind,
   gone with the last pad); one that fails, after 30 s. Stock takes a release for the bank on the screen, so a pad let go after a bank

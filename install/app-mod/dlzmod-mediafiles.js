@@ -33,7 +33,7 @@ function DLZMOD_askSaveSettings() {
   }));
   askConfirm("All settings, presets and pad sounds, as one file.\n" +
     "A file on the SD card is lost when the card is written again.\n" +
-    "Not in it: Wi-Fi, the lock PIN, paired devices.", {
+    "Not in it: Wi-Fi, the lock PIN, paired devices, OSC.", {
     DLZMOD_filesAsk: true, title: "Where to Save the Settings?", w: 760, font: Font.font(500, "17pt"), textDY: 32,
     buttons: media.concat(DLZMOD_popupButton("Cancel", "", function () {
       this.parent.destroy();
