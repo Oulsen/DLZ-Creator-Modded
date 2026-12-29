@@ -5,7 +5,7 @@
 
 // Where to look (the tests put their own files here). saved: dlzmod-clock's sign of life, "<pid> <seconds
 // since power-on>" after each of its saves to the card; checked: what the check of the card's file
-// system said before this start; told: there once this start's message about the last time was shown
+// system said before this start; told: there once this start's message about the last time was read
 var DLZMOD_failFiles = {
   mounts: "/proc/self/mounts", uptime: "/proc/uptime", proc: "/proc/", block: "/sys/block/", ext4: "/sys/fs/ext4/",
   log: "/dev/kmsg", saved: "/run/dlzmod-clock", checked: "/run/initramfs/fsck.log", told: "/run/dlzmod-card-told",
@@ -18,10 +18,16 @@ const DLZMOD_FAIL_SAVE_S = 120;
 // in the kept logs; the one failing card so far had 4 in one second, in the start before it gave up
 const DLZMOD_FAIL_RETRIES = 3, DLZMOD_FAIL_RETRIES_S = 600;
 
-// timer: the poll (null: not watching); log: the open kernel log (null: not opened yet, false: cannot be
-// read); retries: when the last transfer errors came (s, at most DLZMOD_FAIL_RETRIES); looked: the first
-// look, which also asks about the last time, is done
-var DLZMOD_failState = { timer: null, log: null, retries: [], looked: false };
+const DLZMOD_FAIL_NOW = "The SD card is not working properly.\nRecording and saving may fail.\n" +
+  "Switch the mixer off and on when it suits\nyou. If this comes back, replace the card.";
+const DLZMOD_FAIL_BEFORE = "The SD card did not work properly the last\ntime the mixer was on. Recordings or\n" +
+  "settings may be missing. If this comes\nback, replace the card.";
+
+// timer: the poll (null: not started); log: the open kernel log (null: not open, false: cannot be read);
+// retries: when the last transfer errors came (s, at most DLZMOD_FAIL_RETRIES); looked: the first look,
+// which also asks about the last time, is done; done: not looking any more; say: the message still to be
+// read ("")
+var DLZMOD_failState = { timer: null, log: null, retries: [], looked: false, done: false, say: "" };
 
 // From DLZMOD_settingsPage, so once the screen is being built. Only the mixer's own app has the files
 // (fs: Mackie's, undefined in a browser)
@@ -31,41 +37,75 @@ function DLZMOD_failStart() {
   s.timer = setInterval(DLZMOD_failPoll, DLZMOD_FAIL_POLL_MS);
 }
 
+// No more looking; the poll goes on until the message is read
 function DLZMOD_failStop() {
   const s = DLZMOD_failState;
-  clearInterval(s.timer);
+  s.done = true;
   const log = s.log;
   s.log = null;   // before the close: one that fails is not tried again
   if (log) fs.closeSync(log);
 }
 
-// One message about now, then the watching ends: a card that fails gives hundreds of errors, and the
-// message stays true until the mixer is switched off
 function DLZMOD_failPoll() {
   const s = DLZMOD_failState;
   try {
-    const why = DLZMOD_failNow();
-    if (why) {
-      DLZMOD_failStop();
-      console.log("dlzmod: the SD card is failing: " + why);
-      DLZMOD_failSay("The SD card is not working properly.\nRecording and saving may fail.\n" +
-        "Switch the mixer off and on when it suits\nyou. If this comes back, replace the card.");
-    } else if (!s.looked && DLZMOD_failBefore()) {
-      console.log("dlzmod: the SD card's file system had errors before this start");
-      DLZMOD_failSay("The SD card did not work properly the last\ntime the mixer was on. Recordings or\n" +
-        "settings may be missing. If this comes\nback, replace the card.");
-    }
-    s.looked = true;
+    if (!s.done) DLZMOD_failLook();
   } catch (e) {
     DLZMOD_failStop();
     console.error("dlzmod: no longer watching the SD card:", e.message);
   }
+  try {
+    if (s.say) DLZMOD_failSay(s.say);
+  } catch (e) {
+    s.say = "";
+    console.error("dlzmod: the message about the SD card cannot be shown:", e.message);
+  }
+  if (s.done && !s.say) clearInterval(s.timer);
 }
 
-// Mackie's message popup. Not closed by a page switch, as popups are: it is said once, and a press on
-// the mixer's buttons would take it away unread
+// One message about now, then the looking ends: a card that fails gives hundreds of errors, and the
+// message stays true until the mixer is switched off. It takes the place of an unread one about the last
+// time, which advises the same
+function DLZMOD_failLook() {
+  const s = DLZMOD_failState;
+  const why = DLZMOD_failNow();
+  if (why) {
+    console.log("dlzmod: the SD card is failing: " + why);
+    s.say = DLZMOD_FAIL_NOW;
+    DLZMOD_failStop();
+  } else if (!s.looked && DLZMOD_failBefore()) {
+    console.log("dlzmod: the SD card's file system had errors before this start");
+    s.say = DLZMOD_FAIL_BEFORE;
+  }
+  s.looked = true;
+}
+
+// Mackie's message popup, asked at each poll until its button was pressed: a page switch leaves it
+// (autoCloseModal), but Home closes every popup. Only once no other popup is open: it would come up under a
+// finger that is about to answer a question, and a progress popup's spinner draws over it. A popup that
+// opened on top and closed takes the drawing of this one with it, and this one then blocks every tap
+// unseen: so it is drawn again [sandbox]
 function DLZMOD_failSay(text) {
-  showMessage(text, { title: "SD Card", font: Font.font(500, "17pt"), textDY: 32, autoCloseModal: false });
+  const own = app.mWidgets.find((w) => w.DLZMOD_failing);
+  if (own) own.onShow();   // Mackie's: dims the page and draws every open popup
+  if (app.mWidgets.length) return;
+  showMessage(text, {
+    DLZMOD_failing: true, autoCloseModal: false, title: "SD Card", font: Font.font(500, "17pt"), textDY: 32,
+    func: () => DLZMOD_failSeen(text),
+  });
+}
+
+// The message's button. Never throws: Mackie closes the popup after it
+function DLZMOD_failSeen(text) {
+  const s = DLZMOD_failState;
+  if (!app.overlayBgColor) return;   // the dimming, gone with a popup on top: tapped unseen, so it comes again
+  if (s.say === text) s.say = "";   // not when the one about now waits behind the one about the last time
+  if (text !== DLZMOD_FAIL_BEFORE) return;
+  try {
+    fs.writeFileSync(DLZMOD_failFiles.told, "");
+  } catch (e) {
+    console.error("dlzmod: the message about the SD card comes again when the app restarts:", e.message);
+  }
 }
 
 // a file the kernel keeps in memory; "" when it is not there, which is no sign of a failing card
@@ -169,17 +209,12 @@ function DLZMOD_failSaveLate() {
 
 // Whether the card's file system had errors before this start. The check before each start repairs them
 // and sets their count back to 0, so mostly its own words (in /run) are what is left; the count is there
-// when the check did not run. Once per start, also when the app starts again (told)
+// when the check did not run. Not again once it was read, also when the app starts again (told)
 function DLZMOD_failBefore() {
   const f = DLZMOD_failFiles;
   const root = DLZMOD_failRoot(DLZMOD_failRead(f.mounts));
   if (!root) return false;
   const count = Number(DLZMOD_failRead(f.ext4 + root.part + "/errors_count"));
   if (!(count > 0) && !DLZMOD_failRead(f.checked).includes("contains a file system with errors")) return false;
-  try {
-    fs.closeSync(fs.openSync(f.told, "wx"));
-    return true;
-  } catch (e) {
-    return e.code !== "EEXIST";
-  }
+  return !fs.existsSync(f.told);
 }

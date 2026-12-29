@@ -841,7 +841,8 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   answers them from memory; `fs`'s asynchronous ones share 4 threads that a hanging read could hold), and
   starts no program. app.js itself reads no file from the card once it runs, except programs' own pages,
   below [static].
-- **Signs, each enough for "not working properly"** (said once, then the watching ends):
+- **Signs, each enough for "not working properly"** (one line in the log at once, then no more looking; the
+  poll ends when the message was read):
   - `/` read-only in `/proc/self/mounts`. The device is taken from that line, so the eMMC, DLZDATA (which
     is read-only most of the time) and sticks never count.
   - The kernel log (this start's from its beginning): `I/O error, dev <disk>` (not for DISCARD),
@@ -853,7 +854,7 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
     `/run/dlzmod-clock` after each of its saves (one a minute; also after one that failed: the card
     answered). Older than 120 s, with that process still there: a save has hung for a minute. No probe
     write of its own. So the message comes 1 to 2 min after the writes stop.
-- **After a start that follows errors**, once per start (`/run/dlzmod-card-told`): the initramfs checks
+- **After a start that follows errors**, until it was read (`/run/dlzmod-card-told`): the initramfs checks
   the system partition before every start (`fsck -a`), and after an ext4 error that check repairs it and
   sets the error count back to 0, so `/sys/fs/ext4/<partition>/errors_count` (in this kernel [static:
   System.map]) mostly reads 0 again [PC: the initramfs's own e2fsck under qemu]. What stays is that check's
@@ -868,8 +869,13 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   read errors are told when they happen, not after a start (ext4 does not count them). Linux may drop
   program pages that were not used for long and read them back from the card: the poll keeps its own in
   use, the popup's first drawing could still wait on such a page [guess; memory would have to be short].
-- **The popup** is Mackie's own message, closed by its button only (`autoCloseModal: false`): a page switch
-  closes the others. Asleep, it is there after the wake.
+- **The popup** is Mackie's own message. It waits until no other popup is open (looked at every 5 s), so it
+  does not come up under a finger that answers a question, nor under a progress popup's spinner, which draws
+  over it; behind a progress popup it waits as long as that takes. A page switch leaves it
+  (`autoCloseModal: false`), but Home closes every popup: closed without its own button, it comes again
+  within 5 s [sandbox]. A popup that opens on top takes the message's drawing with it when it closes, while
+  the message stays open and blocks the taps: the poll draws it again, so for up to 5 s it is there unseen,
+  and a tap on its button then does not count [sandbox]. If both messages wait, only the one about now is shown. Asleep, it is there after the wake.
 - **Cost** [guess, not measured on the mixer]: no process of its own; ~5 small reads every 5 s, the whole
   kernel log once at the first look (894 lines in 60-116 ms with the mixer's node under qemu, less on the
   mixer); some tens of KB.

@@ -15,6 +15,32 @@ const RETRY = "sunxi-mmc 1c0f000.mmc: data error, sending stop command";
 const CHECKED = "armbian_root: clean, 60000/900000 files, 600000/3700000 blocks\n";
 const CHECKED_BAD = "armbian_root contains a file system with errors, check forced.\narmbian_root: 60000/900000 files\n";
 
+// The UI's open popups as Mackie's app keeps them, the last opened on top. tap: a finger where they all have
+// their button. It goes to one widget only, the top popup's button (the popup's own ondown is not called),
+// which runs func and closes that popup. Closing one wipes the dimming and what is drawn of the others;
+// onShow draws all.
+// home: the Home command
+const screen = () => {
+  const open = [], app = { mWidgets: open, overlayBgColor: null };
+  const drawAll = (drawn) => {
+    open.forEach((w) => (w.drawn = drawn));
+    app.overlayBgColor = drawn ? "dim" : null;
+  };
+  const popup = (o) => {
+    const w = Object.assign({ autoCloseModal: true, func() {} }, o, { onShow: () => drawAll(true) });
+    w.close = () => (open.splice(open.indexOf(w), 1), drawAll(false));
+    open.push(w);
+    w.onShow();
+    return w;
+  };
+  const tap = () => {
+    const top = open[open.length - 1];
+    top.func();
+    top.close();
+  };
+  return { app, open, popup, tap, home: () => open.slice().forEach((w) => w.close()) };
+};
+
 // a mixer with a good card; o: what is different. log: [seconds, text, priority] per line. poll(): one look
 const rig = (o, fn) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzcard-"));
@@ -52,21 +78,29 @@ const rig = (o, fn) => {
   put("fsck.log", CHECKED);
   for (const [n, text] of Object.entries(o.files || {})) put(n, text);
   say(o.log || []);
-  const had = { files: ctx.DLZMOD_failFiles, state: ctx.DLZMOD_failState, console: ctx.console };
+  const had = { files: ctx.DLZMOD_failFiles, state: ctx.DLZMOD_failState, console: ctx.console,
+    app: ctx.app, showMessage: ctx.showMessage };
+  const scr = screen();
   const logged = [], keep = (...a) => logged.push(a.join(" "));
-  Object.assign(ctx, { fs: fake, TextDecoder, console: { log: keep, error: keep } });
+  Object.assign(ctx, { fs: fake, TextDecoder, console: { log: keep, error: keep },
+    app: scr.app,
+    showMessage: (text, opts) => (had.showMessage(text, opts), scr.popup(Object.assign({ text }, opts))) });
   ctx.DLZMOD_failFiles = { mounts: at("mounts"), uptime: at("uptime"), proc: at("proc") + "/", block: at("block") + "/",
     ext4: at("ext4") + "/", log: at("kmsg"), saved: at("run/clock"), checked: at("fsck.log"), told: at("run/told") };
-  const fresh = () => (ctx.DLZMOD_failState = { timer: null, log: null, retries: [], looked: false });
+  const fresh = () => (ctx.DLZMOD_failState = { timer: null, log: null, retries: [], looked: false,
+    done: false, say: "" });
   fresh();
   ui.popups.length = 0;
   try {
-    return fn({ poll: () => ctx.DLZMOD_failPoll(), put, say, lines, opened, closed, logged, fresh,
+    return fn({ poll: () => ctx.DLZMOD_failPoll(), put, say, lines, opened, closed, logged, fresh, scr,
+      told: () => fs.existsSync(at("run/told")),
       said: () => ui.popups.map((p) => p.text.split("\n").join(" ")), state: () => ctx.DLZMOD_failState });
   } finally {
     ctx.DLZMOD_failFiles = had.files;
     ctx.DLZMOD_failState = had.state;
     ctx.console = had.console;
+    ctx.app = had.app;
+    ctx.showMessage = had.showMessage;
     delete ctx.fs;
     delete ctx.TextDecoder;
     ui.popups.length = 0;
@@ -89,7 +123,7 @@ test("failing card: a good card says nothing, however often it is looked at", ()
     assert.strictEqual(r.opened[0] & fs.constants.O_NONBLOCK, fs.constants.O_NONBLOCK || 0);
   });
 });
-test("failing card: the system read-only is said once, closed only by its button, then the watching ends", () => {
+test("failing card: the system read-only is said, a page switch leaves the message", () => {
   rig({ files: { mounts: READ_ONLY } }, (r) => {
     r.poll();
     assert.deepStrictEqual(r.said(), [NOW]);
@@ -172,6 +206,7 @@ test("failing card: errors before this start are said once, also when the app st
     r.poll();
     assert.deepStrictEqual(r.said(), [BEFORE]);
     assert.ok(ui.popups[0].text.split("\n").every((l) => l.length <= 44), "fits the popup");
+    r.scr.tap();
     r.fresh();
     r.poll();
     assert.deepStrictEqual(r.said(), [BEFORE], "the app started again");
@@ -182,6 +217,139 @@ test("failing card: errors before this start are said once, also when the app st
   assert.deepStrictEqual(look({ files: { "ext4/mmcblk0p1/errors_count": "3\n" } }), [BEFORE], "the count, not set back");
   assert.deepStrictEqual(look({ files: { "fsck.log": CHECKED_BAD, mounts: READ_ONLY } }), [NOW], "now goes first");
   assert.deepStrictEqual(look({ files: { "fsck.log": "x: recovering journal\n" + CHECKED } }), [], "a power cut");
+});
+test("failing card: closed by its button it does not come back, and the watching ends", () => {
+  const t = fakeTimers(), cleared = [], clear = ctx.clearInterval;
+  ctx.clearInterval = (id) => cleared.push(id);
+  try {
+    rig({ files: { mounts: READ_ONLY } }, (r) => {
+      r.state().timer = 5;
+      r.poll();
+      r.poll();
+      assert.deepStrictEqual([r.said(), cleared], [[NOW], []], "still to be read");
+      r.scr.tap();
+      r.poll();
+      assert.deepStrictEqual([r.said(), r.scr.open, cleared], [[NOW], [], [5]]);
+      assert.strictEqual(r.logged.length, 1, "one line in the log");
+    });
+  } finally {
+    ctx.clearInterval = clear;
+    t.restore();
+  }
+});
+test("failing card: a message waits until no other popup is open, its line in the log does not", () => {
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    const answers = [];
+    r.scr.popup({ func: () => answers.push("delete") });
+    r.poll();
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.logged.length], [[], 1]);
+    r.scr.tap();
+    r.scr.popup({});   // the answer's progress popup, as long as it takes
+    for (let i = 0; i < 200; i++) r.poll();
+    assert.deepStrictEqual(r.said(), []);
+    r.scr.open[0].close();
+    r.poll();
+    assert.deepStrictEqual([r.said(), answers], [[NOW], ["delete"]]);
+  });
+});
+test("failing card: Home closes the message unread, so it comes again", () => {
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    r.poll();
+    r.scr.home();
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.scr.open.length, r.logged.length], [[NOW, NOW], 1, 1]);
+    r.scr.tap();
+    r.poll();
+    assert.strictEqual(r.said().length, 2);
+  });
+  rig({ files: { "fsck.log": CHECKED_BAD } }, (r) => {
+    r.poll();
+    r.scr.home();
+    assert.ok(!r.told(), "not read");
+    r.fresh();
+    r.poll();
+    assert.deepStrictEqual(r.said(), [BEFORE, BEFORE], "also when the app started again");
+    r.scr.tap();
+    assert.ok(r.told(), "read");
+    r.poll();
+    assert.strictEqual(r.said().length, 2);
+  });
+});
+test("failing card: a popup that opened on top and was answered leaves the message, drawn again and still to be read", () => {
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    r.poll();
+    r.scr.popup({});
+    r.poll();
+    r.scr.tap();
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.scr.open.length], [[NOW], 1], "the same one, not a second");
+    assert.ok(r.scr.open[0].drawn, "not left open unseen");
+    r.scr.tap();
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.scr.open], [[NOW], []], "read");
+  });
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    r.poll();
+    r.scr.popup({});
+    r.scr.tap();
+    r.scr.tap();
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.scr.open.length], [[NOW, NOW], 1], "a second tap before it is drawn again");
+  });
+});
+test("failing card: the message about now is never on top of the one about the last time", () => {
+  rig({ files: { "fsck.log": CHECKED_BAD } }, (r) => {
+    r.poll();
+    r.say([[900, IO]]);
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.scr.open.length, r.logged.length], [[BEFORE], 1, 2]);
+    r.scr.tap();
+    assert.ok(r.told());
+    r.poll();
+    assert.deepStrictEqual(r.said(), [BEFORE, NOW]);
+    r.scr.tap();
+    r.poll();
+    assert.strictEqual(r.said().length, 2);
+  });
+  rig({ files: { "fsck.log": CHECKED_BAD } }, (r) => {
+    r.scr.popup({});
+    r.poll();
+    r.say([[900, IO]]);
+    r.poll();
+    r.scr.home();
+    r.poll();
+    assert.deepStrictEqual(r.said(), [NOW], "both waiting: the one about now takes the other's place");
+  });
+});
+test("failing card: an error while watching does not lose a waiting message, one while showing it ends quietly", () => {
+  rig({ files: { "fsck.log": CHECKED_BAD } }, (r) => {
+    const p = r.scr.popup({});
+    r.poll();
+    ctx.fs.readSync = () => {
+      throw new Error("broken");
+    };
+    r.poll();
+    p.close();
+    r.poll();
+    assert.deepStrictEqual(r.said(), [BEFORE]);
+    ctx.fs.writeFileSync = () => {
+      throw new Error("full");
+    };
+    r.scr.tap();
+    assert.match(r.logged[2], /comes again when the app restarts: full/);
+    r.poll();
+    assert.deepStrictEqual([r.said(), r.logged.length], [[BEFORE], 3]);
+  });
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    ctx.showMessage = () => {
+      throw new Error("no popup");
+    };
+    r.poll();
+    r.poll();
+    assert.deepStrictEqual([r.logged.length, r.state().say], [2, ""]);
+    assert.match(r.logged[1], /cannot be shown: no popup/);
+  });
 });
 test("failing card: the Mod page starts it on the mixer's own screen only, once, and an error in it ends it quietly", () => {
   const t = fakeTimers();
