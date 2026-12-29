@@ -104,6 +104,12 @@ module.exports = [
     rules: { ...correctness, complexity: "off", "max-lines-per-function": "off" },
   },
   {
+    // the check of the rules for AI tools, on GitHub's runner (.github/workflows/rules.yml)
+    files: [".github/**/*.js"],
+    languageOptions: { ecmaVersion: 2022, sourceType: "script", globals: g(node, "readonly") },
+    rules: correctness,
+  },
+  {
     // the sandbox's fake meters, injected into Mackie's page next to the app mod
     files: ["dev/ui-sandbox/fake-vu-live.js"],
     languageOptions: { globals: { ...g(mackieApp, "readonly"),

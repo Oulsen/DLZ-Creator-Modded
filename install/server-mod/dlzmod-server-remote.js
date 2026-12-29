@@ -400,6 +400,34 @@ function DLZMOD_pairPost(req, res) {
   });
 }
 
+// runs in the browser (its source goes into the PIN page): the sixth digit sends the PIN. The same PIN
+// never twice: Enter pressed out of habit would try a random PIN again that the first try has just used
+// up, and show "Wrong PIN" on a device that is paired. Another PIN, or coming back to the page, frees it.
+function DLZMOD_pinAutoSend(doc, win) {
+  const form = doc.querySelector("form");
+  const pin = form.querySelector("input");
+  const button = form.querySelector("button");
+  let sent = "";
+  const setSent = (value) => {
+    sent = value;
+    button.disabled = value !== "";
+    button.textContent = button.disabled ? "Pairing..." : "Pair";
+  };
+  pin.addEventListener("input", () => {
+    if (sent !== "" && pin.value === sent) return;
+    const complete = /^[0-9]{6}$/.test(pin.value);
+    setSent(complete ? pin.value : "");
+    if (complete) form.submit();
+  });
+  form.addEventListener("submit", (e) => {
+    if (sent !== "") return e.preventDefault();
+    setSent(pin.value);
+  });
+  // persisted: back to a page the browser kept. The first pageshow can come after the PIN was sent (a
+  // slow logo), and must not free it; it does wake a button that a reload brought back disabled
+  win.addEventListener("pageshow", (e) => setSent(e.persisted ? "" : sent));
+}
+
 // the mod's own small page for other devices, in Mackie's look (Settings' panels: black, thin #333
 // border, Proxima Nova, Mackie green; the model's logo from About), with the mod's marker at the
 // bottom as in the SD card panel: a message, and the PIN form when form is set. Before pairing it
@@ -421,6 +449,7 @@ function DLZMOD_remotePage(res, status, text, form) {
     "color:#f9f9f9;background:#141414;border:1.5px solid #333;border-radius:6px;padding:14px 0 14px 10px;" +
     "margin:0 0 16px}input:focus{outline:none;border-color:#9CCC56}button{width:100%;font:600 19px PN,sans-serif;" +
     "color:#000;background:#9CCC56;border:0;border-radius:6px;padding:14px}button:active{background:#86b347}" +
+    "button:disabled{color:#c2c2c2;background:#333}" +
     ".f{margin:28px 0 0;font-size:13px;color:#888}.f span{color:#FFD600;font-weight:600}" +
     // a computer: in the middle of the window; a phone keeps it at the top, where the keyboard leaves it
     "@media(min-width:600px) and (min-height:500px){body{min-height:100vh;display:flex;align-items:center}" +
@@ -432,7 +461,7 @@ function DLZMOD_remotePage(res, status, text, form) {
       "</b><br>then tap Show PIN.</p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
-      "<button>Pair</button></form>" : "") +
+      "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script>" : "") +
     "<p class=\"f\"><span>DLZ Creator Modded</span></p></div></body></html>";
   res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(html);
