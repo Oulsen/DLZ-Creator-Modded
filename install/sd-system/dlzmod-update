@@ -548,9 +548,12 @@ SCHED_CONF=$(cat << 'SCHED_EOF'
 # keep cores 0-2 during a start and starve Weston/Xwayland, the log and the SD write-back, which
 # are normal processes (notes/system.md, "Scheduling"). dspserver stays real-time.
 # Priority 0 explicitly: normal scheduling takes no other value, and an empty one keeps stock's 20.
+# A program that keeps crashing is tried again for ~5 min, with a growing pause (dlzmod-restart-pace,
+# which logs each restart): without it systemd's limit, 5 starts in 10 s, ends it within seconds.
 [Service]
 CPUSchedulingPolicy=other
 CPUSchedulingPriority=0
+ExecStartPre=-/usr/local/sbin/dlzmod-restart-pace %p
 SCHED_EOF
 )
 # #141: the same way, the early-start drop-ins of this unit and dlzmod-grow-data (the only drop-ins
@@ -1068,7 +1071,7 @@ for f in apply-mod.sh check-rootfs.sh patch.py modversion.py app-mod/dlzmod.js s
     sd-system/dlzmod-clock sd-system/dlzmod-clock.service \
     sd-system/dlzmod-pinlog sd-system/dlzmod-pinlog.service sd-system/dlzmod-diagsnap \
     sd-system/dlzmod-netlog sd-system/dlzmod-netlog.service sd-system/dlzmod-glesgui \
-    sd-system/dlzmod-wait-hub sd-system/dlzmod-update \
+    sd-system/dlzmod-wait-hub sd-system/dlzmod-restart-pace sd-system/dlzmod-update \
     sd-system/dlzmod-update.service sd-system/90-dlzmod-usb-wifi.rules sd-system/dspserver.service.d/dlzmod.conf \
     sd-system/dlzmod-zerocd-eject sd-system/70-dlzmod-wifi-zerocd.rules \
     sd-system/ssh.service.d/dlzmod.conf sd-system/glesgui.service.d/dlzmod.conf sd-system/evolve-node.service.d/dlzmod.conf \
