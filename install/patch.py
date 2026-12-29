@@ -1473,10 +1473,12 @@ SERVER_PATCHES = [
         "ct=new r(rt,{cookie:!1,allowEIO3:!0,allowRequest:DLZMOD_allowRequest})",
     ),
     (
-        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89)
+        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89). Then OSC,
+        # when the owner turned it on: la() takes a client's message, ct and bt are the browsers' and the
+        # screen's side of a broadcast, t.VtoMix is Mackie's fader law
         "network: port 89 on loopback only",
         "pt&&pt.listen(89);",
-        "pt&&DLZMOD_listen89(pt,da);",
+        "pt&&DLZMOD_listen89(pt,da);DLZMOD_oscStart(la,((e,a)=>{ct&&ct.emit(e,a),bt(0,a)}),t.VtoMix);",
     ),
     (
         # About's "Device IP Address" (polled every 5 s): Ethernet first as stock, else the Wi-Fi stick

@@ -3,7 +3,7 @@
 // server.js; each file in tests/ registers the tests of one part, in the order they run.
 const { tests } = require("./tests/harness");
 
-for (const feature of ["core", "updates", "network", "hostname", "access", "network-busy", "remote", "media",
+for (const feature of ["core", "updates", "network", "hostname", "access", "network-busy", "remote", "osc", "media",
   "files", "join", "rec-refused", "release", "defaults", "bootlog", "backup", "time", "controls", "link", "diag", "sleep", "bluetooth", "save",
   "start", "icons", "settingsfile", "mediafiles", "savelogs", "settingsold", "tabicon"]) {
   require("./tests/" + feature);

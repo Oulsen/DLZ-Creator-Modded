@@ -28,6 +28,10 @@ dlzmod-server-recrefused.js
 dlzmod-server-tabicon.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
+# OSC: its packets, the socket, the devices allowed to control the mixer, the limits
+dlzmod-server-oscnet.js
+# OSC: what each address does in the mixer, and the changes sent back
+dlzmod-server-osc.js
 # recordings and logs over the network, the recordings list
 dlzmod-server-files.js
 # a recording split into pieces, downloaded as one WAV

@@ -275,13 +275,14 @@ async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag
 // the status: another device on the network gets no network name, address or SSH state, and nothing
 // is run for it (its polls would otherwise crowd out the screen's, one status at a time); the
 // screen's is dropped while one is still running (a slow NetworkManager, the 3 s poll). only "pair":
-// the Remote Control panel's poll, its own part alone, which starts no program
+// the Remote Control panel's poll, its own part alone, which starts no program; "osc": the same for OSC
 async function DLZMOD_netStatus(a, local, reply, state) {
   if (!local) {
     return reply("DLZMOD_NET_STATE", { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
       unknown: true, remote: true });
   }
   if (a.only === "pair") return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
+  if (a.only === "osc") return reply("DLZMOD_NET_STATE", { only: "osc", osc: DLZMOD_oscStatus() });
   if (DLZMOD_netRun.status) return;
   DLZMOD_netRun.status = true;
   try {
@@ -357,10 +358,11 @@ async function DLZMOD_net(args, send, opts = {}) {
   };
   // Diagnostic Logging's and Mixer Name's answers under their own title, failures included
   const title = { diag: "Diagnostic Logging", hostname: "Mixer Name" };
-  const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text, title: title[a.op] });
-  // the screen's status, with the Remote Control panel's (PIN included: only ever to the screen)
+  const result = (ok, text) => reply("DLZMOD_NET_RESULT", { ok: ok, text: text,
+    title: /^osc/.test(a.op) ? "OSC" : title[a.op] });
+  // the screen's status, with Remote Control's (PIN included) and OSC's: only ever to the screen
   const state = async () => Object.assign(await DLZMOD_netState(o.run, o.paths, o.diag, o.host, o.probe),
-    { pair: DLZMOD_pairStatus() });
+    { pair: DLZMOD_pairStatus(), osc: DLZMOD_oscStatus() });
   const a = args || {};
   const local = !!(send && send.dlzmodLocal === true);
   try {
@@ -375,6 +377,7 @@ async function DLZMOD_net(args, send, opts = {}) {
       DLZMOD_pairResume();
       return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
     }
+    if (/^osc/.test(a.op)) return await DLZMOD_oscCommand(a, result, reply);
     if (DLZMOD_netRun.busy) return result(false, "Still busy with the last change, try again in a moment");
     DLZMOD_netRun.busy = true;
     try {

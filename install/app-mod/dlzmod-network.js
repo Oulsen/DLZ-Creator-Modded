@@ -19,14 +19,16 @@ function DLZMOD_netState() {
   return DLZMOD_netUi.sshSent && !s.sshBusy ? Object.assign({}, s, { sshBusy: DLZMOD_netUi.sshSent }) : s;
 }
 
-// s.only "pair": the Remote Control part alone (that tab's poll), the rest stays as it was
+// s.only "pair" or "osc": the Remote Control or OSC part alone (that page's poll), the rest stays as it was
 function DLZMOD_setNetState(s) {
-  DLZMOD_netUi.status = s && s.only === "pair"
-    ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { pair: s.pair }) : s;
+  DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
+    ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
+  if (DLZMOD_oscUi.popup) DLZMOD_oscUi.popup.update();
   const page = DLZMOD_page();
   if (page) {
     page.network.update();
     page.pair.update();
+    page.osc.update();
     page.about.syncInstall();   // Diagnostic Logging's button
     page.about.update();
   }
@@ -349,6 +351,7 @@ function DLZMOD_netResult(r) {
   if (page) {
     page.network.update();
     page.pair.update();
+    page.osc.update();
   }
 }
 

@@ -715,6 +715,7 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
 - **Network** (#12, #44): Wi-Fi and SSH, below.
 - **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52).
+  Its **OSC...** button opens OSC's page ("Control with OSC", below); the Remote tab stays lit.
 - **Mod**: two cards, as on Network. **Updates**: version with What's New, "Automatic Update Check"
   (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
   "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
@@ -1193,6 +1194,48 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   System Lock is a screen overlay plus a block on the hardware buttons (stock's server reads `lock`
   only in `HWREC`, `PADPRSD` and `ALT`), so a paired browser still controls a mixer locked on its
   screen, as stock's open web UI did [static].
+
+## Control with OSC (#62)
+
+Apps such as TouchOSC, QLab and Companion control the mixer over UDP. Off by default: no socket, no
+timer. Tried in the PC sandbox on both models with a small OSC client; not on a mixer yet, nor with a real app.
+
+- **Where**: `dlzmod-server-oscnet.js` (packets, socket, devices, limits, state),
+  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the page). Inside server.js:
+  started where stock starts port 89 (`DLZMOD_oscStart`), changes through `la()` with a connection of its own that is
+  not local (`dlzmodOsc`: no reset of the sleep timer), what changed from `DLZMOD_ctlLeds`, which sees every
+  key the hub sends out, whoever changed it.
+- **Addresses**: the README's table. A channel is the first number printed on it. XS: 1 `i.0`, 2 `i.1`,
+  3 `p.0`, 5 `p.1`, 9 `v.0`, 11 `v.1`; full-size: 1-4 `i.0`-`i.3`, 5 `p.0`, 7 `p.1`, 9 `p.2`; `/pads` is `s`, `/main` is `m`,
+  `/phones/N` is `a.N-1` (2 on the XS, 4 on the full-size). Levels are the fader's position (0.715 is 0 dB):
+  Mackie's own `VtoMix` one way, halving over it the other way. Outside 0 to 1 is dropped, not
+  clamped (an app counting to 100 would be at +10 dB from its first step). First argument only, types
+  `i f d T F`; an address alone asks for its value. No wildcards; bundles one level deep, their time ignored.
+- **Devices**: only addresses allowed on the mixer's own screen (at most 5). An unknown sender does nothing and gets
+  nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
+  from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
+- **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
+  when it still differs (a snapshot changes a mute without counting the press); a mute held by a pad (`.lock`) is left alone.
+  Under the System Lock the pads and `/pads/stop` do nothing, the rest works, as in a paired browser. A pad is let go after 30 s without
+  its release, and when its device is removed or the socket closes (off, a flood, errors, another port). Stock drops a release under the lock:
+  then it is tried every second until the lock is off, also with OSC closed (the one timer it can leave behind,
+  gone with the last pad); one that fails, after 30 s. Stock takes a release for the bank on the screen, so a pad let go after a bank
+  change stays as it is, as with the pad buttons [static]. `/record` 1 goes
+  through the mod's check for a card, as the REC button.
+- **Rates**: a level goes in at most every 25 ms and out at most every 50 ms, the latest value only. The
+  other devices follow while one moves a fader; a device does not get the old value while its own is on its way in. A
+  device does not get its own value back, and a value it sends back within 0.5 s of getting it does not move
+  the fader. Everything goes to a device at its first packet, from a new port, after a minute's silence and on `/refresh`
+  (once a second at most).
+- **Limits**: packets of 1,536 bytes and 64 messages; 500 packets a second per device (over it: dropped, then everything
+  sent again); 1,500 for all senders together: the socket closes for 10 s, one log line in 10 minutes. Five errors in a minute
+  switch it off until it is turned off and on or the mixer starts; the page says why.
+- **On the card**: `/var/lib/dlzmod-osc/state.json` (folder 700, file 600, durable write): on, the port, the allowed
+  devices. Missing or damaged = off. Off, Remove and Allow follow the pairing's rule (what opens up only once
+  saved). Off keeps the devices. Factory Reset, a settings file, an update and Go Back leave it as it is, as they do the pairing; no hub
+  key and no log line holds an address.
+- **Accepted**: UDP has no login, so someone on the same network can forge an allowed address (the page says so); anyone
+  there can keep OSC paused with a flood; a device that gets another address from the router must be allowed again.
 
 ## Recordings to a computer (#26)
 

@@ -246,10 +246,9 @@ function DLZMOD_pairSetPin(pin) {
     ? "" : "Could not save the PIN";
 }
 
-// for the screen only (DLZMOD_net's status): never sent to another device
-function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
+// the mixer's own addresses, for the owner to type into another device
+function DLZMOD_ipv4s() {
   const os = require("os");
-  const p = DLZMOD_pair();
   const ips = [];
   try {
     for (const list of Object.values(os.networkInterfaces())) {
@@ -258,8 +257,14 @@ function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
   } catch (e) {
     // best effort: the addresses are only a hint on the screen, the status goes out without them
   }
+  return ips;
+}
+
+// for the screen only (DLZMOD_net's status): never sent to another device
+function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
+  const p = DLZMOD_pair();
   return { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
-    stopped: DLZMOD_pairStopped(p), ips: ips };
+    stopped: DLZMOD_pairStopped(p), ips: DLZMOD_ipv4s() };
 }
 
 // paired socket.io connections, dropped when the switch goes off or the devices are forgotten

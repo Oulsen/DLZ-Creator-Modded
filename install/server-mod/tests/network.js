@@ -54,6 +54,8 @@ test("net status: stick, network, address, SSH", async () => {
   await net({ op: "status" }, sendTo(sent), fakeNet({ ssh: true }));
   const pair = sent[0].data.pair;
   delete sent[0].data.pair;
+  assert.strictEqual(sent[0].data.osc.on, false, "OSC's page");
+  delete sent[0].data.osc;
   assert.deepStrictEqual(sent, [{ cmd: "DLZMOD_NET_STATE", id: 0, data:
     { stick: true, wifi: "connected", ssid: "Home:Net", signal: 74, ip: "192.168.1.42", ssh: true, sshKeep: false,
       sshBusy: "", diag: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" } }]);
