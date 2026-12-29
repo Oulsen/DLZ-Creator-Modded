@@ -10,6 +10,7 @@
 - (MOD FEATURE) The mod's pages are easier to read, with shorter texts
 - (MOD FEATURE) Pairing a device checks the PIN as soon as all 6 digits are in
 - (MOD FEATURE) The mixer warns when its SD card starts failing
+- (MOD FEATURE) The screen says which part of the mixer crashed and was started again
 - (MOD BUG) Delete and Load Settings have the green button of a harmless choice
 
 ## v0.9.1
