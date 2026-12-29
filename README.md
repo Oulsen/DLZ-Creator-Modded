@@ -252,7 +252,8 @@ copies of what matters.
 - **Recordings.** An SD card can fail, and a bug can cost a take. Copy recordings you care about to
   a computer soon; don't use the mod as the only recorder for a show you cannot repeat.
 - **The network.** The connection to the mixer is not encrypted. Other devices can only control the
-  mixer once you allow it (Remote, off by default) and pair them with the PIN shown there. Only do
+  mixer once you allow it (Remote, off by default) and pair them with the PIN shown there. OSC apps
+  need no PIN, only that you allow their device on the mixer's screen (also off by default). Only do
   this on networks you trust, not on an open café or venue Wi-Fi.
 - **Warranty.** For problems with the mixer itself, take the card out before you contact Mackie.
 
