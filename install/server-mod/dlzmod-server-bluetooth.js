@@ -23,6 +23,13 @@ function DLZMOD_btStock(p = DLZMOD_btPaths()) {
   return fs.existsSync(p.lite) ? "DLZ | Creator XS" : "DLZ | Creator";
 }
 
+// Bluetooth's setting as server.js starts with it: off at power-on, as stock (it comes back on once the
+// screen is up), and as it was when server.js alone starts again: stock's marker of a finished start
+// (/tmp, so gone at power-on) says which. on: the saved setting
+function DLZMOD_btAtStart(on, marker = "/tmp/init-done") {
+  return on && require("fs").existsSync(marker) ? on : 0;
+}
+
 // printable ASCII (the module's own character set is unknown: nothing it might not show), no space
 // at either end, 1 to max characters
 function DLZMOD_btValid(n, max) {

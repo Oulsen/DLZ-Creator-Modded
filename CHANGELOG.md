@@ -3,6 +3,7 @@
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
+- (DLZ BUG) The mixer's programs stay off after crashing a few times in a row, and Bluetooth goes off after a crash
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
 
 ## v0.9.1

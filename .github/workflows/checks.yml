@@ -70,6 +70,9 @@ jobs:
       - name: dspserver's wait at a start
         run: bash tests/wait-hub.sh
 
+      - name: How soon a crashed service starts again
+        run: bash tests/restart-pace.sh
+
       - name: Touch fix for glesgui (without the dump)
         run: bash tests/glesgui.sh
 

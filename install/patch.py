@@ -1216,6 +1216,14 @@ SERVER_PATCHES = [
         'async function dlzmod_Et_orig(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
     ),
     (
+        # stock starts with Bluetooth off and turns it back on ~5 s after the screen's first
+        # GUI_LOADED of this power-on, only then: a server.js that comes back after a crash left it off,
+        # and saved that as the owner's setting
+        "bluetooth: stays on when server.js comes back after a crash (DLZMOD_btAtStart)",
+        'vt=dt["settings.bt.enabled"],dt["settings.bt.enabled"]=0,',
+        'vt=dt["settings.bt.enabled"],dt["settings.bt.enabled"]=DLZMOD_btAtStart(vt),',
+    ),
+    (
         # the start function: before it looks at the samples folder and reads srv_data.json, settings
         # staged by Load Settings are put in place (DLZMOD_settingsStart: awaited, never throws; on
         # any failure stock reads its own files as always)
