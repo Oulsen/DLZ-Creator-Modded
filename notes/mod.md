@@ -1492,8 +1492,8 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   (`Requires=`, which no drop-in can take away), so it can end the same way.
 - The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
   the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
-- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on the
-  mixer not yet.
+- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on a card image
+  v0.9.1's updater placed all of it and Go Back took it away again; on the mixer not yet.
 
 ## State save, one at a time (#355)
 
