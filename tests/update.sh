@@ -2634,6 +2634,7 @@ test_98() {
   if [ -e "$NOSRC" ] && [ ! -s "$NOSRC" ]; then ok "emptied by the owner: left so at a start"; else bad "the owner's empty file was changed at a start"; fi
   once dlzmod-vnosrc "printf '\n// sources test\n' >> mod/app-mod/dlzmod.js"; put "$P"; run
   if installed && cmp -s "$NOSRC" "$text"; then ok "the next update switches them off again"; else bad "the update left the sources on"; fi
+  APP=$(sha "$R"/srv/app.js)
   put "$(craft dlzmod-vsrcedit "echo 'APT::Update::Pre-Invoke {\"true\";};' >> mod/sd-system/99dlzmod-no-sources")"; run
   refused dlzmod-vsrcedit "something unexpected"
   if cmp -s "$NOSRC" "$text"; then ok "another text is not placed"; else bad "another text was placed"; fi
