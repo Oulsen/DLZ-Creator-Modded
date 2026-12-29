@@ -353,7 +353,8 @@ Mackie publishes no maximum (spec sheet: microSDHC/microSDXC, FAT32). From the f
   kernel line on the card (#6), fits writes hanging on it [guess]. The mod cannot cause these
   errors: they are the card not answering the controller, and the mod does not change the kernel,
   the driver or the slot's setup. To tell a card fault from a software one, search the network
-  log for `sunxi-mmc|recovery failed|I/O error, dev mmcblk0`.
+  log for `sunxi-mmc|recovery failed|I/O error, dev mmcblk0`. The mod says so on the screen (#383,
+  [mod.md](mod.md), "A failing card").
 - **Wear from running is small**: an idle start plus 18 min wrote 4.9 MiB (above), well within any
   card's endurance. What a card has to survive is power cuts: the switch on the back cuts the power
   without a shutdown, also while the card is still busy inside, and cheap controllers can lose their

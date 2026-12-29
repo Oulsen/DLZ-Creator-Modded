@@ -13,6 +13,9 @@ DELAY=${DLZMOD_BOOTREPORT_DELAY:-90}
 UNITS="flash-gd32 flash-fpga faderlink dspserver evolve-node evolve-app weston-mackie glesgui
 dlzmod-emmc-ro dlzmod-grow-data dlzmod-update dlzmod-netlog NetworkManager ssh"
 SYSLOG=${DLZMOD_BOOTREPORT_SYSLOG:-/var/log/syslog}
+MOUNTS=${DLZMOD_BOOTREPORT_MOUNTS:-/proc/self/mounts}
+EXT4=${DLZMOD_BOOTREPORT_EXT4:-/sys/fs/ext4}
+FSCK_LOG=${DLZMOD_BOOTREPORT_FSCK:-/run/initramfs/fsck.log}
 
 # while it waits, the syslog written through to the card every 10-15 s (ext4, the system partition;
 # the kernel alone holds it back up to ~30 s): a start that hangs keeps its log up to ~15 s before
@@ -57,6 +60,13 @@ for u in $UNITS; do
           v["NRestarts"] == "" ? "-" : v["NRestarts"], v["ActiveState"], v["SubState"], v["Result"], v["ExecMainStatus"]
       }'
 done
+# what the message about a failing card goes by (dlzmod-failingcard.js), all from RAM: the file system's
+# error count, and what its check before this start (which sets that count back to 0) said
+say "--- SD card"
+part=$(awk '$2 == "/" { p = $1 } END { sub(/.*\//, "", p); print p }' "$MOUNTS")
+echo "file system errors since the last check: $(cat "$EXT4/$part/errors_count" 2> /dev/null || echo unknown)"
+grep -qE '^[^ ]+ / [^ ]+ ro[, ]' "$MOUNTS" && echo "the system on the card is read-only"
+grep -hE 'with errors|recovering journal|UNEXPECTED|: clean,' "$FSCK_LOG" 2> /dev/null | head -n 5
 say "--- failed units"
 systemctl --failed --no-pager --no-legend --plain 2>&1 | head -n 20
 # dspserver logs at priority info, so a chip that did not answer ("Couldn't initialise AKM DAC

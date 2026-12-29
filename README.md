@@ -157,6 +157,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
 - The same file without a computer: save it to the SD card or a USB drive and load it back on the
   mixer's own screen *(Mod, Save Settings / Load Settings)*
+- A message on the mixer's screen when its SD card starts failing, also once after a start when the card
+  had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   Save Logs on the mixer's own Mod tab, or Download Logs on a paired computer's)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
