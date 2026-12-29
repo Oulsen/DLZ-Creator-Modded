@@ -152,7 +152,7 @@ mixer has no other way to switch off; this is normal.
   **From USB Drive...** (up to v0.9.1 **From USB Stick...**); the screen then asks to install it. The mixer also looks by itself every few hours
   and shows a small red dot on the cogwheel when a new version is out (only a request for the latest
   release goes to GitHub; turn it off with **Automatic Update Check** on the Modded tab). The update installs while the logo shows (about 15 seconds), then a message
-  says whether it worked (from v0.5.0 on with **What's New**: what changed in that version; the Modded tab has it too). **Later** keeps it on the card; the question comes back at the next start,
+  says whether it worked (from v0.5.0 on with what changed in that version; **What's New** on the Modded tab shows it too). **Later** keeps it on the card; the question comes back at the next start,
   and Settings → **Modded** has an **Install Update...** button meanwhile.
   **A card installed with v0.1.0 or v0.2.0 cannot take update files**: it refuses them and says it
   needs a full install. Such a card needs one full install with a newer installer (below); from

@@ -150,7 +150,8 @@ stock: turn on what you want; the few that are on from the start say so.
   next step *(Modded)*
 - Looks for a new version every few hours and puts a dot on the cogwheel; only GitHub's
   latest-release request leaves the mixer, and it can be turned off *(Modded)*
-- An update installs only after you tap Install on the mixer's screen; What's New shows what changed
+- An update installs only after you tap Install on the mixer's screen; what changed is shown before the
+  download and after the update
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Modded)*
 - Updates are signed and tried on a copy first: one that would not load is refused before anything

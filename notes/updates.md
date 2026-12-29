@@ -406,12 +406,11 @@ shown: `later` and "more than one update file".
 Accepted: any hub client can send the OK (a few small writes in fixed files); the fsync pauses the
 hub for one card flush per tap (audio is dspserver).
 
-**What's New after an update (#224)** [device: the popup and its pages on the dev card]: the green
-popup has a second button, What's New, and the Modded tab one next to the Version row (shown only
-when there are notes), with what changed in the version: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
+**What's New after an update (#224)** [device: the popup on the dev card; the notes inside it (#429): sandbox]: the
+green popup holds what changed in the version, scrolled there, and the Modded tab has a What's New button next to the
+Version row (shown only when there are notes) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
 notes (`release-notes.sh`: DLZ features, DLZ bugs fixed, Mod features, Mod bugs fixed; no issue
-numbers), on the same pages as Download's What's New (`DLZMOD_releaseNotes`, no Download button).
-Either button counts as the OK. The notes are in the app itself: `mkpackage.sh` puts the repo's
+numbers). The notes are in the app itself: `mkpackage.sh` puts the repo's
 `CHANGELOG.md` (CR dropped) next to `VERSION` in the package (`/pkg/CHANGELOG.md`, in the manifest
 and under the signature), and `patch.py app` stamps the version's section into `dlzmod.js`
 (`DLZMOD_versionNotes`) as it stamps the version. So it is what the signed package says, the same for
@@ -810,13 +809,13 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
   the USB drive or the upload, and the status says "The mixer has no internet connection" [static, sandbox]. A check or download
   this page asked for shows Mackie's spinner popup ("Checking for updates…", "Downloading vX.Y.Z…";
   `DLZMOD_relBusy`, closed by the answer, or after 60 s / 10 min without one: "No answer from the
-  mixer"). It answers with Download's question (laid out as the Install question: the installed and
-  the new version, the size, the first sentence of the release notes; Download, What's New, Later),
+  mixer"). It answers with Download's question (the installed and
+  the new version, the size, and the release notes, scrolled there; Download, Later),
   or a popup ("Up to date" with the latest release, "There is no release on GitHub yet", no answer,
   GitHub asks to wait, needs a full install); on the mixer's screen a finished download goes on to
-  the Install question (#207). [static, sandbox] What's New: the release notes as plain text (`DLZMOD_relText`: headings and
+  the Install question (#207). [static, sandbox] The release notes are plain text (`DLZMOD_relText`: headings and
   list items kept, links as their text, emphasis, code marks, images and HTML left out; at most
-  20000 characters) on pages with < and >, since the screen has no scrolling text. On the mixer the
+  20000 characters) that scrolls ([mod.md](mod.md), "Scrolling text"). On the mixer the
   lines are cut by length (`DLZMOD_wrap`, 10 px a character), as Mackie's own popups do there
   (`Util.wrapText` with `$ENV.isNode`): glesgui's `measureText` gives no usable width, and measuring
   put one word on each line [device, #224's drop-in; the sandbox's browser measures fine].

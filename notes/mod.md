@@ -760,6 +760,13 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   install it on the mixer's own screen (a browser), see the release's page (a full install). Without a network the
   large button is From USB Drive... with a drive in, Upload Update... in a browser, else Check, greyed. An update
   that failed before is a grey "Try Again..." (the same question as Install), large only when nothing better is left.
+- **Scrolling text** (#429; `dlzmod-scroll.js`): the release notes scroll in What's New, in Download's question and
+  in the message after an update; a drag, or the wheel in a browser, and a bar at the right only when there is more.
+  `DLZMOD_scrollText` takes plain text, `DLZMOD_scrollArea` drawn rows (`content(t, w)` gives `{ h, paint(t, y, w) }`
+  from top to bottom). By pixels, as Mackie's `List`, which their preset popup shows on the same top sheet: a `cropped`
+  widget is clipped by Mackie's paint loop [static; the scrolling itself: sandbox, not on the mixer yet]. Each move
+  repaints only the area, at most once a frame; no timer, so no gliding on after the finger, and nothing repaints
+  while nobody touches it [sandbox: 28 moves, 28 repaints, 0 at rest or after closing under the finger].
 - **Support** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
   popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), Remote Login (SSH) with its own
   popup (`DLZMOD_sshPopup`), the installer's backup (#57). A browser gets Download Logs and the backup's state only;

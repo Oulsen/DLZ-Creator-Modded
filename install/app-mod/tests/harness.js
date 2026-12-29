@@ -182,6 +182,10 @@ const ctx = vm.createContext({
     body: { appendChild: (el) => ui.attached.push(el) },
   },
 });
+// Mackie's own initWidgets makes the buttons (the tests read them from the options)
+ctx.PopupConfirm.prototype.initWidgets = function () {
+  this.ownButtons = true;
+};
 // the parts joined, as patch.py appends them; the first part's name lets tests/coverage.js tell the
 // mods apart
 const MOD_FILE = path.join(APP_DIR, "dlzmod.js");
@@ -346,6 +350,23 @@ const canvasLog = () => ({ texts: [], rects: [], fillStyle: "#ffffff", drawText(
   this.rects.push([c, x, y, w, h]);
 }, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {} });
 const textsOf = (t) => t.texts.map((x) => x[0]);
+// a scrolling area (dlzmod-scroll.js) as Mackie's app has it, with its size; view(): what it draws now
+const scrolling = (area) => {
+  [area.w, area.h] = area.size;
+  area.view = () => {
+    const t = Object.assign(canvasLog(), { measureText: (s) => ({ width: s.length * 8 }) });
+    area.paint(t);
+    return t;
+  };
+  return area;
+};
+// the notes in a question or message of Mackie's, as its constructor makes them
+const notesIn = (popup) => {
+  const w = { widgets: [], bgColor: "bgPopup", globalVisible: () => true };
+  popup.opts.initWidgets.call(w);
+  assert.ok(w.ownButtons, "Mackie's buttons are made too");
+  return scrolling(w.notes);
+};
 // the mod's marks (DLZMOD_stockMark) as [x, the centre's y]
 const marksOf = (t) => t.rects.filter((r) => r[0] === "#FFD600" && r[3] === 3).map((r) => [r[1], r[2] + 9]);
 // globals of Mackie's app set for one test and put back after it
@@ -425,5 +446,5 @@ module.exports = {
   mackieOnDestroy, modText, hrefs, canvas, stripMeter, TICK, zones, ticks, settingsPage, onScreen, pressIn, endQuestion,
   pinKey, relPage, relDone,
   GREY, YELLOW, enabled, keyboard, NETS, rowsOf, ctlWith, ctlMap, duckGraph, SRC_STOCK, srcStrip, withSrc,
-  canvasLog, textsOf, marksOf, withGlobals, withRegKey, fakeTimers, screen,
+  canvasLog, textsOf, scrolling, notesIn, marksOf, withGlobals, withRegKey, fakeTimers, screen,
 };

@@ -18,30 +18,21 @@ var DLZMOD_uploadState = { input: null, busy: false };
 // The drop-in update's result, once after the start that installed it (or refused it), in the style
 // of Mackie's firmware popups (green / red text, showMessage); OK tells the server it was seen
 // (dlzmod-server.js, DLZMOD_updateNoteSend). n: {ok, version} or {ok: false, report}. After an
-// update that went in, What's New shows this version's notes: the running app is the one the update
+// update that went in, it holds this version's notes: the running app is the one the update
 // brought, so its notes are the installed version's
 function DLZMOD_showUpdateNote(n) {
   if (!n) return;
   const text = n.ok
     ? "Updated to " + n.version + "."
     : "The update was not installed.\nSee " + (n.report ? "dlzmod-logs/" + n.report : "dlzmod-logs") + " on the card.";
-  const seen = () => $NET.cmd("DLZMOD_UPDATE_NOTE_OK");
   const opts = {
     title: DLZMOD_tabLabel() + " update", textColor: n.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32, func: seen,
+    font: Font.font(500, "17pt"), textDY: 32, func: () => $NET.cmd("DLZMOD_UPDATE_NOTE_OK"),
   };
   // ("v0.5.0 (dev-fa646fa)": the version before the build)
   const notes = n.ok && String(n.version || "").split(" ")[0] === DLZMOD_version() ? DLZMOD_versionNotes() : "";
-  if (notes) {
-    opts.buttons = [
-      { text: $FA.check, textStyle: { font: Font.fa("36px") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      DLZMOD_popupButton("What's New", "", function () {
-        this.parent.destroy();
-        seen();
-        DLZMOD_releaseNotes({ version: n.version, notes: notes });
-      }),
-    ];
-  }
+  // the text's place counts from the popup's middle: here it goes above the notes
+  if (notes) Object.assign(opts, DLZMOD_notesInside(notes, 112), { textY: 84 - DLZMOD_NOTES.H / 2 });
   showMessage(text, opts);
 }
 
@@ -452,91 +443,62 @@ function DLZMOD_usbHint() {
   return "Put in a USB drive with the update on it";
 }
 
-// Download's question, laid out as the Install question (DLZMOD_askUpdate): the installed and the new
-// version, the size and the first sentence of the release notes; Download, What's New and Later
+// the size of a popup with release notes in it, X: the notes' left and right edge, BOTTOM: the buttons' part
+const DLZMOD_NOTES = { W: 900, H: 520, X: 32, BOTTOM: 92 };
+
+// the notes in a popup, scrolled there, from top down to the buttons
+function DLZMOD_notesArea(popup, text, top) {
+  const { W, H, X, BOTTOM } = DLZMOD_NOTES;
+  return DLZMOD_scrollText(popup, { anchors: [X, top], size: [W - X - 12, H - top - BOTTOM] }, text);
+}
+
+// what a question or message of Mackie's (askConfirm, showMessage) needs to hold the notes
+function DLZMOD_notesInside(text, top) {
+  return {
+    w: DLZMOD_NOTES.W, h: DLZMOD_NOTES.H, buttonWidth: 260,
+    initWidgets: function () {
+      PopupConfirm.prototype.initWidgets.call(this);
+      this.notes = DLZMOD_notesArea(this, text, top);
+    },
+  };
+}
+
+function DLZMOD_notesText(r) {
+  return r.notes || r.summary || "No release notes.";
+}
+
+// Download's question: the installed and the new version with its size, the release notes, Download and Later
 function DLZMOD_askRelease(r) {
   if (!r || r.state !== "newer") return;
   const press = (then) => function () {
     this.parent.destroy();
     then();
   };
-  askConfirm("", {
-    title: "Download This Update?", w: 760, h: 420, font: Font.font(500, "17pt"), textDY: 32,
+  askConfirm("", Object.assign({
+    title: "Download This Update?",
     paintCustom: function (t) {
-      const x = this.w / 2 | 0;
-      const big = { font: Font.font(500, "18pt"), align: "center", valign: "middle" };
-      t.drawText($FA.arrow_to_top, x, 92, { font: Font.fa("36px"), color: Color.main, align: "center" });
-      t.drawText(lang.CURRENT_VERSION, x, 136, Object.assign({ color: Color.white }, big));
-      t.drawText(r.installed || "-", x, 168, Object.assign({ color: Color.main }, big));
-      t.drawText(lang.UPDATE_VERSION, x, 204, Object.assign({ color: Color.white }, big));
-      t.drawText(r.version + "  (" + DLZMOD_size(r.size) + ")", x, 236, Object.assign({ color: Color.main }, big));
-      DLZMOD_wrap(t, r.summary || "", Font.font(500, "13pt"), this.w - 80).slice(0, 2).forEach((line, i) =>
-        t.drawText(line, x, 274 + i * 24, DLZMOD_note({ font: Font.font(500, "13pt"), align: "center" })));
+      const side = (x, label, version) => {
+        const style = { font: Font.font(500, "18pt"), align: "center", valign: "middle" };
+        t.drawText(label, x, 80, Object.assign({ color: Color.white }, style));
+        t.drawText(version, x, 110, Object.assign({ color: Color.main }, style));
+      };
+      side(this.w / 4 | 0, lang.CURRENT_VERSION, r.installed || "-");
+      side(this.w * 3 / 4 | 0, lang.UPDATE_VERSION, r.version + "  (" + DLZMOD_size(r.size) + ")");
     },
     buttons: [
       DLZMOD_popupButton("Download", "go", press(() => DLZMOD_releaseSend("download"))),
-      DLZMOD_popupButton("What's New", "", press(() => DLZMOD_releaseNotes(r))),
       DLZMOD_popupButton("Later", "", press(() => {})),
     ],
-  });
+  }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }
 
-// text cut into lines that fit max px in the font (words kept whole; a word longer than a line gets
-// a line of its own). On the mixer (glesgui, $ENV.isNode) measureText gives no usable width (one word
-// per line [device]): Mackie's own popups wrap by a character count there (Util.wrapText), and so
-// does this, at 10 px a character (13pt: about 9 [static, Mackie's 45 characters at 15pt])
-function DLZMOD_wrap(t, text, font, max) {
-  const byLength = typeof $ENV !== "undefined" && $ENV && $ENV.isNode;
-  if (!byLength) t.font = font;
-  const fits = byLength ? (s) => s.length <= (max / 10 | 0) : (s) => t.measureText(s).width <= max;
-  const out = [];
-  for (const para of String(text).split("\n")) {
-    let line = "";
-    for (const word of para.split(" ")) {
-      const next = line ? line + " " + word : word;
-      if (!line || fits(next)) {
-        line = next;
-        continue;
-      }
-      out.push(line);
-      line = word;
-    }
-    out.push(line);
-  }
-  return out;
-}
-
-// What's New: the release notes on pages of their own (the screen has no scrolling text), < and >
-// to turn, Download and Close
+// What's New on the Modded tab: the notes of a version ({version, notes}) and Close
 function DLZMOD_releaseNotes(r) {
-  const W = 900, H = 520, TOP = 70, LINE = 26, BOTTOM = 84;
-  const per = (H - TOP - BOTTOM) / LINE | 0;
   if (DLZMOD_releaseState.notes) return;
   DLZMOD_releaseState.notes = new PopupWindow(app, {
-    w: W, h: H, bgColor: Color.bgPopup, page: 0, lines: null,
+    w: DLZMOD_NOTES.W, h: DLZMOD_NOTES.H, bgColor: Color.bgPopup,
     initWidgets: function () {
-      DLZMOD_button(this, {
-        anchors: [24, null, null, 22], size: [140, 50], text: "<",
-        onPress: () => this.show(this.page - 1),
-        getState: function () {
-          this.enabled = this.parent.page > 0;
-        },
-      });
-      DLZMOD_button(this, {
-        anchors: [176, null, null, 22], size: [140, 50], text: ">",
-        onPress: () => this.show(this.page + 1),
-        getState: function () {
-          this.enabled = this.parent.page < this.parent.pages() - 1;
-        },
-      });
-      DLZMOD_button(this, {
-        anchors: [null, null, 212, 22], size: [180, 50], text: "Download", colors: DLZMOD_buttonColors("go"),
-        visible: r.state === "newer" && !DLZMOD_updateWaits(),
-        onPress: () => {
-          this.close();
-          DLZMOD_releaseSend("download");
-        },
-      });
+      this.notes = DLZMOD_notesArea(this, DLZMOD_notesText(r), 70);
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CLOSE || "Close",
         onPress: () => this.close(),
@@ -547,27 +509,10 @@ function DLZMOD_releaseNotes(r) {
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
-    pages: function () {
-      return this.lines ? Math.max(1, Math.ceil(this.lines.length / per)) : 1;
-    },
-    show: function (page) {
-      this.page = Math.max(0, Math.min(page, this.pages() - 1));
-      this.update();
-    },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      const font = Font.font(500, "13pt");
-      if (!this.lines) this.lines = DLZMOD_wrap(t, r.notes || r.summary || "No release notes.", font, W - 64);
-      const n = this.pages();
-      t.drawText("What's New in " + r.version + (n > 1 ? "  " + (this.page + 1) + "/" + n : ""), W / 2 | 0, 36,
+      t.drawText("What's New in " + r.version, this.w / 2 | 0, 36,
         { color: Color.white, font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-      this.lines.slice(this.page * per, (this.page + 1) * per).forEach((line, i) =>
-        t.drawText(line, 32, TOP + i * LINE + LINE / 2, { color: Color.white, font: font, align: "left", valign: "middle" }));
-      // the first paint knows the lines: the buttons' states follow
-      if (!this.painted) {
-        this.painted = true;
-        setTimeout(() => this.update(), 0);
-      }
     },
   });
 }
