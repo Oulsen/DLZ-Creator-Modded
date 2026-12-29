@@ -79,7 +79,7 @@ test("Remote Control panel: the PIN hidden until Show PIN; the addresses, paired
   const P = { on: true, pin: "123456", own: false, devices: 0, wait: 0, ips: ["192.168.1.20", "10.0.0.7"] };
   try {
     for (const [s, text] of [[{ remote: true, pair: P }, "Only on the mixer's own screen"], [{}, "…"],
-      [{ pair: { on: false } }, "Off: only this screen and the mixer's own controls work."]]) {
+      [{ pair: { on: false } }, "Off"]]) {
       ctx.DLZMOD_setNetState(s);
       const w = words(shownBy(pair));
       assert.ok(w.includes(text), text);
@@ -144,12 +144,12 @@ test("Wi-Fi list: Connected, Saved and Not supported tags, a lock except on open
 });
 test("Meters panel: the subtitle for each mode; the before-fader row only with Both", () => {
   reset();
-  for (const [mode, sub] of [[0, "As Mackie shows them: after the fader, the main meter before"],
-    [1, "After the fader, with the level before the fader dimmed behind"], [2, "Before the fader"]]) {
+  for (const [mode, sub] of [[0, "After the fader, the main meter before it"],
+    [1, "After the fader, with the level before it dimmed behind"], [2, "Before the fader"]]) {
     settings({ "dlzmod.meterMode": mode });
     const w = words(shownBy(settingsPage().meters));
     assert.ok(w.includes(sub), "mode " + mode);
-    assert.strictEqual(w.includes("Before-fader bar"), mode === 1, "mode " + mode);
+    assert.strictEqual(w.includes("Before-Fader Bar"), mode === 1, "mode " + mode);
   }
 });
 test("SSH card: the ssh command only while SSH is on and the mixer has an address", () => {

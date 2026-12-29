@@ -64,7 +64,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 ### Recording
 
 - Recordings go to the SD card by default
-- exFAT USB sticks work too, not only FAT32: large ones usually come as exFAT
+- exFAT USB drives work too, not only FAT32: large ones usually come as exFAT
 - Names that never repeat, numbered across SD card and USB: `REC_0003_otter`, optionally with the
   date and time when the clock was set this start *(Settings → Recording / Routing, Date & Time in Name)*
 - The size, date and time of each recording in the list *(Media page)*
@@ -132,16 +132,19 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Control the mixer from a web browser on a computer, phone or tablet, after pairing with a PIN: on
   a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Remote)*
+- Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
+  levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
+  it on; only devices you allow on the mixer's screen *(Remote, OSC...; [how](#control-with-osc))*
 - Your own network name: "Studio A" opens at `http://studio-a.local` and shows by that name in the
   router *(Network, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote login (SSH), for support and tinkering *(Network)*
+- Remote Login (SSH), for support and tinkering *(Network)*
 
 ### Updates and safety
 
 - Update without losing recordings or settings: copy the update to the card, send it from a paired
-  computer, copy it from a USB stick, or let the mixer download it *(Mod)*
+  computer, copy it from a USB drive, or let the mixer download it *(Mod)*
 - Looks for a new version every few hours and puts a dot on the cogwheel; only GitHub's
   latest-release request leaves the mixer, and it can be turned off *(Mod)*
 - An update installs only after you tap Install on the mixer's screen; What's New shows what changed
@@ -155,28 +158,30 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
   Wi-Fi, pairings or recordings.
   Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
-- The same file without a computer: save it to the SD card or a USB stick and load it back on the
+- The same file without a computer: save it to the SD card or a USB drive and load it back on the
   mixer's own screen *(Mod, Save Settings / Load Settings)*
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
   Save Logs on the mixer's own Mod tab, or Download Logs on a paired computer's)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Mod, Diagnostics)*
+  of use *(Mod)*
 
 ### Fixes for stock bugs
 
 - Recording no longer crashes after take 9,999, and new recordings no longer overwrite old ones
-- Nobody on the network, and no prepared SD card or USB stick, can change files on the mixer
+- Nobody on the network, and no prepared SD card or USB drive, can change files on the mixer
 - When a recording can't start (no card, a full or write-protected card, a format the mixer can't
   use), the screen now says why
-- Nobody on the network can control the mixer without a PIN
-- The SD card or USB stick no longer stays writable once it holds recordings (switching off could
+- Nobody on the network can control the mixer without a PIN (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
+- The SD card or USB drive no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting
 - A program of the mixer that crashes a few times in a row (the screen, for one) is tried again for about
   5 minutes; before, it stayed off after a second or two until you switched the mixer off and on. After a crash of the audio
   program itself the sound can still stay away until you do
+- The mixer's screen says so when a part of it (the sound, the screen, the knobs or faders, the software) crashed and
+  was started again, with a button to save the logs; while you record or the mixer is locked, only a line at the top until then
 - Bluetooth stays on when one of the mixer's programs restarts
 - The mixer's software no longer restarts by itself while it is very busy, and its settings are
   never left half-saved
@@ -185,6 +190,33 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   hand or from a paired device *(Time)*
 - Recording times are local time, with summer and winter time, not world time (UTC) *(Settings, Time)*
 - The touch screen keeps working when the clock is set back
+
+### Control with OSC
+
+An example with TouchOSC on a tablet in the same network:
+
+1. On the mixer: Settings → DLZ Creator Modded → Remote → **OSC...**, turn it on. It shows the address to send to.
+2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
+3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet under **Devices...**: tap it, then **Allow**.
+4. If the app does not follow the mixer: Devices..., the tablet, **Answer Port...**, 9000.
+
+| Address | Value |
+|---|---|
+| `/ch/1/fader`, `/pads/fader`, `/main/fader` | 0.0 to 1.0, the fader's position |
+| `/ch/1/mute`, `/pads/mute`, `/main/mute` | 1 muted, 0 not |
+| `/ch/1/solo`, `/pads/solo` | 1 or 0 |
+| `/phones/1/level` | 0.0 to 1.0 |
+| `/pad/1` to `/pad/6` | 1 pressed, 0 let go (the bank on the screen); comes back as 1 while it plays |
+| `/pads/stop` | 1 stops all pads |
+| `/record` | 1 starts or goes on, 0 stops (use a toggle button); comes back as 0, 1 or 2 (paused) |
+| `/record/pause` | 1 pauses, 0 goes on |
+| `/ch/1/name` | only from the mixer |
+| `/refresh` | 1 sends everything again |
+
+The number is the first one printed on the channel: 5/6 is `/ch/5`. On the XS that is 1, 2, 3, 5, 9
+and 11, on the full-size 1, 2, 3, 4, 5, 7 and 9. While the System Lock is on the pads do nothing, the rest works.
+OSC has no password, and another device on your network could pretend to be an allowed one: use it only
+on a network you trust.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). What is coming: [Roadmap](#roadmap).
 

@@ -12,7 +12,7 @@ dlzmod.js
 dlzmod-theme.js
 # the sound behind the EQ curve (the spectrum, #131)
 dlzmod-spectrum.js
-# knobs on the mod's own pages, the mod's keys at the start, Hide header and its message bar
+# knobs on the mod's own pages, the mod's keys at the start, Hide Header and its message bar
 dlzmod-header.js
 # Settings, Bluetooth / Disk: the boot card's note and the Bluetooth name
 dlzmod-bluetooth.js
@@ -20,7 +20,7 @@ dlzmod-bluetooth.js
 dlzmod-updates.js
 # Download Settings and Load Settings, and the question for an uploaded settings file
 dlzmod-settingsfile.js
-# Save Settings, Load Settings and Save Logs on the mixer's own screen: SD card or USB stick, the list
+# Save Settings, Load Settings and Save Logs on the mixer's own screen: SD card or USB drive, the list
 dlzmod-mediafiles.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
@@ -34,6 +34,8 @@ dlzmod-time.js
 dlzmod-network.js
 # Remote Control: pairing other devices, the PIN
 dlzmod-remote.js
+# OSC: its page behind Remote's button, the devices that may control the mixer
+dlzmod-osc.js
 # the Wi-Fi network list
 dlzmod-wifi.js
 # the headphone page's switches and the pads' Ducking page
@@ -42,6 +44,8 @@ dlzmod-audio.js
 dlzmod-media.js
 # a recording that cannot start says why on screen
 dlzmod-recrefused.js
+# the message that a part of the mixer crashed and runs again
+dlzmod-crashed.js
 # the message that the SD card is failing
 dlzmod-failingcard.js
 # Sleep mode, Button Brightness and Sleep After

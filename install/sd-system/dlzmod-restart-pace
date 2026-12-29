@@ -14,6 +14,7 @@
 # - a restart that was asked for (systemctl restart: a new language) is no crash: at once, counted anew
 # - a glesgui that ends leaves graphics memory behind, until none is left and the screen keeps the logo:
 #   Weston is started anew before that (new_weston). All waits together stay under the 90 s
+# - a start after a crash is noted for the message on the screen (note_crash; dlzmod-crashed.js of the app mod)
 # Any failure here only means a start without a pause (the drop-ins ignore its exit status).
 set -u
 PROC=${DLZMOD_PACE_PROC:-/proc}
@@ -96,6 +97,13 @@ new_weston() {
   echo "dlzmod-restart-pace: ${held:-unknown} bytes of graphics memory in use after Weston's restart"
 }
 
+# "<service> <seconds since power-on>" as one more line in $RUN/dlzmod-crashes, for the message on the screen.
+# Only when systemd said it started the service by itself: no answer paces as a crash, but tells nobody
+note_crash() {
+  case ${restarts:-0} in 0 | *[!0-9]*) return 0 ;; esac
+  echo "$unit $up" >> "$RUN/dlzmod-crashes"
+}
+
 read_state "$state"
 uptime_s
 if [ -z "$last" ]; then
@@ -111,7 +119,8 @@ esac
 [ "$unit" != weston-mackie ] || rm -f "$ends_file"
 
 # systemd counts only the starts it does by itself, and from 0 again after a stop that was asked for
-if [ "$(timeout 5 systemctl show "$unit.service" -p NRestarts --value 2> /dev/null)" = 0 ]; then
+restarts=$(timeout 5 systemctl show "$unit.service" -p NRestarts --value 2> /dev/null)
+if [ "$restarts" = 0 ]; then
   [ "$unit" != glesgui ] || new_weston
   uptime_s
   echo "0 $up" > "$state"
@@ -136,3 +145,4 @@ echo "dlzmod-restart-pace: $unit stopped after $ran s ($short short runs in a ro
 [ "$wait" = 0 ] || sleep "$wait"
 uptime_s
 echo "$short $up" > "$state"
+note_crash

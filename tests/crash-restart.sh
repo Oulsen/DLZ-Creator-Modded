@@ -111,6 +111,8 @@ case_() {   # case_ <case, above> <seconds>: what crashes how often, then what i
   fi
   local u
   for u in $UNITS; do echo "$u: $(state "$u") $(starts "$u")"; done
+  # what the message on the screen would be made from: the crashes, by service
+  echo "noted: $(cut -d' ' -f1 "$W/run-state/dlzmod-crashes" 2> /dev/null | sort | uniq -c | awk '{ printf "%s %s ", $2, $1 }')"
   echo "glesgui without memory: $(starts glesgui-stuck), without a display: $(starts glesgui-blind)"
 }
 
@@ -215,6 +217,15 @@ echo "== stopped in a pause"
 has mod-stop 'stopped at once: inactive inactive' "neither holds a restart of the mixer up"
 echo "== asked for"
 has mod-asked 'asked 6 times: evolve-app active 7' "a restart on request never waits"
+echo "== noted for the message on the screen: crashes only, under the name of what crashed"
+has mod-asked 'noted: ' "restarts on request: nothing"
+has mod-stop 'noted: faderlink 2 glesgui 2 ' "stopped in the pause after the third crash: not that one"
+has mod-screen 'noted: glesgui 6 ' "each crash of glesgui, once"
+has mod-weston 'noted: weston-mackie 6 ' "Weston's, not the glesgui that starts again with it"
+has mod-fader 'noted: faderlink 6 ' "faderlink's, not the dspserver that starts again with it"
+has mod-audio 'noted: dspserver 1 faderlink 1 ' "one of dspserver, then one of faderlink"
+has mod-giveup 'noted: dspserver 4 evolve-app 4 weston-mackie 4 ' "each start after a crash, not the crash that leaves it off"
+has mod-leakweston 'noted: glesgui 2 weston-mackie 3 ' "not the Weston that starts anew for glesgui"
 echo "== crashes without end"
 for u in dspserver weston-mackie evolve-app; do has mod-giveup "$u: inactive 5" "$u is left off after its tries"; done
 has mod-giveup 'glesgui: inactive [1-9]' "and glesgui with Weston"

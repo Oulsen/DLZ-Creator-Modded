@@ -31,13 +31,17 @@ function DLZMOD_hookPopups() {
   };
 }
 
+// OSC's page has no tab: Remote's button opens it, Remote's tab stays lit
+const DLZMOD_SUB_REMOTE = 4, DLZMOD_SUB_OSC = 6;
+
 // every 3 s: the status of the panel on screen. Remote Control needs only its own part (the PIN changes
-// after each pairing), not Wi-Fi and SSH; Time, the time now. Nothing on the mixer's own
+// after each pairing), not Wi-Fi and SSH, and so does OSC; Time, the time now. Nothing on the mixer's own
 // screen while it sleeps: off, but the page still counts as visible
 function DLZMOD_pagePoll(page) {
   if (!DLZMOD_external() && Data.get("dlzmod.sleep")) return;
   if (page.network.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status" });
   if (page.pair.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
+  if (page.osc.globalVisible()) $NET.cmd("DLZMOD_NET", { op: "status", only: "osc" });
   if (page.time.globalVisible()) $NET.cmd("DLZMOD_TIME", { op: "status" });
 }
 
@@ -45,12 +49,13 @@ function DLZMOD_pagePoll(page) {
 // the Settings area with 12 px margins: the knob panel leaves Settings 938 x 464 below the tab bar
 // with the header shown (measured in the sandbox), so 914 x 440; with the header hidden Mackie's
 // centring (anchors) splits the extra 30 px above and below. Sub-tabs in the style of Settings' own
-// tab bar sit above one of six pages of panels. glesgui only has Proxima Nova Light/Regular/Semibold:
+// tab bar sit above one of seven pages of panels. glesgui only has Proxima Nova Light/Regular/Semibold:
 // use font weights 300-600.
 function DLZMOD_settingsPage(parent, y) {
   DLZMOD_initKeys();
   DLZMOD_hookPopups();
   DLZMOD_hookMessages();
+  DLZMOD_crashStart();
   DLZMOD_failStart();
   Data.regWidget("dlzmod.hideHeader", DLZMOD_applyHeader);   // also when changed from a browser
   Data.regWidget("dlzmod.meterMarks", DLZMOD_applyMeterMarks);
@@ -73,7 +78,8 @@ function DLZMOD_settingsPage(parent, y) {
         anchors: [k * 153, 0], w: 149, h: 44, text: names[i], opaque: false,
         colors: [Color.buttonBg, DLZMOD_accent()], textColor: Color.subNavButtonText, textColorON: Color.black,
         textStyle: { align: "left", valign: "middle", x: 7, y: 23, offsetX: 0, offsetY: 0, font: Font.font(600, "18px") },
-        onToggleON: () => this.setSub(i), getVal: () => this.sub === i,
+        onToggleON: () => this.setSub(i),
+        getVal: () => this.sub === i || (i === DLZMOD_SUB_REMOTE && this.sub === DLZMOD_SUB_OSC),
       }));
       DLZMOD_dot(this.tabs[shown.indexOf(5)]);   // a new version out
       this.screen = DLZMOD_screenPanel(this, 0, top, 290);
@@ -81,10 +87,11 @@ function DLZMOD_settingsPage(parent, y) {
       this.colours = DLZMOD_coloursPanel(this, 0, top, 914);
       this.time = DLZMOD_timePanel(this, 0, top, 914);
       this.network = DLZMOD_networkPanel(this, 0, top, 914);
-      this.pair = DLZMOD_pairPanel(this, 0, top, 914);
+      this.pair = DLZMOD_pairPanel(this, 0, top, 914, () => this.setSub(DLZMOD_SUB_OSC));
+      this.osc = DLZMOD_oscPanel(this, 0, top, 914, () => this.setSub(DLZMOD_SUB_REMOTE));
       this.about = DLZMOD_aboutPanel(this, 0, top, 914);
       this.groups = [[this.screen, this.meters], [this.colours], [this.time], [this.network], [this.pair],
-        [this.about]];
+        [this.about], [this.osc]];
       this.setSub(0);
       setInterval(() => DLZMOD_pagePoll(this), 3000);
     },
@@ -95,6 +102,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
       if (i === 3) $NET.cmd("DLZMOD_NET", { op: "status" });
       if (i === 4) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
+      if (i === DLZMOD_SUB_OSC) $NET.cmd("DLZMOD_NET", { op: "status", only: "osc" });
       if (i === 5) {
         $NET.cmd("DLZMOD_RELEASE", { op: "status" });
         $NET.cmd("DLZMOD_NET", { op: "status" });   // Diagnostic Logging's state

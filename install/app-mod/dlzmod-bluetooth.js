@@ -7,8 +7,7 @@ function DLZMOD_paintSdNote(t, panel) {
   let cx = panel.w / 2 | 0, y = panel.h - 54;
   t.drawText(DLZMOD_tabLabel(), cx, y - 11,
     { color: DLZMOD_accent(), font: Font.font(600, "13pt"), align: "center", valign: "middle" });
-  t.drawText("runs from this card", cx, y + 12,
-    { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
+  t.drawText("runs from this card", cx, y + 12, DLZMOD_note({ align: "center" }));
 }
 
 // The Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the

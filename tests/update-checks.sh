@@ -385,7 +385,7 @@ done
 [ "$(libcheck 0 0 0 1 '' 'kill -9 $$')" = 137 ] && ok "library check: the loader stopped for memory: 137, another try" || bad "a stopped loader is taken for a bad library"
 [ "$(libcheck 0 0 0 1 '' 'exit 1')" = 0 ] && ok "library check: what the loader lists counts, not its exit" || bad "the loader's exit counts"
 grep -qF '/bin/bash -c "$LIB_CHECK" _ /run/sb/stage "$KEY" /run/sb/package.tar /run/sb/package.tar.sig' "$NEW" && grep -qF 'guards_ok && libs_ok; then' "$NEW" \
-  && grep -qE '^  216\) refuse ' "$NEW" && ok "it runs in the sandbox before anything is placed, and on the card before the updater itself is" || bad "the library check is not used"
+  && grep -qE '^ +216\) refuse ' "$NEW" && ok "it runs in the sandbox before anything is placed, and on the card before the updater itself is" || bad "the library check is not used"
 
 # #346: patch.py's own exit code for an anchor that does not fit (ANCHOR_MISS), which the sandbox turns
 # into "does not fit this firmware" (213); any other failure of its check is another code

@@ -4,9 +4,9 @@ const { ctx, test, plain, reset, settings, settingsPage, ui, tick, GREY, YELLOW,
 
 test("Network: the Wi-Fi card's status for each state of the stick", () => {
   for (const [s, want] of [
-    [{ remote: true }, ["Only on the mixer's", "own screen", GREY]],
+    [{ remote: true }, ["Only on the mixer's own screen", "", GREY]],
     [{ unknown: true }, ["…", "", GREY]],
-    [{ stick: false }, ["No working Wi-Fi stick", "Not every stick is supported", GREY]],
+    [{ stick: false }, ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick: not all are supported", GREY]],
     [{ stick: true, wifi: "connected", ssid: "Studio", ip: "192.168.1.20" }, ["Studio", "192.168.1.20", "main"]],
     [{ stick: true, wifi: "connected", ssid: "", ip: "192.168.1.20" }, ["Connected", "192.168.1.20", "main"]],
     [{ stick: true, wifi: "connecting" }, ["Connecting…", "", YELLOW]],
@@ -16,13 +16,13 @@ test("Network: the Wi-Fi card's status for each state of the stick", () => {
 });
 test("Network: the SSH card's status, also while a change runs", () => {
   for (const [s, want] of [
-    [{ remote: true }, ["Only on the mixer's own screen", GREY]],
-    [{ unknown: true }, ["…", GREY]],
-    [{ ssh: false, sshBusy: "on" }, ["Setting up…", YELLOW]],
-    [{ ssh: true, sshBusy: "off" }, ["Switching off…", YELLOW]],
-    [{ ssh: true }, ["On", GREY]],
-    [{ ssh: false, sshKeep: true }, ["Off now, back on at the next start", GREY]],
-    [{ ssh: false }, ["Off", GREY]],
+    [{ remote: true }, ["…", "Only on the mixer's own screen", GREY]],
+    [{ unknown: true }, ["…", "", GREY]],
+    [{ ssh: false, sshBusy: "on" }, ["Off", "Turning on…", YELLOW]],
+    [{ ssh: true, sshBusy: "off" }, ["On", "Turning off…", YELLOW]],
+    [{ ssh: true }, ["On", "Only for people who know Linux", GREY]],
+    [{ ssh: false, sshKeep: true }, ["Off", "Back on at the next start", GREY]],
+    [{ ssh: false }, ["Off", "Only for people who know Linux", GREY]],
   ]) assert.deepStrictEqual(plain(ctx.DLZMOD_sshStatusText(s)), want, JSON.stringify(s));
 });
 test("Network: which Wi-Fi and SSH controls work in which state", () => {
@@ -51,7 +51,7 @@ test("Network: which Wi-Fi and SSH controls work in which state", () => {
     ctx.DLZMOD_setNetState(undefined);
   }
 });
-test("Mixer Name: the Change button works on the screen only; the keyboard's text goes to the server as typed", async () => {
+test("Mixer Name: the Rename button works on the screen only; the keyboard's text goes to the server as typed", async () => {
   reset();
   settings();
   const pg = settingsPage();
@@ -64,7 +64,7 @@ test("Mixer Name: the Change button works on the screen only; the keyboard's tex
       ctx.DLZMOD_setNetState(s);
       assert.strictEqual(enabled(rename), want, JSON.stringify(s));
     }
-    assert.strictEqual(rename.text, "Change...");
+    assert.strictEqual(rename.text, "Rename...");
     ctx.DLZMOD_setNetState(base);
     ui.cmds.length = 0;
     rename.onPress();

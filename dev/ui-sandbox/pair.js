@@ -1,5 +1,5 @@
 // Pair the sandbox's pretend other device (DLZ_SANDBOX_REMOTE=1, http://localhost/) as a real one
-// pairs (#45): switch "Control from other devices" on from the mixer's side (port 89, the screen's
+// pairs (#45): switch Remote Control on from the mixer's side (port 89, the screen's
 // own connection), read the PIN it shows there, post it to /dlzmod-pair as that device. Prints the
 // pairing token, for shot.js (DLZ_SHOT_COOKIE) or a browser's dlzmod_pair cookie on localhost.
 // Usage: node dev/ui-sandbox/pair.js        (the sandbox running)

@@ -1065,7 +1065,7 @@ test_38() {
   echo "other-newer-package" > "$ST"/inprogress
   VKEEP=$(cat "$ST"/version); echo v9.9.9 > "$ST"/version
   P=$(craft dlzmod-vsnapver "printf '\n// snapshot version test\n' >> mod/app-mod/dlzmod.js"); put "$P"; run
-  if installed && ! said "older"; then
+  if installed && ! grep -qw older "$(last)"; then
     ok "not refused as older than the cut-off try's version"
   else
     bad "refused by the cut-off try's version"

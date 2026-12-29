@@ -313,8 +313,8 @@ release image trusts only the release keys: use a second microSD for development
 1. Install it from a dev installer image (`install/release/mkpackage.sh` and `mkinstaller.sh`,
    without `RELEASE=1`, with your own `DLZMOD_SIGNING_KEYS`), or build it with `build-sd.sh` and an
    SSH key in `sd.env` (above).
-2. On the mixer's screen (Settings, DLZ Creator Modded, Network): connect Wi-Fi, turn SSH on with
-   "Keep on after a restart".
+2. On the mixer's screen (Settings, DLZ Creator Modded, Network): connect Wi-Fi, turn Remote Login (SSH) on
+   with "Keep On After a Restart".
 3. Make a key only for the dev card, without a passphrase (Git Bash, once):
    `ssh-keygen -t ed25519 -N '' -C dlz-dev-card -f ~/.ssh/dlz-dev`. Without a passphrase `push.sh`
    and the `mixer-ssh` skill (`dlz-ssh.sh key`) log in unattended, also from Claude Code; the file
@@ -380,7 +380,7 @@ checkout's log: `DLZ_NETLOG_DIR=<repo>/build/device-logs`. The pin log (pins, sc
 load and memory, for #257 and #8) is the mod's Diagnostic Logging (Mod tab, #302), on a dev card as
 on any mixer: its lines arrive in the network log too. It turns itself off after 7 days of use (time
 switched on, `DLZMOD_DIAG_DAYS`): for a longer hunt turn it on again before then. A card that still
-has the old dev unit (`dev/pinlog.sh on`, before #305) runs both pin logs while Diagnostics is on; remove it
+has the old dev unit (`dev/pinlog.sh on`, before #305) runs both pin logs while Diagnostic Logging is on; remove it
 once over SSH: `systemctl disable --now dlzdev-pinlog.service; rm -f
 /etc/systemd/system/dlzdev-pinlog.service /usr/local/sbin/dlzdev-pinlog; systemctl daemon-reload`.
 

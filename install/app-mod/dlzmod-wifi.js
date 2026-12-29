@@ -21,14 +21,14 @@ function DLZMOD_wifiList() {
       for (let i = 0; i < ROWS; i++) {
         DLZMOD_touchRow(this, [24, TOP + i * ROW_H], [W - 48, ROW_H - 4], i, (p, j) => !p.scanning && p.list[j]);
       }
-      this.scan = new E1Button(this, {
+      this.scan = DLZMOD_button(this, {
         anchors: [24, null, null, 22], size: [210, 50], text: "Scan Again",
         onPress: () => this.rescan(),
         getState: function () {
           this.enabled = !this.parent.scanning;
         },
       });
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [210, 50], text: lang.CANCEL,
         onPress: () => this.close(),
       });
@@ -86,8 +86,9 @@ function DLZMOD_wifiPick(n) {
   }
   if (n.active || n.known) {
     return new PopupConfirm(app, {
-      title: n.ssid, text: n.active ? "Connected. Forget this network?" : "Saved. Forget this network?",
-      buttons: [{ text: "Forget", colors: [Color.deny, Color.red] }, { text: lang.CANCEL }],
+      title: "Forget This Network?", font: Font.font(500, "17pt"), textDY: 32,
+      text: n.ssid + (n.active ? "\nThe mixer is connected to it now." : "\nIt is saved on the mixer."),
+      buttons: [DLZMOD_popupButton("Forget", "delete"), DLZMOD_popupButton(lang.CANCEL)],
       icon: $FA.wifi,
       func: () => {
         DLZMOD_netBusy("Forgetting " + n.ssid + "…", 60);
@@ -132,8 +133,7 @@ function DLZMOD_wifiRowPaint(t, n, y, right) {
   t.drawText(n.ssid, 90, cy, { color: n.active ? Color.main : Color.white, font: Font.font(500, "15pt"),
     align: "left", valign: "middle", max: W - 300 });
   const tag = n.active ? "Connected" : n.known ? "Saved" : n.security === "unsupported" ? "Not supported" : "";
-  if (tag) t.drawText(tag, right - 44, cy, { color: n.active ? Color.main : "#888888", font: Font.font(500, "12pt"),
-    align: "right", valign: "middle" });
-  if (n.security !== "open") t.drawText($FA.lock, right - 20, cy, { color: "#888888", font: Font.fa("16px"),
+  if (tag) t.drawText(tag, right - 44, cy, DLZMOD_note({ color: n.active ? Color.main : Color.text, align: "right" }));
+  if (n.security !== "open") t.drawText($FA.lock, right - 20, cy, { color: Color.text, font: Font.fa("16px"),
     align: "center", valign: "middle" });
 }

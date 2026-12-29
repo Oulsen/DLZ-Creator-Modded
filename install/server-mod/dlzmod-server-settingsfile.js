@@ -398,7 +398,7 @@ function DLZMOD_settingsUpload(root, req, res, o = {}) {
     return refuse(409, "Another file is being sent to the mixer.\nTry again when it has finished.");
   }
   if (DLZMOD_recNoRead()) return refuse(503, "The mixer is busy with a recording.\nSend the settings when it has finished.");
-  if (!root || root === "-") return refuse(503, "The mixer does not see its SD card's DLZDATA partition.");
+  if (!root || root === "-") return refuse(503, "The mixer cannot find DLZDATA on its SD card.");
   DLZMOD_updateWrite.running = true;
   DLZMOD_settingsUploaded(root, req, res, refuse, o).catch((e) => console.error("dlzmod: settings upload:", e.message))
     .finally(() => {

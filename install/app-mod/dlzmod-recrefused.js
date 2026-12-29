@@ -4,7 +4,7 @@
 // The text for a refusal: why and medium as the server sends them (dlzmod-server-recrefused.js,
 // DLZMOD_REC_REFUSED); "" for a reason it does not know
 function DLZMOD_recRefusedText(why, medium) {
-  const name = medium === "usb" ? "USB stick" : "SD card";
+  const name = medium === "usb" ? "USB drive" : "SD card";
   const texts = {
     none: "no " + name,
     unsupported: name + " format not supported",

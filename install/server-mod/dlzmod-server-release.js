@@ -1,5 +1,5 @@
 // A mod update onto the card: Upload Update from a browser, Check for Updates and its download from
-// GitHub, From USB Stick. All three write the update's two files the same way (DLZMOD_uploadRun).
+// GitHub, From USB Drive. All three write the update's two files the same way (DLZMOD_uploadRun).
 
 const DLZMOD_UPLOAD_MAX = 64 * 1024 * 1024;   // dlzmod-update's MAX_PKG
 
@@ -8,7 +8,7 @@ const DLZMOD_UPLOAD_MAX = 64 * 1024 * 1024;   // dlzmod-update's MAX_PKG
 var DLZMOD_updateWrite = { running: false };
 // Check for Updates: rel, what the Mod page shows (DLZMOD_rel); told, whether the mixer was online
 // when a screen was last told; run, this server's mark; routeFile, the routing table read (tests set
-// it); root and usb, the media for Download and From USB Stick; the check by itself: its timers, and
+// it); root and usb, the media for Download and From USB Drive; the check by itself: its timers, and
 // when the clock first came from the internet this start (onlineAt)
 var DLZMOD_relState = {
   rel: null, told: undefined, run: 0, routeFile: "", root: null, usb: null, timer: null, netTimer: null, onlineAt: 0,
@@ -36,7 +36,7 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
     const refusal = DLZMOD_uploadRefusal(state);
     if (refusal) return refuse(refusal[0], refusal[1]);
     const r = root();
-    if (!r || r === "-") return refuse(503, "The mixer does not see its SD card's DLZDATA partition.");
+    if (!r || r === "-") return refuse(503, "The mixer cannot find DLZDATA on its SD card.");
     const name = String(h["x-dlzmod-name"] || "");
     const len = DLZMOD_uploadLength(h);
     s.running = true;
@@ -51,7 +51,7 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
       (e) => {
         console.error("dlzmod: update upload:", e.message);
         refuse(e.code === "ENOSPC" ? 507 : 500, e.code === "ENOSPC"
-          ? "The SD card is full. Nothing was kept." : e.cut ? e.message : "The mixer could not store the update. Nothing was kept.");
+          ? "The SD card is full.\nNothing was kept." : e.cut ? e.message : "The mixer could not store the update.\nNothing was kept.");
       }).catch((e) => console.error("dlzmod: update upload:", e.message)).finally(() => {
       // node 18 ends the whole server on an unhandled rejection: nothing above may throw past here
       s.running = false;
@@ -375,7 +375,7 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
   const refusal = DLZMOD_relRefusal(state, "Download");
   if (refusal) return fail(refusal);
   const sd = root ? root() : "-";
-  if (!sd || sd === "-") return fail("The mixer does not see its SD card's DLZDATA partition.");
+  if (!sd || sd === "-") return fail("The mixer cannot find DLZDATA on its SD card.");
   r.state = "downloading";
   r.error = "";
   tell();
@@ -392,9 +392,9 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
     tell();
   } catch (e) {
     console.error("dlzmod: update download:", e.message);
-    fail(e.code === "ENOSPC" ? "The SD card is full. Nothing was kept."
+    fail(e.code === "ENOSPC" ? "The SD card is full.\nNothing was kept."
       : /recording/.test(e.message) && e.cut ? e.message.replace("upload", "download")
-        : "The download did not finish. Nothing was kept.");
+        : "The download did not finish.\nNothing was kept.");
   } finally {
     for (const k of ["body", "sigRes", "tarRes"]) if (open[k]) open[k].destroy();
     DLZMOD_updateWrite.running = false;
@@ -452,7 +452,7 @@ function DLZMOD_sigThen(sig, src) {
   return body;
 }
 
-// From USB Stick, on the mixer's own screen only: the update's two files from a FAT stick (its
+// From USB Drive, on the mixer's own screen only: the update's two files from a FAT stick (its
 // dlzmod-update folder or its top folder) to the card, then the screen asks Install. The stick is only
 // read: stock mounts it read-only and this never remounts it. Exactly one package with its 64-byte
 // .sig, plain files; never a .upd (stock's firmware search, which patch.py turns off). usb: () => the
@@ -470,9 +470,9 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
   const refusal = DLZMOD_relRefusal(state, "Copy");
   if (refusal) return fail(refusal);
   const sd = root ? root() : "-";
-  if (!sd || sd === "-") return fail("The mixer does not see its SD card's DLZDATA partition.");
+  if (!sd || sd === "-") return fail("The mixer cannot find DLZDATA on its SD card.");
   const stick = usb ? usb() : "-";
-  if (!stick || stick === "-" || stick === sd) return fail("The mixer does not see a USB stick.");
+  if (!stick || stick === "-" || stick === sd) return fail("The mixer does not see a USB drive.");
   DLZMOD_updateWrite.running = true;
   Object.assign(r, { state: "copying", error: "", version: "", size: 0, summary: "", notes: "", tarUrl: "", sigUrl: "" });
   let tarIn = null;
@@ -487,10 +487,10 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
     if (sig.length !== 64) throw new Error("the signature is not 64 bytes");
     tarIn = fs.createReadStream(f.dir + "/" + f.name);
     body = DLZMOD_sigThen(sig, tarIn);
-    await DLZMOD_relPlace(r, body, f.name, f.size, { sd, state, mounts }, "update from the USB stick");
+    await DLZMOD_relPlace(r, body, f.name, f.size, { sd, state, mounts }, "update from the USB drive");
     tell();
   } catch (e) {
-    console.error("dlzmod: update from the USB stick:", e.message);
+    console.error("dlzmod: update from the USB drive:", e.message);
     fail(DLZMOD_relUsbError(e));
   } finally {
     if (body) body.destroy();
@@ -503,21 +503,21 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
 // the one update on the stick to copy ({dir, name, size}), or why there is none: a text for the Mod page
 async function DLZMOD_relUsbPick(stick, mounts) {
   if (!DLZMOD_mountedNow(mounts, stick, true)) {
-    return "The mixer cannot read this USB stick: use FAT32 or exFAT.";
+    return "The mixer cannot read this USB drive.\nUse FAT32 or exFAT.";
   }
   const found = await DLZMOD_relUsbFind(stick);
   if (!found.length) {
-    return "No mod update on the USB stick.\nPut the update's .tar and .tar.sig\nin a folder dlzmod-update on it.";
+    return "No mod update on the USB drive.\nPut the update's .tar and .tar.sig\nin a folder dlzmod-update on it.";
   }
-  if (found.length > 1) return "More than one mod update on the USB stick.\nKeep only the one to install.";
+  if (found.length > 1) return "More than one mod update on the USB drive.\nKeep only the one to install.";
   if (found[0].size > DLZMOD_UPLOAD_MAX) return "This file is too big for a mod update.";
   return found[0];
 }
 
 // the Mod page's text for a copy from the stick that failed
 function DLZMOD_relUsbError(e) {
-  if (e.code === "ENOSPC") return "The SD card is full. Nothing was kept.";
-  return e.cut ? e.message.replace("upload", "copy") : "The copy from the USB stick did not finish. Nothing was kept.";
+  if (e.code === "ENOSPC") return "The SD card is full.\nNothing was kept.";
+  return e.cut ? e.message.replace("upload", "copy") : "The copy from the USB drive did not finish.\nNothing was kept.";
 }
 
 // the stick's mod updates: [{dir, name, size}], each package a plain file with its 64-byte .sig
@@ -614,7 +614,7 @@ function DLZMOD_relRefuse(send, msg, error) {
   }
 }
 
-// From USB Stick: the stick is in the mixer, so its own screen only; while a check or download runs,
+// From USB Drive: the stick is in the mixer, so its own screen only; while a check or download runs,
 // its state stays and only this screen hears why not
 async function DLZMOD_relUsbOp(local, send, msg, tell, state, where) {
   if (!local || DLZMOD_relRunning(DLZMOD_rel())) {
@@ -795,8 +795,8 @@ async function DLZMOD_uploadRun(req, dir, name, len, mounts) {
     }, 1000);
     fh = await fsp.open(tar, "w");
     const body = await DLZMOD_uploadReceive(req, fh, len, rec);
-    if (rec.on) throw cut("The mixer started a recording, so the upload stopped. Nothing was kept.");
-    if (body.got !== len) throw cut("The upload was cut off. Nothing was kept.");
+    if (rec.on) throw cut("The mixer started a recording, so the upload stopped.\nNothing was kept.");
+    if (body.got !== len) throw cut("The upload was cut off.\nNothing was kept.");
     await fh.sync();
     if ((await fh.stat()).size !== len - 64) throw new Error("the package on the card is not the size sent");
     await fh.close();

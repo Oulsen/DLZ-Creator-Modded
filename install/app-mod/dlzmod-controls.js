@@ -412,7 +412,7 @@ function DLZMOD_controlsPage(parent, y) {
   // rows n = from .. to-1 of ctls, the chooser from x cx to 30 from the edge
   const rows = (w, from, to, top, rowH, cx) => {
     for (let n = from; n < to; n++) {
-      new E1Button(w, {
+      DLZMOD_button(w, {
         anchors: [cx, top + (n - from) * rowH], size: [w.w - cx - 30, rowH - 8], text: "",
         colors: [Color.buttonBg, Color.red2], textColorON: Color.white,
         textStyle: { font: Font.font(500, rowH < 50 ? "13pt" : "15pt") },
@@ -457,7 +457,7 @@ function DLZMOD_controlsPage(parent, y) {
     _constructor: function () {
       this.regKey(["dlzmod.controls"]);
       rows(this, k, ctls.length, rTop, rRow, 170);
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [30, null, 30, 24], size: [null, 50], text: "Back to Default",
         textStyle: { font: Font.font(500, "14pt") }, colors: [Color.buttonBg, Color.main],
         onPress: () => Data.set("dlzmod.controls", ""),
@@ -468,7 +468,7 @@ function DLZMOD_controlsPage(parent, y) {
     },
     paint: function (t) {
       PAINT_WINDOW_BG.call(this, t);
-      t.drawText("Overview page", this.w / 2 | 0, 34,
+      t.drawText("Overview Page", this.w / 2 | 0, 34,
         { color: Color.white, font: Font.font(600, "16pt"), align: "center", valign: "middle" });
       labels(t, k, ctls.length, rTop, rRow);
       // what has no control (on the XS one level, LR in stock: only its fader on the screen); the
@@ -478,7 +478,7 @@ function DLZMOD_controlsPage(parent, y) {
         .map((c) => (DLZMOD_ctlPhones(c[0]) ? "Phones " : "") + c[1]);
       const note = none.length ? "On the screen only: " + none.join(", ") : "";
       if (note) t.drawText(note, this.w / 2 | 0, rTop + (ctls.length - k) * rRow + 8,
-        { color: "#888888", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
+        DLZMOD_note({ align: "center", max: this.w - 40 }));
     },
   });
   return [left, right];
@@ -535,7 +535,7 @@ function DLZMOD_ctlPicker(n) {
 // lists and layout)
 function DLZMOD_ctlPickerChannel(popup, g, c, i) {
   const n = g.n, ctls = g.ctls, holder = g.holder;
-  return new E1Button(popup, {
+  return DLZMOD_button(popup, {
     anchors: [24 + (i % g.COLS) * (g.BW + g.GAP), g.TOP + (i / g.COLS | 0) * (g.BH + g.GAP)], size: [g.BW, g.BH],
     text: DLZMOD_ctlName(c), textStyle: { font: Font.font(500, "15pt") },
     icon: DLZMOD_ctlIcon(c[0]), ...DLZMOD_ctlIconParams(),
@@ -546,7 +546,7 @@ function DLZMOD_ctlPickerChannel(popup, g, c, i) {
     paintOverlay: function (t) {
       t.fRect(DLZMOD_ctlColor(c[0]), 0, this.h - 5, this.w, 5);
       const k = holder(c[0]);
-      if (k >= 0 && k !== n) t.drawText(ctls[k][0], this.w - 10, 15, { color: "#888888",
+      if (k >= 0 && k !== n) t.drawText(ctls[k][0], this.w - 10, 15, { color: Color.text,
         font: Font.font(500, "11pt"), align: "right", valign: "middle" });
     },
     onPress: () => {
@@ -563,17 +563,17 @@ function DLZMOD_ctlPickerChannel(popup, g, c, i) {
 
 // Cancel (pick view), Back and Swap (swap view) for control n
 function DLZMOD_ctlPickerButtons(popup, n) {
-  popup.cancel = new E1Button(popup, {
+  popup.cancel = DLZMOD_button(popup, {
     anchors: [null, null, 24, 20], size: [180, 50], text: lang.CANCEL,
     onPress: () => popup.close(),
   });
-  popup.back = new E1Button(popup, {
+  popup.back = DLZMOD_button(popup, {
     anchors: [24, null, null, 20], size: [180, 50], text: "Back",
     onPress: () => popup.view(null),
   });
-  popup.ok = new E1Button(popup, {
+  popup.ok = DLZMOD_button(popup, {
     anchors: [null, null, 24, 20], size: [180, 50], text: "Swap",
-    colors: [Color.main, Color.main], textColor: Color.black, textColorON: Color.black,
+    colors: DLZMOD_buttonColors("go"),
     onPress: () => {
       DLZMOD_ctlSet(n, popup.swap.prefix);
       popup.close();
@@ -584,8 +584,7 @@ function DLZMOD_ctlPickerButtons(popup, n) {
 function DLZMOD_ctlPickerPaintPick(popup, t, g) {
   t.drawText(g.ctls[g.n][0] + " controls", popup.w / 2 | 0, 36, { color: Color.white,
     font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-  t.drawText("Taken by another control: you can swap the two.", 24, popup.h - 45,
-    { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle" });
+  t.drawText("Taken by another control: you can swap the two.", 24, popup.h - 45, DLZMOD_note());
 }
 
 function DLZMOD_ctlPickerPaintSwap(popup, t, g) {
@@ -595,8 +594,7 @@ function DLZMOD_ctlPickerPaintSwap(popup, t, g) {
   // in the sentence the phones by word (grey text: no room for a drawn headphone)
   const word = (p) => (/^a\./.test(p) ? "Phones " : "") + ch(p)[1];
   t.drawText(word(sw.prefix) + " is on " + ctls[sw.other][0] + " now: that one gets " + word(sw.was) +
-    " instead.", popup.w / 2 | 0, 74,
-    { color: "#888888", font: Font.font(500, "13pt"), align: "center", valign: "middle" });
+    " instead.", popup.w / 2 | 0, 74, DLZMOD_note({ font: Font.font(500, "13pt"), align: "center" }));
   [[ctls[n][0], sw.was, sw.prefix], [ctls[sw.other][0], sw.prefix, sw.was]].forEach(([name, from, to], i) => {
     const y = 112 + i * 72;
     t.drawText(name, 60, y + 27, { color: Color.white, font: Font.font(600, "16pt"), align: "left", valign: "middle" });

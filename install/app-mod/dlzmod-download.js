@@ -30,7 +30,7 @@ function DLZMOD_download(page) {
   const f = DLZMOD_recFolder(page.getPath());
   if (!f) return;
   const sel = page.list.selected();
-  const title = "Download";
+  const title = "Download", which = "Download Which Recordings?";
   fetch("/dlzmod-rec", { cache: "no-store" })
     .then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
     .then((list) => {
@@ -50,30 +50,26 @@ function DLZMOD_download(page) {
         const just = () => (DLZMOD_downloadFiles(f, [one]), showToast("Downloading: " + sel));
         const group = DLZMOD_recGroup(m, f, sel);
         if (files.length === 1) return just();
-        const style = { textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white],
-          colors: [Color.confirm, Color.main] };
-        const cross = { text: $FA.times, textStyle: { font: Font.fa("36px") }, textColors: [Color.white, Color.white],
-          colors: [Color.deny, Color.red], onPress: function () { this.parent.destroy(); } };
+        const press = (then) => function () { this.parent.destroy(), then(); };
+        const cancel = DLZMOD_popupButton("Cancel", "", press(() => {}));
         // All in Mackie's blue, darkened like its confirm green, so the choices stand apart
-        const blue = Object.assign({}, style, { text: "All " + files.length, textColors: [Color.blue, Color.white],
-          colors: ["#1B455A", Color.blue], onPress: function () { this.parent.destroy(), all(); } });
-        const thisOne = Object.assign({ text: group ? "This piece" : "This one",
-          onPress: function () { this.parent.destroy(), just(); } }, style);
+        const blue = Object.assign(DLZMOD_popupButton("All " + files.length, "", press(all)), { colors: ["#1B455A", Color.blue] });
+        const thisOne = DLZMOD_popupButton(group ? "This Piece" : "This One", "go", press(just));
         // a piece of a split recording: also all its pieces as one file, in between
         if (group) {
-          const joinStyle = Object.assign({}, style, { colors: ["#6E5A12", DLZMOD_yellow()] });
           const joined = () => (DLZMOD_downloadJoined(f, group), showToast("Downloading: " + group.name));
-          return askConfirm("Download " + sel + ", or the " + group.pieces + " pieces\nof " + group.name + " as one file (" +
-            DLZMOD_size(group.size) + "), or " + allText + "?\n" + several, { title: title, w: 960, buttons: [
-            thisOne, Object.assign({ text: "As one file", onPress: function () { this.parent.destroy(), joined(); } }, joinStyle),
-            blue, cross] });
+          const asOne = Object.assign(DLZMOD_popupButton("As One File", "", press(joined)), { colors: ["#6E5A12", DLZMOD_yellow()] });
+          return askConfirm(sel + ", the " + group.pieces + " pieces\nof " + group.name + " as one file (" +
+            DLZMOD_size(group.size) + "), or " + allText + ".\n" + several, { title: which, w: 960,
+            buttons: [thisOne, asOne, blue, cancel] });
         }
         // three buttons of Mackie's fixed width: a wider popup
-        return askConfirm("Download " + sel + "\nor " + allText + "?\n" + several, { title: title, w: 760,
-          buttons: [thisOne, blue, cross] });
+        return askConfirm(sel + "\nor " + allText + ".\n" + several, { title: which, w: 760,
+          buttons: [thisOne, blue, cancel] });
       }
       if (!files.length) return showMessage("No recordings to download here.", { title: title });
-      askConfirm("Download " + allText + "?\n" + several, { title: title }, all);
+      askConfirm(allText.charAt(0).toUpperCase() + allText.slice(1) + ".\n" + several, { title: "Download These Recordings?",
+        buttons: [DLZMOD_popupButton("Download", "go"), DLZMOD_popupButton("Cancel")] }, all);
     })
     .catch(() => showMessage("The mixer did not answer. Try again.", { title: title }));
 }
