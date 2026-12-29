@@ -13,6 +13,10 @@
 # - giveup:  (drop-ins only) dspserver, Weston and evolve-app crash without end: left off after 4 tries
 #   (the mixer: 10), and what needs them with them
 # - noscript: (drop-ins only) dlzmod-restart-pace missing: ends as with Mackie's units alone
+# - leak...: (drop-ins only) each glesgui leaves 20 MB of the 128 MB for graphics behind until Weston starts anew;
+#   Weston up for a few seconds before the first crash (the limit of 30 s as 3 s):
+#   leak: 6 crashes; leakoff: the same without the look at the memory (the control: the 7th finds none);
+#   leakgiveup: crashes without end; leakweston: the new Weston crashes 3 times; leaknox: it brings no X display
 # and in every one: flash-gd32, flash-fpga, upgradedaemon and upgraderun ran once at most.
 # Needs: WSL (Ubuntu, systemd as pid 1), root, qemu-arm, the dump at /mnt/dlz (install/mount-ro.sh).
 # Usage: bash tests/crash-restart.sh (from anywhere)
@@ -33,7 +37,8 @@ state() { sc show "$1" -p ActiveState --value; }
 # *.service.d folders
 units() {
   local u
-  mkdir -p "$W/units" "$W/sbin" "$W/run-state" "$W/proc"
+  mkdir -p "$W/units" "$W/sbin" "$W/run-state" "$W/proc/net"
+  ln -s /proc/uptime "$W/proc/uptime"
   for u in $UNITS; do
     # a user manager has no login session, tty or other users; the rest of the unit stays
     grep -vE '^(User|PAMName|UtmpIdentifier|TTY[A-Za-z]*|RequiresMountsFor|Conflicts|WorkingDirectory|ExecStart(Pre)?)=' \
@@ -45,14 +50,16 @@ units() {
   [ "$1" = mod ] || return 0
   # the 45 s pause as 6 s: the pauses themselves are tests/restart-pace.sh's. Its systemctl asks this
   # test's systemd (Mackie's screen units set another XDG_RUNTIME_DIR)
-  sed "s#/run}#$W/run-state}#; s#\*) wait=45#*) wait=6#; s#wait=15#wait=6#; s#systemctl #env XDG_RUNTIME_DIR=$W/run systemctl --user #" \
+  sed "s#/run}#$W/run-state}#; s#:-/proc}#:-$W/proc}#; s#/sys/kernel/debug/dma_buf/bufinfo}#$W/bufinfo}#; s#\*) wait=45#*) wait=6#; s#wait=15#wait=6#; s#systemctl #env XDG_RUNTIME_DIR=$W/run systemctl --user #" \
     "$REPO/install/sd-system/dlzmod-restart-pace" > "$W/sbin/dlzmod-restart-pace"
   sed "s#^STOCK=.*#STOCK=$W/faderlink#; s#^DIR=.*#DIR=$W/fl#; s#/usr/local/sbin/#$W/sbin/#; s#=/var/lib/dlzmod/#=$W/#; s#^MARK=.*#MARK=$W/mark#" \
     "$REPO/install/sd-system/dlzmod-faderlink" > "$W/sbin/dlzmod-faderlink"
   printf '#!/bin/sh\nexec %s faderlink\n' "$W/program" > "$W/faderlink"
   printf '#!/bin/sh\n' > "$W/sbin/dlzmod-wait-hub"
   chmod +x "$W"/sbin/* "$W/faderlink"
-  [ "$2" != giveup ] || sed -i 's/^TRIES=10$/TRIES=4/' "$W/sbin/dlzmod-restart-pace"
+  case $2 in *giveup) sed -i 's/^TRIES=10$/TRIES=4/' "$W/sbin/dlzmod-restart-pace" ;; esac
+  case $2 in leak*) sed -i 's/^SHORT=30$/SHORT=3/' "$W/sbin/dlzmod-restart-pace"; echo 20000000 > "$W/leaves" ;; esac
+  [ "$2" != leakoff ] || sed -i 's/^HELD_MAX=.*/HELD_MAX=999999999/' "$W/sbin/dlzmod-restart-pace"
   [ "$2" != noscript ] || rm "$W/sbin/dlzmod-restart-pace"
   for u in faderlink dspserver $SCREEN evolve-node evolve-app; do
     # (dspserver's LD_PRELOAD is an ARM library: not for the stand-in)
@@ -70,6 +77,16 @@ case_() {   # case_ <case, above> <seconds>: what crashes how often, then what i
     noscript) echo 99 > "$W/crash-glesgui" ;;
     giveup) echo 99 | tee "$W/crash-dspserver" "$W/crash-weston-mackie" > "$W/crash-evolve-app" ;;
     stop) echo 99 | tee "$W/crash-faderlink" > "$W/crash-glesgui" ;;
+    leak | leakoff) echo 6 > "$W/crash-glesgui" ;;
+    leakgiveup) echo 99 > "$W/crash-glesgui" ;;
+    leakweston | leaknox) echo 2 > "$W/crash-glesgui" ;;
+  esac
+  case $1 in leak*)
+    sc start weston-mackie
+    sleep 4
+    [ "$1" != leakweston ] || echo 3 > "$W/crash-weston-mackie"
+    [ "$1" != leaknox ] || touch "$W/no-display"
+    ;;
   esac
   sc start --no-block faderlink dspserver $SCREEN evolve-node evolve-app upgradedaemon
   sleep "$2"
@@ -94,20 +111,39 @@ case_() {   # case_ <case, above> <seconds>: what crashes how often, then what i
   fi
   local u
   for u in $UNITS; do echo "$u: $(state "$u") $(starts "$u")"; done
+  echo "glesgui without memory: $(starts glesgui-stuck), without a display: $(starts glesgui-blind)"
 }
 
 if [ "${1:-}" = inside ]; then
   W=$2
   export W XDG_RUNTIME_DIR=$W/run SYSTEMD_UNIT_PATH=$W/units DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent
   mkdir -p "$W/run"
-  # a program: notes its start; crashes while its count lasts, else runs (the flash steps end)
+  # a program: notes its start; crashes while its count lasts, else runs (the flash steps end). Weston
+  # frees the graphics memory and brings the X display (gone with its end), glesgui takes memory and
+  # leaves it taken
   cat > "$W/program" <<P
 #!/bin/sh
 echo "\$1" >> $W/ev
-case \$1 in flash-*|upgraderun) exit 0 ;; esac
+holds() { echo "\$1" > $W/held; echo "Total 9 objects, \$1 bytes" > $W/bufinfo; }
+case \$1 in
+  flash-*|upgraderun) exit 0 ;;
+  weston-mackie) : > $W/proc/net/unix; holds 2500000 ;;
+  glesgui)
+    [ -s $W/proc/net/unix ] || echo glesgui-blind >> $W/ev
+    holds \$((\$(cat $W/held) + \$(cat $W/leaves 2> /dev/null || echo 0)))
+    [ "\$(cat $W/held)" -le 134217728 ] || echo glesgui-stuck >> $W/ev
+    ;;
+esac
 n=\$(cat $W/crash-\$1 2> /dev/null || echo 0)
 if [ "\$n" -gt 0 ]; then echo \$((n - 1)) > $W/crash-\$1; sleep 0.2; kill -SEGV \$\$; fi
-exec sleep 600
+[ "\$1" = weston-mackie ] || exec sleep 600
+# (no rm: systemd's TERM reaches a program started here too)
+trap ': > $W/proc/net/unix; exit 0' TERM
+sleep 0.5
+[ -e $W/no-display ] || echo '0: 00000002 00000000 00010000 0001 01 1 @/tmp/.X11-unix/X0' > $W/proc/net/unix
+sleep 600 &
+wait
+: > $W/proc/net/unix   # (its sleep got the TERM first)
 P
   chmod +x "$W/program"
   units "$3" "$4"
@@ -149,6 +185,11 @@ run mod stop 4
 run mod asked 4
 run mod giveup 28
 run mod noscript 8
+run mod leak 34
+run mod leakoff 34
+run mod leakgiveup 24
+run mod leakweston 14
+run mod leaknox 18
 wait
 
 echo "== glesgui crashes 6 times"
@@ -179,6 +220,20 @@ for u in dspserver weston-mackie evolve-app; do has mod-giveup "$u: inactive 5" 
 has mod-giveup 'glesgui: inactive [1-9]' "and glesgui with Weston"
 has mod-giveup 'faderlink: active 1' "faderlink runs on"
 has mod-noscript 'glesgui: failed 5' "without the script: given up after 5 starts, as on stock"
+echo "== glesgui leaves graphics memory behind at each crash"
+has mod-leakoff 'glesgui without memory: [1-9][0-9]*, .*' "Weston never started anew: glesgui ends up without"
+has mod-leakoff 'weston-mackie: active 1' "(one Weston)"
+has mod-leak 'glesgui without memory: 0, without a display: 0' "Weston started anew: always memory and a display"
+has mod-leak 'glesgui: active 7' "glesgui runs after its 6 crashes"
+has mod-leak 'weston-mackie: active [2-4]' "Weston started anew a few times, not at each crash"
+has mod-leak 'dspserver: active 1' "dspserver runs on"
+has mod-leakgiveup 'glesgui: inactive 5' "glesgui is still left off after its tries"
+has mod-leakgiveup 'weston-mackie: active [2-9]' "though Weston started anew in between"
+has mod-leakweston 'weston-mackie: active 5' "the new Weston crashes 3 times: runs in the end"
+has mod-leakweston 'glesgui: active 3' "and glesgui once it does"
+has mod-leakweston 'glesgui without memory: 0, without a display: 0' "not before its display is there"
+has mod-leaknox 'glesgui: active 3' "a new Weston without a display: glesgui starts anyway"
+has mod-leaknox 'glesgui without memory: 0, without a display: 1' "(without one)"
 echo "== nothing flashed or updated again"
 for f in "$T"/*.out; do
   n=${f##*/}
