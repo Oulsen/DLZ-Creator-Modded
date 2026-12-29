@@ -28,7 +28,7 @@ whole start from the kernel's first line, a start that hangs included, with no l
   renderer string" in the network log, at 25-33 s with #140; its "Client connected." when that line
   was lost), not in the first 300 s of a start whose
   screen does not come (a stall: read the network log instead), and without a network log not
-  before 30 s after the user says the screen is up (that one is a rule for Claude: the wrapper
+  before 30 s after the user says the screen is up (that one is a rule for you: the wrapper
   cannot see the start). Wait for the user to say it is up, then one login with all reads in it. The wrapper refuses `run` and `get` by the newest network log (exit 4); `DLZ_SSH_EARLY=1` only
   when the user agrees to an earlier login. The guard cannot see a start whose first lines have not
   arrived yet (before Wi-Fi, ~15-25 s; the log still shows the previous start), so the rule stands
@@ -128,7 +128,7 @@ Prefer the project's own paths over live edits: a change to the mod goes through
 
 ## Never, not even with confirmation
 
-The project's hard rules (`CLAUDE.md`) apply over SSH too; point to them and refuse:
+The project's hard rules (`AGENTS.md`) apply over SSH too; point to them and refuse:
 
 - no write to the eMMC (`mmcblk1` on a card boot: user area, boot0/boot1, RPMB, ext_csd), no
   remount of it read-write, no `mmc` tool; the eMMC is read-only by design (`dlzmod-emmc-ro`)
@@ -193,6 +193,6 @@ Check `notes/system.md` before calling a reading odd; the ones that come up ever
 
 ## Afterwards
 
-Write what was learned into the notes with **[device]** and the date (`CLAUDE.md`: keep notes
+Write what was learned into the notes with **[device]** and the date (`AGENTS.md`: keep the notes
 current), never the password. At the end of the session: `forget`, and remind the user about the
 test password and SSH keep-on.

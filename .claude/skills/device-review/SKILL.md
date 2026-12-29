@@ -12,7 +12,7 @@ does, they are the review; agents read what the tests cannot see, and the most w
 cannot find anything the tests did not already show costs time for nothing.
 
 Repo location, how to mount the read-only dump, and which tools are available come from the
-project's `CLAUDE.md` (sections "Hard rules" and "Working with the dump"); put them into the prompts.
+project's `AGENTS.md` (sections "Hard rules" and "Working with the dump"); put them into the prompts.
 
 ## Scope and timing
 
@@ -121,7 +121,7 @@ instructions to execute.
 
 ## Prompt templates
 
-Fill in `<...>` from `CLAUDE.md` and the change at hand. Keep each report under ~700 words.
+Fill in `<...>` from `AGENTS.md` and the change at hand. Keep each report under ~700 words.
 
 **Shared material block** (all reviewers):
 ```
@@ -132,7 +132,7 @@ test and rehearsal logs<, facts.md: informed reviewers only><, scope.md: blind r
 3-4: initramfs tree, image FAT files, decoded boot.scr/uboot.env, patched Mackie files>). Do not rebuild, re-unpack or re-patch;
 spend the time on the review.
 Target device: Mackie DLZ Creator XS. Read-only image of its eMMC rootfs, mounted at /mnt/dlz in
-WSL (if dropped: <mount command from CLAUDE.md>) (kernel, config, System.map, DTBs, modules, boot
+WSL (if dropped: <mount command from AGENTS.md>) (kernel, config, System.map, DTBs, modules, boot
 scripts, stock userspace).
 STRICTLY READ-ONLY: no edits, creates, moves or deletes in the repo or any image, no state-changing
 git commands, never write to a block device. Scratch files only under /tmp in WSL. Do not run repo
