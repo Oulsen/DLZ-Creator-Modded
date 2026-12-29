@@ -25,3 +25,58 @@ test("recording date: a row like the panel's own, its key known before the panel
   ctx.DLZMOD_stockMark(c, { geomCenterY: () => 334 });
   assert.strictEqual(c.fillStyle, "#FFFFFF", "the fill style is put back");
 });
+
+// #374: size and date in the Media page's list
+const mediaList = (info, items) => {
+  const list = { w: 880, itemHeight: 42, textOffsetX: 24, scrollWidth: 4, items };
+  ctx.DLZMOD_mediaKeep(list, { list: items, dlzmodInfo: info });
+  return list;
+};
+const canvas = () => ({ font: "row", texts: [], drawText(...a) {
+  this.texts.push(a);
+  this.font = a[3].font;
+} });
+
+test("media list: size and date on the right of a row, black on the selected one, the row's font put back", () => {
+  const list = mediaList({ "a.wav": [412e6, "14 Dec 07:13"], "b.wav": [10, ""] }, ["a.wav", "b.wav", "constructor"]);
+  const t = canvas();
+  ctx.DLZMOD_mediaRow(list, t, 0, 0, false);
+  assert.deepStrictEqual(t.texts.map((x) => x.slice(0, 3)), [["412 MB", 726, 22], ["14 Dec 07:13", 862, 22]]);
+  assert.strictEqual(t.font, "row");
+  ctx.DLZMOD_mediaRow(list, t, 1, 42, true);
+  assert.deepStrictEqual(t.texts.slice(2).map((x) => x.slice(0, 3)), [["10 bytes", 726, 64]], "no date: the size only");
+  assert.strictEqual(t.texts[2][3].color, ctx.Color.black);
+  ctx.DLZMOD_mediaRow(list, t, 2, 84, false);
+  assert.strictEqual(t.texts.length, 3, "a name without info (also one every object has): stock's row");
+});
+
+test("media list: the drives' own list and an older server's answer stay stock's", () => {
+  const list = mediaList(undefined, ["usb:\\", "sd:\\"]);
+  const t = canvas();
+  ctx.DLZMOD_mediaRow(list, t, 0, 0, false);
+  ctx.DLZMOD_mediaRow({ items: ["x"] }, t, 0, 0, false);
+  assert.strictEqual(t.texts.length, 0);
+  assert.strictEqual(ctx.DLZMOD_mediaKeep(list, { list: null }), null);
+});
+
+test("media list: a long name ends left of the size, one without a size at stock's 48", () => {
+  const long = "W".repeat(60);
+  const shortened = { shortenMid: (s, n) => (s.length <= n ? s : s.slice(0, n)) };
+  const old = { f: ctx.$F, calc: ctx.calcShortenedWidth };
+  let room = 0;
+  ctx.$F = shortened;
+  ctx.calcShortenedWidth = (fn, font, width, max) => {
+    room = width;
+    return Math.min(max, 33);
+  };
+  try {
+    const list = mediaList({ [long]: [1, ""] }, [long]);
+    assert.strictEqual(ctx.DLZMOD_mediaName(list, long).length, 33);
+    assert.ok(room * 15 / 16 + 24 < 726 - 80, "the name's room ends before a size of 80 px");
+    assert.strictEqual(ctx.DLZMOD_mediaName(list, "V".repeat(60)).length, 48);
+    assert.strictEqual(ctx.DLZMOD_mediaName(list, ""), "");
+  } finally {
+    ctx.$F = old.f;
+    ctx.calcShortenedWidth = old.calc;
+  }
+});

@@ -67,6 +67,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - exFAT USB sticks work too, not only FAT32: large ones usually come as exFAT
 - Names that never repeat, numbered across SD card and USB: `REC_0003_otter`, optionally with the
   date and time when the clock was set this start *(Settings → Recording / Routing, Date & Time in Name)*
+- The size, date and time of each recording in the list *(Media page)*
 - A sample recorded onto a pad never replaces an older one
 - The player shows a recording's own name, without `DLZ|Creator - ` in front
 - Download recordings to your computer over the network, one that was split also as one file. Over 4 GB that

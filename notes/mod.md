@@ -1331,6 +1331,24 @@ power cuts); the mixer still to come]:
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
 
+## Size and date in the Media list (#374)
+
+Each row of the Media page's list shows its size and date right of the name, on the screen and in a
+browser, the same code for both models [static: unit tests, the patched listing run on a PC].
+
+- **Where from**: stock's `MEDIA_DIR` looks at every file but answers with names only. The patch keeps
+  the sizes (a folder's is the sum of what stock's own walk through it finds) and adds `dlzmodInfo`,
+  `{name: [bytes, date text]}`, to the answer: no extra reads from the card. The names stay as they
+  are, so stock's other users of the answer (the pads) see no change.
+- **The date** is the file's last change, so the end of a recording: `14 Dec 07:13`, for another year
+  `14 Dec 2026`, in the mixer's zone. On FAT with today's offset, which gives the written time back
+  ("Time zone" above: the kernel converts every FAT time with it); on exFAT and NTFS with the date's own.
+  No date from before the mod's first release (`DLZMOD_mediaSince`, 15 Oct 2026): a clock that was never
+  set runs on from the factory's day (2023-11-16 on our XS, [system.md](system.md), "Clock"), so such a
+  date can look real and be wrong. Files with a right date from before it show their size only. Not
+  caught: a mixer that left the factory after that day and whose clock was never set [guess].
+- **The name** is shortened to what fits left of the size (`DLZMOD_mediaName`), at most stock's 48 characters.
+
 ## Settings download and load (#384)
 
 Download Settings and Load Settings, in a browser on the Mod page (Backup and Logs card). Both models,

@@ -1,4 +1,5 @@
-// This part: a clock that never jumps, finishing recordings without a shell, media back to read-only.
+// This part: a clock that never jumps, finishing recordings without a shell, media back to read-only,
+// size and date in the Media page's list.
 
 // the media remounts' queue (DLZMOD_mountQueue): {last}, the promise the next remount waits for. Made
 // on first use: a patched remount may run before this part's lines do
@@ -177,3 +178,94 @@ function DLZMOD_rwMedia(text) {
   return out;
 }
 
+// Size and date of the Media page's rows (dlzmod-media.js, DLZMOD_mediaRow). Stock's MEDIA_DIR looks
+// at every file for its list and answers with the names only; patch.py lets it keep the sizes and
+// hands the entries over here, so nothing more is read from the card.
+
+// a recording in tracks is a folder: the sum of what stock's own walk found in it
+function DLZMOD_mediaSum(tree) {
+  return tree.reduce((sum, f) => sum + (f.isdir ? DLZMOD_mediaSum(f.children || []) : f.size || 0), 0);
+}
+
+// the mod's first release, 15 Oct 2026. A clock that was never set runs on from the day the mixer left
+// the factory, so an earlier date can look real and be wrong; one the mod's owner set is later
+function DLZMOD_mediaSince() {
+  return Date.UTC(2026, 9, 15);
+}
+
+// "14 Dec 07:13", another year "14 Dec 2026", in the mixer's zone; "" for a date that cannot be
+// trusted. offset: DLZMOD_mediaOffsets
+function DLZMOD_mediaDate(ms, now, offset) {
+  if (!DLZMOD_clockYearOk(ms) || ms < DLZMOD_mediaSince()) return "";
+  const off = offset(ms);
+  if (isNaN(off)) return "";
+  const d = new Date(ms + off * 60000);
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+  const two = (v) => String(v).padStart(2, "0");
+  const year = new Date(now + offset(now) * 60000).getUTCFullYear();
+  return d.getUTCDate() + " " + month + " " +
+    (d.getUTCFullYear() === year ? two(d.getUTCHours()) + ":" + two(d.getUTCMinutes()) : d.getUTCFullYear());
+}
+
+// the zone's offset at a moment, for a whole folder: DLZMOD_tzOffsetMin makes a formatter each time,
+// too slow for hundreds of files on the mixer. Four weeks with the same offset at both ends share it;
+// the weeks of a change to or from summer time are looked up one by one
+function DLZMOD_mediaOffsets(zone) {
+  const span = 28 * 86400000;
+  const seen = new Map();
+  return (ms) => {
+    const from = Math.floor(ms / span) * span;
+    if (!seen.has(from)) {
+      const a = DLZMOD_tzOffsetMin(zone, from);
+      seen.set(from, a === DLZMOD_tzOffsetMin(zone, from + span) ? a : null);
+    }
+    const off = seen.get(from);
+    return off === null ? DLZMOD_tzOffsetMin(zone, ms) : off;
+  };
+}
+
+// true when the file is on a FAT medium. FAT keeps local times, and the kernel turns all of them into
+// UTC with the offset of today: only today's offset gives the written time back, also for a file from
+// the other half of the year
+function DLZMOD_mediaOnFat(file, mounts) {
+  let at = "", type = "";
+  for (const line of require("fs").readFileSync(mounts, "utf8").split("\n")) {
+    const f = line.split(" ");
+    if (f.length < 4) continue;
+    const m = f[1].replace(/\\([0-7]{3})/g, (x, o) => String.fromCharCode(parseInt(o, 8)));
+    if (m.length >= at.length && file.startsWith(m === "/" ? m : m + "/")) [at, type] = [m, f[2]];
+  }
+  return type === "vfat";
+}
+
+// patched into MEDIA_DIR's answer: { name: [bytes, date text] }; entries: stock's own (name, path,
+// isdir, time, size), all in one folder. An error of ours leaves stock's list as it is. opts: now,
+// mounts and the zone's paths (tests)
+function DLZMOD_mediaInfo(entries, opts = {}) {
+  try {
+    if (!entries.length) return {};
+    const now = (opts.now || Date.now)();
+    const zoned = DLZMOD_mediaOffsets(DLZMOD_tzCurrent(DLZMOD_tzPaths(opts)));
+    const today = zoned(now);
+    const offset = DLZMOD_mediaOnFat(entries[0].path, opts.mounts || "/proc/mounts") ? () => today : zoned;
+    return Object.fromEntries(entries.map((e) => [e.name, [e.size, DLZMOD_mediaDate(+e.time, now, offset)]]));
+  } catch (e) {
+    console.error("dlzmod: media sizes and dates:", e.message);
+    return {};
+  }
+}
+
+// the names stock's helper returns, and their info for the answer built from them. A WeakMap: the
+// helper's array goes through stock's code unchanged
+var DLZMOD_mediaLists;
+
+function DLZMOD_mediaNames(entries, names, opts) {
+  if (!DLZMOD_mediaLists) DLZMOD_mediaLists = new WeakMap();
+  DLZMOD_mediaLists.set(names, DLZMOD_mediaInfo(entries, opts));
+  return names;
+}
+
+function DLZMOD_mediaAnswer(answer) {
+  const info = DLZMOD_mediaLists && DLZMOD_mediaLists.get(answer.list);
+  return info ? Object.assign(answer, { dlzmodInfo: info }) : answer;
+}

@@ -673,6 +673,23 @@ APP_PATCHES = [
         "this.bDownload=DLZMOD_mediaDownloadButton(this,e),this.bSort=new E1ToggleButton(this,{anchors:[316,-214,",
     ),
     (
+        # each row's size and date (DLZMOD_mediaRow), from MEDIA_DIR's answer
+        "media: sizes and dates with the list",
+        "this.list.setItems(t.list.filter((t=>!/[.]rbank$/.test(t)))||[])",
+        "this.list.setItems(DLZMOD_mediaKeep(this.list,t).filter((t=>!/[.]rbank$/.test(t)))||[])",
+    ),
+    (
+        "media: sizes and dates in the rows",
+        "customItemPaint:function(t,e,i,s,a){if(a){",
+        "customItemPaint:function(t,e,i,s,a){DLZMOD_mediaRow(this,t,e,i,s);if(a){",
+    ),
+    (
+        # a name ends left of the size (Mackie cuts at 48 characters only)
+        "media: names end left of the size",
+        'textTransform:t=>(t&&t.length>48&&(t=$F.shortenMid(t,48)),t)}),SITE_DEMO&&this.list.setItems(["Dir A',
+        'textTransform:function(t){return DLZMOD_mediaName(this,t)}}),SITE_DEMO&&this.list.setItems(["Dir A',
+    ),
+    (
         # Settings, Recording / Routing: a fourth switch under Bypass Processing, Post-Fader and
         # One-Tap Record (DLZMOD_recDateRow), set back by the panel's reset button with them
         "recording: date and time in names, the switch",
@@ -1394,6 +1411,33 @@ SERVER_PATCHES = [
         "media: file lists again after a rename",
         "}(e.path,e.newName);return t&&kt(e.bankKey),t}",
         "}(e.path,e.newName);return t&&(kt(e.bankKey),DLZMOD_dirsChanged(ee)),t}",
+    ),
+    # MEDIA_DIR looks at every file and answers with names only: the sizes kept (a folder's from
+    # stock's own walk through it), and sizes and dates with the answer (DLZMOD_mediaInfo)
+    (
+        "media: file sizes kept (the walk through a folder)",
+        "n={name:i,path:t,isdir:!1};",
+        "n={name:i,path:t,isdir:!1,size:e.size};",
+    ),
+    (
+        "media: a folder's size",
+        'if((await xe(a)).length){let i={name:t+"\\\\",path:a,isdir:!0,time:e.mtime}',
+        'let r=await xe(a);if(r.length){let i={name:t+"\\\\",path:a,isdir:!0,time:e.mtime,size:DLZMOD_mediaSum(r)}',
+    ),
+    (
+        "media: a file's size",
+        "let i={name:t,path:a,isdir:!1,time:e.mtime}",
+        "let i={name:t,path:a,isdir:!1,time:e.mtime,size:e.size}",
+    ),
+    (
+        "media: sizes and dates of the list (DLZMOD_mediaNames)",
+        "}catch(e){}}return[...n.sort(",
+        "}catch(e){}}return DLZMOD_mediaNames([...n,...s],[...n.sort(",
+    ),
+    (
+        "media: sizes and dates in the answer (DLZMOD_mediaAnswer)",
+        ".map((({name:e})=>e))]}(t,a);return null==i?{path:t,list:null}:(ht=i,{path:t,list:ht})}",
+        ".map((({name:e})=>e))])}(t,a);return null==i?{path:t,list:null}:(ht=i,DLZMOD_mediaAnswer({path:t,list:ht}))}",
     ),
     (
         # the sample recorder stops into its keep/discard question; DLZMOD_roLater waits for the answer

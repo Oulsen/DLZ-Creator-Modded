@@ -20,7 +20,7 @@ dlzmod-server-link.js
 dlzmod-server-sleep.js
 # keys a snapshot or an older state lacks: EQ band 4, Hear Solo, sources, ducking
 dlzmod-server-defaults.js
-# a clock that never jumps, finishing recordings without a shell, media back to read-only
+# a clock that never jumps, finishing recordings without a shell, media back to read-only, size and date in the media list
 dlzmod-server-media.js
 # a recording that cannot start says why on screen
 dlzmod-server-recrefused.js

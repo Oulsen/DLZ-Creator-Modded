@@ -2,6 +2,8 @@
 
 ## v0.10.0
 
+- (DLZ FEATURE) Size, date and time of each recording in the Media tab
+
 ## v0.9.1
 
 - (MOD FEATURE) The installer notices an SD card that holds less than it says
