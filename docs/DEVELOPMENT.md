@@ -482,7 +482,8 @@ issue's technical notes point to the note section instead of copying it.
   once the repo is public; a ruleset makes it required). The maintainer's own PRs: right after the
   PR opens, the maintainer runs one review pass by an AI reviewer on the opened PR (`/code-review`,
   Claude Code's built-in review skill), so the whole diff that will be merged is read (bugs,
-  failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent:
+  failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent, unless it
+  changes the rules for AI tools (`AGENTS.md`, "The rules themselves"):
   Claude reads it itself for consistency with the other docs and correctness. Findings are fixed as
   new commits on the PR, or named in the PR description as accepted, before the merge; Claude
   checks the fixes itself, without a second reviewer pass. Reviews are kept lean on

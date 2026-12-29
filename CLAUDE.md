@@ -15,7 +15,8 @@ not sure, ignore it. A new rule for everyone goes into `AGENTS.md`, not here.
   skill's "mid-size model" is `model: sonnet`, its "large model" `model: opus`.
 - Every PR: open it → `/code-review` → fixes → the user merges. Right after opening it, run `/code-review`
   on the PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets
-  no agent, Claude reads it for consistency and correctness instead. Claude checks the fixes itself,
+  no agent, Claude reads it for consistency and correctness instead, unless it changes the rules or
+  guides themselves (`AGENTS.md`, "The rules themselves"): that always gets a reviewer. Claude checks the fixes itself,
   no second agent pass.
 - A PR that changes the mod or anything else that runs on the mixer adds two steps before the merge:
   the device review on the PR's final diff, then a drop-in of its branch on the dev card
