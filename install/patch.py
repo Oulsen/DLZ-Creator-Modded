@@ -1345,6 +1345,15 @@ SERVER_PATCHES = [
         'if("m.solo"!=a){',
     ),
     (
+        # stopping the active pads keeps what was muted by hand. Stock looks the channel up in the
+        # hand-muted digits with t+1, where t is a for...in key (a string): never found, so every muted
+        # channel came on, mics too. Stock only uses the command in its setup wizard; OSC's
+        # /pads/stop reaches it
+        "pads: stopping all keeps the channels muted by hand",
+        "for(const t in Ht)if(e.indexOf(t+1)<0)",
+        "for(const t in Ht)if(e.indexOf(Number(t)+1)<0)",
+    ),
+    (
         # the LEDs under a knob or fader follow the channel chosen for it. Every way stock sends
         # keys out (a client's message passed on, setDataKey, ra) also tells DLZMOD_ctlLeds, which
         # sends faderlink alone the chosen channel's mute, solo and colour under the control's keys

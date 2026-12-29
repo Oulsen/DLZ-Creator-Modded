@@ -1296,6 +1296,9 @@ timer. Tried in the PC sandbox on both models with a small OSC client; not on a 
   gone with the last pad); one that fails, after 30 s. Stock takes a release for the bank on the screen, so a pad let go after a bank
   change stays as it is, as with the pad buttons [static]. `/record` 1 goes
   through the mod's check for a card, as the REC button.
+  `/pads/stop` is stock's `STOP_ACTIVE_PADS`, which unpatched also unmutes the channels muted by hand, mics too
+  [device]; `patch.py` ("pads: stopping all keeps the channels muted by hand") keeps those muted [static:
+  `tests/pads-stop-check.js`]. A latched mute pad that the stop lets go stays lit, so `/pad/N` still says 1 [static].
 - **Rates**: a level goes in at most every 25 ms and out at most every 50 ms, the latest value only. The
   other devices follow while one moves a fader; a device does not get the old value while its own is on its way in. A
   device does not get its own value back, and a value it sends back within 0.5 s of getting it does not move
