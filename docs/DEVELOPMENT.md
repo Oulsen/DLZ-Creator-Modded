@@ -112,6 +112,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `notes/modding-guide.md` | Ground rules, brick risks, hook points, what is not possible, mod recipe, dev loop, pitfalls |
 | `notes/mod.md` | What the mod changes on the card: units and guards, patches, mod settings, Wi-Fi and SSH, the card gate |
 | `notes/updates.md` | Release files, the drop-in update and its sandbox, versions and channels, signing keys, update paths not built yet |
+| `notes/v1.0.md` | What v1.0.0 brings and why it is a normal update; which settings are where, and what the settings file holds |
 | `notes/hardware.md` | Hardware, device tree, boot chain, eMMC layout, SD slot |
 | `notes/open-questions.md` | What still needs the live device |
 | `notes/installer.md` | The on-device installer: boot route, design decisions, copy and compare, safe U-Boot, device runs |
