@@ -2,6 +2,9 @@
 
 ## v0.11.0
 
+- (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
+- (MOD BUG) A sleep error in the log at the start
+
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
