@@ -9,7 +9,7 @@ in the [README](README.md).
 Pick a template (bug, feature, help with an install) and fill it in. What helps most:
 
 - The mixer (DLZ Creator or XS), its firmware build (Settings → About) and the mod version (Settings →
-  DLZ Creator Modded)
+  Modded)
 - What you did, what you expected and what happened instead; a photo of the screen if it shows
   something
 - The log files from the card's `dlzmod-logs/` folder (the card's part named `DLZDATA`, or `DLZLOG`

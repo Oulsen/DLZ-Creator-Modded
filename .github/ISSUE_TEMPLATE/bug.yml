@@ -30,7 +30,7 @@ body:
     id: versions
     attributes:
       label: Firmware build and mod version
-      description: Settings → About, and Settings → DLZ Creator Modded
+      description: Settings → About, and Settings → Modded
       placeholder: build 1731, v0.1.0
     validations:
       required: true
