@@ -14,6 +14,16 @@ body:
       options: [DLZ Creator XS, DLZ Creator (full-size)]
     validations:
       required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where did you download it?
+      description: Someone else's version may differ from this one. Best ask there first.
+      options:
+        - This page (github.com/Oulsen/DLZ-Creator-Modded)
+        - Somewhere else
+    validations:
+      required: true
   - type: input
     id: versions
     attributes:
