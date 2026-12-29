@@ -137,7 +137,7 @@ function DLZMOD_askBackupDelete() {
   const s = DLZMOD_backupState();
   if (!s.local || !(s.present || s.partial)) return;
   askConfirm(s.present
-    ? "Only a new install can make it again.\nCopy it to a computer first and keep it private."
+    ? "Only a new install can make it again.\nCopy it to a computer first and keep it private:\nthe folder dlzmod-backup on the SD card."
     : "It cannot be used.\nA new install makes a new one.", {
     title: s.present ? "Delete the Installer's Backup?" : "Delete the Unfinished Backup?", icon: $FA.exclamation,
     textColor: s.present ? Color.red2 : Color.text, font: Font.font(500, "17pt"), textDY: 32,

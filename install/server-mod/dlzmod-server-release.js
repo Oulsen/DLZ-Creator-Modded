@@ -504,7 +504,7 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
 async function DLZMOD_relUsbPick(stick, mounts) {
   const fsp = require("fs").promises;
   if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), stick, true)) {
-    return "The mixer cannot read this USB drive:\nuse FAT32 or exFAT.";
+    return "The mixer cannot read this USB drive.\nUse FAT32 or exFAT.";
   }
   const found = await DLZMOD_relUsbFind(stick);
   if (!found.length) {

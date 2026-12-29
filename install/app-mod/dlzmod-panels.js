@@ -80,6 +80,7 @@ function DLZMOD_screenPanel(parent, x, y, w) {
       t.drawText("Hide Header", 24, this.hideHeader.geomCenterY(),
         { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
       t.drawText("The bar with the status icons", 24, 136, DLZMOD_note({ max: this.w - 48 }));
+      t.drawText("Messages still show", 24, 160, DLZMOD_note({ max: this.w - 48 }));
     },
   });
 }

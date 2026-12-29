@@ -16,7 +16,7 @@ function DLZMOD_filesMedia() {
 // nothing to save to or load from: says so, and why for a USB drive the mixer cannot read; true: stop there
 function DLZMOD_filesNone(title) {
   if (DLZMOD_filesMedia().length) return false;
-  showMessage(Data.get("usb") === 2 ? "The mixer cannot read this USB drive:\nuse FAT32 or exFAT."
+  showMessage(Data.get("usb") === 2 ? "The mixer cannot read this USB drive.\nUse FAT32 or exFAT."
     : "The mixer sees no SD card or USB drive.\nPut in a USB drive and try again.", { title: title });
   return true;
 }

@@ -148,7 +148,7 @@ function DLZMOD_wifiCard(parent, x, w) {
       DLZMOD_paintPanel(this, t, "Wi-Fi", Color.white, Font.font(500, "20pt"));
       const s = DLZMOD_netState();
       DLZMOD_paintRow(t, 24, this.rename.geomCenterY(), "Mixer Name",
-        s.name ? s.name + ".local" : "…", this.w - 24 - 160 - 36);
+        s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…", this.w - 24 - 160 - 36);
       const max = this.w - 48;
       const [line1, line2, color] = DLZMOD_wifiStatusText(DLZMOD_netState());
       t.drawText(line1, 24, 92, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });

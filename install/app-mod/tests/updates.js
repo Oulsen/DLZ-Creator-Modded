@@ -244,7 +244,7 @@ test("backup (#57): the row says what is on the card; Delete Backup... only on t
     assert.strictEqual(p.kind, "confirm");
     assert.strictEqual(p.opts.title, "Delete the Installer's Backup?");
     assert.match(p.text, /^Only a new install can make it again\./);
-    assert.match(p.text, /Copy it to a computer first and keep it private\.$/);
+    assert.match(p.text, /Copy it to a computer first and keep it private:\nthe folder dlzmod-backup on the SD card\.$/);
     assert.ok(!/password/i.test(p.text));
     assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Delete", "Cancel"]);
     assert.deepStrictEqual(ui.cmds, [], "Cancel: nothing sent");
