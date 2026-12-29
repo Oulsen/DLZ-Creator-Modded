@@ -1277,7 +1277,9 @@ NODE_CHECK_EOF
 # every start) and udev load it, so with a bad one the next start ends before this script could put the
 # old one back. With the libraries under $1 and every symbol looked up: systemd and udev start, and
 # $1's openssl verifies the package again ($2 key, $3 package, $4 signature) and not another file.
-# Fails closed (216); only a kill for memory passes on as 137 (later, not the package's fault)
+# Fails closed (216); only a kill for memory passes on as 137, not the package's fault: in the sandbox the
+# update is tried again at a later start. After the placing any failure puts the files back and asks for
+# Install again: trying again by itself could write the card at every start
 LIB_CHECK=$(cat << 'LIB_CHECK_EOF'
 set -u
 lib_try() {   # lib_try <what> <command...>
@@ -1290,16 +1292,24 @@ lib_try() {   # lib_try <what> <command...>
 }
 L=$1/usr/lib/arm-linux-gnueabihf
 # (the loader passes over a library for another processor and takes the card's own: these must be used)
+c=0
+loaded=$(/lib/ld-linux-armhf.so.3 --library-path "$L" --list "$1/usr/bin/openssl" 2>&1) || c=$?
+[ "$c" != 137 ] || { echo "library check: the loader was stopped"; exit 137; }
 for l in libcrypto libssl; do
-  /lib/ld-linux-armhf.so.3 --library-path "$L" --list "$1/usr/bin/openssl" 2>&1 | grep -qF "$l.so.3 => $L/$l.so.3 " \
-    || { echo "library check: $l.so.3 is not one this card's programs load"; exit 216; }
+  case $loaded in
+    *"$l.so.3 => $L/$l.so.3 "*) ;;
+    *) echo "library check: $l.so.3 is not one this card's programs load"; exit 216 ;;
+  esac
 done
 lib_try "systemd does not start with it" /usr/lib/systemd/systemd --version
 lib_try "udev does not start with it" /usr/bin/udevadm --version
 lib_try "openssl does not verify this update" "$1/usr/bin/openssl" pkeyutl -verify -pubin -inkey "$2" -rawin -in "$3" -sigfile "$4"
-if LD_LIBRARY_PATH=$L "$1/usr/bin/openssl" pkeyutl -verify -pubin -inkey "$2" -rawin -in "$4" -sigfile "$4" > /dev/null 2>&1; then
-  echo "library check: openssl verifies a file that was not signed"; exit 216
-fi
+c=0
+LD_LIBRARY_PATH=$L "$1/usr/bin/openssl" pkeyutl -verify -pubin -inkey "$2" -rawin -in "$4" -sigfile "$4" > /dev/null 2>&1 || c=$?
+case $c in
+  0) echo "library check: openssl verifies a file that was not signed"; exit 216 ;;
+  137) echo "library check: openssl was stopped"; exit 137 ;;
+esac
 LIB_CHECK_EOF
 )
 SANDBOX=$(cat << 'SANDBOX_EOF'

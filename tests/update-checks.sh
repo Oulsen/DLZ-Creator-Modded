@@ -364,23 +364,26 @@ S=$T411/stage ROOT=$T411/c3 REPORT=$T411/report bash -c "$(upfn place)"'; place 
 lc=$(sed -n "/^LIB_CHECK=\$(cat << 'LIB_CHECK_EOF'\$/,/^LIB_CHECK_EOF\$/p" "$NEW" | sed '1d;$d' \
   | sed "s#/usr/lib/systemd/systemd#$T411/l/systemd#; s#/usr/bin/udevadm#$T411/l/udevadm#; s#/lib/ld-linux-armhf.so.3#$T411/l/loader#")
 mkdir -p "$T411/l/usr/bin"
-libcheck() {   # libcheck <systemd's exit> <udevadm's> <openssl's> <its exit for a file that was not signed> <the library loaded instead>
+libcheck() {   # libcheck <systemd's exit> <udevadm's> <openssl's> <its exit for a file that was not signed> <the library loaded instead> <the loader's end>
   local i=0 c
   printf '#!/bin/sh\nfor l in libcrypto libssl; do printf "\\t%%s.so.3 => %%s/%%s.so.3 (0x1)\\n" $l "%s" $l; done\n' "${5:-$T411/l/$A}" > "$T411/l/loader"
+  echo "${6:-}" >> "$T411/l/loader"
   for c in systemd udevadm usr/bin/openssl; do
     i=$((i + 1))
-    printf '#!/bin/sh\ncase " $* " in *" -in sig "*) exit %s ;; esac\n[ "$LD_BIND_NOW:$LD_LIBRARY_PATH" = "1:%s" ] || exit 99\n[ %s != 137 ] || kill -9 $$\nexit %s\n' \
-      "$4" "$T411/l/$A" "${!i}" "${!i}" > "$T411/l/$c"
+    printf '#!/bin/sh\ncase " $* " in *" -in sig "*) [ %s != 137 ] || kill -9 $$; exit %s ;; esac\n[ "$LD_BIND_NOW:$LD_LIBRARY_PATH" = "1:%s" ] || exit 99\n[ %s != 137 ] || kill -9 $$\nexit %s\n' \
+      "$4" "$4" "$T411/l/$A" "${!i}" "${!i}" > "$T411/l/$c"
   done
   chmod 755 "$T411"/l/{loader,systemd,udevadm,usr/bin/openssl}
   bash -c "$lc" _ "$T411/l" key pkg sig > "$T411/lc.out" 2>&1; echo $?
 }
-for c in "0 0 0 1 0" "127 0 0 1 216" "139 0 0 1 216" "0 1 0 1 216" "0 0 1 1 216" "137 0 0 1 137" "0 0 137 1 137" "0 0 0 0 216"; do
+for c in "0 0 0 1 0" "127 0 0 1 216" "139 0 0 1 216" "0 1 0 1 216" "0 0 1 1 216" "137 0 0 1 137" "0 0 137 1 137" "0 0 0 0 216" "0 0 0 137 137"; do
   read -r c1 c2 c3 c4 cw <<< "$c"; got=$(libcheck "$c1" "$c2" "$c3" "$c4")
   [ "$got" = "$cw" ] && ok "library check, systemd/udev/openssl/openssl on an unsigned file exit $c1/$c2/$c3/$c4: $cw" \
     || bad "library check $c1/$c2/$c3/$c4: $got, not $cw ($(cat "$T411/lc.out"))"
 done
 [ "$(libcheck 0 0 0 1 /usr/lib/arm-linux-gnueabihf)" = 216 ] && ok "library check: the card's own library loaded instead of the new one: 216" || bad "a new library that is not loaded passes"
+[ "$(libcheck 0 0 0 1 '' 'kill -9 $$')" = 137 ] && ok "library check: the loader stopped for memory: 137, another try" || bad "a stopped loader is taken for a bad library"
+[ "$(libcheck 0 0 0 1 '' 'exit 1')" = 0 ] && ok "library check: what the loader lists counts, not its exit" || bad "the loader's exit counts"
 grep -qF '/bin/bash -c "$LIB_CHECK" _ /run/sb/stage "$KEY" /run/sb/package.tar /run/sb/package.tar.sig' "$NEW" && grep -qF 'guards_ok && libs_ok; then' "$NEW" \
   && grep -qE '^  216\) refuse ' "$NEW" && ok "it runs in the sandbox before anything is placed, and on the card before the updater itself is" || bad "the library check is not used"
 

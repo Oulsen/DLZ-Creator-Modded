@@ -527,7 +527,12 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   the old guards with the coming list in `GUARDS_ALSO` (every released updater takes that: its `GUARDS`
   stays), release N+1 the new guards with the lists swapped (so its put-back and Go Back know the old
   ones). The list comes only in the updater of a signed update. A card that skipped N refuses N+1
-  ("needs a full install"), so N must be out for long, or a card must be told to take N first
+  ("needs a full install"), so N must be out for long, or a card must be told to take N first.
+  **Before the list is ever filled**: the guards are placed one by one, so a power cut can leave old and
+  new ones next to each other, and `dlzmod-update.service` has `Requires=dlzmod-emmc-ro.service`: a mix in
+  which that unit fails keeps the updater from starting, so nothing puts it right and the eMMC lock is
+  gone. So every mix of the old and the new files must work, tried one by one, or only one guard changes
+  per update. The next copy's `GUARDS_ALSO` itself is not checked: it is the signer's
   [static, PC test: the checks and lists, not a whole update].
 - **The new updater copy** must keep the installed one's `GUARDS` list exactly (or have its
   `GUARDS_ALSO`) and contain its gates
