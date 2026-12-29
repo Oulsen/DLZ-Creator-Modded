@@ -178,7 +178,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   5 minutes; before, it stayed off after a second or two until you switched the mixer off and on. After a crash of the audio
   program itself the sound can still stay away until you do
 - The mixer's screen says so when a part of it (the sound, the screen, the knobs or faders, the software) crashed and
-  was started again
+  was started again, with a button to save the logs; while you record, only a line at the top until the recording ends
 - Bluetooth stays on when one of the mixer's programs restarts
 - The mixer's software no longer restarts by itself while it is very busy, and its settings are
   never left half-saved

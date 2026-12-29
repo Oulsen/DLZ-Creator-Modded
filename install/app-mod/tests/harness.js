@@ -149,7 +149,7 @@ const ctx = vm.createContext({
   lang: { CURRENT_VERSION: "Current version", UPDATE_VERSION: "Update version", CANCEL: "Cancel" },
   Font: { font: (w, s) => w + " " + s, fa: (s) => "fa " + s, mi: (s) => "mi " + s },
   Color: { main: "main", confirm: "confirm", deny: "deny", red: "red", blue: "blue", white: "white", green: "green",
-    red2: "red2", black: "black", bgDark: "bgDark", menuSeparator: "menuSeparator", buttonBg: "buttonBg", subNavButtonText: "subNavButtonText",
+    red2: "red2", yellow: "yellow", black: "black", bgDark: "bgDark", menuSeparator: "menuSeparator", buttonBg: "buttonBg", subNavButtonText: "subNavButtonText",
     bgPopup: "bgPopup", text: "text",
     vuGrad: [[0, "#00ff00"], [0.7, "#00ff00"], [0.75, "#ffff00"], [0.9, "#ff0000"]] },
   $FA: { times: "times", lock: "lock", check: "check", arrow_to_top: "arrow_to_top", wifi: "wifi",
@@ -355,9 +355,36 @@ const fakeTimers = () => {
   return f;
 };
 
+// The UI's open popups as Mackie's app keeps them, the last opened on top. tap: a finger where they all have
+// their button. It goes to one widget only, the top popup's button (the popup's own ondown is not called),
+// which runs func and closes that popup. Closing one wipes the dimming and what is drawn of the others;
+// onShow draws all. tap(label): on that button of the top popup's own ones.
+// home: the Home command
+const screen = () => {
+  const open = [], app = { mWidgets: open, overlayBgColor: null };
+  const drawAll = (drawn) => {
+    open.forEach((w) => (w.drawn = drawn));
+    app.overlayBgColor = drawn ? "dim" : null;
+  };
+  const popup = (o) => {
+    const w = Object.assign({ autoCloseModal: true, func() {} }, o, { onShow: () => drawAll(true) });
+    w.close = w.destroy = () => (open.splice(open.indexOf(w), 1), drawAll(false));
+    open.push(w);
+    w.onShow();
+    return w;
+  };
+  const tap = (label) => {
+    const top = open[open.length - 1];
+    if (label) return top.buttons.find((b) => b.text === label).onPress.call({ parent: top });
+    top.func();
+    top.close();
+  };
+  return { app, open, popup, tap, home: () => open.slice().forEach((w) => w.close()) };
+};
+
 module.exports = {
   tests, ctx, ui, regs, plain, tick, reset, settings, test, APP_DIR, Widget, TopBar, kind, PopupWindow,
   mackieOnDestroy, modText, hrefs, canvas, stripMeter, TICK, zones, ticks, settingsPage, pinKey, relPage, relDone,
   GREY, YELLOW, enabled, keyboard, NETS, rowsOf, ctlWith, ctlMap, duckGraph, SRC_STOCK, srcStrip, withSrc,
-  canvasLog, textsOf, marksOf, withGlobals, withRegKey, fakeTimers,
+  canvasLog, textsOf, marksOf, withGlobals, withRegKey, fakeTimers, screen,
 };

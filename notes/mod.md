@@ -1576,22 +1576,28 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   - All waits together: 79 s at most, under the 90 s start timeout
 - **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
   between its stop and its first pictures left dspserver stopped [static].
-- **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): the header's message
-  line (`showToast`, red, 8 s a line; the message bar while the header is hidden) names the part that crashed. Only
-  the mixer's own screen: its app reads the files below itself, a browser has no `fs`.
+- **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): a popup that names the
+  part that crashed, with **Save Logs...** (the Mod tab's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
+  mixer's own screen: its app reads the files below itself, a browser has no `fs`.
   - From `dlzmod-restart-pace`: `<service> <seconds since power-on>` as one more line in `/run/dlzmod-crashes` for
     each start after a crash, once its pause is over. Only with a `NRestarts` above 0: what starts again along
     with a crashed service (dspserver after faderlink, glesgui after Weston, Weston for glesgui) has 0 and is not
     noted, nor is a restart that was asked for or a service left off [static: the dump's systemd]
   - The app watches `/run` (`fs.watch`, no polling) and looks once at its own start, which tells its own crash.
-    What was told is in `/run/dlzmod-crash-told`, written before the message, so nothing comes twice
+    What was told, and the popup not answered yet, is in `/run/dlzmod-crash-told`, written before the message
   - It waits 5 s after the last crash, 15 s after one of dspserver or faderlink (until the audio chips are set up
-    [guess]), and until it can be seen: glesgui connected, no popup, no full-screen page, awake (a look every 2 s
-    meanwhile). Older than 10 min: not told any more
+    [guess]), and until it can be seen: glesgui connected, no popup, no full-screen page, awake, no warning about
+    the SD card waiting (a look every 2 s meanwhile). Older than 10 min: not told any more
+  - The popup is kept as the failing card's (`DLZMOD_popupKeep`, "A failing card" above): drawn again after one on
+    top closed, and again after Home or a new start of the app, until a button was pressed (a look every 5 s)
+  - While a recording runs, is paused or being saved (`recState` 1, 2, 3): the text in the header's message line
+    (`showToast`, red, 8 s a line; the message bar while the header is hidden), and the popup once it ended, however
+    late. More crashes meanwhile: a line each, one popup, about the most important part
   - Several at once: one message, for the sound before the knobs or faders, the screen, the software. The same part at
     most once a minute. 3 crashes of one service within 10 min: "keeps stopping" and to save the logs, then
     nothing about that part for 10 min
-  - "No sound? Turn the mixer off and on." after dspserver and faderlink ("Not solved" below)
+  - "No sound? Turn the mixer off and on." after dspserver and faderlink ("Not solved" below). Red after those and
+    when it keeps stopping, else yellow
   - Left off after 10 short runs: no message of its own; the one before said that it keeps stopping
 - **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
   Save Logs and the boot log copy; the count in the start's report (`restarts`).

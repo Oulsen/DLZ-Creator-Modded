@@ -8,13 +8,13 @@
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
 - (MOD FEATURE) Pairing a device checks the PIN as soon as all 6 digits are in
 - (MOD FEATURE) The mixer warns when its SD card starts failing
+- (MOD FEATURE) The screen says which part of the mixer crashed and was started again
 
 ## v0.9.1
 
 - (MOD FEATURE) The installer notices an SD card that holds less than it says
 - (MOD FEATURE) A card says so when its installation was cut off, with a log of how far it came
 - (MOD FEATURE) An update that did not install before can be tried again
-- (MOD FEATURE) The screen says which part of the mixer crashed and was started again
 - (MOD BUG) Updates do nothing after the card's DLZDATA drive was renamed or formatted as exFAT
 - (MOD BUG) Settings changed after an update that failed halfway can be put back to older ones
 - (MOD BUG) The installer does not notice a part of the mixer's internal storage that cannot be read
