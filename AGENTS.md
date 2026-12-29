@@ -151,6 +151,37 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   MOD FEATURE, MOD BUG, no DEV. The same PR updates the README's "What the mod does" (the current mod,
   by group) when it changes what the mod does.
 
+## Only for the maintainer
+
+Not for contributors or their agents. The pushes to `main` and `develop` below the maintainer does by hand.
+
+- When work on an issue starts or finishes, move its card on the board (Todo, Next Version, In
+  progress; after the merge close the issue with "Fixed in develop, comes with vX.Y.Z." and move it to
+  Fixed in develop; Released at the release).
+- A release is a PR `develop` → `main`, fast-forwarded by the maintainer with
+  `git push origin <commit>:main` (never the merge button), so `main` and `develop` stay one commit
+  (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). Once the milestone's issues are done, it gets
+  one final review of its whole diff before the fast-forward ("Releases", step 2).
+- A patch to the released version (a correction that should not wait for the next release): a
+  `patch/...` branch from `main`, a PR into `main` (merge commit, the only method there; same review
+  as into `develop`), then right after `main` merged into a `sync/...` branch from `develop`
+  (`git merge --no-ff origin/main`, never a squash or a PR: `develop` only squashes), which the maintainer
+  fast-forwards `develop` to with `git push origin <commit>:develop`, so `develop` contains `main`
+  and the next release still fast-forwards. Docs-only patches get no
+  version; one that changes what runs on the mixer is `vX.Y.Z+1` (`docs/DEVELOPMENT.md`, "Patches").
+- Right after a release, bump `VERSION` in `develop` as its own PR (`docs/vX.Y.Z-bump`), before any
+  other change of the new cycle (`docs/DEVELOPMENT.md`, "Version bump"). The bump PR opens a
+  `## vX.Y.Z` section in `CHANGELOG.md`; the release PR and the release notes use the changelog's
+  order, as sections.
+
+## UI sandbox (the dev page, http://127.0.0.1/)
+
+- "The dev page" / "the sandbox" = Mackie's mixer UI running on this PC in the device layout, with
+  the mod's patches. Start, re-patch, screenshots and stop: the guide
+  `.claude/skills/ui-sandbox/SKILL.md`. Always stop it with its `stop`: ending the background
+  task alone leaves node.exe on ports 80/89.
+- Details and limits: `notes/modding-guide.md`, section "PC sandbox".
+
 ## Working with the dump (WSL)
 
 - The rootfs lives in `/root/dlz/orig.img` in WSL distro **Ubuntu** (not the default

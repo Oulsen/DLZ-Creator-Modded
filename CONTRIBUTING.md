@@ -54,7 +54,7 @@ Fine, with the same rules as for everyone:
 - **Start with [AGENTS.md](AGENTS.md)**: the safety rules, code style, tests and pull requests, and
   which guide in `.claude/skills/` to read for which work. Many tools read it by themselves; if yours
   does not, tell it to. Claude Code loads it through `CLAUDE.md`, which also holds the maintainer's own
-  way of working (releases, the board, the test card): that part is not for you.
+  way of working with Claude Code (reviews, the test card): that part is not for you.
 - **What can be tested without a mixer**:
   - With only the repo: the checks GitHub runs on every pull request, such as the unit tests, the
     build tools' guards, the updater's checks and the linters (`.github/workflows/checks.yml`).
