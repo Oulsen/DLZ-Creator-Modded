@@ -23,6 +23,10 @@ set -u
 
 FILE=${DLZMOD_CLOCK_FILE:-/etc/fake-hwclock.data}
 INTERVAL=${DLZMOD_CLOCK_INTERVAL:-60}
+# run's sign of life, in RAM: its pid and the seconds since power-on, after each save. The screen's app
+# reads it (dlzmod-failingcard.js): a save that never comes back is the only sign of a card on which
+# writes hang. The file name, the format and this script's name are what it goes by
+ALIVE=${DLZMOD_CLOCK_ALIVE:-/run/dlzmod-clock}
 # Only files at most this far ahead of the clock count: the time lost at a power-off is at most one
 # interval, and the clock at the floor is the saved time plus the seconds since power-on. A file
 # further ahead was written elsewhere (a computer in another time zone, or one whose clock runs
@@ -41,6 +45,15 @@ save() {
   local tmp=$FILE.dlzmod-new.$$
   date -u '+%Y-%m-%d %H:%M:%S' > "$tmp" && sync "$tmp" && mv -f "$tmp" "$FILE" \
     && sync "$(dirname "$FILE")" || { rm -f "$tmp"; log "cannot save the time to $FILE"; return 1; }
+}
+
+# also after a save that failed: the card answered. Shell built-ins only: a program would be read from
+# the card
+alive() {
+  local up
+  read -r up _ < /proc/uptime
+  # (without the file only the message about a hanging card is missing)
+  { echo "$$ ${up%.*}" > "$ALIVE"; } 2> /dev/null || :
 }
 
 # fattimes <device> <offset> <now> <ahead>: the times of the files on a FAT16/32 file system that
@@ -266,14 +279,17 @@ floor() {
 }
 
 run() {
+  # before anything touches the card: the first save can hang as any other
+  alive
   # (temp files of saves a power cut ended)
   rm -f "$FILE".dlzmod-new.*
   trap 'save; exit 0' TERM
   save
+  alive
   # sleep in the background: the TERM is handled at once, not after the minute
   while :; do
     [ "$(date +%z)" = "$ZONE" ] || zone
-    sleep "$INTERVAL" & wait $!; save
+    sleep "$INTERVAL" & wait $!; save; alive
   done
 }
 
