@@ -4,7 +4,8 @@
 # tools' key guards (tests/guards.sh), the report of each start (tests/bootreport.sh), a dev card's
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
 # release (tests/announce.sh), the box on older releases (tests/older-box.sh), the updater
-# checks (tests/update-checks.sh), the UI sandbox's guards (tests/ui-sandbox.js), the mixer-ssh
+# checks (tests/update-checks.sh), the UI sandbox's guards (tests/ui-sandbox.js), the check of the rules
+# for AI tools (tests/rules-check.js), the mixer-ssh
 # skill's read-only guard (offline), ShellCheck (errors) on every shell script, the installer's scripts by busybox sh, and a
 # syntax check of every shell script, JavaScript and Python file. The
 # rehearsals on card images run on a PC with the dump (tests/README.md).
@@ -57,6 +58,10 @@ jobs:
 
       - name: Guards of the UI sandbox
         run: node tests/ui-sandbox.js
+
+      # the check itself runs in rules.yml, from main; this also looks for hidden text in the whole repo
+      - name: Check of the rules for AI tools
+        run: node tests/rules-check.js
 
       - name: Key guards of the build tools
         run: bash tests/guards.sh

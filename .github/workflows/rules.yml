@@ -1,0 +1,37 @@
+# Marks a pull request that changes files which steer AI tools, or that holds hidden text, and stays red
+# until the maintainer confirmed it with a label (docs/DEVELOPMENT.md, "Check of the rules for AI tools";
+# .github/rules-check.js, tested by tests/rules-check.js).
+# pull_request_target: GitHub takes this file and the checkout from the default branch (main), so a pull
+# request cannot change its own check, and a change here works once it is on main. For the same reason
+# this job must never check out, install or run anything from the pull request, or put a value of it
+# (title, branch, file name) into a run: line: the script reads it through GitHub's API, as data.
+name: rules
+
+on:
+  pull_request_target:
+    # edited: a new base branch changes what the pull request brings
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # no `if:` here: GitHub counts a skipped job as passed
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # main, never the pull request: no `ref:` here
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - name: Rules for AI tools and hidden text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/rules-check.js

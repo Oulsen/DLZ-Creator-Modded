@@ -6,6 +6,7 @@
 - (DLZ FEATURE) Choose which USB channels each headphone mix uses
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
 - (MOD FEATURE) The mod's pages are easier to read, with shorter texts
+- (MOD FEATURE) Pairing a device checks the PIN as soon as all 6 digits are in
 - (MOD FEATURE) The mixer warns when its SD card starts failing
 - (MOD BUG) Delete and Load Settings have the green button of a harmless choice
 
