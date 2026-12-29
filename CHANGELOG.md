@@ -1,5 +1,7 @@
 # Changelog
 
+## v0.11.0
+
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
