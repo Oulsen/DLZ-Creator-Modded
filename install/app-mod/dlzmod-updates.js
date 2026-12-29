@@ -301,7 +301,7 @@ function DLZMOD_relBusy(op) {
   DLZMOD_relIdle();
   const v = DLZMOD_release().version;
   DLZMOD_releaseState.popup = new PopupShowProgress(app, {
-    title: "", icon: $FA.download,
+    title: "", icon: $FA.save,
     text: op === "download" ? "Downloading " + (v || "the update") + "…"
       : op === "usb" ? "Copying the update from the USB stick…" : "Checking for updates…",
   });

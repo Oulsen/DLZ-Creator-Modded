@@ -269,14 +269,13 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
       const max = this.w - 48;
       // the installer's backup on the card
       const [bkText, bkColor] = DLZMOD_backupRow();
-      DLZMOD_paintRow(t, 24, 96, "Backup of the internal memory", bkText, max, bkColor);
+      DLZMOD_paintRow(t, 24, 96, "Internal memory backup", bkText, max - (about.bk.visible ? 142 : 0), bkColor);
       if (DLZMOD_backupState().present) {
         t.drawText("Copy it to a computer and keep it private", 24, 136,
           { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
       }
-      DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
-        DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
-        max);
+      DLZMOD_paintRow(t, 24, 248, "Logs", DLZMOD_external() ? "The card's logs, for a bug report"
+        : "For a bug report; Diagnostics logs more", max);
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
         { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
     },
@@ -328,30 +327,42 @@ function DLZMOD_aboutUpdateButtons(about, cw) {
   });
 }
 
-// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .logs)
+// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .saveLogs, .logs, and the
+// settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
 function DLZMOD_aboutLogButtons(about, cw) {
-  const R = about.right, full = cw - 48;
-  // Delete Backup..., only on the mixer's own screen and while there is a backup to delete
+  const R = about.right, full = cw - 48, half = (full - 12) / 2 | 0;
+  // Delete the backup, next to its row, only on the mixer's own screen and while there is a backup to delete
   about.bk = new E1Button(R, {
-    anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
+    anchors: [cw - 24 - 130, 73], size: [130, 46], text: "Delete...", visible: false,
     onPress: () => DLZMOD_askBackupDelete(),
     getState: function () {
       this.enabled = !DLZMOD_backupState().busy;
     },
   });
-  // Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
-  // only), its state on the button; in a browser the logs to download instead
+  // Diagnostic Logging on or off, its state on the button, and Save Logs (the mixer's own screen; the
+  // server takes both from there only); in a browser the logs to download instead
   about.diag = new E1Button(R, {
-    anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
+    anchors: [24, 280], size: [half, 56], text: DLZMOD_diagLabel(),
     visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
+  });
+  about.saveLogs = new E1Button(R, {
+    anchors: [24 + half + 12, 280], size: [half, 56], text: "Save Logs...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_askSaveLogs(),
   });
   about.logs = new E1Button(R, {
     anchors: [24, 280], size: [full, 56], text: "Download Logs...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
   });
-  // the mixer's settings as a file and back, in a browser (Load only prepares them: the mixer's own
-  // screen confirms); where Delete Backup is on the screen
-  const half = (full - 12) / 2 | 0;
+  // the mixer's settings as a file and back: on the screen to and from the SD card or a USB stick
+  about.svSettings = new E1Button(R, {
+    anchors: [24, 152], size: [half, 56], text: "Save Settings...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_askSaveSettings(),
+  });
+  about.openSettings = new E1Button(R, {
+    anchors: [24 + half + 12, 152], size: [half, 56], text: "Load Settings...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_loadSettingsList(),
+  });
+  // in a browser as a download and an upload (Load only prepares them: the mixer's own screen confirms)
   about.dlSettings = new E1Button(R, {
     anchors: [24, 152], size: [half, 56], text: "Download Settings...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadSettings(),

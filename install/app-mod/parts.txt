@@ -20,6 +20,8 @@ dlzmod-bluetooth.js
 dlzmod-updates.js
 # Download Settings and Load Settings, and the question for an uploaded settings file
 dlzmod-settingsfile.js
+# Save Settings, Load Settings and Save Logs on the mixer's own screen: SD card or USB stick, the list
+dlzmod-mediafiles.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
 # Knobs / Faders: which level each control moves

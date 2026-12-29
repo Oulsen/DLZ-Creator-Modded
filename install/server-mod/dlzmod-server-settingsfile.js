@@ -1,7 +1,9 @@
 // Download Settings and Load Settings: the mixer's settings as one tar, and back. Reading one is
 // dlzmod-server-settingstar.js. The path of a load:
 //   1. Load Settings in a browser: POST /dlzmod-settings-upload puts the file on the SD card
-//      (DLZDATA/dlzmod-settings/), checks it and asks on the mixer's own screen (DLZMOD_SETTINGS_ASK)
+//      (DLZDATA/dlzmod-settings/), checks it and asks on the mixer's own screen (DLZMOD_SETTINGS_ASK).
+//      Load Settings on that screen does the same with a file from the card or a USB stick
+//      (dlzmod-server-mediafiles.js)
 //   2. Load on the screen (DLZMOD_SETTINGS_LOAD): the pad sounds go to the SD card, the presets to /srv,
 //      and the values that differ are set live, one by one, the way stock loads a snapshot
 //   3. the state from before is kept until the screen has loaded at a later start; when it does not,
@@ -230,6 +232,25 @@ async function DLZMOD_settingsSendBuffer(res, name, buf) {
   return DLZMOD_logsWrite(res, Buffer.concat([buf, Buffer.alloc(pad)]));
 }
 
+// the names of what is not in the file, for a message: {n, names: the first few, cut}; null when all is in
+function DLZMOD_settingsLeft(left) {
+  if (!left.length) return null;
+  return { n: left.length, names: left.slice(0, 5).map((n) => Array.from(n).slice(0, 40).join("")) };
+}
+
+// the entries of parts (DLZMOD_settingsParts) to res, the connection or a file (DLZMOD_filesSink), without
+// the tar's end; false: it closed. A file that is gone meanwhile is added to parts.left
+async function DLZMOD_settingsSend(res, parts) {
+  for (const m of parts.head) if (!(await DLZMOD_settingsSendBuffer(res, m.name, m.buf))) return false;
+  for (const f of parts.files) {
+    if (res.destroyed) return false;
+    const sent = await DLZMOD_logsSend(res, f.path, f.name);
+    if (sent === false) return false;
+    if (sent === null) parts.left.push(f.name.split("/").pop());
+  }
+  return true;
+}
+
 // GET /dlzmod-settings.tar (HEAD: whether it can be had now, and in X-DLZMod-Left-Out what will not be in
 // it, URL-encoded JSON {n, names}), through DLZMOD_recHttp's route, so the pairing and recording rules of
 // the logs and recordings apply: a recording gets 503. The parts that can fail are read before the
@@ -244,18 +265,11 @@ function DLZMOD_settingsDownload(req, res, roots, p = DLZMOD_settingsPaths()) {
   const head = { "Content-Type": "application/x-tar", "Content-Disposition": "attachment; filename=\"dlzmod-settings-" +
     DLZMOD_settingsModel() + "-" + DLZMOD_logsStamp(new Date()) + ".tar\"" };
   DLZMOD_settingsParts(p, roots).then(async (parts) => {
-    if (parts.left.length) {
-      head["X-DLZMod-Left-Out"] = encodeURIComponent(JSON.stringify({ n: parts.left.length,
-        names: parts.left.slice(0, 5).map((n) => Array.from(n).slice(0, 40).join("")) }));
-    }
+    const left = DLZMOD_settingsLeft(parts.left);
+    if (left) head["X-DLZMod-Left-Out"] = encodeURIComponent(JSON.stringify(left));
     if (req.method === "HEAD") return end(200, head);
     res.writeHead(200, Object.assign({ "Cache-Control": "no-store" }, head));
-    for (const m of parts.head) if (!(await DLZMOD_settingsSendBuffer(res, m.name, m.buf))) return;
-    for (const f of parts.files) {
-      if (res.destroyed) return;
-      if ((await DLZMOD_logsSend(res, f.path, f.name)) === false) return;
-    }
-    res.end(Buffer.alloc(1024));
+    if (await DLZMOD_settingsSend(res, parts)) res.end(Buffer.alloc(1024));
   }).catch((e) => {
     console.error("dlzmod: settings download:", e && e.message);
     if (!res.headersSent) end(500);
@@ -281,6 +295,7 @@ function DLZMOD_settingsMalformed(req, h) {
 // the request's body into fh as it comes; stops early when rec.on (a recording started) or more than
 // len came. The number of bytes that came
 async function DLZMOD_settingsReceive(req, fh, len, rec) {
+  const write = DLZMOD_syncedWriter(fh);
   let got = 0;
   let writeErr = null;
   try {
@@ -289,7 +304,7 @@ async function DLZMOD_settingsReceive(req, fh, len, rec) {
       if (rec.on) break;
       got += c.length;
       if (got > len) break;
-      await DLZMOD_writeAll(fh, c).catch((e) => Promise.reject((writeErr = e)));
+      await write(c).catch((e) => Promise.reject((writeErr = e)));
     }
   } catch (e) {
     // the card (a full one) throws on; the computer that went away: the caller sees too few bytes

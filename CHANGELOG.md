@@ -3,6 +3,7 @@
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab
+- (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
 
 ## v0.9.1
 

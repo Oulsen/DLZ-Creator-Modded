@@ -277,6 +277,7 @@ function DLZMOD_frameNow() {
 // server takes it only without internet, only forward and not after a time set by hand
 function DLZMOD_connected() {
   DLZMOD_settingsLost();
+  DLZMOD_filesLost();
   if (DLZMOD_external()) $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }
 
