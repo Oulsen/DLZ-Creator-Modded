@@ -583,6 +583,7 @@ set_rec_default_sd
 set_mod_defaults
 record_version
 mark_version_shown
+mark_fresh_install
 install_ssh
 
 step 8 "finishing"

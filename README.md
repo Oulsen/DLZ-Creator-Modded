@@ -51,6 +51,8 @@ card, put it in the mixer and follow the screen.
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
 **Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the backup and support. The
 brackets below say where. Most start as stock: turn on what you want; the few that are on from the start say so.
+After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
+what is new and where to find it; the list stays available in the **Modded** tab.
 
 ### Sound
 

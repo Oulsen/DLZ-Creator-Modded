@@ -48,6 +48,8 @@ dlzmod-recrefused.js
 dlzmod-crashed.js
 # the message that the SD card is failing
 dlzmod-failingcard.js
+# the welcome after a fresh install, and the list What the Mod Adds
+dlzmod-welcome.js
 # Sleep mode, Button Brightness and Sleep After
 dlzmod-sleep.js
 # the player's title line, the mod's mark in stock screens, recordings to a computer

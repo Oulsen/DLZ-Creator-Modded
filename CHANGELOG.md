@@ -3,6 +3,7 @@
 ## v0.11.0
 
 - (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
+- (MOD FEATURE) A short welcome after the install, with the time zone and what the mod adds
 
 ## v0.10.0
 

@@ -746,6 +746,8 @@ APP_PATCHES = [
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),",
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),"
         '$NET.addCallback("DLZMOD_UPDATE_NOTE",(t=>DLZMOD_showUpdateNote(t))),'
+        # after a fresh install, once, on the mixer's own screen
+        '$NET.addCallback("DLZMOD_WELCOME",(()=>DLZMOD_welcome())),'
         '$NET.addCallback("DLZMOD_REC_REFUSED",(t=>DLZMOD_showRecRefused(t))),'
         '$NET.addCallback("DLZMOD_UPDATE_STATUS",(t=>DLZMOD_setUpdateStatus(t))),'
         # an update waits for Install (asked on the mixer's own screen), and Install's answer
@@ -1514,6 +1516,8 @@ SERVER_PATCHES = [
         "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); the network commands (DLZMOD_NET); Bluetooth name (DLZMOD_BT_NAME)",
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
         "DLZMOD_UPDATE_NOTE_OK(){DLZMOD_updateNoteSeen()},"
+        # the welcome closed, from the mixer's own screen only (DLZMOD_SCREEN_ONLY)
+        "DLZMOD_WELCOME_SEEN(){DLZMOD_welcomeSeen()},"
         # Install for the update waiting on the card, from the mixer's own screen only (i = its send)
         "DLZMOD_UPDATE_APPROVE(e,t,a,i){DLZMOD_updateApprove(e,i)},"
         # Go Back to the version before the last update, the same way (i = its send)

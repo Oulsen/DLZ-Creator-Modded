@@ -243,3 +243,10 @@ mark_version_shown() {
   local d=$MNT/var/lib/dlzmod-update
   put_file 644 "$d/installed" "$d/shown"
 }
+
+# a fresh install: the screen's welcome is due, for this version only (dlzmod-server-welcome.js). Never called by the
+# update: this file is how the mod tells the two apart
+mark_fresh_install() {
+  local d=$MNT/var/lib/dlzmod-update
+  put_file 644 "$d/installed" "$d/welcome"
+}

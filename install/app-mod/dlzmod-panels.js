@@ -398,9 +398,11 @@ function DLZMOD_aboutLogButtons(about, cw) {
   });
   // Remote Login (SSH): its state on the button, its switches in a popup (the mixer's own screen only)
   about.ssh = DLZMOD_button(R, {
-    anchors: [24, 346], size: [full, 56], text: DLZMOD_sshLabel(),
+    anchors: [24, 346], size: [half + 14, 56], text: DLZMOD_sshLabel(),
     visible: !DLZMOD_external(), onPress: () => DLZMOD_sshPopup(),
   });
+  about.adds = DLZMOD_external() ? DLZMOD_addsButton(R, 24, 346, full)
+    : DLZMOD_addsButton(R, 24 + half + 26, 346, full - half - 26);
   // the mixer's settings as a file and back: on the screen to and from the SD card or a USB drive
   about.svSettings = DLZMOD_button(R, {
     anchors: [24, 152], size: [half, 56], text: "Save Settings...",

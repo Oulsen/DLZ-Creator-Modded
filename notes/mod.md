@@ -756,6 +756,8 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   and Load Settings, Diagnostic Logging and Save Logs on the mixer's own screen (#390, "Settings and logs on the
   mixer itself"), Remote Login (SSH) as a popup (`DLZMOD_sshPopup`); in a browser Download Settings and Load Settings (#384) and Download Logs (#302,
   "Diagnostic Logging" below); the credit.
+- **What the Mod Adds** (Modded, beside Remote Login; in a browser too): the list of "Welcome after a fresh install"
+  below.
 - **Backup row on the Modded tab** (#57) [device, XS: the row shows the card's real backup and its size;
   Delete Backup itself static + unit tests]: "Installer's Backup"
   on the Backup and Support card shows whether the installer's backup is on the card and its size (a stat of
@@ -914,6 +916,32 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   made to fail for real, with the real `dlzmod-clock` and e2fsck, what the kernel then left read by this
   code: told are errors on every write, writes that hang (after 2 min), a damaged folder and the start
   after it; not told a good disk, a power cut and a hang that passed. On the mixer: not yet.
+
+## Welcome after a fresh install (#434)
+
+One popup on the mixer's own screen: the time zone (stock is UTC, so recordings are off by it), what the yellow mark
+means, and the list What the Mod Adds. The same for both models; the list names Knobs or Faders by model.
+
+- **A fresh install or an update**: only the install writes `/var/lib/dlzmod-update/welcome`, holding the label it put
+  in `installed` (`mark_fresh_install` in `apply-mod.sh`, called by `card-core.sh` alone; `dlzmod-update` runs its own
+  list of steps). A card without the file gets no welcome, whatever version it was installed with. With the file it is
+  due only while its label is still the installed one and no update left a `previous.tar` (`DLZMOD_welcomeDue`);
+  otherwise the file goes, so Go Back does not bring it either. A new install on an old card counts as fresh.
+- **Round trip**: the server sends `DLZMOD_WELCOME` last when the mixer's own screen has loaded
+  (`DLZMOD_updateNoteSend`); closing it sends `DLZMOD_WELCOME_SEEN` (in `DLZMOD_SCREEN_ONLY`), which removes the file,
+  flushed. Switched off before that: it comes again at the next start.
+- **When** (`dlzmod-welcome.js`): 2 s after the screen loaded, then a look every 2 s until it was closed. It opens only
+  when the crash message may (`DLZMOD_crashMayOpen`: no recording running, paused or being saved, no lock, awake, no
+  full-screen page such as Mackie's layout choice), no crash or failing card waits to be told, and no other popup is
+  open (Mackie's tour, an update's question). A recording or the lock takes an open one away at once, the others within
+  2 s, and it comes back afterwards. A page switch leaves it.
+- **Closing** it in any way counts, Home included. Time Zone... (`DLZMOD_zonePicker`) and the list take its place and
+  count too; it opens again after them, unless something is in the way by then. The answer to a new zone is the zone in
+  the welcome, not a message. The green button is the first one not used yet.
+- **The list** (`DLZMOD_addsPages`): a page per subject, what and where. A setting that moves, or a new feature, changes
+  it there and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists.
+- Tested: unit tests; the file with the real `apply-mod.sh` in WSL [PC]; the popups on both models [sandbox]. Not yet: a
+  real install on the mixer. `tests/cardbind.sh` checks the file on a rehearsed card.
 
 ## Time zone (#9)
 

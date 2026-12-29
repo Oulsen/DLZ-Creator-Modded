@@ -401,7 +401,8 @@ then is it marked shown. State in `/var/lib/dlzmod-update/`: `installed` (versio
 (written by the OK, fsynced with its folder: without that, a quick power-off after OK brought the
 popup back [device]; a fresh install writes it too), `failed` (sha256 of the refused file and its signature together: the same file with another
 `.sig` counts as a new try),
-`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above). Not
+`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above); `welcome` is a fresh
+install's alone ([mod.md](mod.md), "Welcome after a fresh install"). Not
 shown: `later` and "more than one update file".
 Accepted: any hub client can send the OK (a few small writes in fixed files); the fsync pauses the
 hub for one card flush per tap (audio is dspserver).

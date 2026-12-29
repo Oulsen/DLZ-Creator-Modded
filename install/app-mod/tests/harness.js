@@ -202,6 +202,8 @@ const reset = () => {
   ctx.DLZMOD_timeUi.zonePopup = null;
   ctx.DLZMOD_timeUi.clockPopup = null;
   ctx.DLZMOD_timeUi.status = null;
+  Object.assign(ctx.DLZMOD_welcomeState, { say: false, seen: false, zoned: false, listed: false, list: null, timer: null,
+    hooked: false });
   ctx.DLZMOD_setNetState(undefined);
   ctx.DLZMOD_setUpdateStatus(null);
   ctx.DLZMOD_uploadState.busy = false;
@@ -404,7 +406,11 @@ const screen = () => {
   };
   const popup = (o) => {
     const w = Object.assign({ autoCloseModal: true, func() {} }, o, { onShow: () => drawAll(true) });
-    w.close = w.destroy = () => (open.splice(open.indexOf(w), 1), drawAll(false));
+    w.close = w.destroy = () => {
+      open.splice(open.indexOf(w), 1);
+      drawAll(false);
+      if (w.onDestroy) w.onDestroy();
+    };
     open.push(w);
     w.onShow();
     return w;

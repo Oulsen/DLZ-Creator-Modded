@@ -39,6 +39,8 @@ for m in XS full-size; do
     && note "ok: dlzmod-cardcheck installed, executable, same as the source" || note "FAIL: dlzmod-cardcheck"
   cmp -s /mnt/cbc/etc/systemd/system/flash-fpga.service.d/dlzmod.conf install/sd-system/flash-fpga.service.d/dlzmod.conf \
     && note "ok: flash-fpga drop-in installed" || note "FAIL: flash-fpga drop-in"
+  cmp -s /mnt/cbc/var/lib/dlzmod-update/welcome /mnt/cbc/var/lib/dlzmod-update/installed \
+    && note "ok: a fresh card has its welcome due" || note "FAIL: no welcome on a fresh card"
   sh install/check-rootfs.sh /mnt/cbc $m > /dev/null 2>&1 && note "ok: check-rootfs.sh accepts it as $m" || note "FAIL: refused as $m"
   sh install/check-rootfs.sh /mnt/cbc $other > /dev/null 2>&1 && note "FAIL: accepted as $other" || note "ok: refused as $other"
   umount /mnt/cbc; losetup -d "$L"; rmdir /mnt/cbc
