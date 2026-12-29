@@ -5,8 +5,8 @@ var DLZMOD_padKnobsState = { delay: 150, timer: null, list: null, sig: null };
 
 // Hear Solo on the headphone page (PageAux, patch.py "headphones: ..."): whether solo replaces this
 // headphone's sound (a.N.dlzmodSolo, read by the audio graph; on by default for headphone 1 only, as
-// in stock). A switch in the right column, between the Color button and Send to USB. x: the column's
-// left edge as Mackie places its switches there
+// in stock). A switch in the right column, right under the Color button: Send to USB below it needs the
+// room for its pair's button. x: the column's left edge as Mackie places its switches there
 function DLZMOD_hpSoloSwitch(page, x) {
   return new Switcher(page, {
     anchors: [x + 11, DLZMOD_hpSoloY()], size: [68, 44], margin: 10,
@@ -15,20 +15,129 @@ function DLZMOD_hpSoloSwitch(page, x) {
 }
 
 function DLZMOD_hpSoloY() {
-  return 287;
+  return 261;
 }
 
 // its label above it, as Mackie labels Send to USB, with the mod's mark next to the switch
 function DLZMOD_hpSoloLabel(page, t) {
   const w = page.dlzmodSolo;
   if (!w) return;
-  t.drawText("Hear\n" + (lang.SOLO || "Solo"), w.geomCenterX(), w.y - 10 - 2, { dy: 18 });
+  t.drawText("Hear " + (lang.SOLO || "Solo"), w.geomCenterX(), w.y - 3);
   DLZMOD_stockMark(t, w, w.x - 12);
 }
 
-// Send to USB: each headphone on its own pair (graph-mod/dlzmod-graph.js, DLZMOD_hpUsbOut)
-function DLZMOD_hpUsbLabel(hp) {
-  return lang.SEND_TO + "\n" + lang.USB + " " + (3 + 2 * hp) + "-" + (4 + 2 * hp);
+// Send to USB: the pair of USB channels a headphone goes to (a.N.dlzmodUsb, a pair's number: 0 = USB
+// 3-4 .. 3 = 9-10; graph-mod/dlzmod-graph.js, DLZMOD_hpUsbOut). A button between Mackie's label and
+// switch names it and opens the list of pairs. The server gives a pair to one headphone at a time:
+// choosing one that another headphone has swaps the two (dlzmod-server-headphones.js).
+
+// the list of pairs (DLZMOD_hpUsbPopup) while it is open, so a second tap opens no second one
+var DLZMOD_hpUsbState = { popup: null };
+
+function DLZMOD_hpCount() {
+  return typeof chConfig === "object" && chConfig.aux > 0 ? chConfig.aux : LITE_MODE ? 2 : 4;
+}
+
+function DLZMOD_hpUsbName(pair) {
+  return lang.USB + " " + (3 + 2 * pair) + "-" + (4 + 2 * pair);
+}
+
+// headphone hp's pair; no valid one counts as its default, as in the graph
+function DLZMOD_hpUsbPair(hp) {
+  const pair = Data.get("a." + hp + ".dlzmodUsb");
+  return [0, 1, 2, 3].includes(pair) ? pair : hp;
+}
+
+// the headphone that has the pair, -1 when none has it
+function DLZMOD_hpUsbHolder(pair) {
+  for (let hp = 0; hp < DLZMOD_hpCount(); hp++) if (DLZMOD_hpUsbPair(hp) === pair) return hp;
+  return -1;
+}
+
+// the pair's button, centred over Mackie's switch (68 wide at x + 11, its touch area from y 367).
+// Mackie's label names the pair in its second line: emptied, DLZMOD_hpUsbLabel draws the first one
+function DLZMOD_hpUsbButton(page, x) {
+  page.swLabel = "";
+  return new Button(page, {
+    anchors: [x + 11 - 18, 322], size: [104, 38], round: 6, colors: [Color.buttonBgPopup, Color.main50],
+    textColor: Color.white, textStyle: { font: Font.font(500, "13pt"), offsetX: -5 }, triggerOnUp: true,
+    getState: function () {
+      this.text = DLZMOD_hpUsbName(DLZMOD_hpUsbPair(page.aux));
+    },
+    paintOverlay: function (t) {
+      t.fillStyle = "rgba(255,255,255,0.33)";
+      t.fillPolygon(this.w - 10, this.h / 2 | 0, 6, 3, 0);
+    },
+    onPress: () => DLZMOD_hpUsbPopup(page.aux),
+  });
+}
+
+function DLZMOD_hpUsbSync(page) {
+  if (page.dlzmodUsb) page.dlzmodUsb.setVisible(page.sw.visible);
+}
+
+// "Send to" above the button, and the mod's mark next to it as next to Hear Solo's switch
+function DLZMOD_hpUsbLabel(page, t) {
+  const b = page.dlzmodUsb;
+  if (!b || !b.visible) return;
+  t.drawText(lang.SEND_TO, b.geomCenterX(), b.y - 11);
+  DLZMOD_stockMark(t, b, b.x - 12);
+}
+
+// the list for headphone hp: one row per pair with the headphone that has it, hp's own lit
+function DLZMOD_hpUsbPopup(hp) {
+  if (DLZMOD_hpUsbState.popup) return;
+  const ROW = 56, TOP = 96, W = 460, PAIRS = 4;
+  DLZMOD_hpUsbState.popup = new PopupWindow(app, {
+    w: W, h: TOP + PAIRS * ROW + 12, bgColor: Color.bgPopup,
+    initWidgets: function () {
+      for (let pair = 0; pair < PAIRS; pair++) {
+        DLZMOD_hpUsbRow(this, hp, pair, { anchors: [16, TOP + pair * ROW], size: [W - 32, ROW - 6] });
+      }
+      new Button(this, {
+        anchors: [null, 8, 8], size: [48, 48], text: $FA.times, triggerOnUp: true, textColor: Color.white,
+        colors: [Color.bgPopup, Color.buttonBg], textStyle: { font: Font.fa("26px") }, onPress: () => this.close(),
+      });
+    },
+    onDestroy: function () {
+      DLZMOD_hpUsbState.popup = null;
+      PopupWindow.prototype.onDestroy.call(this);
+      DLZMOD_repaintSoon();
+    },
+    paint: function (t) {
+      PopupWindow.prototype.paint.call(this, t);
+      t.drawText("Headphone " + (hp + 1) + " to the computer", W / 2 | 0, 32,
+        { color: Color.main, font: Font.font(600, "17pt"), align: "center", valign: "middle" });
+      t.drawText("Channels another headphone has are swapped with yours.", W / 2 | 0, 70,
+        { color: "#a0a0a0", font: Font.font(500, "12pt"), align: "center", valign: "middle" });
+    },
+  });
+}
+
+// one pair in the list. Not registered on the keys: Mackie's destroy leaves a widget registered
+function DLZMOD_hpUsbRow(popup, hp, pair, place) {
+  return new Button(popup, {
+    ...place, round: 6, text: DLZMOD_hpUsbName(pair), triggerOnUp: true, textColor: Color.white,
+    textStyle: { font: Font.font(500, "14pt") },
+    getState: function () {
+      this.dlzmodHolder = DLZMOD_hpUsbHolder(pair);
+      const own = this.dlzmodHolder === hp;
+      this.colors = own ? [Util.hex2rgba(Color.main, 0.5), Color.main50] : [Color.buttonBgPopup, Color.main50];
+    },
+    paintOverlay: function (t) {
+      const y = this.h / 2 | 0, who = this.dlzmodHolder;
+      if (who === hp) {
+        t.drawText($FA.check, 28, y, { font: Font.fa("20px"), color: Color.white, align: "center", valign: "middle" });
+      } else if (who >= 0) {
+        t.drawText("Headphone " + (who + 1), this.w - 16, y,
+          { font: Font.font(500, "12pt"), color: "#a0a0a0", align: "right", valign: "middle" });
+      }
+    },
+    onPress: () => {
+      popup.close();
+      if (DLZMOD_hpUsbPair(hp) !== pair) Data.set("a." + hp + ".dlzmodUsb", pair);
+    },
+  });
 }
 
 // Ducking's settings on the pad editor's Ducking page (Pads, a pad in Control mode), where stock only
