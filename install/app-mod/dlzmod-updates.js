@@ -159,9 +159,15 @@ function DLZMOD_showCardNote(text) {
 // installed and failed may be ""
 function DLZMOD_setUpdateStatus(s) {
   DLZMOD_updateInfo.status = s && typeof s === "object" ? s : {};
-  const page = DLZMOD_page();
-  if (page) page.about.syncUpdates();
-  if (page && page.about.globalVisible()) page.about.update();
+  DLZMOD_moddedSync();
+}
+
+// the Modded tab after a new status: the next step's buttons, and drawn again while on screen
+function DLZMOD_moddedSync() {
+  const about = DLZMOD_modded();
+  if (!about) return;
+  about.syncUpdates();
+  if (about.globalVisible()) about.update();
 }
 
 function DLZMOD_updateFailed() {
@@ -326,9 +332,7 @@ function DLZMOD_setRelease(s) {
   }
   DLZMOD_releaseSeen();
   DLZMOD_syncDots();
-  const page = DLZMOD_page();
-  if (page) page.about.syncUpdates();
-  if (page && page.about.globalVisible()) page.about.update();
+  DLZMOD_moddedSync();
 }
 
 // whether state r ends the request this page waits for (DLZMOD_setRelease); a running one is noted
@@ -549,8 +553,8 @@ function DLZMOD_syncDots() {
 
 // the Modded tab on the mixer's screen shows the new version: its dot goes
 function DLZMOD_releaseSeen() {
-  const page = DLZMOD_page();
-  if (DLZMOD_external() || !DLZMOD_releaseNew() || !page || !page.about.globalVisible()) return;
+  const about = DLZMOD_modded();
+  if (DLZMOD_external() || !DLZMOD_releaseNew() || !about || !about.globalVisible()) return;
   const v = DLZMOD_release().version;
   if (Data.get("dlzmod.updateSeen") !== v) Data.set("dlzmod.updateSeen", v);
   DLZMOD_syncDots();
