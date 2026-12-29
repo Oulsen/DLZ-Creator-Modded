@@ -11,6 +11,7 @@
 #   of ends where the memory cannot be read; never a Weston that itself just started; a Weston that fails or
 #   brings no X display holds glesgui up for a bounded time; the count and the end after 10 stay
 # - a state file that cannot be read or written: starts at once
+# - the note for the message on the screen: one line per start after a crash, none for any other start
 # - what calls it: the five drop-ins, and dlzmod-faderlink; the units that flash call nothing new;
 #   systemd's own limit stays (without the script a loop ends as on stock)
 # What systemd makes of it: tests/crash-restart.sh (needs the dump).
@@ -305,6 +306,38 @@ fresh
 mkdir "$T/run/dlzmod-restart-glesgui"
 start glesgui
 is "not writable: at once" 0 "$slept"
+
+echo "== noted for the message on the screen"
+NOTES=$T/run/dlzmod-crashes
+fresh
+start dspserver
+is "a power-on's first start: nothing" no "$([ -e "$NOTES" ] && echo yes || echo no)"
+for n in 0 "" x; do
+  echo "$n" > "$T/nrestarts"
+  after 1
+  start dspserver
+  is "systemd's count '$n': nothing" no "$([ -e "$NOTES" ] && echo yes || echo no)"
+done
+rm "$T/nrestarts"
+after 40
+start dspserver
+is "systemd does not answer: nothing" no "$([ -e "$NOTES" ] && echo yes || echo no)"
+echo 1 > "$T/nrestarts"
+after 40
+start dspserver
+is "a crash: the service and when it started again" "dspserver 95" "$(cat "$NOTES")"
+for _ in 1 2 3; do after 1; start dspserver; done
+start glesgui
+after 40
+start glesgui
+is "one more line each, after its pause" "dspserver 95,dspserver 96,dspserver 97,dspserver 103,glesgui 143" \
+  "$(paste -sd, "$NOTES")"
+fresh
+start evolve-node
+mkdir "$NOTES"
+after 1
+start evolve-node
+is "cannot be written: starts all the same" "0 1 13" "$slept $(cat "$T/run/dlzmod-restart-evolve-node")"
 
 echo "== what calls it"
 for u in glesgui weston-mackie evolve-node evolve-app dspserver; do

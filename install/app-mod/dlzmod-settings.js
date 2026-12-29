@@ -51,6 +51,7 @@ function DLZMOD_settingsPage(parent, y) {
   DLZMOD_initKeys();
   DLZMOD_hookPopups();
   DLZMOD_hookMessages();
+  DLZMOD_crashStart();
   Data.regWidget("dlzmod.hideHeader", DLZMOD_applyHeader);   // also when changed from a browser
   Data.regWidget("dlzmod.meterMarks", DLZMOD_applyMeterMarks);
   for (const k of ["dlzmod.theme", "dlzmod.bgColor", "dlzmod.faderColor"]) Data.regWidget(k, DLZMOD_themeChanged);
