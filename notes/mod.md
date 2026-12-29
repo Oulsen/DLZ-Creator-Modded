@@ -879,8 +879,10 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
 - **Cost** [guess, not measured on the mixer]: no process of its own; ~5 small reads every 5 s, the whole
   kernel log once at the first look (894 lines in 60-116 ms with the mixer's node under qemu, less on the
   mixer); some tens of KB.
-- Tested: unit tests (`tests/failing-card.js` in the app mod), `tests/clock.sh`; on the PC a frozen and an
-  erroring ext4 on a loop image with the real `dlzmod-clock` and e2fsck. On the mixer: not yet.
+- Tested: unit tests (`tests/failing-card.js` in the app mod), `tests/clock.sh`; on the PC a small ext4 disk
+  made to fail for real, with the real `dlzmod-clock` and e2fsck, what the kernel then left read by this
+  code: told are errors on every write, writes that hang (after 2 min), a damaged folder and the start
+  after it; not told a good disk, a power cut and a hang that passed. On the mixer: not yet.
 
 ## Time zone (#9)
 
