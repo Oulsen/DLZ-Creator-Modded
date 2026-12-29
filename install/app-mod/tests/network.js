@@ -1,4 +1,4 @@
-// Tests for the Network panel and the mixer name (dlzmod-network.js).
+// Tests for Wi-Fi, the mixer name and Remote Login's states (dlzmod-network.js).
 const assert = require("assert");
 const { ctx, test, plain, reset, settings, settingsPage, ui, tick, GREY, YELLOW, enabled, keyboard } = require("./harness");
 
@@ -6,7 +6,7 @@ test("Network: the Wi-Fi card's status for each state of the stick", () => {
   for (const [s, want] of [
     [{ remote: true }, ["Only on the mixer's own screen", "", GREY]],
     [{ unknown: true }, ["…", "", GREY]],
-    [{ stick: false }, ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick: not all are supported", GREY]],
+    [{ stick: false }, ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick:\nnot all are supported", GREY]],
     [{ stick: true, wifi: "connected", ssid: "Studio", ip: "192.168.1.20" }, ["Studio", "192.168.1.20", "main"]],
     [{ stick: true, wifi: "connected", ssid: "", ip: "192.168.1.20" }, ["Connected", "192.168.1.20", "main"]],
     [{ stick: true, wifi: "connecting" }, ["Connecting…", "", YELLOW]],
@@ -14,7 +14,7 @@ test("Network: the Wi-Fi card's status for each state of the stick", () => {
     [{ stick: true, wifi: "disconnected" }, ["Not connected", "", GREY]],
   ]) assert.deepStrictEqual(plain(ctx.DLZMOD_wifiStatusText(s)), want, JSON.stringify(s));
 });
-test("Network: the SSH card's status, also while a change runs", () => {
+test("Remote Login: its popup's status, also while a change runs", () => {
   for (const [s, want] of [
     [{ remote: true }, ["…", "Only on the mixer's own screen", GREY]],
     [{ unknown: true }, ["…", "", GREY]],
@@ -28,9 +28,9 @@ test("Network: the SSH card's status, also while a change runs", () => {
 test("Network: which Wi-Fi and SSH controls work in which state", () => {
   reset();
   settings();
-  const pg = settingsPage();
-  pg.tabs[3].onToggleON();
-  const { wifi, ssh } = pg.network;
+  const wifi = settingsPage("network").network.wifi;
+  ctx.DLZMOD_sshPopup();
+  const ssh = ui.windows[0];
   const base = { stick: true, wifi: "connected", ssh: false, sshKeep: false, sshBusy: "" };
   try {
     // [Wi-Fi Networks, SSH switch, its position, Keep on, SSH Password]
@@ -54,9 +54,7 @@ test("Network: which Wi-Fi and SSH controls work in which state", () => {
 test("Mixer Name: the Rename button works on the screen only; the keyboard's text goes to the server as typed", async () => {
   reset();
   settings();
-  const pg = settingsPage();
-  pg.tabs[3].onToggleON();
-  const rename = pg.network.wifi.rename;
+  const rename = settingsPage("network").network.wifi.rename;
   const kbd = keyboard();
   const base = { stick: false, wifi: "", ssh: false, name: "mackie-dlz-creator-xs", nameDefault: "mackie-dlz-creator-xs" };
   try {

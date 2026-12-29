@@ -1,4 +1,4 @@
-// Diagnostic Logging (the Mod tab, the mixer's own screen only: a DLZMOD_NET change): the marker on
+// Diagnostic Logging (the Modded tab, the mixer's own screen only: a DLZMOD_NET change): the marker on
 // the card that dlzmod-pinlog.service and dlzmod-bootlog look for, so it stays on after a restart,
 // until it is turned off or after 7 days of use (DLZMOD_diagWatch). The pin log starts or stops at
 // once too; the snapshot and the copy to DLZDATA/dlzmod-logs come with the next start's boot log

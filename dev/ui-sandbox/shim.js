@@ -215,7 +215,7 @@ for (const name of ['execSync', 'execFileSync', 'spawn', 'spawnSync', 'fork']) {
   cp[name] = blockedSync(name);
 }
 
-// Network panel (dlzmod-server.js, DLZMOD_net): a pretend Wi-Fi stick and SSH, so the screens can
+// The network commands (dlzmod-server.js, DLZMOD_net): a pretend Wi-Fi stick and SSH, so the screens can
 // be tried. The mod's own keyfiles land in etc/NetworkManager/system-connections in the sandbox
 // folder. No stick: DLZ_FAKE_WIFI=nostick. Password "12345678" acts as a wrong one.
 // Stdin (passwords) is never logged.

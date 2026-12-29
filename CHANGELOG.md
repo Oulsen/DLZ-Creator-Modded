@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.11.0
+
+- (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
+
 ## v0.10.0
 
 - (DLZ FEATURE) Size, date and time of each recording in the Media tab

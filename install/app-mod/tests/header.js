@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { test, settings, ctx, plain, APP_DIR } = require("./harness");
 
-// Header (Mod page, Display: Hide header)
+// Header (Display, Hide Header)
 const fakeApp = (nav = true) => {
   const a = { calls: [], navBar: { visible: nav }, topBar: { setVisible: (v) => a.calls.push(["topBar", v]) },
     updateGeometry: () => a.calls.push(["geometry"]), update: () => a.calls.push(["update"]) };

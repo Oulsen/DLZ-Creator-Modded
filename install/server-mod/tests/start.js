@@ -35,7 +35,7 @@ test("diagnostic logging's count: this boot's id (none without /proc) and the ke
   assert.ok(b.up >= a.up, "never back");
 });
 
-test("time zone: a link that cannot be made throws, leaves nothing (the Time tab says it did not work)", () => {
+test("time zone: a link that cannot be made throws, leaves nothing (the Network / Time tab says it did not work)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlztz-"));
   const zone = path.join(dir, "zoneinfo", "Europe", "Amsterdam");
   assert.throws(() => ctx.DLZMOD_tzLink(zone, path.join(dir, "etc", "localtime")));

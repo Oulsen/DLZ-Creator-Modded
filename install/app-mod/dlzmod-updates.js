@@ -1,7 +1,7 @@
-// The Mod page's Updates side: the update popups, Go Back, the installer's backup, the card check's
+// The Modded tab's Updates side: the update popups, Go Back, the installer's backup, the card check's
 // note, Check for Updates, the red dots and Upload Update. The server mod does the work.
 
-// What the server last sent for the Mod page: the update status (DLZMOD_setUpdateStatus) and the
+// What the server last sent for the Modded tab: the update status (DLZMOD_setUpdateStatus) and the
 // installer's backup (DLZMOD_setBackupState); null until its first answer
 var DLZMOD_updateInfo = { status: null, backup: null };
 
@@ -48,7 +48,7 @@ function DLZMOD_showUpdateNote(n) {
 // An update file on the card passed the updater's checks and waits for Install (dlzmod-server.js,
 // DLZMOD_updatePendingFrom; sent to the mixer's own screen only). Laid out as Mackie's firmware update
 // question (askConfirm: current and new version, an arrow on top), Install and Later. Later only
-// closes it: the question comes back at the next start and the Mod page keeps an Install button.
+// closes it: the question comes back at the next start and the Modded tab keeps an Install button.
 function DLZMOD_askUpdate(p) {
   if (!p || !p.sum) return;
   askConfirm("", {
@@ -88,7 +88,7 @@ function DLZMOD_updateRevertable() {
   return r && r.sum ? r : null;
 }
 
-// Go Back on the Mod page: asked first (the settings stay); once chosen, the same button takes it back
+// Go Back on the Modded tab: asked first (the settings stay); once chosen, the same button takes it back
 function DLZMOD_askRevert(r) {
   if (!r) return;
   if (r.asked) return $NET.cmd("DLZMOD_UPDATE_REVERT", { sum: r.sum, cancel: true });
@@ -108,7 +108,7 @@ function DLZMOD_updateReverted(r) {
 }
 
 // the installer's backup of the internal memory on the card, DLZDATA/dlzmod-backup: {card, busy,
-// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Mod page opens
+// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Modded tab opens
 // and after Delete Backup. {} until the first answer
 function DLZMOD_backupState() {
   return DLZMOD_updateInfo.backup || {};
@@ -118,10 +118,10 @@ function DLZMOD_setBackupState(s) {
   DLZMOD_updateInfo.backup = s && typeof s === "object" ? s : {};
   const page = DLZMOD_page();
   if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  if (page && page.about.globalVisible()) page.about.update();
 }
 
-// the Mod page's Installer's Backup row: [text, colour or null for the usual one]
+// the Modded tab's Installer's Backup row: [text, colour or null for the usual one]
 function DLZMOD_backupRow() {
   const s = DLZMOD_backupState();
   if (s.card === undefined) return ["…", null];
@@ -169,7 +169,7 @@ function DLZMOD_setUpdateStatus(s) {
   DLZMOD_updateInfo.status = s && typeof s === "object" ? s : {};
   const page = DLZMOD_page();
   if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  if (page && page.about.globalVisible()) page.about.update();
 }
 
 function DLZMOD_updateFailed() {
@@ -189,7 +189,7 @@ function DLZMOD_updateWaits() {
   return p && (p.approved || !p.failedBefore) ? p : null;
 }
 
-// the Mod page's Updates row: [text, colour or null for the usual one]
+// the Modded tab's Updates row: [text, colour or null for the usual one]
 function DLZMOD_updateRow() {
   return DLZMOD_updateRowCard() || DLZMOD_updateRowRelease();
 }
@@ -242,7 +242,7 @@ function DLZMOD_setRelease(s) {
   DLZMOD_syncDots();
   const page = DLZMOD_page();
   if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  if (page && page.about.globalVisible()) page.about.update();
 }
 
 // whether state r ends the request this page waits for (DLZMOD_setRelease); a running one is noted
@@ -269,7 +269,7 @@ function DLZMOD_relOffline() {
   return DLZMOD_release().online === false;
 }
 
-// Check for Updates... / Download Update... on the Mod page
+// Check for Updates... / Download Update... on the Modded tab
 function DLZMOD_releasePress() {
   if (DLZMOD_release().state === "newer" && !DLZMOD_updateWaits()) return DLZMOD_askRelease(DLZMOD_release());
   DLZMOD_releaseSend("check");
@@ -350,7 +350,7 @@ function DLZMOD_usbPress() {
   if (DLZMOD_usbReady()) DLZMOD_releaseSend("usb");
 }
 
-// the line under the Mod page's buttons: what a USB drive needs, nothing once a usable one is in
+// the line under the Modded tab's buttons: what a USB drive needs, nothing once a usable one is in
 function DLZMOD_usbHint() {
   const usb = Data.get("usb");
   if (usb === 1) return "";
@@ -478,16 +478,16 @@ function DLZMOD_releaseNotes(r) {
   });
 }
 
-// A small red dot on the cogwheel, the mod's Settings tab and its Mod sub-tab while a new
-// version is out that the Mod page has not shown yet (dlzmod.updateSeen); on the mixer's own screen
-// only, never a popup. Opening the Mod page clears it until the next version
-function DLZMOD_dot(button) {
+// A small red dot (size px, edge px from the corner) on the cogwheel and the Modded tab while a new
+// version is out that the Modded tab has not shown yet (dlzmod.updateSeen); on the mixer's own screen
+// only, never a popup. Opening the tab clears it until the next version
+function DLZMOD_dot(button, size = 12, edge = 6) {
   if (!button) return null;   // (a tab not there: no dot, never a broken Settings page)
   const d = new Widget(button, {
-    anchors: [null, 6, 6], size: [12, 12], opaque: false, visible: false,
+    anchors: [null, edge, edge], size: [size, size], opaque: false, visible: false,
     paint: function (t) {
       t.fillStyle = Color.red2;
-      t.fillCircle(6, 6, 6);
+      t.fillCircle(size / 2, size / 2, size / 2);
     },
   });
   DLZMOD_releaseState.dots.push(d);
@@ -508,7 +508,7 @@ function DLZMOD_syncDots() {
   }
 }
 
-// the Mod page on the mixer's screen shows the new version: its dot goes
+// the Modded tab on the mixer's screen shows the new version: its dot goes
 function DLZMOD_releaseSeen() {
   const page = DLZMOD_page();
   if (DLZMOD_external() || !DLZMOD_releaseNew() || !page || !page.about.globalVisible()) return;
@@ -517,7 +517,7 @@ function DLZMOD_releaseSeen() {
   DLZMOD_syncDots();
 }
 
-// Upload Update... (Mod page, in a browser): the browser's file picker for the update's two files.
+// Upload Update... (the Modded tab, in a browser): the browser's file picker for the update's two files.
 // In the page while open (a picker outside it can be dropped by some browsers before it answers); the
 // one of an earlier press (cancelled: no answer) goes. Not while one is being sent
 function DLZMOD_uploadPick() {

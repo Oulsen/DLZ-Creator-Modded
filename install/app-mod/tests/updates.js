@@ -55,7 +55,7 @@ test("update popups: after an update, What's New shows the notes the app was sta
     ctx.DLZMOD_versionNotes = notes;
   }
 });
-test("Mod page: What's New next to the version opens the installed version's notes; none stamped in: no button", () => {
+test("Modded: What's New next to the version opens the installed version's notes; none stamped in: no button", () => {
   const notes = ctx.DLZMOD_versionNotes;
   try {
     let pg = relPage();
@@ -132,10 +132,10 @@ test("update popups: Install's answer and the card check's failure, green or red
   assert.strictEqual(card.text, "The card has errors.\nThe mixer has no sound now. Take the card out to use it normally.");
   assert.deepStrictEqual([card.opts.title, card.opts.textColor], ["DLZ Creator Modded", "red2"]);
 });
-test("update popups: the Mod page's Updates row and Install button follow the server's status", () => {
+test("update popups: the Modded tab's Updates row and Install button follow the server's status", () => {
   reset();
   settings();
-  const pg = settingsPage();
+  const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   try {
     const P = { sum: "abc", version: "v0.2.0" };
@@ -170,7 +170,7 @@ test("update popups: the Mod page's Updates row and Install button follow the se
 test("update popups: Go Back (#56) on the mixer's own screen asks first, then takes it back; the row says so", () => {
   reset();
   settings();
-  const pg = settingsPage();
+  const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   try {
     const R = { sum: "def", version: "v0.5.0 (dev-1234567)" };
@@ -215,7 +215,7 @@ test("update popups: Go Back (#56) on the mixer's own screen asks first, then ta
 test("backup (#57): the row says what is on the card; Delete Backup... only on the screen, with a backup", () => {
   reset();
   settings();
-  const pg = settingsPage();
+  const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   try {
     const row = () => plain(ctx.DLZMOD_backupRow())[0];

@@ -1,6 +1,6 @@
 // Tests for Check for Updates and Download Update (dlzmod-updates.js).
 const assert = require("assert");
-const { reset, settings, ctx, settingsPage, test, plain, ui, relPage, relDone } = require("./harness");
+const { reset, settings, ctx, settingsPage, test, plain, ui, relPage, relDone, tick } = require("./harness");
 
 // #55: Check for Updates / Download Update (dlzmod-server.js, DLZMOD_release)
 const REL = { state: "newer", installed: "v0.5.0", version: "v0.5.1", size: 1200000, summary: "Recordings are merged.",
@@ -270,19 +270,21 @@ test("release: in a browser the download's end says where Install is", () => {
     relDone();
   }
 });
-test("release: a dot on the Mod tab while a new version is out that the Mod page has not shown yet", () => {
+test("release: a dot on the Modded tab while a new version is out that the tab has not shown yet", async () => {
   const pg = relPage();
+  ctx.DLZMOD_dot({ update() {} });
   try {
     const dots = () => ctx.DLZMOD_releaseState.dots.map((d) => d.visible);
-    assert.ok(ctx.DLZMOD_releaseState.dots.length >= 1, "the Mod sub-tab has one");
+    assert.ok(ctx.DLZMOD_releaseState.dots.length >= 1, "one made");
     assert.ok(dots().every((v) => !v), "none at first");
-    pg.tabs[0].onToggleON();   // on another sub-tab
+    pg.about.hide();   // on another tab
     ctx.DLZMOD_setRelease(REL);
     assert.ok(dots().every((v) => v), "a new version: shown");
-    pg.tabs[5].onToggleON();   // the Mod page shows it
+    pg.about.show();   // the Modded tab shows it
+    await tick(2);
     assert.deepStrictEqual(ui.sets.at(-1), ["dlzmod.updateSeen", "v0.5.1"]);
     assert.ok(dots().every((v) => !v), "seen: gone");
-    pg.tabs[0].onToggleON();
+    pg.about.hide();
     ctx.DLZMOD_setRelease(REL);
     assert.ok(dots().every((v) => !v), "the same version: stays gone");
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { version: "v0.5.2" }));
@@ -294,6 +296,7 @@ test("release: a dot on the Mod tab while a new version is out that the Mod page
   }
   // a browser has no dots
   relPage({ external: true });
+  ctx.DLZMOD_dot({ update() {} });
   try {
     ctx.DLZMOD_setRelease(REL);
     assert.ok(ctx.DLZMOD_releaseState.dots.every((d) => !d.visible));

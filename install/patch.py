@@ -430,31 +430,31 @@ APP_PATCHES = [
         "MainMixer\",this.applyParams.apply(this,arguments)}onShow(){DLZMOD_ctlArrange(this),this.setKnobs()}",
     ),
     (
-        "settings: add Mod tab",
+        "settings: the mod's tabs",
         "let t=[lang.SYSTEM,lang.BLUETOOTH_SD,lang.ROUTING_RECORDING,lang.ABOUT];",
-        'let t=[lang.SYSTEM,lang.BLUETOOTH_SD,lang.ROUTING_RECORDING,lang.ABOUT,DLZMOD_tabLabel(),DLZMOD_ctlTabLabel()];',
+        'let t=[lang.SYSTEM,lang.BLUETOOTH_SD,lang.ROUTING_RECORDING,lang.ABOUT,...DLZMOD_tabLabels()];',
     ),
     (
-        "settings: Mod tab in mod yellow (the accent colour with a theme)",
+        "settings: Modded tab in mod yellow (the accent colour with a theme)",
         "text:t[e],opaque:!1,colors:[Color.subNavButtonBg,Color.main],",
         "text:t[e],opaque:!1,colors:[Color.subNavButtonBg,4===e?DLZMOD_accent():Color.main],",
     ),
     (
-        "settings: show Mod page",
+        "settings: show the mod's tabs",
         "case 3:this.about.show(),this.about2.show()}",
-        "case 3:this.about.show(),this.about2.show();break;case 4:this.dlzmod.show();break;"
-        "case 5:this.dlzmodCtl[0].show(),this.dlzmodCtl[1].show()}",
+        "case 3:this.about.show(),this.about2.show();break;"
+        "case 5:this.dlzmodCtl[0].show(),this.dlzmodCtl[1].show();break;default:DLZMOD_showTab(this)}",
     ),
     (
-        "settings: create Mod page",
+        "settings: create the mod's tabs",
         "this.pages=[this.layout,this.bright,this.bt,this.sd,this.usb,this.rec2,this.rec,this.about,this.about2,this.stream]",
-        "this.dlzmod=DLZMOD_settingsPage(this,l),this.dlzmodCtl=DLZMOD_controlsPage(this,l),"
-        "this.pages=[this.layout,this.bright,this.bt,this.sd,this.usb,this.rec2,this.rec,this.about,this.about2,this.stream,this.dlzmod,...this.dlzmodCtl]",
+        "this.dlzmod=DLZMOD_settingsPages(this,l),this.dlzmodCtl=DLZMOD_controlsPage(this,l),"
+        "this.pages=[this.layout,this.bright,this.bt,this.sd,this.usb,this.rec2,this.rec,this.about,this.about2,this.stream,...this.dlzmod.list,...this.dlzmodCtl]",
     ),
     (
         # Mackie's settings class: onResize (equal tab widths) + paint, directly followed by
         # PageSamples, whose identical onResize/paint is followed by SampleInfo instead
-        "settings: fixed-width Mod tab, yellow tab underline on the Mod page",
+        "settings: tabs as wide as their text, yellow underline on Modded",
         "onResize(){if(this.banks){let t=this.banks.length,e=2,i=(this.w-e*(t-1))/t|0,s=this.w-(i*t+e*(t-1));"
         "this.banks.forEach(((t,a)=>t.setGeometry((i+e)*a,null,i+(a===this.banks.length-1?s:0),null)))}}"
         "paint(t){t.fRect(this.bgColor,0,0,this.w,this.h),t.fRect(Color.subNavButtonSeparator,0,0,this.w,40),"
@@ -525,13 +525,13 @@ APP_PATCHES = [
     ),
     (
         # parseVuData: l = the strip's "gain" pickup, T = its index; i/o = post, t/a = pre (before
-        # the gain), e = the strip: DLZMOD_vuSet feeds both bars by the Mod page's meter mode
-        "meters: Mackie / both / before the fader (Mod page), left/mono meter",
+        # the gain), e = the strip: DLZMOD_vuSet feeds both bars by Display's meter mode
+        "meters: Mackie / both / before the fader (Display), left/mono meter",
         "if(e.vu.setValue(i,t),",
         "if(DLZMOD_vuSet(e.vu,l,T,i,t,e),",
     ),
     (
-        "meters: Mackie / both / before the fader (Mod page), right meter of stereo strips",
+        "meters: Mackie / both / before the fader (Display), right meter of stereo strips",
         "if(e.vu2.setValue(o,a),",
         "if(DLZMOD_vuSet(e.vu2,l,T+1,o,a,e),",
     ),
@@ -639,7 +639,7 @@ APP_PATCHES = [
         "text:lang.SYSTEM_LOCK,visible:!DLZMOD_external(),",
     ),
     (
-        # a red dot on the cogwheel while a new version is out that the Mod page has not shown
+        # a red dot on the cogwheel while a new version is out that the Modded tab has not shown
         # yet (DLZMOD_dot; the mixer's own screen only)
         "updates: a dot on the cogwheel for a new version",
         "getVal:()=>app.curPage===E_PAGE.SETTINGS,onToggleON:()=>app.setPage(E_PAGE.SETTINGS),"
@@ -740,9 +740,9 @@ APP_PATCHES = [
     ),
     (
         # next to Mackie's firmware popups: the drop-in update's result (DLZMOD_UPDATE_NOTE, once,
-        # until its OK) and the installed build, last refusal and waiting update for the Mod page
+        # until its OK) and the installed build, last refusal and waiting update for the Modded tab
         # (DLZMOD_UPDATE_STATUS), sent by the server mod when the screen has loaded
-        "update: popup after a drop-in update, status on the Mod page",
+        "update: popup after a drop-in update, status on the Modded tab",
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),",
         "$NET.addCallback(E_CMD.FIRMWARE_UPDATE_SUCCESS,(()=>showFirmwareUpdateSuccessPopup())),"
         '$NET.addCallback("DLZMOD_UPDATE_NOTE",(t=>DLZMOD_showUpdateNote(t))),'
@@ -767,17 +767,17 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_BT_NAME_RESULT",(t=>DLZMOD_btNameResult(t))),'
         # the card is not in the mixer it was made for (sd-system/dlzmod-cardcheck): every start
         '$NET.addCallback("DLZMOD_CARD_NOTE",(t=>DLZMOD_showCardNote(t))),'
-        # Network panel on the Mod page: status, Wi-Fi scan list, outcome of a change
+        # Network / Time and Modded: status, Wi-Fi scan list, outcome of a change
         '$NET.addCallback("DLZMOD_NET_STATE",(t=>DLZMOD_setNetState(t))),'
         '$NET.addCallback("DLZMOD_WIFI_LIST",(t=>DLZMOD_setWifiList(t))),'
         '$NET.addCallback("DLZMOD_NET_RESULT",(t=>DLZMOD_netResult(t))),'
-        # Time tab: the zone set, the outcome of a change
+        # Network / Time: the zone set, the outcome of a change
         '$NET.addCallback("DLZMOD_TIME_STATE",(t=>DLZMOD_setTimeState(t))),'
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'
         # the idle knob or fader of a linked pair turned
         '$NET.addCallback("DLZMOD_LINK",(t=>DLZMOD_linkTurned(t))),'
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
-        # Check for Updates on the Mod page, and the check by itself: the latest release
+        # Check for Updates on the Modded tab, and the check by itself: the latest release
         '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),'
         # the channel icons' names for the picker's More... search
         '$NET.addCallback("DLZMOD_ICONS_LIST",(t=>DLZMOD_setIconNames(t))),',
@@ -1503,7 +1503,7 @@ SERVER_PATCHES = [
         """Ce("{ ip addr show eth0; ip addr show wlan0; } 2>/dev/null | grep -Pom 1 '[0-9.]{7,15}/'")""",
     ),
     (
-        "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); Network panel (DLZMOD_NET); Bluetooth name (DLZMOD_BT_NAME)",
+        "update: the popup's OK (DLZMOD_UPDATE_NOTE_OK); Install (DLZMOD_UPDATE_APPROVE); Go Back (DLZMOD_UPDATE_REVERT); Backup (DLZMOD_BACKUP); the network commands (DLZMOD_NET); Bluetooth name (DLZMOD_BT_NAME)",
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
         "DLZMOD_UPDATE_NOTE_OK(){DLZMOD_updateNoteSeen()},"
         # Install for the update waiting on the card, from the mixer's own screen only (i = its send)
@@ -1521,17 +1521,17 @@ SERVER_PATCHES = [
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'
         'DLZMOD_BACKUP_DELETE(e,t,a,i){DLZMOD_backupDelete(e,i,(()=>ce("sd")))},'
-        # Network panel (Wi-Fi, SSH): answers go to this screen only (i = its send); not awaited,
+        # the network commands (Wi-Fi, SSH): answers go to this screen only (i = its send); not awaited,
         # so a 45 s Wi-Fi connect does not hold up the screen's other commands
         "DLZMOD_NET(e,t,a,i){DLZMOD_net(e,i)},"
         # the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
         # mixer's own screen only, DLZMOD_SCREEN_ONLY); answers to the sender only (i)
         "DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)},"
         "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)},"
-        # Time tab: the time zone; answers to the sender only (i), changes from the screen and
+        # Network / Time: the time zone; answers to the sender only (i), changes from the screen and
         # paired devices (DLZMOD_time)
         "DLZMOD_TIME(e,t,a,i){DLZMOD_time(e,i)},"
-        # Check for Updates / Download Update on the Mod page, from the screen and paired
+        # Check for Updates / Download Update on the Modded tab, from the screen and paired
         # devices (DLZMOD_release); not awaited, a download takes a while
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
         # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)

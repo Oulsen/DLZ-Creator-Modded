@@ -42,10 +42,10 @@ All [static].
   command with its args through `g()`, which prints only at `VERBOSITY >= 2` (unset on the mixer,
   default 1) [static]: mod code must never log a password itself.
 
-### Network panel (mod)
+### Network commands (mod)
 
 The mod's Wi-Fi and SSH command (`DLZMOD_NET`) and its screen-only gate: [../mod.md](../mod.md),
-"Network panel: Wi-Fi and SSH".
+"Network: Wi-Fi and SSH".
 
 ## State persistence
 

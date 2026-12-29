@@ -12,14 +12,14 @@ const answer = (status, text, o = {}) => {
       headers: { get: (k) => (k.toLowerCase() === "content-type" ? o.type || "text/plain; charset=utf-8" : null) } });
   };
 };
-test("settings file: the Mod page's two buttons are for a browser only", () => {
+test("settings file: the Modded tab's two buttons are for a browser only", () => {
   reset();
   settings();
-  assert.strictEqual(settingsPage().about.dlSettings.visible, false);
-  assert.strictEqual(settingsPage().about.ldSettings.visible, false);
+  assert.strictEqual(settingsPage("about").about.dlSettings.visible, false);
+  assert.strictEqual(settingsPage("about").about.ldSettings.visible, false);
   ctx.EXTERNAL = true;
   try {
-    const pg = settingsPage();
+    const pg = settingsPage("about");
     assert.deepStrictEqual([pg.about.dlSettings.visible, pg.about.dlSettings.text], [true, "Download Settings"]);
     assert.deepStrictEqual([pg.about.ldSettings.visible, pg.about.ldSettings.text], [true, "Load Settings..."]);
     assert.ok(pg.about.dlSettings.anchors[0] + pg.about.dlSettings.size[0] < pg.about.ldSettings.anchors[0], "side by side");

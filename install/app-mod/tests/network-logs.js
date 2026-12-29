@@ -1,15 +1,19 @@
 // Tests for Keep On After a Restart, Diagnostic Logging, Download Logs (dlzmod-network.js).
 const assert = require("assert");
-const { test, reset, settings, settingsPage, ui, ctx, plain, tick, hrefs } = require("./harness");
+const { test, reset, settings, settingsPage, onScreen, ui, ctx, plain, tick, hrefs } = require("./harness");
 
 // Small ones
-test("Network: Keep On After a Restart, on and off, behind the spinner", () => {
+test("Network: Keep On After a Restart, on and off, behind the spinner", async () => {
   reset();
   settings();
-  const ssh = settingsPage().network.ssh;
+  onScreen("about");
   try {
     for (const [press, on, text] of [["onToggleON", true, "Keeping Remote Login on…"], ["onToggleOFF", false, "Remote Login turns off at the next start…"]]) {
-      ssh.keepOn[press]();
+      ctx.DLZMOD_sshPopup();
+      const popup = ui.windows.at(-1);
+      popup.keepOn[press]();
+      assert.ok(popup.closed, "the spinner takes the popup's place");
+      await tick(2);
       assert.strictEqual(ui.progress.at(-1).text, text);
       assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "sshKeep", on }]);
       ctx.DLZMOD_netIdle();
@@ -22,7 +26,7 @@ test("Network: Keep On After a Restart, on and off, behind the spinner", () => {
 test("Diagnostic Logging: the button shows the server's state; the popup explains, then turns it on or off behind the spinner", () => {
   reset();
   settings();
-  const pg = settingsPage();
+  const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   try {
     assert.strictEqual(pg.about.diag.visible, true, "on the mixer's own screen");
@@ -57,7 +61,7 @@ test("Download Logs: a browser's button; busy, no logs and no answer each get a 
   ctx.EXTERNAL = true;
   try {
     settings();
-    const pg = settingsPage();
+    const pg = settingsPage("about");
     assert.strictEqual(pg.about.logs.visible, true);
     assert.strictEqual(pg.about.diag.visible, false, "the switch: only on the mixer's own screen");
     for (const [status, text] of [[503, /busy with a recording/], [404, /No logs/], [0, /did not answer/]]) {

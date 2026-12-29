@@ -1,4 +1,4 @@
-// Save Settings, Load Settings and Save Logs on the mixer's own screen (the Mod tab's Backup and Logs
+// Save Settings, Load Settings and Save Logs on the mixer's own screen (the Modded tab's Backup and Support
 // card): where to, the list of settings files, and the outcome. The server mod does the work
 // (dlzmod-server-mediafiles.js); a picked file is then asked about as an uploaded one
 // (DLZMOD_askSettings).

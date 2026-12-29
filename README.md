@@ -48,8 +48,9 @@ card, put it in the mixer and follow the screen.
 
 ## What the mod does
 
-The mod's own settings are in Settings → **DLZ Creator Modded**, on the tabs named in brackets
-below. Most start as stock: turn on what you want; the few that are on from the start say so.
+The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
+**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the backup and support. The
+brackets below say where. Most start as stock: turn on what you want; the few that are on from the start say so.
 
 ### Sound
 
@@ -72,16 +73,16 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The player shows a recording's own name, without `DLZ|Creator - ` in front
 - Download recordings to your computer over the network, one that was split also as one file. Over 4 GB that
   is a WAV of the RF64 kind: if a program does not open it, download the pieces *(Media page, from a paired computer)*
-- Set the date and time without internet: by hand, or from a paired computer or phone *(Time)*
+- Set the date and time without internet: by hand, or from a paired computer or phone *(Network / Time)*
 
 ### Meters and screen
 
-- Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Display)*
-- Hide the header bar for more room; messages still show for a moment *(Display)*
+- Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Settings → Display)*
+- Hide the header bar for more room; messages still show for a moment *(Settings → Display)*
 - The sound of the channel behind its EQ curve (the Spectrum switch), and a fourth EQ band on every
   channel *(Channel, EQ)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
-  selected *(Colors)*
+  selected *(Settings → Display, Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
   set time (never while recording); any button, knob, fader or tap wakes it *(Settings → System,
   Sleep After / Sleep Now; Pads, a pad in Control mode, Sleep)*
@@ -128,44 +129,44 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 ### Network and remote control
 
-- Wi-Fi from the mixer's screen, with a USB Wi-Fi stick *(Network)*
+- Wi-Fi from the mixer's screen, with a USB Wi-Fi stick *(Settings → Network / Time)*
 - Control the mixer from a web browser on a computer, phone or tablet, after pairing with a PIN: on
   a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
-  channel has a fader *(Remote)*
+  channel has a fader *(Settings → Network / Time)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
-  it on; only devices you allow on the mixer's screen *(Remote, OSC...; [how](#control-with-osc))*
+  it on; only devices you allow on the mixer's screen *(Network / Time, OSC...; [how](#control-with-osc))*
 - Your own network name: "Studio A" opens at `http://studio-a.local` and shows by that name in the
-  router *(Network, Mixer Name)*
+  router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote Login (SSH), for support and tinkering *(Network)*
+- Remote Login (SSH), for support and tinkering *(Settings → Modded)*
 
 ### Updates and safety
 
 - Update without losing recordings or settings: copy the update to the card, send it from a paired
-  computer, copy it from a USB drive, or let the mixer download it *(Mod)*
+  computer, copy it from a USB drive, or let the mixer download it *(Modded)*
 - Looks for a new version every few hours and puts a dot on the cogwheel; only GitHub's
-  latest-release request leaves the mixer, and it can be turned off *(Mod)*
+  latest-release request leaves the mixer, and it can be turned off *(Modded)*
 - An update installs only after you tap Install on the mixer's screen; What's New shows what changed
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
-  screen twice after an update, it goes back by itself *(Mod)*
+  screen twice after an update, it goes back by itself *(Modded)*
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
   Wi-Fi, pairings or recordings.
-  Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
+  Loading asks on the mixer's screen and works right away *(a paired computer's Modded tab, Download Settings / Load Settings)*
 - The same file without a computer: save it to the SD card or a USB drive and load it back on the
-  mixer's own screen *(Mod, Save Settings / Load Settings)*
+  mixer's own screen *(Modded, Save Settings / Load Settings)*
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  Save Logs on the mixer's own Mod tab, or Download Logs on a paired computer's)*
+  Save Logs on the mixer's own Modded tab, or Download Logs on a paired computer's)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Mod)*
+  of use *(Modded)*
 
 ### Fixes for stock bugs
 
@@ -181,18 +182,18 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   never left half-saved
 - The clock no longer jumps back to November 2023 after every power-off. The mixer has no clock
   battery, so it is behind by the time it was off: online it corrects itself, otherwise set it by
-  hand or from a paired device *(Time)*
-- Recording times are local time, with summer and winter time, not world time (UTC) *(Settings, Time)*
+  hand or from a paired device *(Network / Time)*
+- Recording times are local time, with summer and winter time, not world time (UTC) *(Network / Time)*
 - The touch screen keeps working when the clock is set back
 
 ### Control with OSC
 
 An example with TouchOSC on a tablet in the same network:
 
-1. On the mixer: Settings → DLZ Creator Modded → Remote → **OSC...**, turn it on. It shows the address to send to.
+1. On the mixer: Settings → Network / Time → **OSC...**, turn it on. It shows the address to send to.
 2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
-3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet under **Devices...**: tap it, then **Allow**.
-4. If the app does not follow the mixer: Devices..., the tablet, **Answer Port...**, 9000.
+3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet there under **Devices**: tap it, then **Allow**.
+4. If the app does not follow the mixer: tap the tablet there again, **Answer Port...**, 9000.
 
 | Address | Value |
 |---|---|
