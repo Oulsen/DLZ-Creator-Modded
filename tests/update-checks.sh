@@ -16,8 +16,10 @@ bad() { echo "FAIL  $*"; fail=1; }
 # a new copy of itself only if that copy keeps its guard list and its gate strings (the block "the
 # new copy of this script" in the updater). The block is cut from each tag's updater and run as is.
 #   gate <tag's updater text> <candidate file>: prints the refusal, exit 1 when refused
+also() { awk '/^GUARDS_ALSO="/ { on = 1 } on { print } on && /"$/ { exit }' | sed 's/^GUARDS_ALSO="//; s/"$//'; }
 gate() {
-  local GUARDS block new=$2
+  local GUARDS GUARDS_ALSO block new=$2
+  GUARDS_ALSO=$(also <<< "$1")
   GUARDS=$(sed -n '/^GUARDS="/,/"$/p' <<< "$1" | sed 's/^GUARDS="//; s/"$//')
   block=$(awk '/^if grep -qx usr\/local\/sbin\/dlzmod-update <<< "\$changed"; then$/ { on = 1; next }
                on && /^fi$/ { exit } on' <<< "$1")
@@ -107,6 +109,23 @@ sed 's/^if grep -qx usr\/local\/sbin\/dlzmod-update <<< "\$changed"; then$/if tr
 out=$(gate "$cur" "$TMP/no-block"); [ $? = 1 ] && ok "a copy without the check of its own next copy is refused: $out" || bad "a copy without the check of its next copy: not refused ($out)"
 sed '/^GUARDS="/s/^GUARDS="./GUARDS="0/' "$NEW" > "$TMP/guards"
 out=$(gate "$cur" "$TMP/guards"); [ $? = 1 ] && ok "a copy with a changed guard list is refused: $out" || bad "a copy with a changed guard list: not refused ($out)"
+# a guard changed over two updates: the first copy carries the coming list as GUARDS_ALSO (every released
+# updater still takes it, as its GUARDS stays), and only that copy takes a next one with that list
+[ -z "$(also <<< "$cur")" ] && grep -qx 'GUARDS_ALSO=""' "$NEW" && ok "GUARDS_ALSO is empty: only GUARDS counts" || bad "GUARDS_ALSO is not empty"
+withalso() {   # withalso <list> <file>: this updater with that GUARDS_ALSO
+  L=$1 awk '/^GUARDS_ALSO=""$/ { print "GUARDS_ALSO=\"" ENVIRON["L"] "\""; next } { print }' "$NEW" > "$2"
+}
+coming=$(sed -n '/^GUARDS="/,/"$/p' "$TMP/guards" | sed 's/^GUARDS="//; s/"$//')
+withalso "$coming" "$TMP/first"
+[ "$(also < "$TMP/first")" = "$coming" ] && bash -n "$TMP/first" || bad "the first copy does not carry the coming list"
+for t in $tags; do
+  out=$(gate "$(git -c safe.directory="$PWD" show "$t:$NEW")" "$TMP/first") && ok "the $t updater accepts a copy that carries a coming guard list" \
+    || bad "the $t updater refuses a copy with GUARDS_ALSO: $out"
+done
+out=$(gate "$(cat "$TMP/first")" "$TMP/guards") && ok "that copy accepts a next one with the coming list" || bad "the coming list is refused: $out"
+out=$(gate "$(cat "$TMP/first")" "$NEW") && ok "and one with today's list" || bad "today's list is refused: $out"
+sed '/^GUARDS="/s/^GUARDS="./GUARDS="1/' "$NEW" > "$TMP/third"
+out=$(gate "$(cat "$TMP/first")" "$TMP/third"); [ $? = 1 ] && ok "but no third list: $out" || bad "a third guard list is taken ($out)"
 
 # every function in the updater is defined before any line uses it (the live-only eMMC check once
 # called `later` before its definition: bash said "command not found" and went on)
@@ -241,6 +260,133 @@ miss=$(snap_misses "$snapfn")
 # the check can fail: SNAP_GLOBS without the udev rules
 miss=$(snap_misses "$(sed 's# etc/udev/rules.d/\*dlzmod\*##' <<< "$snapfn")")
 [ "$miss" = etc/udev/rules.d/xdlzmodx.rules ] && ok "and finds a path the snapshot lacks ($miss)" || bad "a snapshot without the udev rules: '$miss'"
+# Ubuntu's own files (SYSTEM_FILES): exactly the ones the security packages change, nothing next to them
+upfn() {   # upfn <name...>: those functions and lists of this updater, as text
+  local n
+  for n in "$@"; do
+    case $n in
+      SYSTEM_FILES|SNAP_GLOBS) sed -n "/^$n=\"/,/\"\$/p" "$NEW" ;;
+      SELF_FILES) grep "^SELF_FILES=" "$NEW" ;;
+      *) sed -n "/^$n() {/,/^}/p" "$NEW" ;;
+    esac
+  done
+}
+sysfiles=$(upfn SYSTEM_FILES | sed 's/^SYSTEM_FILES="//; s/"$//')
+A=usr/lib/arm-linux-gnueabihf
+want=$(printf '%s\n' usr/bin/{openssl,scp,sftp,ssh,ssh-add,ssh-keygen,ssh-keyscan} $A/engines-3/{afalg,loader_attic,padlock}.so \
+  $A/lib{crypto,ssl}.so.3 $A/ossl-modules/legacy.so usr/lib/openssh/{sftp-server,ssh-pkcs11-helper,ssh-sk-helper} usr/sbin/sshd)
+[ "$sysfiles" = "$want" ] && ok "SYSTEM_FILES: the 17 files" || bad "SYSTEM_FILES is another list: $(echo $sysfiles)"
+takes() { bash -c "$(upfn SYSTEM_FILES allowed)"' ; allowed "$1"' _ "$1"; }
+no=""; while IFS= read -r p; do takes "$p" || no="$no $p"; done <<< "$want"
+[ -z "$no" ] && ok "the allowlist takes each of them" || bad "the allowlist refuses:$no"
+yes=""
+for p in etc/ssh/sshd_config etc/ssh/sshd_config.d/x.conf etc/ssh/ssh_config etc/ssh/moduli etc/ssh/ssh_host_ed25519_key \
+    root/.ssh/authorized_keys etc/pam.d/sshd etc/default/ssh etc/ssl/openssl.cnf etc/shadow etc/apt/sources.list var/lib/dpkg/status \
+    var/lib/dpkg/info/openssl.list usr/bin/ssh-agent usr/lib/openssh/ssh-keysign usr/bin/ssh-copy-id usr/bin/c_rehash usr/bin/bash \
+    usr/sbin/sshd2 usr/sbin/init $A/libc.so.6 $A/libcrypto.so $A/libcrypto.so.3x $A/libcrypto.so.3.dlzmod-new $A/libssl.so.1.1 \
+    $A/engines-3/x.so $A/ossl-modules/fips.so $A usr/lib/openssh usr/lib/openssh/x usr/lib/systemd/system/ssh.service \
+    lib/arm-linux-gnueabihf/libcrypto.so.3 "$A/../arm-linux-gnueabihf/libcrypto.so.3" usr/bin/../bin/ssh ./usr/bin/ssh /usr/bin/ssh \
+    root/.dlzlite boot/boot.scr usr/local/bin/flash-gd32.sh; do
+  ! takes "$p" || yes="$yes $p"
+done
+[ -z "$yes" ] && ok "and no neighbour: settings, keys, dpkg's records, other libraries, a path with .." || bad "the allowlist takes:$yes"
+# an updater from before this has none of them in its stage (its snapshot's list), so the package's
+# steps, which replace only what they find there, leave them out: the update goes through without them
+T411=$TMP/sys; mkdir -p "$T411/card"
+while IFS= read -r p; do mkdir -p "$(dirname "$T411/card/$p")"; echo "old $p" > "$T411/card/$p"; chmod 755 "$T411/card/$p"; done <<< "$want"
+for t in $tags; do
+  old=$(git -c safe.directory="$PWD" show "$t:$NEW" 2>/dev/null)
+  l=$(ROOT=$T411/card bash -c "$(sed -n '/^SNAP_GLOBS=/,/"$/p;/^snap_list() {/,/^}/p' <<< "$old")"'; snap_list')
+  grep -qF 'snap_list' <<< "$old" && [ -z "$l" ] && ok "the $t updater's stage has none of them" || bad "the $t updater's stage has: $(echo $l)"
+done
+slist() { ROOT=$T411/card bash -c "$(upfn SYSTEM_FILES system_list)"'; system_list'; }
+[ "$(slist)" = "$want" ] && ok "the snapshot takes all of them" || bad "system_list: $(slist | tr '\n' ' ')"
+grep -qF 'snap_list > "$STATE/previous.list.new" && system_list >> "$STATE/previous.list.new"' "$NEW" && ok "and it is asked for them" || bad "the snapshot does not use system_list"
+mv "$T411/card/usr/bin/scp" "$T411/scp"; ln -s ssh "$T411/card/usr/bin/scp"; chmod 4755 "$T411/card/usr/bin/sftp"
+[ "$(slist)" = "$(grep -vx 'usr/bin/s\(cp\|ftp\)' <<< "$want")" ] && ok "but not a link or a setuid file in their place" || bad "system_list with a link and a setuid file: $(slist | tr '\n' ' ')"
+rm "$T411/card/usr/bin/scp"; mv "$T411/scp" "$T411/card/usr/bin/scp"; chmod 755 "$T411/card/usr/bin/sftp"
+# their shape: a plain file in place of the old one with its mode, and only with the old one in the snapshot
+mkdir -p "$T411/state"; f=$A/libcrypto.so.3
+shp() {   # shp <taken|refused> <what> [<code run on the stage and card>]
+  local got
+  rm -rf "$T411/stage" "$T411/c2"; cp -a "$T411/card" "$T411/stage"; cp -a "$T411/card" "$T411/c2"
+  printf '%s\n' "$want" > "$T411/state/previous.list"; echo new > "$T411/stage/$f"
+  (cd "$T411" && eval "${3:-:}")
+  got=$(S=$T411/stage ROOT=$T411/c2 STATE=$T411/state bash -c "$(upfn SYSTEM_FILES system_ok shape_ok)"'; shape_ok "$1" && echo taken || echo refused' _ "$f")
+  [ "$got" = "$1" ] && ok "a library $2: $1" || bad "a library $2: $got"
+}
+shp taken "replaced"
+shp refused "removed" 'rm stage/$f'
+shp refused "turned into a link" 'ln -sf /etc/shadow stage/$f'
+shp refused "emptied" ': > stage/$f'
+shp refused "with another mode" 'chmod 777 stage/$f'
+shp refused "made setuid" 'chmod 4755 stage/$f'
+shp refused "the card does not have" 'rm c2/$f'
+shp refused "that is a link on the card" 'ln -sf /x c2/$f'
+shp refused "the snapshot does not hold" 'sed -i /libcrypto/d state/previous.list'
+
+# a put-back with these files: run with the updater's own functions, on a tree, with an openssl, systemctl
+# and udevadm in PATH that only say they were called (they need the library that may be broken)
+mkdir -p "$T411/bin"
+for c in openssl systemctl udevadm kmod; do printf '#!/bin/sh\necho %s >> "%s/called"\nexit 127\n' "$c" "$T411" > "$T411/bin/$c"; chmod 755 "$T411/bin/$c"; done
+back() {   # back [<text to put in place of the updater's functions>]: restore on $T411/c3; its status
+  PATH=$T411/bin:$PATH LC_ALL=C ROOT=$T411/c3 STATE=$T411/st3 REPORT=$T411/report bash -c 'set -u; on_term() { :; }
+    '"${1:-$(upfn SYSTEM_FILES SNAP_GLOBS system_list snap_list extra_dropins clean_new SELF_FILES restore)}"'; restore keep-settings'
+}
+card3() {   # card3 <old|new>: a card half way through an update, with an older updater's snapshot or this one's
+  rm -rf "$T411/c3" "$T411/st3" "$T411/called"; cp -a "$T411/card" "$T411/c3"; mkdir -p "$T411/st3" "$T411/c3/srv" "$T411/c3/usr/local/sbin"
+  echo old > "$T411/c3/srv/app.js"
+  { echo srv/app.js; [ "$1" = old ] || printf '%s\n' "$want"; } | LC_ALL=C sort > "$T411/st3/previous.list"
+  tar -cpf "$T411/st3/previous.tar" -C "$T411/c3" -T "$T411/st3/previous.list"
+  echo new > "$T411/c3/srv/app.js"; echo x > "$T411/c3/usr/local/sbin/dlzmod-added"
+}
+diff3() {   # what still differs from the card before the update
+  [ "$(cat "$T411/c3/srv/app.js")" = old ] || echo "srv/app.js"
+  [ ! -e "$T411/c3/usr/local/sbin/dlzmod-added" ] || echo "usr/local/sbin/dlzmod-added"
+  diff -r "$T411/card/usr" "$T411/c3/usr" | grep -v '^Only in .*/c3/usr: local$'
+}
+card3 old; back && [ -z "$(diff3)" ] \
+  && ok "a put-back from an older updater's snapshot (without them) leaves the libraries and sshd on the card" || bad "a put-back from an older snapshot: $(diff3 | head -3)"
+# (it can fail: the same files as part of SNAP_GLOBS would be removed, and the card would not start again)
+card3 old; back "$(upfn SYSTEM_FILES SNAP_GLOBS system_list snap_list extra_dropins clean_new SELF_FILES restore | sed "s#^SNAP_GLOBS=\"#&$f #")"
+[ ! -e "$T411/c3/$f" ] && ok "(and in SNAP_GLOBS it would have removed libcrypto: why they are a list of their own)" || bad "the control kept libcrypto"
+card3 new; rm "$T411/c3/$f"; echo x > "$T411/c3/$f"; chmod 755 "$T411/c3/$f"; echo half > "$T411/c3/$f.dlzmod-new"
+: > "$T411/c3/$A/libssl.so.3"; rm "$T411/c3/usr/bin/openssl"; ln -f "$T411/c3/$f" "$T411/inuse"
+back && [ -z "$(diff3)" ] && ok "a broken libcrypto and libssl, no openssl, a cut-off temp file: all put back, the temp file gone" || bad "a put-back with a broken library: $(diff3 | head -3)"
+[ ! -e "$T411/called" ] && ok "and nothing that needs the library was called" || bad "the put-back called: $(sort -u "$T411/called" | tr '\n' ' ')"
+[ "$(cat "$T411/inuse")" = x ] && ok "by rename: a program that has the file open keeps its own" || bad "the put-back wrote into the file in place"
+card3 new; ln -f "$T411/c3/$f" "$T411/inuse"; mkdir -p "$T411/stage/$A"; rm -f "$T411/stage/$f"; echo new > "$T411/stage/$f"; chmod 755 "$T411/stage/$f"
+S=$T411/stage ROOT=$T411/c3 REPORT=$T411/report bash -c "$(upfn place)"'; place "$1"' _ "$f" && [ "$(cat "$T411/c3/$f")" = new ] \
+  && [ "$(cat "$T411/inuse")" = "old $f" ] && ok "placed by rename too" || bad "the library was not placed by rename"
+
+# the library check (LIB_CHECK), with stand-ins for systemd and udevadm: anything that does not work
+# refuses (216); only a kill for memory is another try (137)
+lc=$(sed -n "/^LIB_CHECK=\$(cat << 'LIB_CHECK_EOF'\$/,/^LIB_CHECK_EOF\$/p" "$NEW" | sed '1d;$d' \
+  | sed "s#/usr/lib/systemd/systemd#$T411/l/systemd#; s#/usr/bin/udevadm#$T411/l/udevadm#; s#/lib/ld-linux-armhf.so.3#$T411/l/loader#")
+mkdir -p "$T411/l/usr/bin"
+libcheck() {   # libcheck <systemd's exit> <udevadm's> <openssl's> <its exit for a file that was not signed> <the library loaded instead> <the loader's end>
+  local i=0 c
+  printf '#!/bin/sh\nfor l in libcrypto libssl; do printf "\\t%%s.so.3 => %%s/%%s.so.3 (0x1)\\n" $l "%s" $l; done\n' "${5:-$T411/l/$A}" > "$T411/l/loader"
+  echo "${6:-}" >> "$T411/l/loader"
+  for c in systemd udevadm usr/bin/openssl; do
+    i=$((i + 1))
+    printf '#!/bin/sh\ncase " $* " in *" -in sig "*) [ %s != 137 ] || kill -9 $$; exit %s ;; esac\n[ "$LD_BIND_NOW:$LD_LIBRARY_PATH" = "1:%s" ] || exit 99\n[ %s != 137 ] || kill -9 $$\nexit %s\n' \
+      "$4" "$4" "$T411/l/$A" "${!i}" "${!i}" > "$T411/l/$c"
+  done
+  chmod 755 "$T411"/l/{loader,systemd,udevadm,usr/bin/openssl}
+  bash -c "$lc" _ "$T411/l" key pkg sig > "$T411/lc.out" 2>&1; echo $?
+}
+for c in "0 0 0 1 0" "127 0 0 1 216" "139 0 0 1 216" "0 1 0 1 216" "0 0 1 1 216" "137 0 0 1 137" "0 0 137 1 137" "0 0 0 0 216" "0 0 0 137 137"; do
+  read -r c1 c2 c3 c4 cw <<< "$c"; got=$(libcheck "$c1" "$c2" "$c3" "$c4")
+  [ "$got" = "$cw" ] && ok "library check, systemd/udev/openssl/openssl on an unsigned file exit $c1/$c2/$c3/$c4: $cw" \
+    || bad "library check $c1/$c2/$c3/$c4: $got, not $cw ($(cat "$T411/lc.out"))"
+done
+[ "$(libcheck 0 0 0 1 /usr/lib/arm-linux-gnueabihf)" = 216 ] && ok "library check: the card's own library loaded instead of the new one: 216" || bad "a new library that is not loaded passes"
+[ "$(libcheck 0 0 0 1 '' 'kill -9 $$')" = 137 ] && ok "library check: the loader stopped for memory: 137, another try" || bad "a stopped loader is taken for a bad library"
+[ "$(libcheck 0 0 0 1 '' 'exit 1')" = 0 ] && ok "library check: what the loader lists counts, not its exit" || bad "the loader's exit counts"
+grep -qF '/bin/bash -c "$LIB_CHECK" _ /run/sb/stage "$KEY" /run/sb/package.tar /run/sb/package.tar.sig' "$NEW" && grep -qF 'guards_ok && libs_ok; then' "$NEW" \
+  && grep -qE '^  216\) refuse ' "$NEW" && ok "it runs in the sandbox before anything is placed, and on the card before the updater itself is" || bad "the library check is not used"
+
 # #346: patch.py's own exit code for an anchor that does not fit (ANCHOR_MISS), which the sandbox turns
 # into "does not fit this firmware" (213); any other failure of its check is another code
 am=$(sed -n 's/^ANCHOR_MISS = \([0-9]*\)$/\1/p' install/patch.py)
@@ -469,6 +615,20 @@ fresh; put relold; check "older (v0.0.9)" "10b: an older release package, also o
 fresh; rm "$R/usr/local/share/dlzmod-keys/dev.pub"; put relold; check "older (v0.0.9)" "10c: an older release package on a release card: refused"
 mkpkg guard "echo 'ExecStart=/usr/local/bin/flash-gd32.sh' >> mod/sd-system/flash-gd32.service.d/dlzmod.conf"
 fresh; put guard; check "changes a safety guard" "11: a guard that starts the GD32 flash again"
+# the second of two updates that change a guard: the package's and the card's guards may be either
+# complete list of an updater that carries the coming one, never a mix
+UPD=$NEW; gfile=etc/systemd/system/flash-gd32.service.d/dlzmod.conf
+{ cat install/sd-system/flash-gd32.service.d/dlzmod.conf; echo 'ExecStart=/usr/local/bin/flash-gd32.sh'; } > "$TMP/newguard"
+withalso "$(sed "s#^[0-9a-f]* \($gfile\)\$#$(sha256sum < "$TMP/newguard" | cut -d' ' -f1) \1#" <<< "$GUARDS")" "$TMP/upd-also"
+mkpkg guardmix "echo 'ExecStart=/usr/local/bin/flash-gd32.sh' >> mod/sd-system/flash-gd32.service.d/dlzmod.conf; echo '# x' >> mod/sd-system/dlzmod-cardcheck"
+NEW=$TMP/upd-also
+fresh; put guard; check "CHECKS PASSED" "11b: the coming guards, by an updater that carries their list"
+fresh; put good; check "CHECKS PASSED" "11c: today's guards, by the same updater"
+fresh; cp "$TMP/newguard" "$R/$gfile"; put guard; check "CHECKS PASSED" "11d: a card that has the coming guards"
+fresh; cp "$TMP/newguard" "$R/$gfile"; echo "# x" >> "$R/usr/local/sbin/dlzmod-emmc-ro"; put guard
+check "the guards on this card are not as installed" "11e: a card with one of them changed"
+fresh; put guardmix; check "changes a safety guard" "11f: a package whose guards are neither list"
+NEW=$UPD
 mkpkg bomb "head -c 70000000 /dev/zero > mod/big"; fresh; put bomb; check "unpacks too big" "18: an initramfs that unpacks past the limit"
 fresh; gzip -c "$TMP/good.tar" > "$U/dlzmod-gz.tar"; sign "$U/dlzmod-gz.tar" dev; check "not a plain tar" "20: a compressed tar"
 fresh; cp "$TMP/good.tar" "$U/dlzmod-nosig.tar"; check "has no signature file" "21: no signature file"
