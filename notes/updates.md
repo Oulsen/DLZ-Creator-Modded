@@ -522,7 +522,9 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
     install has them all.
   - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
-    `tests/update.sh` cases 90-96 on an XS card image: all as meant. Not run yet: the mixer [guess].
+    `tests/update.sh` cases 90-99 on an XS card image, 90, 96, 97 and 99 on a full-size one, all as meant:
+    in 90-97 the card's own OpenSSL files, changed at their end, are added to the package, 99 takes the
+    package as it is. Not run yet: the mixer [guess].
 - **Ubuntu's packages** (#54, #413, from v0.11.0): the card installs nothing from the internet, and
   OpenSSH's security fixes come with the mod. Automatic updates were already off on the stock mixer
   ([system.md](system.md), "Ubuntu's packages"): what is blocked now is only an update started by hand
