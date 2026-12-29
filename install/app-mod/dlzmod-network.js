@@ -24,6 +24,7 @@ function DLZMOD_setNetState(s) {
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
   if (DLZMOD_oscUi.popup) DLZMOD_oscUi.popup.update();
+  DLZMOD_pairCodeAnswer(s);
   const page = DLZMOD_page();
   if (page) {
     page.network.update();

@@ -34,6 +34,10 @@ dlzmod-time.js
 dlzmod-network.js
 # Remote Control: pairing other devices, the PIN
 dlzmod-remote.js
+# a QR code of a short text
+dlzmod-qr.js
+# Pair a Device: the code to scan, the address and the PIN
+dlzmod-paircode.js
 # OSC: its page behind Remote's button, the devices that may control the mixer
 dlzmod-osc.js
 # the Wi-Fi network list

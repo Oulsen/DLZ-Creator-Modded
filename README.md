@@ -7,7 +7,8 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
 > Beta, at your own risk, not supported by Mackie, and it could void your mixer's warranty. Read
 > [Is it safe?](#is-it-safe) and [DISCLAIMER.md](DISCLAIMER.md) first.
 
-- **Control the mixer from your phone, tablet or laptop**, in a web browser, after pairing with a PIN
+- **Control the mixer from your phone, tablet or laptop**, in a web browser: scan a code to pair, or
+  enter a PIN
 - **Its own names:** open it at `http://studio-a.local` on your network, and give it your own
   Bluetooth name
 - **Better meters:** before or after the fader, with colour zones and a dB scale, and the sound
@@ -129,8 +130,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 ### Network and remote control
 
 - Wi-Fi from the mixer's screen, with a USB Wi-Fi stick *(Network)*
-- Control the mixer from a web browser on a computer, phone or tablet, after pairing with a PIN: on
-  a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
+- Control the mixer from a web browser on a computer, phone or tablet, paired by scanning a code or with
+  a PIN: on a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Remote)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
@@ -243,7 +244,7 @@ copies of what matters.
 - **Recordings.** An SD card can fail, and a bug can cost a take. Copy recordings you care about to
   a computer soon; don't use the mod as the only recorder for a show you cannot repeat.
 - **The network.** The connection to the mixer is not encrypted. Other devices can only control the
-  mixer once you allow it (Remote, off by default) and pair them with the PIN shown there. Only do
+  mixer once you allow it (Remote, off by default) and pair them with the code or PIN shown there. Only do
   this on networks you trust, not on an open café or venue Wi-Fi.
 - **Warranty.** For problems with the mixer itself, take the card out before you contact Mackie.
 

@@ -18,6 +18,13 @@ function DLZMOD_pairPanel(parent, x, y, w, onOsc) {
         },
       });
       DLZMOD_pairPinButtons(this, w);
+      this.pairDevice = DLZMOD_button(this, {
+        anchors: [24, 210], size: [280, 56], text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup(),
+        getState: function () {
+          const p = DLZMOD_netState().pair;
+          this.enabled = !!(p && p.on);
+        },
+      });
       this.osc = DLZMOD_button(this, {
         anchors: [316, 310], size: [150, 56], text: "OSC...", onPress: onOsc,
       });
@@ -105,11 +112,8 @@ function DLZMOD_pairPaint(panel, t) {
     "From a phone or computer on the same network, in a web browser", panel.w - 24 - 120);
   if (s.remote) return t.drawText("Only on the mixer's own screen", 24, 220, note);
   if (!p || !p.on) return;
-  const addr = p.ips && p.ips.length ? p.ips.map((ip) => "http://" + ip).join("  or  ")
-    : "the address in Settings, About";
-  DLZMOD_paintRow(t, 24, 222, "Open in a Web Browser", addr, panel.w - 24 - 200 - 12 - 200 - 48);
   t.drawText(p.devices === 1 ? "1 device paired" : p.devices ? p.devices + " devices paired" : "No devices paired yet",
-    24, 272, note);
+    24, 282, note);
   DLZMOD_pairPinPaint(panel, t, p);
 }
 

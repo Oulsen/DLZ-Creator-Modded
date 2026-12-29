@@ -187,6 +187,7 @@ const reset = () => {
   ctx.DLZMOD_netIdle();
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
+  ctx.DLZMOD_pairCodeUi.popup = null;
   ctx.DLZMOD_timeUi.zonePopup = null;
   ctx.DLZMOD_timeUi.clockPopup = null;
   ctx.DLZMOD_timeUi.status = null;

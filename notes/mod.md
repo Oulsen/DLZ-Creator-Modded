@@ -1217,7 +1217,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   it on, socket.io refuses its handshake (`allowRequest`).
 - **On** (Settings → DLZ Creator Modded → Remote, asks first, with the whole warning: the panel has none;
   only from the screen): the panel
-  shows the address(es) to open and a 6-digit PIN, hidden as dots until "Show PIN" (30 s; the screen
+  shows a 6-digit PIN, hidden as dots until "Show PIN" (30 s; the screen
   is often on camera). A browser without a pairing gets the mod's PIN page;
   the right PIN sets a random 32-byte token as cookie `dlzmod_pair` (`HttpOnly`, `SameSite=Strict`,
   400 days). A random PIN pairs one device: a new PIN shows after each pairing. Or the owner's own
@@ -1241,6 +1241,24 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   habit would try a random PIN again that the first send has just used up, and say "Wrong PIN" on a
   device that is paired. Without scripts the Pair button and Enter work as before. The own PIN's pad on
   the mixer keeps its check mark: there the PIN is chosen, not checked.
+- **Pairing by scanning a code** (#430, "Pair a Device...": `dlzmod-paircode.js`, `dlzmod-qr.js`,
+  `dlzmod-server-paircode.js`) [static, tried in the sandbox with Edge as the phone; not yet with a real phone]:
+  - The code is `http://<IP>/dlzmod-pair#<key>`. The key: 128 random bits, one pairing, 3 minutes at most, and
+    gone 15 s after the popup last polled (every 2 s; not while the mixer sleeps). The server keeps only its
+    sha256, in memory; the key goes once to the screen that asked. Every saved change of the pairing state
+    (`DLZMOD_pairCommit`: a pairing, off, Forget, another PIN), a new code and Hide or Close end it.
+  - After the `#` it never leaves the phone's browser by itself: opening the address (a preview, a camera app)
+    pairs nothing. The page's script takes it out of the address, then posts it as the PIN form does, only
+    while the page is visible, not prerendered and not in a frame (`X-Frame-Options: DENY`). Without scripts the
+    PIN form is there.
+  - Wrong and old keys count with the wrong PINs (`DLZMOD_pairGuess`); Show also lets pairing go on after too
+    many, as Show PIN does. A device that is paired already goes on to the mixer and leaves the code unused.
+  - The address: IP, not `.local` (not every Android phone finds that one [guess]). Wi-Fi before the cable, as
+    phones are on Wi-Fi; 169.254 and `usb*` last (`DLZMOD_pairAddresses`).
+  - The QR code: versions 1 to 6, byte mode, M; the same modules as another encoder's (qrcode-terminal) in all
+    sizes and masks. 33 modules of 7 px on the screen, about 35 mm on the XS [guess].
+  - Accepted: a web page elsewhere can send somebody's browser to the address with a wrong key, one count each
+    time; the key is in the phone's own browsing history at most as one that is used up [guess].
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`

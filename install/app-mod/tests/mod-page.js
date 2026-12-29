@@ -72,7 +72,7 @@ const shownBy = (w) => {
 };
 const words = (t) => t.texts.map((x) => x[0]);
 const colourOf = (t, s) => (t.texts.find((x) => x[0] === s) || [])[1];
-test("Remote Control panel: the PIN hidden until Show PIN; the addresses, paired devices, PIN kind and the wait after wrong PINs", () => {
+test("Remote Control panel: the PIN hidden until Show PIN; paired devices, PIN kind and the wait after wrong PINs", () => {
   reset();
   settings();
   const pair = settingsPage().pair;
@@ -89,7 +89,7 @@ test("Remote Control panel: the PIN hidden until Show PIN; the addresses, paired
     let t = shownBy(pair);
     assert.ok(words(t).includes("••• •••"), "hidden: the screen is often on camera");
     assert.ok(!words(t).some((x) => x.includes("123")));
-    for (const s of ["http://192.168.1.20  or  http://10.0.0.7", "No devices paired yet", "PIN", "A new one after each pairing"]) {
+    for (const s of ["No devices paired yet", "PIN", "A new one after each pairing"]) {
       assert.ok(words(t).includes(s), s);
     }
     pair.revealPin(true);
@@ -97,7 +97,7 @@ test("Remote Control panel: the PIN hidden until Show PIN; the addresses, paired
     pair.revealPin(false);
     ctx.DLZMOD_setNetState({ pair: { ...P, devices: 1, ips: [], own: true, wait: 30 } });
     t = shownBy(pair);
-    for (const s of ["1 device paired", "the address in Settings, About", "Your own PIN"]) assert.ok(words(t).includes(s), s);
+    for (const s of ["1 device paired", "Your own PIN"]) assert.ok(words(t).includes(s), s);
     assert.strictEqual(colourOf(t, "Too many wrong PINs: wait 30 s"), "red2");
     assert.ok(!words(t).includes("Stays until you change it"), "the wait instead");
     ctx.DLZMOD_setNetState({ pair: { ...P, devices: 3, own: true } });

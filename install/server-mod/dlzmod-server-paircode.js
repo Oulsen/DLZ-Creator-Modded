@@ -1,0 +1,115 @@
+// Pairing by scanning a code: the one-time key in the code (Pair a Device on the mixer's screen), the page a
+// scanned code opens, and which of the mixer's addresses the code holds.
+// The key: 128 random bits, for one pairing, shown for DLZMOD_PAIR_CODE.LIFE at most and only while the popup
+// says it is still open. Here only its hash is kept, in memory; the key itself goes once to the screen that
+// asked. The code's address has it after a #: a browser never sends that part to the mixer, so no preview,
+// request line or referrer carries it, and only the page's own script hands it over.
+
+const DLZMOD_PAIR_CODE = { LIFE: 180000, SILENCE: 15000 };
+
+// hash: of the code on the screen, null without one; until: when it ends; seen: when the popup last asked
+var DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0 };
+
+function DLZMOD_pairCodeHash(key) {
+  const crypto = require("crypto");
+  return crypto.createHash("sha256").update(String(key)).digest();
+}
+
+// a new key, which ends the one before; "" while Remote Control is off
+function DLZMOD_pairCodeNew(now = DLZMOD_monoNow()) {
+  const crypto = require("crypto");
+  if (!DLZMOD_pair().on) return "";
+  const key = crypto.randomBytes(16).toString("base64url");
+  DLZMOD_pairCodeState = { hash: DLZMOD_pairCodeHash(key), until: now + DLZMOD_PAIR_CODE.LIFE, seen: now };
+  return key;
+}
+
+function DLZMOD_pairCodeEnd() {
+  DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0 };
+}
+
+// whether a code can pair now. Its time is over, or the popup went without a word (the screen restarted, the
+// mixer sleeps): it ends here
+function DLZMOD_pairCodeOn(now = DLZMOD_monoNow()) {
+  const s = DLZMOD_pairCodeState;
+  if (s.hash && now < s.until && now - s.seen < DLZMOD_PAIR_CODE.SILENCE) return true;
+  DLZMOD_pairCodeEnd();
+  return false;
+}
+
+// the popup's poll: it is still open
+function DLZMOD_pairCodeSeen(now = DLZMOD_monoNow()) {
+  if (DLZMOD_pairCodeOn(now)) DLZMOD_pairCodeState.seen = now;
+}
+
+// a key sent by another device: as DLZMOD_pairTry, with the same count of wrong ones
+function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?") {
+  const crypto = require("crypto");
+  return DLZMOD_pairGuess(() => DLZMOD_pairCodeOn(now) &&
+    crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from);
+}
+
+// Show and Hide in the popup, only from the mixer's own screen (DLZMOD_net). Somebody is there: pairing goes on
+// after too many wrong PINs, as with Show PIN
+function DLZMOD_pairCodeCommand(a, reply) {
+  const answer = { only: "pair" };
+  if (a.show) {
+    DLZMOD_pairResume();
+    answer.key = DLZMOD_pairCodeNew();
+  } else DLZMOD_pairCodeEnd();
+  answer.pair = DLZMOD_pairStatus();
+  return reply("DLZMOD_NET_STATE", answer);
+}
+
+// The mixer's addresses, the one a phone is most likely to reach first (the code holds that one): Wi-Fi, where
+// phones are, then the cable; last what only a computer on the other end of a cable reaches (169.254: no router
+// gave an address; usb: the mixer as a computer's network card). list: os.networkInterfaces()'s
+function DLZMOD_pairAddresses(list) {
+  const rank = (name, address) => (/^169\.254\./.test(address) || /^usb/.test(name) ? 2 : /^wl/.test(name) ? 0 : 1);
+  const found = [];
+  for (const [name, addresses] of Object.entries(list)) {
+    for (const a of addresses || []) {
+      if (a.family === "IPv4" && !a.internal) found.push({ ip: a.address, rank: rank(name, a.address) });
+    }
+  }
+  return found.sort((a, b) => a.rank - b.rank).map((a) => a.ip);
+}
+
+// GET /dlzmod-pair, what a scanned code opens. Opening it pairs nothing: the page's script sends the key, as
+// the PIN form sends a PIN. A device that is paired already goes straight on; the empty # keeps its browser
+// from taking the key along to the next address
+function DLZMOD_pairCodePage(req, res) {
+  if (DLZMOD_pairValid(req.headers && req.headers.cookie)) {
+    res.writeHead(303, { Location: "/#", "Cache-Control": "no-store" });
+    return res.end();
+  }
+  DLZMOD_remotePage(res, 200, "", true, "<p id=\"wait\" hidden>Pairing...</p>" +
+    "<form id=\"scan\" method=\"post\" action=\"/dlzmod-pair\" hidden><input type=\"hidden\" name=\"key\"></form>" +
+    "<script>(" + DLZMOD_pairCodeSend + ")(document, window)</script>");
+}
+
+// runs in the browser (its source goes into the page above): takes the key out of the address first, then sends
+// it once the page is really in front of somebody, not for a preview or a page loaded ahead, nor inside a page
+// of somebody else's. Without a key the PIN form stays
+function DLZMOD_pairCodeSend(doc, win) {
+  const key = win.location.hash.slice(1);
+  if (!key || win.top !== win.self) return;
+  win.history.replaceState(null, "", win.location.pathname);
+  doc.getElementById("pin").hidden = true;
+  doc.getElementById("wait").hidden = false;
+  const form = doc.getElementById("scan");
+  form.querySelector("input").value = key;
+  let sent = false;
+  const send = () => {
+    if (sent || doc.prerendering || doc.visibilityState !== "visible") return;
+    sent = true;
+    form.submit();
+  };
+  doc.addEventListener("visibilitychange", send);
+  doc.addEventListener("prerenderingchange", send);
+  // back to a page the browser kept: on to the mixer, or to its PIN page
+  win.addEventListener("pageshow", (e) => {
+    if (e.persisted) win.location.replace("/");
+  });
+  send();
+}
