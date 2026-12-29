@@ -132,7 +132,7 @@ test("backup: not while recording or an update is sent; not without DLZDATA; no 
   const none = [];
   await ctx.DLZMOD_backupDelete({ name: "../../x", path: "/etc" }, Object.assign((m) => none.push(plain(m)), { dlzmodLocal: true }), () => "-", b.mounts);
   clearTimeout(ctx.DLZMOD_media().timer);
-  assert.match(none[0].data.text, /does not see the DLZDATA\npartition/);
+  assert.match(none[0].data.text, /cannot find DLZDATA on its SD card/);
   assert.deepStrictEqual(b.remounts, []);
   assert.ok(fs.existsSync(path.join(b.dir, "emmc-user.img.zst")), "all kept");
   assert.ok(!ctx.DLZMOD_backupDeleteState.running);

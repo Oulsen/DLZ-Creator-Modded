@@ -189,6 +189,7 @@ function DLZMOD_ctlLeds(msg, conn, get = globalThis.getDataKey, lite = globalThi
     DLZMOD_buttonOut(msg, conn, get);
     // asleep, what lights an LED goes dark again after it
     DLZMOD_sleepOut(msg, get, lite);
+    DLZMOD_oscOut(msg);
   }
 }
 

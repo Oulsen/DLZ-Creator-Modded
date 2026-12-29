@@ -74,7 +74,7 @@ test("save settings: the same tar as the download, on the stick, under a new nam
   const names = ls(path.join(r.usb, DIR));
   assert.strictEqual(names.length, 1);
   assert.match(names[0], /^dlzmod-settings-xs-\d{4}-\d\d-\d\d-\d{4}\.tar$/);
-  assert.strictEqual(m.data.text, "The settings are saved on the USB stick,\nin the folder dlzmod-settings:\n" + names[0] + "\nYou can take the stick out now.");
+  assert.strictEqual(m.data.text, "The settings are saved on the USB drive,\nin the folder dlzmod-settings:\n" + names[0] + "\nYou can take the USB drive out now.");
   const file = path.join(r.usb, DIR, names[0]);
   const scan = await ctx.DLZMOD_settingsScan(file, "xs");
   assert.deepStrictEqual(plain(scan.state), { a: 1, "B.0.0.file": "dlzmod-pad:Jingle.wav" }, "no lock");
@@ -94,7 +94,7 @@ test("save settings: the same tar as the download, on the stick, under a new nam
 test("save settings: on the SD card the answer says that it goes with the card; what is left out is named", () => withRig({ lite: false, state: { "B.0.1.file": "/tmp/mnt/gone.wav" } }, async (r) => {
   const [m] = await r.go({ op: "save", to: "sd" });
   assert.strictEqual(m.data.ok, true, m.data.text);
-  assert.match(m.data.text, /on the SD card,\n.*\ndlzmod-settings-full-.*\.tar\nIt is lost when the card is written again:\na file on a USB stick stays\.$/);
+  assert.match(m.data.text, /on the SD card,\n.*\ndlzmod-settings-full-.*\.tar\nIt is lost when the card is written again:\na file on a USB drive stays\.$/);
   assert.deepStrictEqual(m.data.left, { n: 1, names: ["gone.wav"] });
   assert.deepStrictEqual(r.mounted(), ["remount,rw " + r.root], "read-only later, as every write to the card");
   assert.ok(ctx.DLZMOD_media().timer, "the later remount is set");
@@ -103,7 +103,7 @@ test("save settings: no room, by df before anything is written and by the write 
   const run = ctx.DLZMOD_run;
   ctx.DLZMOD_run = async (f, a) => (f === "/usr/bin/df" ? { ok: true, out: "Filesystem\n/dev/sda1 100 99 1000 99% /m\n", err: "" } : run(f, a));
   let [m] = await r.go({ op: "save", to: "usb" });
-  assert.deepStrictEqual(m.data, { title: "Save Settings", ok: false, text: "There is not enough room on the USB stick.\nThe settings are not saved." });
+  assert.deepStrictEqual(m.data, { title: "Save Settings", ok: false, text: "There is not enough room on the USB drive.\nThe settings are not saved." });
   assert.deepStrictEqual([r.mounted(), ls(r.usb)], [[], []], "the stick was not touched");
   ctx.DLZMOD_run = run;
   onWrite(PART, fail("ENOSPC"));
@@ -115,7 +115,7 @@ test("save settings: a stick pulled halfway: a message, no file", () => withRig(
   let n = 0;
   onWrite(PART, (write) => (++n > 2 ? fail("EIO")() : write()));
   const [m] = await r.go({ op: "save", to: "usb" });
-  assert.deepStrictEqual([m.data.ok, m.data.text], [false, "The settings could not be saved on the USB stick.\nIs it still in, and not write-protected?"]);
+  assert.deepStrictEqual([m.data.ok, m.data.text], [false, "The settings could not be saved on the USB drive.\nIs it still in, and not write-protected?"]);
   assert.deepStrictEqual(ls(path.join(r.usb, DIR)), []);
 }));
 test("save settings: a rename or sync that fails, a stick that is gone or write-protected: a message, no file", () => withRig({}, async (r) => {
@@ -163,7 +163,7 @@ test("save settings: a stick that stays writable, or a recording that starts: le
   const run = ctx.DLZMOD_run;
   ctx.DLZMOD_run = async (f, a) => (String(a).includes("remount,ro") ? { ok: false, out: "", err: "busy" } : run(f, a));
   let [m] = await r.go({ op: "save", to: "usb" });
-  assert.match(m.data.text, /\.tar\nLeave the stick in for now:\nthe mixer still uses it\.$/);
+  assert.match(m.data.text, /\.tar\nLeave the USB drive in for now:\nthe mixer still uses it\.$/);
   assert.strictEqual(m.data.ok, true, "the file is there");
   ctx.DLZMOD_run = run;
   // something else made a medium writable: no remount under it
@@ -202,7 +202,7 @@ test("save and load on the mixer: refused off the screen, while recording, two a
     assert.ok(ctx.DLZMOD_updateWrite.running, "the other write's mark stays");
     ctx.DLZMOD_updateWrite.running = false;
   }
-  assert.strictEqual(await text({ op: "save", to: "usb" }), "The mixer does not see a USB stick.");
+  assert.strictEqual(await text({ op: "save", to: "usb" }), "The mixer does not see a USB drive.");
   for (const a of [{ op: "constructor" }, {}, null]) assert.strictEqual(await text(a), "That did not work.");
   assert.deepStrictEqual(r.remounts, []);
   assert.strictEqual(ctx.DLZMOD_filesMedium("sd", ["-", "-"]), null);
@@ -212,7 +212,7 @@ test("save settings: a stick that hangs: the screen gets an answer, and no other
   const held = new Promise((resolve) => (release = resolve));
   onWrite(PART, (write) => held.then(write));
   const [m] = await r.go({ op: "save", to: "usb" }, undefined, { every: 5, limit: 60 });
-  assert.match(m.data.text, /does not answer\.\nTake the stick out/);
+  assert.match(m.data.text, /does not answer\.\nTake the USB drive out/);
   assert.ok(ctx.DLZMOD_updateWrite.running);
   assert.match((await r.go({ op: "save", to: "sd" }))[0].data.text, /busy with another file/);
   release();
@@ -221,7 +221,7 @@ test("save settings: a stick that hangs: the screen gets an answer, and no other
   assert.deepStrictEqual(ls(path.join(r.usb, DIR)), [], "and it does not go on after that");
 }));
 test("save settings: a stick in a format the mixer does not support is not a medium: never made writable", () => withRig({ keys: { usb: 2 } }, async (r) => {
-  assert.strictEqual((await r.go({ op: "save", to: "usb" }))[0].data.text, "The mixer does not see a USB stick.");
+  assert.strictEqual((await r.go({ op: "save", to: "usb" }))[0].data.text, "The mixer does not see a USB drive.");
   fs.writeFileSync(path.join(r.usb, "dlzmod-settings-x.tar"), "x");
   assert.deepStrictEqual(plain((await r.go({ op: "list" }))[0].data), { files: [], error: "" });
   assert.deepStrictEqual([r.remounts, ls(r.usb)], [[], ["dlzmod-settings-x.tar"]]);
@@ -233,7 +233,7 @@ test("save settings: a stick pulled between the look at the mounts and the file:
     return open(f, ...a);
   };
   const [m] = await r.go({ op: "save", to: "usb" });
-  assert.match(m.data.text, /could not be saved on the USB stick\.\nIs it still in/);
+  assert.match(m.data.text, /could not be saved on the USB drive\.\nIs it still in/);
   assert.deepStrictEqual(ls(path.join(r.usb, DIR)), []);
 }));
 test("save settings: a medium made writable for a recording while the save prepares: the stick stays writable", () => withRig({}, async (r) => {
@@ -244,7 +244,7 @@ test("save settings: a medium made writable for a recording while the save prepa
   };
   try {
     const [m] = await r.go({ op: "save", to: "usb" });
-    assert.match(m.data.text, /Leave the stick in for now/);
+    assert.match(m.data.text, /Leave the USB drive in for now/);
   } finally {
     ctx.DLZMOD_recReal = real;
   }
@@ -317,12 +317,12 @@ test("load settings: a medium that cannot be read or hangs is named, the other o
     ctx.DLZMOD_filesFind = (medium, root) => (medium === "usb" ? (looks++, new Promise(() => {})) : find(medium, root));
     for (let i = 0; i < 3; i++) {
       const d = (await r.go({ op: "list" }, undefined, { wait: 20 }))[0].data;
-      assert.deepStrictEqual([d.files.length, d.error], [1, "The USB stick cannot be read."]);
+      assert.deepStrictEqual([d.files.length, d.error], [1, "The USB drive cannot be read."]);
     }
     assert.strictEqual(looks, 1, "a hung look is not started again");
     delete ctx.DLZMOD_filesState.looks.usb;
     ctx.DLZMOD_filesFind = async () => Promise.reject(new Error("EIO"));
-    assert.strictEqual((await r.go({ op: "list" }))[0].data.error, "The USB stick cannot be read.\nThe SD card cannot be read.");
+    assert.strictEqual((await r.go({ op: "list" }))[0].data.error, "The USB drive cannot be read.\nThe SD card cannot be read.");
   } finally {
     ctx.DLZMOD_filesFind = find;
   }
@@ -394,7 +394,7 @@ test("load settings: a stick pulled while it is read, a full card, a recording, 
     yield Buffer.alloc(600);
     throw Object.assign(new Error("EIO"), { code: "EIO" });
   })());
-  assert.strictEqual(await text(), "The file could not be read to its end.\nIs the USB stick still in?");
+  assert.strictEqual(await text(), "The file could not be read to its end.\nIs the USB drive still in?");
   fs.createReadStream = create;
   const open = fs.promises.open;
   onWrite(".upload.tar.part", fail("ENOSPC"));
@@ -438,7 +438,7 @@ test("load settings: a stick that hangs in a read: the card's copy is closed and
   ctx.DLZMOD_roLater = () => asked++;
   try {
     const [m] = await r.go({ op: "pick", medium: "usb", dir: DIR, name }, undefined, { every: 5, limit: 60 });
-    assert.match(m.data.text, /does not answer\.\nTake the stick out/);
+    assert.match(m.data.text, /does not answer\.\nTake the USB drive out/);
     assert.strictEqual(asked, 1, "the card read-only without waiting for the stick");
     for (let i = 0; i < 200 && !release; i++) await tick(5);
     assert.deepStrictEqual(ls(path.join(r.root, DIR)), []);

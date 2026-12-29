@@ -93,7 +93,7 @@ likely FEL (unconfirmed, [hardware.md](hardware.md)).
 Where a setting belongs: ground rule 9 (stock place first, the Mod tab for the mod itself and first
 tests). The storage and widget pattern below is the same wherever the setting is drawn.
 
-The pattern, as used by "Hide header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
+The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
 
 - A setting is a hub key named `dlzmod.*`, stored like Mackie's own keys: the hub saves any key in
   `srv_data.json`, keeps unknown keys across restarts (it merges the saved file over its defaults)
@@ -144,8 +144,9 @@ The pattern, as used by "Hide header" (`install/app-mod/dlzmod-header.js`, its d
 
 | Goal | Hook | Survives a Mackie package update? | Notes |
 |---|---|---|---|
-| Control/automate the mixer, bridge to other gear (MIDI, OSC, HTTP API ...) | **Own daemon as a client on TCP :89** (newline JSON) | Yes | Sees every state change, can set any key / call any command. Best first mod |
-| Same, from a laptop | socket.io on `:80` from the LAN | Yes | No install on the device at all |
+| Control/automate the mixer, bridge to other gear (MIDI, OSC, HTTP API ...) | **A part of the server mod**, as OSC is (`dlzmod-server-oscnet.js`, `dlzmod-server-osc.js`) | No (evolve-node) | Changes through `la()` with a connection object of its own (not local), what changed from `DLZMOD_ctlLeds`; a fixed list of what may be controlled, and every callback guarded: an error there would stop the hub |
+| Same, as an own daemon on TCP :89 (newline JSON) | - | Yes | Not advised: with the mod a client on port 89 is the mixer's own screen (`DLZMOD_screenConnect`), with all its rights, and a node process costs about 40 MB of the ~120 MB free |
+| Same, from a laptop | socket.io on `:80` from the LAN | Yes | Nothing to install on the device; with the mod only after pairing |
 | Change presets/defaults | JSON in `/srv/presets_factory/<type>/`, `/srv/presets/` | Factory dir: no; user dir: yes | Plain flat JSON |
 | Change UI behaviour/look | Patch `/srv/app.js` by string anchor | No (evolve-node) | `systemctl restart evolve-app` to reload |
 | Change hub logic (new commands, auth) | Patch `/srv/server.js` | No (evolve-node) | Restart evolve-node; offsets change per build |
@@ -361,12 +362,12 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
   localhost. Never run server.js outside the shim, and never as root in WSL. It takes the mixer's
   absolute paths (`/srv`, `/tmp`, `/root`, `/etc`, `/dev`, `/proc`, `/boot`, `/var`, `/run`) into the
   sandbox folder, so nothing it writes there lands on the PC's drive, the server mod's
-  `/var/lib/dlzmod*` (remote pairing, Diagnostics' marker) and `/run/dlzmod*` (clock source, SSH
+  `/var/lib/dlzmod*` (remote pairing, Diagnostic Logging's marker) and `/run/dlzmod*` (clock source, SSH
   switch) included [static; `tests/ui-sandbox.js`].
 - **A phone on the network, on this PC** (#45): `DLZ_SANDBOX_REMOTE=1 bash dev/ui-sandbox.sh`. Then
   http://localhost/ plays another device (the shim gives that connection the address 192.0.2.10 and
   leaves `index.html` to Mackie's server, so it opens in remote mode), while http://127.0.0.1/ stays
-  the mixer's screen. Turn "Control from other devices" on in the screen's Remote tab and pair
+  the mixer's screen. Turn Remote Control on in the screen's Remote tab and pair
   the localhost tab with the PIN; the browser keeps a cookie per host, so the two stay apart. Still
   this PC only. Without clicking: `node dev/ui-sandbox/pair.js` turns it on from the screen's side
   (port 89), pairs with the PIN as localhost and prints the token; `DLZ_SHOT_URL=http://localhost/

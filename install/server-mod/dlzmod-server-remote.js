@@ -19,9 +19,9 @@ function DLZMOD_noOrig(req, res, next) {
   next();
 }
 
-// Control from other devices. Stock lets anyone on the network control the mixer (both ports,
+// Remote Control. Stock lets anyone on the network control the mixer (both ports,
 // no login). Here the mixer itself (the screen, dspserver, faderlink: all on localhost) keeps
-// everything; other devices only while "Control from other devices" is on (Mod page, Remote Control)
+// everything; other devices only while "Remote Control" is on (Mod page, Remote Control)
 // and once paired with the PIN shown there. A pairing gives the browser a random token (cookie,
 // HttpOnly); the card keeps only its sha256. A random PIN pairs one device: a new one after each
 // pairing. Or the owner's own PIN (6 digits, not an obvious one): it stays until changed, for pairing
@@ -236,7 +236,7 @@ function DLZMOD_pinWeak(pin) {
 // "" = done, else why not
 function DLZMOD_pairSetPin(pin) {
   const p = DLZMOD_pair();
-  if (!p.on) return "Turn control from other devices on first";
+  if (!p.on) return "Turn Remote Control on first";
   if (pin !== "") {
     if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) return "A PIN has 6 digits";
     if (DLZMOD_pinWeak(pin)) return "Too easy to guess.\nPick another PIN.";
@@ -246,10 +246,9 @@ function DLZMOD_pairSetPin(pin) {
     ? "" : "Could not save the PIN";
 }
 
-// for the screen only (DLZMOD_net's status): never sent to another device
-function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
+// the mixer's own addresses, for the owner to type into another device
+function DLZMOD_ipv4s() {
   const os = require("os");
-  const p = DLZMOD_pair();
   const ips = [];
   try {
     for (const list of Object.values(os.networkInterfaces())) {
@@ -258,8 +257,14 @@ function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
   } catch (e) {
     // best effort: the addresses are only a hint on the screen, the status goes out without them
   }
+  return ips;
+}
+
+// for the screen only (DLZMOD_net's status): never sent to another device
+function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
+  const p = DLZMOD_pair();
   return { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
-    stopped: DLZMOD_pairStopped(p), ips: ips };
+    stopped: DLZMOD_pairStopped(p), ips: DLZMOD_ipv4s() };
 }
 
 // paired socket.io connections, dropped when the switch goes off or the devices are forgotten
@@ -339,13 +344,13 @@ function DLZMOD_remoteHttp(req, res, next) {
   }
   if (DLZMOD_loginFileOk(path) && (req.method === "GET" || req.method === "HEAD")) return next();
   if (!p.on) {
-    return DLZMOD_remotePage(res, 403, "Control from other devices is off. Turn it on at the mixer: " +
+    return DLZMOD_remotePage(res, 403, "Remote Control is off. Turn it on at the mixer: " +
       DLZMOD_remoteTab() + ".");
   }
   return DLZMOD_remotePaired(req, res, next, path);
 }
 
-// with control from other devices on: the PIN form posted, the PIN page until paired, then the
+// with Remote Control on: the PIN form posted, the PIN page until paired, then the
 // files a paired browser may load
 function DLZMOD_remotePaired(req, res, next, path) {
   if (path === "/dlzmod-pair" && req.method === "POST") return DLZMOD_pairPost(req, res);
@@ -388,7 +393,7 @@ function DLZMOD_pairPost(req, res) {
         "Set-Cookie": "dlzmod_pair=" + r.token + "; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict" });
       return res.end();
     }
-    if (r.off) return DLZMOD_remotePage(res, 403, "Control from other devices is off.");
+    if (r.off) return DLZMOD_remotePage(res, 403, "Remote Control is off.");
     if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Tap Show PIN on the mixer, then try again.", true);
     if (r.failed) return DLZMOD_remotePage(res, 503, "The mixer could not save the pairing. Try again.", true);
     DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds." : "Wrong PIN, try again.", true);

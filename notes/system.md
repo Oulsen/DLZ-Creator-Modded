@@ -209,6 +209,7 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 | 22 | sshd | all | password + keys | [static] |
 | 80 | server.js (HTTP + socket.io) | all | **none** (mod: other devices only paired, #45) | [device] (`ss -ltnp`) |
 | 89 | server.js (newline-JSON) | all (mod: 127.0.0.1 and ::1) | **none** | [device] |
+| UDP 8000 | server.js, the mod's OSC (only while switched on; the port can be changed) | all | only devices allowed on the mixer's screen, by address | [static] |
 | 8011 | glesgui (WebSocket) | 127.0.0.1 only (app.js uses it) | none | [device] |
 | ? | upgradedaemon (Prologue, default 8080) | `0.0.0.0` | RSA-signed upload | [guess] |
 
@@ -232,8 +233,8 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - **Ports 80 and 89 give full control to anyone on the LAN**, with no authentication: every mixer
   parameter plus `FACTORY_RESET`, `FORMAT_SD/USB`, `FIRMWARE_UPDATE`. `express.static(/srv)` also
   serves `srv_data.json` and the presets [static]. Every socket.io client gets the whole state store
-  as `INIT`, `lock` included [static]. On the mod card other devices need "Control from other
-  devices" and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
+  as `INIT`, `lock` included [static]. On the mod card other devices need Remote Control
+  on and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
   Control", #45)
 - **Stock's file commands reach any file** [static, server.js]: `MEDIA_DELETE` and `MEDIA_RENAME`
   take a path from the client, only rewrite its `sd:`/`usb:` prefix and unlink or rename it as root

@@ -396,7 +396,7 @@ function DLZMOD_themeChanged() {
   if (typeof app !== "undefined" && app && app.update) app.update();
 }
 
-// "Meter marks" (Mod page): the mod's yellow and red zones, dB tick marks and the dB numbers beside
+// "Meter Marks" (Mod page): the mod's yellow and red zones, dB tick marks and the dB numbers beside
 // LR; off = Mackie's plain meters. The meters repaint on every VU message; the LR fader, which draws
 // the numbers, is repainted on a change.
 function DLZMOD_meterMarks() {
@@ -521,7 +521,7 @@ function DLZMOD_vuPaintMod(m, t, s, e) {
     m.gradient = false;
     m.fillStyle = Color.green;
   }
-  if (!DLZMOD_meterMarks()) return;   // Mackie's plain look (Mod page "Meter marks" off)
+  if (!DLZMOD_meterMarks()) return;   // Mackie's plain look (Mod page "Meter Marks" off)
   const rect = (from, to) => (m.horizontal ? t.fillRect(from, 0, to - from, m.h)
     : t.fillRect(0, m.h - to, m.w, to - from));
   DLZMOD_vuZones(m, t, s, e, rect);

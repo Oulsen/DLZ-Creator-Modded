@@ -1353,6 +1353,15 @@ SERVER_PATCHES = [
         'if("m.solo"!=a){',
     ),
     (
+        # stopping the active pads keeps what was muted by hand. Stock looks the channel up in the
+        # hand-muted digits with t+1, where t is a for...in key (a string): never found, so every muted
+        # channel came on, mics too. Stock only uses the command in its setup wizard; OSC's
+        # /pads/stop reaches it
+        "pads: stopping all keeps the channels muted by hand",
+        "for(const t in Ht)if(e.indexOf(t+1)<0)",
+        "for(const t in Ht)if(e.indexOf(Number(t)+1)<0)",
+    ),
+    (
         # the LEDs under a knob or fader follow the channel chosen for it. Every way stock sends
         # keys out (a client's message passed on, setDataKey, ra) also tells DLZMOD_ctlLeds, which
         # sends faderlink alone the chosen channel's mute, solo and colour under the control's keys
@@ -1488,10 +1497,12 @@ SERVER_PATCHES = [
         "ct=new r(rt,{cookie:!1,allowEIO3:!0,allowRequest:DLZMOD_allowRequest})",
     ),
     (
-        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89)
+        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89). Then OSC,
+        # when the owner turned it on: la() takes a client's message, ct and bt are the browsers' and the
+        # screen's side of a broadcast, t.VtoMix is Mackie's fader law
         "network: port 89 on loopback only",
         "pt&&pt.listen(89);",
-        "pt&&DLZMOD_listen89(pt,da);",
+        "pt&&DLZMOD_listen89(pt,da);DLZMOD_oscStart(la,((e,a)=>{ct&&ct.emit(e,a),bt(0,a)}),t.VtoMix);",
     ),
     (
         # About's "Device IP Address" (polled every 5 s): Ethernet first as stock, else the Wi-Fi stick

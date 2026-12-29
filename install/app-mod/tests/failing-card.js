@@ -5,7 +5,7 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { ctx, ui, test, fakeTimers, reset, settingsPage } = require("./harness");
+const { ctx, ui, test, fakeTimers, reset, settingsPage, screen } = require("./harness");
 
 const GOOD = "sysfs /sys sysfs rw 0 0\n/dev/mmcblk0p1 / ext4 rw,noatime,errors=remount-ro,commit=10 0 0\n" +
   "/dev/mmcblk0p2 /tmp/mnt/mmcblk0p2 vfat ro,relatime 0 0\n/dev/sda1 /tmp/mnt/sda1 vfat ro 0 0\n";
@@ -14,32 +14,6 @@ const IO = "blk_update_request: I/O error, dev mmcblk0, sector 447832 op 0x0:(RE
 const RETRY = "sunxi-mmc 1c0f000.mmc: data error, sending stop command";
 const CHECKED = "armbian_root: clean, 60000/900000 files, 600000/3700000 blocks\n";
 const CHECKED_BAD = "armbian_root contains a file system with errors, check forced.\narmbian_root: 60000/900000 files\n";
-
-// The UI's open popups as Mackie's app keeps them, the last opened on top. tap: a finger where they all have
-// their button. It goes to one widget only, the top popup's button (the popup's own ondown is not called),
-// which runs func and closes that popup. Closing one wipes the dimming and what is drawn of the others;
-// onShow draws all.
-// home: the Home command
-const screen = () => {
-  const open = [], app = { mWidgets: open, overlayBgColor: null };
-  const drawAll = (drawn) => {
-    open.forEach((w) => (w.drawn = drawn));
-    app.overlayBgColor = drawn ? "dim" : null;
-  };
-  const popup = (o) => {
-    const w = Object.assign({ autoCloseModal: true, func() {} }, o, { onShow: () => drawAll(true) });
-    w.close = () => (open.splice(open.indexOf(w), 1), drawAll(false));
-    open.push(w);
-    w.onShow();
-    return w;
-  };
-  const tap = () => {
-    const top = open[open.length - 1];
-    top.func();
-    top.close();
-  };
-  return { app, open, popup, tap, home: () => open.slice().forEach((w) => w.close()) };
-};
 
 // a mixer with a good card; o: what is different. log: [seconds, text, priority] per line. poll(): one look
 const rig = (o, fn) => {
@@ -354,7 +328,8 @@ test("failing card: an error while watching does not lose a waiting message, one
   });
 });
 test("failing card: the Mod page starts it on the mixer's own screen only, once, and an error in it ends it quietly", () => {
-  const t = fakeTimers();
+  const t = fakeTimers(), crash = ctx.DLZMOD_crashState.watch;
+  ctx.DLZMOD_crashState.watch = false;   // the page starts the crash message too: taken for started here
   try {
     rig({}, (r) => {
       const watching = () => t.intervals.filter((i) => i.fn === ctx.DLZMOD_failPoll).length;
@@ -380,6 +355,7 @@ test("failing card: the Mod page starts it on the mixer's own screen only, once,
       assert.deepStrictEqual([r.said(), r.closed], [[], [777]]);
     });
   } finally {
+    ctx.DLZMOD_crashState.watch = crash;
     t.restore();
     reset();
   }

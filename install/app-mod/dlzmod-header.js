@@ -1,4 +1,4 @@
-// Knobs on the mod's own pages, the mod's keys at the start, Hide header and its message bar.
+// Knobs on the mod's own pages, the mod's keys at the start, Hide Header and its message bar.
 
 // A knob panel for a page with the mod's own settings: an entry with stepKey (that setting) has its
 // knob on the stand-in key of its place in the list (the server's DLZMOD_KNOB_KEYS), and

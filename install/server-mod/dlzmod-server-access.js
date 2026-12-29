@@ -108,7 +108,7 @@ function DLZMOD_cmdArgsRefusal(cmd, a, local, roots) {
   if (DLZMOD_RAW_NAME.includes(cmd) && !DLZMOD_plainName(a.name)) return "not a plain name";
   if (DLZMOD_RAW_NEW_NAME.includes(cmd) && !DLZMOD_plainName(a.newName)) return "not a plain name";
   if (!local && !DLZMOD_padKeyOk(cmd, a.bankKey)) return "not a pad";
-  if (!local && cmd === "MEDIA_SWITCH_TRACK" && !DLZMOD_inMedia(a.path, roots)) return "not on the SD card or USB stick";
+  if (!local && cmd === "MEDIA_SWITCH_TRACK" && !DLZMOD_inMedia(a.path, roots)) return "not on the SD card or USB drive";
   return "";
 }
 
