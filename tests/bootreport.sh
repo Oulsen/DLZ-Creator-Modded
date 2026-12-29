@@ -164,6 +164,22 @@ grep -q "end of report" "$o" && ok "hung: still reports" || bad "hung: no report
   && ok "the syslog written through while it waits (every 10 s, then at each poll)" \
   || bad "synced: normal $(wc -l < "$TMP/normal/synced"), late $(wc -l < "$TMP/late/synced") x $(sort -u "$TMP/normal/synced")"
 
+# 5b. the card: the file system's error count and what the check before the start said, from stand-ins
+mkdir -p "$TMP/card" "$TMP/ext4/mmcblk0p1"
+card() {   # card <mounts line> <count> <check's words>
+  echo "$1" > "$TMP/mounts"; echo "$2" > "$TMP/ext4/mmcblk0p1/errors_count"; echo "$3" > "$TMP/fsck.log"
+  STATE=$TMP/card FINISHED_AFTER=0 WARN_LINES=0 PATH="$TMP/bin:$PATH" DLZMOD_BOOTREPORT_MOUNTS=$TMP/mounts \
+    DLZMOD_BOOTREPORT_EXT4=$TMP/ext4 DLZMOD_BOOTREPORT_FSCK=$TMP/fsck.log sh "$SCRIPT" 2>&1 | sed -n '/--- SD card/,/--- failed/p'
+}
+c=$(card "/dev/mmcblk0p1 / ext4 rw,noatime,errors=remount-ro,commit=10 0 0" 0 "armbian_root: clean, 1/2 files, 3/4 blocks")
+echo "$c" | grep -q "errors since the last check: 0$" && echo "$c" | grep -q "armbian_root: clean," && ! echo "$c" | grep -q "read-only" \
+  && ok "card: a good one" || bad "card, good: $c"
+c=$(card "/dev/mmcblk0p1 / ext4 ro,noatime 0 0" 3 "armbian_root contains a file system with errors, check forced.")
+echo "$c" | grep -q "errors since the last check: 3$" && echo "$c" | grep -q "with errors, check forced" && echo "$c" | grep -q "is read-only" \
+  && ok "card: errors, the check's words and read-only" || bad "card, failing: $c"
+sed -n '/--- SD card/,/--- failed/p' "$TMP/normal.out" | grep -qE "last check: (unknown|[0-9]+)$" \
+  && ok "card: a report also without the files" || bad "card: no count line in the normal report"
+
 # 6. the boot log (dlzmod-bootlog): the last 4 starts of the SD system, oldest first, into its folder
 # in /run (here a temp one) under its final name only; not the dump's own (stock) starts
 BL=$PWD/install/sd-system/dlzmod-bootlog

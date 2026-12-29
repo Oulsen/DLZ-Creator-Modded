@@ -24,11 +24,11 @@ and `install/graph-mod/dlzmod-graph.js` hold the mod's own code that the patches
 | `flash-gd32`, `upgradedaemon`, `upgraderun` drop-ins | Mackie's GD32 flasher and both updaters never run from the card. Guards |
 | `dlzmod-grow-data` + `.service` | First boot: grows `DLZDATA` to fill the card; later boots stop at once (`/var/lib/dlzmod/dlzdata-ready`) |
 | `dlzmod-update` + `.service` | The drop-in update ([updates.md](updates.md)) |
-| `dlzmod-clock` + `dlzmod-clock.service` | Gives the kernel the time zone's offset (#9, `zone`: `hwclock --systz --utc`) before the floor and again when the offset changes (summer time; see "Time zone"). Keeps the clock going forward over a power-off (#1): `dlzmod-clock.service` saves the time to `/etc/fake-hwclock.data` every minute and once more at its stop (a TERM, in the same process, so two saves never race; written next to it, then renamed). The floor, once per start: `dlzmod-update` calls `dlzmod-clock floor` on DLZDATA while it has it mounted read-only (its own mount, unmounted by its exit trap), before the mixer software; it moves the clock just past the newest file there when that is at most 2 min ahead (written after the last save, which is at most a minute old; further ahead = written elsewhere, a computer in another time zone or with a fast clock, ignored); it reads the file times raw from DLZDATA's folders in one pass (#234), falling back to `find` for what it cannot read; a search over 10 s gives no answer (how long it takes: "Clock", "The floor's search time"). Not a unit of its own: one with the default dependencies waits for `basic.target` (~16 s) and, ordered before Mackie's units (`DefaultDependencies=no`, ~9.5 s), would hold them back as long (#141), and the updaters on the cards refuse a unit without them (`shape_ok`). Cards updated from v0.3.0 or older get the floor from the first start of the new updater on. fake-hwclock stays stock: its load at sysinit, and its in-place save at a clean shutdown after ours (a power cut in that moment leaves an empty file: the clock then stays at systemd's build time, as stock; no drop-in for it, because the updaters on the cards only accept drop-ins for the units in their allowlist, `allowed` in `dlzmod-update`). A forward-only clock, not the right time ([system.md](system.md), "Clock") [static; `tests/clock.sh`]. On the dev card [device, 2026-10-28]: after each of 3 power-offs within seconds of a recording, fake-hwclock loaded the last save and the floor moved the clock 7, 34 and 55 s past the new recording, which sorted after the older ones; the floor took 0.5-0.8 s, the updater was done at ~11.6 s and Mackie's node processes started at ~11.7 s, before `basic.target` (~14.8 s), as without the floor; the saver ran from ~15 s and saved every minute; online, chrony then stepped the remaining 17-43 s |
+| `dlzmod-clock` + `dlzmod-clock.service` | Gives the kernel the time zone's offset (#9, `zone`: `hwclock --systz --utc`) before the floor and again when the offset changes (summer time; see "Time zone"). Keeps the clock going forward over a power-off (#1): `dlzmod-clock.service` saves the time to `/etc/fake-hwclock.data` every minute and once more at its stop (a TERM, in the same process, so two saves never race; written next to it, then renamed), and after each save its sign of life to `/run/dlzmod-clock` ("A failing card" below). The floor, once per start: `dlzmod-update` calls `dlzmod-clock floor` on DLZDATA while it has it mounted read-only (its own mount, unmounted by its exit trap), before the mixer software; it moves the clock just past the newest file there when that is at most 2 min ahead (written after the last save, which is at most a minute old; further ahead = written elsewhere, a computer in another time zone or with a fast clock, ignored); it reads the file times raw from DLZDATA's folders in one pass (#234), falling back to `find` for what it cannot read; a search over 10 s gives no answer (how long it takes: "Clock", "The floor's search time"). Not a unit of its own: one with the default dependencies waits for `basic.target` (~16 s) and, ordered before Mackie's units (`DefaultDependencies=no`, ~9.5 s), would hold them back as long (#141), and the updaters on the cards refuse a unit without them (`shape_ok`). Cards updated from v0.3.0 or older get the floor from the first start of the new updater on. fake-hwclock stays stock: its load at sysinit, and its in-place save at a clean shutdown after ours (a power cut in that moment leaves an empty file: the clock then stays at systemd's build time, as stock; no drop-in for it, because the updaters on the cards only accept drop-ins for the units in their allowlist, `allowed` in `dlzmod-update`). A forward-only clock, not the right time ([system.md](system.md), "Clock") [static; `tests/clock.sh`]. On the dev card [device, 2026-10-28]: after each of 3 power-offs within seconds of a recording, fake-hwclock loaded the last save and the floor moved the clock 7, 34 and 55 s past the new recording, which sorted after the older ones; the floor took 0.5-0.8 s, the updater was done at ~11.6 s and Mackie's node processes started at ~11.7 s, before `basic.target` (~14.8 s), as without the floor; the saver ran from ~15 s and saved every minute; online, chrony then stepped the remaining 17-43 s |
 | `dlzmod-bootlog` + `.service` | The syslog of the last 4 SD-system starts (this one included, with its report), for `DLZDATA/dlzmod-logs/`, readable in any card reader ([modding-guide.md](modding-guide.md), "Dev loop"). Not a step of the start since #136: `dlzmod-bootreport` starts it at its end; it writes only to `/run/dlzmod-bootlog/`, and server.js copies the file to the card (`DLZMOD_bootlogCopy`, like the update upload: through the queue of remounts, not while recording, temp file, fsync, renames, read-only again after it). Before, it mounted DLZDATA itself at ~10 s, where starts hang (#81): a start that froze during the copy left a broken FAT chain in its own file, and the next start's rename hit `fat_free_clusters: deleting FAT entry beyond EOF`, the kernel set DLZDATA read-only, and the script still logged "wrote" [device] |
 | `dlzmod-netlog` + `.service` | For development cards (#136; installed on every card, idle without its setting file): the journal of the start (RAM, kernel lines included) sent line by line over UDP to a PC, so a start that hangs before its log reaches the card leaves one on the PC. Off without `/var/lib/dlzmod/netlog` (`<IPv4> <port>`, written by `dev/netlog.sh`); waits for a route (Wi-Fi at ~15-25 s), then sends everything since the start and follows. The kernel has no netconsole (`CONFIG_NETCONSOLE` not set) [static] |
 | `dlzmod-pinlog` + `.service`, `dlzmod-diagsnap` | Diagnostic Logging (#302; installed on every card, idle without its marker `/var/lib/dlzmod/diag-on`): the pin log and the snapshot, see "Diagnostic Logging" below |
-| `dlzmod-bootreport` + `.service` | One report per start in the syslog (so in the next boot log copy), written once the start is done (the script waits at least 90 s, at most 5 min from its own start a few seconds after `basic.target`; not ordered after `multi-user.target`, so a start that hangs between `basic.target` and it still gets a report naming the waiting jobs; a hang before `basic.target`, or power off within those first 90 s, gets none, #180) at the lowest priority, `Type=exec` so nothing waits for it: `systemd-analyze` times, the critical chain of `multi-user.target`/`dspserver`/`glesgui`, the 15 slowest units, each mixer and dlzmod service's start, restarts and state, failed units, the audio chips' start from dspserver's own lines (they are priority info, so a chip that does not answer is not among the warnings; lines that differ only in their numbers, like the retries, collapse into one and a count; the first 30 lines, then the failure lines whatever comes before them), the start's warnings and errors (first 100, without the bodies of kernel stack dumps: their `CPU: ... Tainted` line stays). Its lines start with `dlzmod-bootreport` (#136). On the device [device]: the report comes ~2.5 min after power-on, because the start counts as done only when the stock `systemd-networkd-wait-online` gives up (2 min; the mixer itself is up at ~24 s); ~180 lines, all in the syslog (no rate limit hit); the stack dump filter took one start's warnings from 142 lines to 48 |
+| `dlzmod-bootreport` + `.service` | One report per start in the syslog (so in the next boot log copy), written once the start is done (the script waits at least 90 s, at most 5 min from its own start a few seconds after `basic.target`; not ordered after `multi-user.target`, so a start that hangs between `basic.target` and it still gets a report naming the waiting jobs; a hang before `basic.target`, or power off within those first 90 s, gets none, #180) at the lowest priority, `Type=exec` so nothing waits for it: `systemd-analyze` times, the critical chain of `multi-user.target`/`dspserver`/`glesgui`, the 15 slowest units, each mixer and dlzmod service's start, restarts and state, failed units, the audio chips' start from dspserver's own lines (they are priority info, so a chip that does not answer is not among the warnings; lines that differ only in their numbers, like the retries, collapse into one and a count; the first 30 lines, then the failure lines whatever comes before them), the card (ext4's error count, read-only or not, what the check before the start said), the start's warnings and errors (first 100, without the bodies of kernel stack dumps: their `CPU: ... Tainted` line stays). Its lines start with `dlzmod-bootreport` (#136). On the device [device]: the report comes ~2.5 min after power-on, because the start counts as done only when the stock `systemd-networkd-wait-online` gives up (2 min; the mixer itself is up at ~24 s); ~180 lines, all in the syslog (no rate limit hit); the stack dump filter took one start's warnings from 142 lines to 48 |
 | `dspserver` drop-in: line-buffered stdout | `LD_PRELOAD` of coreutils' `libstdbuf.so` with `_STDBUF_O=L` (what `stdbuf -oL` does; stock's `ExecStart` kept), so dspserver's own lines reach the log as they are written ([components/dspserver.md](components/dspserver.md), "Log and audio chip start") (#136). Works on the device: the chip start lines are in the log at ~27 s of every start [device] |
 | `dlzmod-wait-hub` (from the `dspserver` drop-in) | dspserver waits until server.js listens on port 80, then until glesgui is past its stops (#239, its `/dev/dri` file; 50 s at most in all). If dspserver is done before server.js, the mixer has no audio and ignores REC until a restart, although dspserver does retry its connection (#257, `components/dspserver.md`). Stock gets the order by luck of timing; a slow first boot flips it [device] |
 | `glesgui`, `evolve-node`, `evolve-app` drop-ins | Normal scheduling (`other`, priority 0, nice -20 kept) instead of stock's real-time FIFO 20, which let glesgui and node starve the rest of a start ([system.md](system.md), "Scheduling") (#140). An update checked by a v0.2.0 updater leaves them out (its allowlist); the new updater places them at the next start without an update file (also one that went missing), effective the start after ([updates.md](updates.md)) |
@@ -851,6 +851,60 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
 - Tested: unit tests only; the mixer's no card, full card, write-protected card are not yet
   [static].
 
+## A failing card (#383)
+
+A popup on the mixer's own screen when its SD card starts failing (what that looks like in the log:
+[hardware.md](hardware.md), "Running from the card"). It suggests a restart and never does one. App mod
+only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch anchor, no server part.
+
+- **Where it runs**: in app.js, the process that draws the screen, every 5 s from the start of the
+  GUI. It reads `/proc`, `/sys`, `/dev/kmsg` and `/run` only, with synchronous reads (the kernel
+  answers them from memory; `fs`'s asynchronous ones share 4 threads that a hanging read could hold), and
+  starts no program. app.js itself reads no file from the card once it runs, except programs' own pages,
+  below [static].
+- **Signs, each enough for "not working properly"** (one line in the log at once, then no more looking; the
+  poll ends when the message was read):
+  - `/` read-only in `/proc/self/mounts`. The device is taken from that line, so the eMMC, DLZDATA (which
+    is read-only most of the time) and sticks never count.
+  - The kernel log (this start's from its beginning): `I/O error, dev <disk>` (not for DISCARD),
+    `<disk>: recovery failed!`, `EXT4-fs error (device <partition>)`: one is enough, the kernel has
+    given up on it by then. `sunxi-mmc <the slot's controller>: data error`: 3 within 10 min, because
+    these can pass on a retry. Good cards had none in the kept logs and the failing dev card 4 within a
+    second, all recovered, in the start before it gave up [device]. Only lines from the kernel itself.
+  - A hanging write, which logs nothing: `dlzmod-clock` writes `<pid> <seconds since power-on>` to
+    `/run/dlzmod-clock` after each of its saves (one a minute; also after one that failed: the card
+    answered). Older than 120 s, with that process still there: a save has hung for a minute. No probe
+    write of its own. So the message comes 1 to 2 min after the writes stop.
+- **After a start that follows errors**, until it was read (`/run/dlzmod-card-told`): the initramfs checks
+  the system partition before every start (`fsck -a`), and after an ext4 error that check repairs it and
+  sets the error count back to 0, so `/sys/fs/ext4/<partition>/errors_count` (in this kernel [static:
+  System.map]) mostly reads 0 again [PC: the initramfs's own e2fsck under qemu]. What stays is that check's
+  log in RAM, `/run/initramfs/fsck.log`: "contains a file system with errors". Both are looked at. A
+  power cut gives only "recovering journal" there and is not told.
+- **Without the others**: server.js gone changes nothing: app.js keeps drawing and gets touches from
+  glesgui directly (its "Connecting..." block is a page element glesgui never draws) [static]. app.js gone:
+  no message, and systemd's restart has to read node from the card. glesgui or Weston gone: nothing can
+  draw. A start that hangs before the GUI (~30 s): no message, the next start tells it if ext4 could still
+  write the error down.
+- **Not covered**: errors that ext4 could not write to the card and that are gone at the next start; plain
+  read errors are told when they happen, not after a start (ext4 does not count them). Linux may drop
+  program pages that were not used for long and read them back from the card: the poll keeps its own in
+  use, the popup's first drawing could still wait on such a page [guess; memory would have to be short].
+- **The popup** is Mackie's own message. It waits until no other popup is open (looked at every 5 s), so it
+  does not come up under a finger that answers a question, nor under a progress popup's spinner, which draws
+  over it; behind a progress popup it waits as long as that takes. A page switch leaves it
+  (`autoCloseModal: false`), but Home closes every popup: closed without its own button, it comes again
+  within 5 s [sandbox]. A popup that opens on top takes the message's drawing with it when it closes, while
+  the message stays open and blocks the taps: the poll draws it again, so for up to 5 s it is there unseen,
+  and a tap on its button then does not count [sandbox]. If both messages wait, only the one about now is shown. Asleep, it is there after the wake.
+- **Cost** [guess, not measured on the mixer]: no process of its own; ~5 small reads every 5 s, the whole
+  kernel log once at the first look (894 lines in 60-116 ms with the mixer's node under qemu, less on the
+  mixer); some tens of KB.
+- Tested: unit tests (`tests/failing-card.js` in the app mod), `tests/clock.sh`; on the PC a small ext4 disk
+  made to fail for real, with the real `dlzmod-clock` and e2fsck, what the kernel then left read by this
+  code: told are errors on every write, writes that hang (after 2 min), a damaged folder and the start
+  after it; not told a good disk, a power cut and a hang that passed. On the mixer: not yet.
+
 ## Time zone (#9)
 
 - **Why**: FAT keeps local times, and the kernel converts file times with its own offset, which
@@ -1174,6 +1228,11 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   `Origin` (a web page elsewhere cannot drive the mixer). The connection is checked once more when it
   opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the Network panel's changes
   do not.
+- **The sixth digit sends the PIN** (`DLZMOD_pinAutoSend`, a script in the PIN page) [static, tried in
+  Edge]: typed, pasted or filled in by the browser. The same PIN is sent only once: Enter out of
+  habit would try a random PIN again that the first send has just used up, and say "Wrong PIN" on a
+  device that is paired. Without scripts the Pair button and Enter work as before. The own PIN's pad on
+  the mixer keeps its check mark: there the PIN is chosen, not checked.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`
@@ -1506,8 +1565,8 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   start of glesgui but a power-on's first, crash or asked for, however far apart: with over 40 MB in use
   (`dma_buf/bufinfo`, read while no glesgui runs), so at every 3rd or 4th end on an XS, the script runs `systemctl
   restart weston-mackie` (up to 15 s), waits up to 10 s for a listening X display (`/proc/net/unix`) and starts
-  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. That a new Weston
-  frees the memory is not proven yet [guess]; the log names the amount before and after.
+  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. A new Weston
+  frees the memory: 48 MB before, 1.2 MB after [device, XS]; the log names both.
   - 40 MB: above what one glesgui holds, also with twice the XS's pixels, with room for two more of those. The
     full-size's use is not known [guess]
   - systemd 249 leaves glesgui alone while it is still in `ExecStartPre`, though it `Requires=` Weston: its
@@ -1537,7 +1596,8 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
   Save Logs and the boot log copy; the count in the start's report (`restarts`).
 - **Bluetooth** stays on after a crash of server.js (`DLZMOD_btAtStart`,
-  [components/node-backend.md](components/node-backend.md), "Boot mute").
+  [components/node-backend.md](components/node-backend.md), "Boot mute") [device, XS: the setting, and the
+  channels' mutes].
 - **Not solved**: a restarted dspserver can stay silent with moving meters until a reboot (#257,
   [components/dspserver.md](components/dspserver.md)). A crash of faderlink restarts dspserver too
   (`Requires=`, which no drop-in can take away), so it can end the same way.
@@ -1545,8 +1605,9 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
 - Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; the message:
   `tests/crashed.js` in the app mod, the sandbox, and Mackie's app under node on the PC; not yet on a mixer. On a card image
-  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) glesgui killed 6 times came
-  back after 2, 1, 1, 6, 16 and 46 s [device], without the new Weston, which is not tried there yet.
+  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) [device]: glesgui killed 7
+  times, ~10-20 s apart, came back each time (within ~5 s, the 7th ~9 s), with a new Weston at the 3rd and 6th;
+  dspserver ran on. Not tried there: a crash of server.js during a recording.
 
 ## State save, one at a time (#355)
 

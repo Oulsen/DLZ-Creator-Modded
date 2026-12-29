@@ -127,7 +127,12 @@ The pattern, as used by "Hide header" (`install/app-mod/dlzmod-header.js`, its d
   with `setOverlay(true)` draws on the overlay canvas, so pages that draw all the time (meters) do
   not paint over it [sandbox], and joins the UI's modal list (`app.mWidgets`) [static]. Modal
   widgets close easily: `app.setPage` and Escape run `closeModals` first, and a tap that none of them
-  takes closes every one with `autoCloseModal` (the default) [static]. `closeModals` destroys while
+  takes closes every one with `autoCloseModal` (the default) [static]. The Home command closes them all, also
+  without `autoCloseModal` [static, sandbox]. A tap goes to one widget only, the newest modal widget under it
+  and there the deepest child (`Events.grab` replaces what was found before; `grabEvent` is on by default):
+  a tap on a popup's button does not call the popup's own `ondown`, nor reach a popup below [static,
+  sandbox]. A popup that closes wipes the drawing of the one below it, which stays open and blocks every
+  tap unseen; its `onShow()` draws it again [sandbox]. `closeModals` destroys while
   it iterates the list, so a modal widget after a destroyed one is skipped [static]. For something
   that must outlive a page switch, `setOverlay(true, true)`: the overlay canvas, not the modal
   list [static, sandbox]; with `ignoreEvents` it takes no taps, the widget below gets them. Closing

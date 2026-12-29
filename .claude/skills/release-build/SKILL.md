@@ -37,7 +37,7 @@ worktree's own `build\release` and `build\devcard`: hand over those paths.
 ## Before `build`
 
 - **Commit, then build**: images only from a committed tree. `build` refuses changes or new files in
-  `install/` or `VERSION` (the build itself refuses them too). Commit via `/commit` first.
+  `install/` or `VERSION` (the build itself refuses them too). Commit first.
 - **Docker Desktop must run** (it does not start with Windows): ask the user to start it.
   `buildenv.sh` says "docker does not answer" otherwise. The first build after a Dockerfile change
   builds the image first (a few minutes).

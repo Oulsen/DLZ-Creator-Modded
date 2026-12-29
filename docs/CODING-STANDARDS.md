@@ -3,7 +3,7 @@
 What good code looks like in this repo. The rules are short and checkable. Each one names the tool or
 test that enforces it and the reason in one clause. They apply to new and changed code. The existing
 code is brought up to them in #354 (its body holds the refactor plan). The hard rules in
-`CLAUDE.md` and the ground rules in `notes/modding-guide.md` come first. Where a rule here conflicts
+`AGENTS.md` and the ground rules in `notes/modding-guide.md` come first. Where a rule here conflicts
 with them, they win.
 
 Tool configs at the repo root: `.editorconfig`, `ruff.toml`, `.shellcheckrc`, `eslint.config.js`.
@@ -101,7 +101,7 @@ is on it.* Enforced by: review, the rehearsals (they run the mixer's own binarie
   new arrays or objects per frame, and no string building per meter.
 - Caches and lists have a bound, and the code says what it is.
 - A cost is measured on the mixer with `ps` per thread within minutes, never with a load test on a
-  running mixer (`CLAUDE.md`).
+  running mixer (`.claude/skills/mixer-ssh/SKILL.md`, "Never").
 - *Reason: the UI and the hub share three cores with Weston and glesgui, and the audio has no slack.*
   Enforced by: review and the device review.
 

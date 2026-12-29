@@ -47,4 +47,28 @@ clone to a dump, the tests and the UI on your PC. Then:
    eMMC, never touch the GD32 or `/root/.dlzlite`. A change that runs on the mixer is reviewed and
    tested on a real mixer before it is merged.
 
+## Working with an AI tool
+
+Fine, with the same rules as for everyone:
+
+- **Start with [AGENTS.md](AGENTS.md)**: the safety rules, code style, tests and pull requests, and
+  which guide in `.claude/skills/` to read for which work. Many tools read it by themselves; if yours
+  does not, tell it to. Claude Code loads it through `CLAUDE.md`, which also holds the maintainer's own
+  way of working with Claude Code (reviews, the test card): that part is not for you.
+- **What can be tested without a mixer**:
+  - With only the repo: the checks GitHub runs on every pull request, such as the unit tests, the
+    build tools' guards, the updater's checks and the linters (`.github/workflows/checks.yml`).
+  - With a dump of your own mixer (the backup the installer makes): the mixer's UI on your PC, the
+    patches on Mackie's code and the rehearsals on card images (these expect an XS's dump). That is much of what matters for a
+    change to the mod, and nobody can share a dump with you: it holds Mackie's software.
+  - Sound, faders, touch, Wi-Fi and a real start only show on a mixer.
+
+  [tests/README.md](tests/README.md) says what each test needs and which to run for which change. Say
+  in the pull request what you could not test.
+- **You answer for what you submit**, not the tool: read the whole diff, understand it, and only write
+  that a test ran if it did.
+- **Changing the rules** (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/` and what else AGENTS.md names under
+  "The rules themselves") goes in its own pull request that says what an AI tool does differently afterwards.
+- **Only the maintainer approves and merges.** A review by an AI tool does not replace that.
+
 By contributing you agree that your work is published under the project's [GPL-3.0](LICENSE).
