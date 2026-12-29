@@ -98,7 +98,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `vendor/` | Third-party U-Boot, downloaded in Setup (git-ignored) |
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
-| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5) and the message in Discord when a release is published (`workflows/announce.yml`) |
+| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5) the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`) |
 | `.claude/skills/` | Workflows for Claude Code: the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
 ## Notes
@@ -569,7 +569,10 @@ issue's technical notes point to the note section instead of copying it.
      refuses notes that still say "Before publishing, replace this line" or have no highlights (fix
      them, then re-run the failed job; a re-run of a job that posted posts again), skips
      test releases and tags that are not on `main`, and posts nothing without the `DISCORD_WEBHOOK` secret (set once by the maintainer:
-     `gh secret set DISCORD_WEBHOOK`; the webhook URL is never in the repo). The release key is in
+     `gh secret set DISCORD_WEBHOOK`; the webhook URL is never in the repo). It also puts the box "This is
+     an older version", with a link to the latest release, above the notes of every older release that
+     has none (`.github/workflows/older-box.yml`, `install/release/older-box.sh`): nothing to do by hand;
+     a failed run can be re-run, and editing notes posts nothing in Discord. The release key is in
      the environment `release` (secrets `DLZMOD_RELEASE_KEY`, the key file, and `DLZMOD_SIGNING_PASS`,
      set once by the maintainer, `gh secret set <name> --env release`; it only runs for `v*` tags and
      only after approval; only the package's build sees the key, #179); the spare key `release2` never goes to GitHub: a withdrawal release (#63)

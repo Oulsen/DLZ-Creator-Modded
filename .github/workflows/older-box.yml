@@ -1,0 +1,31 @@
+# When a release is published, the older ones get the box "This is an older version" with a link to
+# the latest release above their notes (install/release/older-box.sh, tested by tests/older-box.sh;
+# docs/DEVELOPMENT.md, "Releases", step 5). Drafts never trigger this; test releases (vX.Y.Z-testN) are
+# skipped, and a release that is not the latest changes nothing. An edit is not a publication, so it
+# posts nothing in Discord (announce.yml). Safe to run again: notes with the box are left alone.
+name: older-box
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  older-box:
+    if: ${{ !contains(github.event.release.tag_name, '-test') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write   # edits the older releases' notes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Box on the older releases
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash install/release/older-box.sh
