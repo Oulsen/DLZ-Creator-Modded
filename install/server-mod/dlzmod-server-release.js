@@ -813,17 +813,19 @@ async function DLZMOD_uploadRun(req, dir, name, len, mounts) {
 }
 
 // the medium writable and a FAT medium in the mount table, the folder there and a real one, no temp
-// file (temps) of an earlier upload left
+// file (temps) of an earlier upload left. Returns when the remount was done, as DLZMOD_media().lastRw has it
 async function DLZMOD_uploadPrepare(root, dir, mounts, temps) {
   const fsp = require("fs").promises;
   await DLZMOD_rw(() => DLZMOD_run("/usr/bin/mount", ["-o", "remount,rw", root]).then((x) =>
     x.ok ? x : Promise.reject(new Error("remount: " + x.err.trim()))));
+  const done = DLZMOD_media().lastRw;
   if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), root)) {
     throw new Error(root + " is not a writable FAT medium");
   }
   await fsp.mkdir(dir, { recursive: true });
   if (!(await DLZMOD_recReal(dir))) throw new Error(dir + " is not a folder");
   for (const t of temps) await fsp.rm(t, { force: true });
+  return done;
 }
 
 // the request's body into fh as it comes, but its first 64 bytes (the signature) kept in head; sum:

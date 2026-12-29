@@ -1447,13 +1447,18 @@ screen only: a paired browser has the download and the load. Both models, the sa
   all is as after an upload (#384): the checks, the question, the load. So only that copy is ever removed or
   replaced, and a stick pulled after the question does not matter. [static]
 - **A medium that hangs**: 60 s without progress (300 s while the logs are collected) and the screen gets a
-  message; the write stays held until the stuck call ends, so no second writer comes next to it. A look for
+  message; the write stays held until the stuck call ends, so no second writer comes next to it, and the
+  other medium goes read-only as always (a load's copy on the card is closed and removed at once). A look for
   files gives up after 10 s and is not started twice. Large files are synced every 8 MB, so a slow medium does
   not look like one that hangs. [static; a real hang is a [guess]]
+- **Only a medium the mixer supports** (`sd` / `usb` is 1, as the screen's rows): stock also mounts a stick in
+  another format, such as ext4, which is never made writable here. After the temp file is opened the mount
+  table is read once more: the mount point of a stick just pulled is a plain folder in RAM. [static]
 - **Save Logs** goes to the stick when one is in, else the card: `dlzmod-logs/dlzmod-logs-<model>-<date>-<time>.txt`
   with the syslog of the last starts (`dlzmod-bootlog` with its folder set to `/run/dlzmod-savelogs`, removed
   afterwards), the kernel's messages, `dlzmod-diagsnap` (already in the first with Diagnostic Logging on) and the
-  last 1 MB of each of the card's own logs. `DLZMOD_logsMask` takes out what follows a password, key, token or
+  last 1 MB of each of the card's own logs. When the last start is further back than `dlzmod-bootlog` reads
+  (4 MB, 8 MB with Diagnostic Logging on: days without a restart) the last 4 MB of the syslog go in instead. `DLZMOD_logsMask` takes out what follows a password, key, token or
   the lock's name; network names and addresses stay. Old files are not removed. [static]
 
 ## State save, one at a time (#355)

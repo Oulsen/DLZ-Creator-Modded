@@ -55,17 +55,19 @@ var DLZMOD_filesState = { looks: {} };
 // work(job) with the one write to the media held (DLZMOD_updateWrite). Its result; or a refusal when
 // nothing has moved for `limit` ms: a stick that hangs in the kernel never answers, and the screen must.
 // The write stays held until the work has really ended, so no second writer comes next to a stuck one.
-// job: beat, the last sign of life; limit; stop, why the work must end; mark and shared, see
-// DLZMOD_filesTick. o.limit, o.every: tests
+// job: beat, the last sign of life; limit; stop, why the work must end (DLZMOD_filesStop); end, what
+// that ends at once; mark and shared, see DLZMOD_filesTick. o.limit, o.every: tests
 async function DLZMOD_filesGuard(work, o = {}) {
-  const job = { beat: DLZMOD_monoNow(), limit: o.limit || 60000, stop: "", mark: 0, shared: false };
+  const job = { beat: DLZMOD_monoNow(), limit: o.limit || 60000, stop: "", end: null, mark: 0, shared: false };
   let timer;
   const stuck = new Promise((resolve, reject) => {
     timer = setInterval(() => {
       DLZMOD_filesTick(job);
       if (DLZMOD_monoNow() - job.beat < job.limit) return;
-      job.stop = "The SD card or USB stick does not answer.\nTake the stick out and try again.";
+      DLZMOD_filesStop(job, "The SD card or USB stick does not answer.\nTake the stick out and try again.");
       reject(DLZMOD_settingsRefuse(job.stop));
+      // the work may never end: the media that do answer still go read-only
+      DLZMOD_roLater();
     }, o.every || 1000);
   });
   DLZMOD_updateWrite.running = true;
@@ -80,6 +82,12 @@ async function DLZMOD_filesGuard(work, o = {}) {
   }
 }
 
+// the reason a job ends early, and what it still waits for ended with it
+function DLZMOD_filesStop(job, text) {
+  job.stop = text;
+  if (job.end) job.end();
+}
+
 // each second: a recording that started ends the job, and while it writes (mark: its own last
 // read-write use) the read-only remount waits. shared: something else made a medium writable since
 function DLZMOD_filesTick(job) {
@@ -87,7 +95,7 @@ function DLZMOD_filesTick(job) {
   if (job.mark && m.lastRw !== job.mark) job.shared = true;
   if (job.mark) m.lastRw = job.mark = DLZMOD_monoNow();
   if (job.stop || !DLZMOD_recNoRead()) return;
-  job.stop = "The mixer started a recording, so this stopped.\nTry again when it has finished.";
+  DLZMOD_filesStop(job, "The mixer started a recording, so this stopped.\nTry again when it has finished.");
 }
 
 // between two steps of a job: it is alive, and goes on only when nothing ended it
@@ -108,11 +116,12 @@ async function DLZMOD_filesWithin(p, ms, late) {
 
 // ---- writing a file to a medium
 
-// "sd" or "usb" to {root, usb, name}, null when it is not in the mixer
+// "sd" or "usb" to {root, usb, name}, null when it is not in the mixer, or not one the screen offers:
+// stock mounts a stick in a format it does not support too (ext4), and that one must stay as it is
 function DLZMOD_filesMedium(to, roots) {
   const usb = to === "usb";
   const root = usb ? roots[1] : to === "sd" ? roots[0] : "";
-  return root && root !== "-" ? { root: root, usb: usb, name: usb ? "USB stick" : "SD card" } : null;
+  return root && root !== "-" && !DLZMOD_recMedium(to, globalThis.getDataKey) ? { root: root, usb: usb, name: usb ? "USB stick" : "SD card" } : null;
 }
 
 // what the tar writers (DLZMOD_logsWrite) see as the connection: each piece to the end of the open
@@ -193,13 +202,14 @@ async function DLZMOD_filesWrite(job, to, f, mounts = "/proc/mounts") {
   const free = await DLZMOD_mediaFree(to.root);
   if (free !== null && free * 1024 < f.size + 1024 * 1024) throw DLZMOD_filesNoRoom();
   DLZMOD_filesAlive(job);
-  await DLZMOD_uploadPrepare(to.root, dir, mounts, [part]);
-  job.mark = DLZMOD_media().lastRw;
+  job.mark = await DLZMOD_uploadPrepare(to.root, dir, mounts, [part]);
   let fh = null;
   let made = part;
   try {
     DLZMOD_filesAlive(job);
     fh = await fsp.open(part, "w");
+    // a stick pulled just before the open: its mount point is a plain folder in RAM then
+    if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), to.root)) throw new Error("it is not mounted any more");
     const out = DLZMOD_filesSink(fh, job);
     if ((await f.fill(out)) === false) throw DLZMOD_filesCut(out, job);
     await fh.sync();
@@ -350,19 +360,25 @@ async function DLZMOD_filesList(roots, o = {}) {
   return { files: files.slice(0, DLZMOD_FILES_SHOWN), error: bad.join("\n") };
 }
 
-// the file's bytes as a stream like an upload's; reading stops when the job ends. A link is not followed
+// the file's bytes as a stream like an upload's (body). body ends with the job, also when the medium
+// hangs in a read: the copy on the card is then closed and removed, and the card can go read-only.
+// close(): resolves when the file itself is closed, which a read that hangs holds up. A link is not followed
 function DLZMOD_filesSource(path, job) {
   const fs = require("fs");
-  const body = require("stream").Readable.from((async function* () {
-    const src = fs.createReadStream(path, { flags: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW });
-    for await (const c of src) {
-      DLZMOD_filesAlive(job);
-      yield c;
-    }
-  })());
+  const src = fs.createReadStream(path, { flags: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW });
+  const body = new (require("stream").PassThrough)();
+  const closed = new Promise((resolve) => src.once("close", resolve));
   // the store stops reading early at a recording, and an error with no one listening ends the server
   body.on("error", () => {});
-  return body;
+  src.on("error", (e) => body.destroy(e));
+  src.on("data", () => (job.beat = DLZMOD_monoNow()));
+  src.pipe(body);
+  job.end = () => body.destroy();
+  return { body: body, close: () => {
+    body.destroy();
+    src.destroy();
+    return closed;
+  } };
 }
 
 // what the picked file (a: {medium, dir, name}) is: {path, size, medium}, or a refusal
@@ -389,7 +405,7 @@ async function DLZMOD_settingsPicked(a, job, roots, send, o = {}) {
   try {
     const free = await DLZMOD_mediaFree(sd.root);
     if (free !== null && free * 1024 < f.size + 1024 * 1024) throw DLZMOD_filesNoRoom();
-    const summary = await DLZMOD_settingsStore(src, sd.root, f.size, o.mounts || "/proc/mounts",
+    const summary = await DLZMOD_settingsStore(src.body, sd.root, f.size, o.mounts || "/proc/mounts",
       o.model || DLZMOD_settingsModel());
     // given up on meanwhile, or a recording: the copy stays until the next file replaces it
     DLZMOD_filesAlive(job);
@@ -404,7 +420,8 @@ async function DLZMOD_settingsPicked(a, job, roots, send, o = {}) {
     // the job's own reason first: what it ends looks like a file that was cut off
     return { ok: false, text: job.stop || DLZMOD_filesPickError(e, f.medium) };
   } finally {
-    src.destroy();
+    // waited for: until a hanging read ends the write stays held, so no next one can hang beside it
+    await src.close();
   }
 }
 

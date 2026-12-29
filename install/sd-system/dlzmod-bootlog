@@ -28,7 +28,8 @@ SIZE=4000000
 
 mkdir -p "$OUT" || exit 1
 tmp=$OUT/syslog-last-boots.txt.part
-raw=$(mktemp)
+# in the folder of the run (RAM as /tmp): Save Logs removes that, also after a run it had to stop
+raw=$(mktemp "$OUT/.raw.XXXXXX") || exit 1
 # syslog is not rotated on this system (logrotate.timer is off); syslog.1 only if that changes.
 # tail -c on a file seeks, so a large syslog costs nothing.
 {

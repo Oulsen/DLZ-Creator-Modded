@@ -7,6 +7,8 @@ const { ctx, test, tmpDir, upMedia, plain, sendTo, remoteTo, tick, ls, PHONE, SC
 const DIR = "dlzmod-settings";
 const PART = ".dlzmod-save.part";
 const WAV = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WAVE"), Buffer.alloc(3000, 1)]);
+// the state's keys: both media in and readable, unless o says otherwise
+const keys = (o = {}) => (k) => (k in o ? o[k] : k === "sd" || k === "usb" ? 1 : undefined);
 // the SD card and a stick as temp folders (their remounts stubbed), and the mixer's own state and presets
 const rig = (o = {}) => {
   const up = upMedia();
@@ -19,6 +21,7 @@ const rig = (o = {}) => {
   fs.writeFileSync(path.join(up.root, "Jingle.wav"), WAV);
   fs.writeFileSync(paths.state, JSON.stringify(Object.assign({ lock: "4711", a: 1, "B.0.0.file": up.root + "/Jingle.wav" }, o.state)));
   ctx.isDLZLite = o.lite !== false;
+  ctx.getDataKey = keys(o.keys);
   ctx.DLZMOD_media().lastRw = 0;
   const sent = [];
   const roots = () => [up.root, o.usb === false ? "-" : usb];
@@ -175,7 +178,7 @@ test("save settings: a stick that stays writable, or a recording that starts: le
 }));
 test("save settings: a recording that starts stops it, with no file left", () => withRig({}, async (r) => {
   onWrite(PART, (write) => {
-    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    ctx.getDataKey = keys({ recState: 1 });
     return write();
   });
   const [m] = await r.go({ op: "save", to: "usb" }, undefined, { every: 5 });
@@ -188,9 +191,9 @@ test("save and load on the mixer: refused off the screen, while recording, two a
   assert.strictEqual(ctx.DLZMOD_cmdAllowed({ DLZMOD_FILES() {} }, "DLZMOD_FILES", { op: "save" }, PHONE, ROOTS), "only on the mixer's own screen");
   assert.strictEqual(ctx.DLZMOD_cmdAllowed({ DLZMOD_FILES() {} }, "DLZMOD_FILES", { op: "save" }, SCREEN, ROOTS), "");
   for (const op of ["list", "save", "pick", "logs"]) {
-    ctx.getDataKey = (k) => (k === "recState" ? 2 : undefined);
+    ctx.getDataKey = keys({ recState: 2 });
     assert.match(await text({ op }), /busy with a recording/, op);
-    ctx.getDataKey = () => undefined;
+    ctx.getDataKey = keys();
     ctx.DLZMOD_settingsState.loading = true;
     assert.match(await text({ op }), /busy with another file/, op);
     ctx.DLZMOD_settingsState.loading = false;
@@ -216,6 +219,36 @@ test("save settings: a stick that hangs: the screen gets an answer, and no other
   for (let i = 0; i < 200 && ctx.DLZMOD_updateWrite.running; i++) await tick(5);
   clearTimeout(ctx.DLZMOD_media().timer);
   assert.deepStrictEqual(ls(path.join(r.usb, DIR)), [], "and it does not go on after that");
+}));
+test("save settings: a stick in a format the mixer does not support is not a medium: never made writable", () => withRig({ keys: { usb: 2 } }, async (r) => {
+  assert.strictEqual((await r.go({ op: "save", to: "usb" }))[0].data.text, "The mixer does not see a USB stick.");
+  fs.writeFileSync(path.join(r.usb, "dlzmod-settings-x.tar"), "x");
+  assert.deepStrictEqual(plain((await r.go({ op: "list" }))[0].data), { files: [], error: "" });
+  assert.deepStrictEqual([r.remounts, ls(r.usb)], [[], ["dlzmod-settings-x.tar"]]);
+}));
+test("save settings: a stick pulled between the look at the mounts and the file: nothing goes to the folder left in RAM", () => withRig({}, async (r) => {
+  const open = fs.promises.open;
+  fs.promises.open = (f, ...a) => {
+    if (String(f).endsWith(PART)) fs.writeFileSync(r.mounts, fs.readFileSync(r.mounts, "utf8").replace(/.*exfat.*\n/, ""));
+    return open(f, ...a);
+  };
+  const [m] = await r.go({ op: "save", to: "usb" });
+  assert.match(m.data.text, /could not be saved on the USB stick\.\nIs it still in/);
+  assert.deepStrictEqual(ls(path.join(r.usb, DIR)), []);
+}));
+test("save settings: a medium made writable for a recording while the save prepares: the stick stays writable", () => withRig({}, async (r) => {
+  const real = ctx.DLZMOD_recReal;
+  ctx.DLZMOD_recReal = async (...a) => {
+    ctx.DLZMOD_media().lastRw += 1;
+    return real(...a);
+  };
+  try {
+    const [m] = await r.go({ op: "save", to: "usb" });
+    assert.match(m.data.text, /Leave the stick in for now/);
+  } finally {
+    ctx.DLZMOD_recReal = real;
+  }
+  assert.deepStrictEqual(r.mounted(), ["remount,rw " + r.usb]);
 }));
 test("the media's helpers: a late answer, a sink's syncs and its end", async () => {
   assert.strictEqual(await ctx.DLZMOD_filesWithin(Promise.resolve(1), 50, 2), 1);
@@ -381,7 +414,7 @@ test("load settings: a recording that starts while the file is copied is the rea
   // the job sees it first: the store then only sees a file that ends too early
   fs.createReadStream = () => require("stream").Readable.from((async function* () {
     yield Buffer.alloc(600);
-    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    ctx.getDataKey = keys({ recState: 1 });
     await tick(60);
     yield Buffer.alloc(600);
   })());
@@ -392,6 +425,33 @@ test("load settings: a recording that starts while the file is copied is the rea
     fs.createReadStream = create;
   }
   assert.deepStrictEqual(ls(path.join(r.root, DIR)), []);
+}));
+test("load settings: a stick that hangs in a read: the card's copy is closed and removed, and no other write starts until it ends", () => withRig({}, async (r) => {
+  const name = await saved(r, "usb");
+  const create = fs.createReadStream;
+  let release;
+  fs.createReadStream = () => new (require("stream").Readable)({ read() {}, destroy(e, cb) {
+    release = () => cb(e);
+  } });
+  const later = ctx.DLZMOD_roLater;
+  let asked = 0;
+  ctx.DLZMOD_roLater = () => asked++;
+  try {
+    const [m] = await r.go({ op: "pick", medium: "usb", dir: DIR, name }, undefined, { every: 5, limit: 60 });
+    assert.match(m.data.text, /does not answer\.\nTake the stick out/);
+    assert.strictEqual(asked, 1, "the card read-only without waiting for the stick");
+    for (let i = 0; i < 200 && !release; i++) await tick(5);
+    assert.deepStrictEqual(ls(path.join(r.root, DIR)), []);
+    const marked = ctx.DLZMOD_media().lastRw;
+    await tick(1100);
+    assert.strictEqual(ctx.DLZMOD_media().lastRw, marked, "nothing says any more that the card is in use");
+    assert.ok(ctx.DLZMOD_updateWrite.running);
+  } finally {
+    fs.createReadStream = create;
+    if (release) release();
+    for (let i = 0; i < 200 && ctx.DLZMOD_updateWrite.running; i++) await tick(5);
+    ctx.DLZMOD_roLater = later;
+  }
 }));
 test("load settings: the copy on the card is synced on the way, not only at its end", async () => {
   let syncs = 0;

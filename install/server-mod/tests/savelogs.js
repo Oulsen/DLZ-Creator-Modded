@@ -4,6 +4,8 @@ const fs = require("fs");
 const path = require("path");
 const { ctx, test, tmpDir, upMedia, plain, sendTo, ls } = require("./harness");
 
+// the state's keys: both media in and readable, unless o says otherwise
+const keys = (o = {}) => (k) => (k in o ? o[k] : k === "sd" || k === "usb" ? 1 : undefined);
 // the card and a stick as temp folders; the scripts and dmesg as stand-ins
 const rig = (o = {}) => {
   const up = upMedia();
@@ -19,6 +21,7 @@ const rig = (o = {}) => {
     if (file === "/usr/bin/dmesg") return { ok: true, out: "usb 1-1: caf\u00e9\nwpa_psk=hunter2\n", err: "" };
     if (file === "/bin/sh") return { ok: true, out: "snapshot line\n", err: "" };
     fs.mkdirSync(dir, { recursive: true });
+    if (o.noBoots) return { ok: true, out: "", err: "" };
     fs.writeFileSync(path.join(dir, "syslog-last-boots.txt"), o.boots || "boot 1 of 1\nPassword: my dog's name\nlast line");
     return { ok: true, out: "", err: "" };
   };
@@ -27,11 +30,13 @@ const rig = (o = {}) => {
     sent.length = 0;
     const real = { log: ctx.console.log, error: ctx.console.error };
     ctx.console.log = ctx.console.error = () => {};
+    ctx.getDataKey = keys(o.keys);
     try {
       await ctx.DLZMOD_files({ op: "logs" }, sendTo(sent), () => [o.sd === false ? "-" : up.root, o.usb ? usb : "-"],
-        Object.assign({ mounts: up.mounts, run, dir, diag: path.join(usb, "no-marker") }, opts));
+        Object.assign({ mounts: up.mounts, run, dir, diag: path.join(usb, "no-marker"), syslog: path.join(usb, "no-syslog") }, opts));
     } finally {
       Object.assign(ctx.console, real);
+      ctx.getDataKey = () => undefined;
       clearTimeout(ctx.DLZMOD_media().timer);
     }
     return sent[0].data;
@@ -76,12 +81,29 @@ test("save logs: scripts that fail are said in the file; a medium that fails giv
   const r = rig({ fails: true });
   assert.strictEqual((await r.save()).ok, true);
   const text = fs.readFileSync(path.join(r.root, "dlzmod-logs", logsOf(r.root)[0]), "utf8");
-  assert.match(text, /last starts =====\n\(not there: ENOENT\)\n[^]*kernel messages =====\n\(none\)\n[^]*snapshot of the system =====\n\(none\)/);
+  assert.match(text, /no start in reach\) =====\n\(not there: ENOENT\)\n[^]*kernel messages =====\n\(none\)\n[^]*snapshot of the system =====\n\(none\)/);
   const r2 = rig({ usb: true });
   ctx.DLZMOD_run = async () => ({ ok: false, out: "", err: "I/O error" });
   assert.match((await r2.save()).text, /^The logs could not be saved on the USB stick\.\nIs it still in/);
   assert.deepStrictEqual(logsOf(r2.usb), []);
   assert.ok(!fs.existsSync(r2.dir));
+});
+test("save logs: a last start further back than the script reads: the end of the syslog, and the snapshot also with Diagnostic Logging on", async () => {
+  const r = rig({ noBoots: true });
+  const dir = tmpDir("syslog");
+  const marker = path.join(dir, "on"), syslog = path.join(dir, "syslog");
+  fs.writeFileSync(marker, "");
+  fs.writeFileSync(syslog, "far back\n" + "x".repeat(4000000) + "\npsk=hunter2\nthe fault\n");
+  assert.strictEqual((await r.save({ diag: marker, syslog })).ok, true);
+  const text = fs.readFileSync(path.join(r.root, "dlzmod-logs", logsOf(r.root)[0]), "utf8");
+  assert.match(text, /===== end of the syslog \(no start in reach\) =====\npsk=\*\*\*\nthe fault\n[^]*snapshot line/);
+  assert.ok(!text.includes("far back"));
+});
+test("save logs: a stick in a format the mixer does not support: the SD card, and the stick is not touched", async () => {
+  const r = rig({ usb: true, keys: { usb: 2 } });
+  assert.match((await r.save()).text, /saved on the SD card/);
+  assert.deepStrictEqual([logsOf(r.root).length, ls(r.usb)], [1, []]);
+  assert.ok(!r.remounts.some((c) => String(c).includes(r.usb)));
 });
 test("save logs: the card's own logs cannot be read: the rest still goes to the stick, and the file says so", async () => {
   const r = rig({ usb: true });
@@ -98,11 +120,10 @@ test("save logs: the card's own logs cannot be read: the rest still goes to the 
 test("save logs: a recording that starts while the logs are collected stops it", async () => {
   const r = rig({ usb: true });
   const d = await r.save({ every: 2, run: async () => {
-    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    ctx.getDataKey = keys({ recState: 1 });
     await new Promise((f) => setTimeout(f, 60));
     return { ok: true, out: "", err: "" };
   } });
-  ctx.getDataKey = () => undefined;
   assert.match(d.text, /started a recording, so this stopped/);
   assert.deepStrictEqual([logsOf(r.usb), r.remounts], [[], []]);
 });
