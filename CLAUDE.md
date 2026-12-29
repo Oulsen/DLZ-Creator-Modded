@@ -10,7 +10,8 @@ Code adds; "the user" is the maintainer. A rule for everyone goes into `AGENTS.m
 - The device review is the `device-review` skill. Its tiers: no agent for tests-covered changes and
   other mod logic, which Claude reads against the skill's brick checklist; 1 blind brick reviewer for
   a sensitive path; 2 reviewers, all at once, for new write paths and boot routes. Reviews are kept
-  lean (Pro plan): no more agents than the tier asks, `model: sonnet` unless the skill names Opus.
+  lean (Pro plan): no more agents than the tier asks. The reviewers are `general-purpose` agents; the
+  skill's "mid-size model" is `model: sonnet`, its "large model" `model: opus`.
 - Every PR: open it → `/code-review` → fixes → the user merges. Right after opening it, run `/code-review`
   on the PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets
   no agent, Claude reads it for consistency and correctness instead. Claude checks the fixes itself,

@@ -447,7 +447,7 @@ issue's technical notes point to the note section instead of copying it.
   then put together on the PR's branch, one commit per issue, the fast tests run over the whole.
   An issue that fails its drop-in gets a fix commit, or its commit leaves the PR and the issue
   moves to the next one; the rest merges. While the maintainer looks at one PR on the mixer, the
-  next is coded. 3-5 issues per PR keep the agents within a Pro plan's usage. The squash makes the
+  next is coded. 3-5 issues per PR keep the agents' usage in bounds. The squash makes the
   PR one commit in `develop`; the changelog still gets a bullet per issue.
 - **Issue body**: "What's wrong" / "What it adds" (plain, changelog tone), "Done when" (checklist,
   tested), "Technical notes" (short: approach, risk, device-review tier, test group, pointer

@@ -30,8 +30,6 @@ how the maintainer works with Claude Code. For people: `CONTRIBUTING.md`.
 The guides are plain text with scripts next to them. Claude Code loads them as skills; with another
 tool, read the file and follow it. What is Claude Code's own in them:
 - `/code-review` is a review of the whole diff by a separate reviewer.
-- A `general-purpose` agent is a separate agent with a fresh context. `model: sonnet` is a mid-size
-  model, `model: opus` a large one.
 - A background task, Monitor or the Read tool: your tool's own way to run something in the
   background, follow its output or look at a file.
 

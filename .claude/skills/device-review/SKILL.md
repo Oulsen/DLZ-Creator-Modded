@@ -42,11 +42,11 @@ device); the highest matching row wins. Tell the user which tier and why before 
 |---|---|---|
 | 1 | Only what the tests and the sandbox fully show: the server or UI mod's functions with unit tests that pin the new behaviour, screen text, colours or layout seen in the sandbox; no new command run, no new file written, no patch anchor, unit or rule changed | **No agent**: tests green (unit tests, `tests/guards.sh`), a sandbox screenshot for anything visible, and the diff read through once more by you; say so to the user |
 | 2 | Other mod or installer logic, no sensitive path (patch anchors, units and rules, the updater, the installer's card side, `card-core.sh`, build scripts) | **No agent**: tests green, then you read the diff and its direct callers yourself against the brick checklist below and report each point |
-| 3 | A sensitive path: eMMC lock or write paths, U-Boot / `uboot.env` / `boot.scr`, kernel / DTB, the power path (poweroff, PMIC), anything that talks to the GD32 | **1 blind brick reviewer** (2B), `model: sonnet`, plus your own checklist pass |
-| 4 | A new milestone or spike that writes (to the card's system or anywhere new), or any first device run of a new boot route | **2 reviewers, all at once**: 1 informed combined (`model: sonnet`) + 1 blind brick (2B, `model: opus`) |
+| 3 | A sensitive path: eMMC lock or write paths, U-Boot / `uboot.env` / `boot.scr`, kernel / DTB, the power path (poweroff, PMIC), anything that talks to the GD32 | **1 blind brick reviewer** (2B), a mid-size model, plus your own checklist pass |
+| 4 | A new milestone or spike that writes (to the card's system or anywhere new), or any first device run of a new boot route | **2 reviewers, all at once**: 1 informed combined (a mid-size model) + 1 blind brick (2B, a large model) |
 
-Reviews are kept lean on purpose (a Pro plan's usage): never more agents than the tier asks, and
-Opus only for tier 4's blind brick reviewer.
+Reviews are kept lean on purpose: never more agents than the tier asks, and a large model only for
+tier 4's blind brick reviewer.
 
 - Tests move a change down: what fast tests pin (unit tests, `guards.sh`, a rehearsal case that
   fails without the change) needs no agent to read it again. Never below tier 3 for a sensitive path.
@@ -99,7 +99,7 @@ user first, whatever the tier. Check `LITE_MODE`, `DLZMOD_rtaXs` and `.dlzlite`-
      (one variable per line) when the image has them; `patched/` (Mackie's `app.js` / `server.js`
      with the mod applied, `.orig` next to them, and `patch.py --check` output) when patches
      changed. Mount the dump read-only and keep WSL alive for the duration.
-3. **Review** (`general-purpose` agents, read-only, the model named in the tier table): tier 3 the
+3. **Review** (separate agents with a fresh context, read-only, the size of model named in the tier table): tier 3 the
    blind brick reviewer; tier 4 the informed combined and the blind brick reviewer, all at once.
    Give the informed reviewer the goal, the prepared folder, the hard rules and the scope: the diff
    plus its direct callers, not the whole history. The blind reviewer gets **no goal, no history, no
