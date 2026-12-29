@@ -784,6 +784,7 @@ async function DLZMOD_settingsLoadRun(root, o) {
   const own = DLZMOD_settingsPadState(DLZMOD_settingsFileState(scan.state), pads.paths);
   // a file from before two mics could be linked means not linked, as such a snapshot does
   DLZMOD_linkSnap(own, (k) => o.live.state()[k]);
+  DLZMOD_hpUsbSnap(own, (k) => o.live.state()[k]);
   const merged = DLZMOD_settingsMerge(o.live.state(), own);
   DLZMOD_settingsLinkLevels(merged.state);
   const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set);
