@@ -65,7 +65,7 @@ exiting is never restarted, with the mod too.
 A crash takes along what `Requires=` the unit, stock and mod: faderlink's restart also restarts
 dspserver, Weston's also glesgui (systemd queues a restart job, which spreads). It never runs
 `flash-gd32` or `flash-fpga` again: both stay active after their one run (`RemainAfterExit`) [the same test].
-No hardware watchdog either, see [system.md](system.md#kernel-and-boot-config).
+No hardware watchdog either, see [system.md](system.md#the-hardware-watchdog).
 Kernel cmdline isolates CPU 3 (`isolcpus=3 nohz_full=3 rcu_nocbs=3`), presumably for the DSP [static].
 
 ## IPC edge list

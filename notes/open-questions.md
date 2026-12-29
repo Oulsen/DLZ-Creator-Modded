@@ -105,6 +105,9 @@ journalctl -b -u dspserver | grep -i i2c    # Q6: does it look for the i2c scrip
     ships would not reach it. #56 needs no script after all (updates.md, "Going back"); answer before
     the first `BOOT_CMD` text ships (#19 or later): `sha256sum /boot/boot.scr` on a full-size (owner,
     over SSH or the boot report).
+38. For #425 ([system.md](system.md), "The hardware watchdog"): does I2S0's `TXCNT` stand still once dspserver has
+    ended or is stopped, or does the DMA repeat its last block? Does a watchdog reset start from the card like
+    `systemctl reboot`? Has the kernel itself ever hung (no ping over the cable, the network log silent)?
 
 ## Installer boot
 

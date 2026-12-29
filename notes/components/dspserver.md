@@ -500,8 +500,8 @@ The details of each measurement follow.
 - **Block** [device]: 128 frames at 48 kHz, 2.667 ms, 375 blocks/s, timed with the CPU counter
   (CNTVCT, 24.00 MHz against the wall clock; user-space reads allowed, clocksource
   `arch_sys_counter`).
-- **The wait is a spin** [static + device]: each block function spins on bit 9 of an audio register
-  until the next half of the buffer is ready (the loop sits in the two block functions that
+- **The wait is a spin** [static + device]: each block function spins on bit 9 of I2S0's
+  `TXCNT` (samples sent, `0x01C22028`: the mapping + `0x22000` + `0x28`) [static] until the next half of the buffer is ready (the loop sits in the two block functions that
   `dspLoopThreadC2` and `dspLoopThreadC3` call; anchors in `dev/dsp-headroom.py`). The work passes
   between the two threads ~20 times per 30 s. So `top` shows core 3 busy ~99% whatever the load
   (`system.md`, "Load average").

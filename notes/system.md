@@ -165,14 +165,9 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
   and binds `Goodix-TS`, so every boot logs `Goodix-TS 1-0014: I2C communication failure: -6` (no
   device at 0x14): a normal reading [device]
 - modprobe.d: `blacklist mali`, `g_ether use_eem=0`, 8189fs power option [static]
-- **Hardware watchdog unused**: `CONFIG_SUNXI_WATCHDOG=y` and the DTB's `watchdog@1c20c90` is enabled,
-  but `RuntimeWatchdogSec` in `/etc/systemd/system.conf` is unset and nothing else opens
-  `/dev/watchdog` while the mixer runs [static]. The kernel's restart handler is this same watchdog
-  (`sunxi_wdt_restart`; the DTB has no PSCI node) [static], so a watchdog reset is most likely the
-  reset of an ordinary `systemctl reboot`: the SoC alone, its Boot ROM and boot order as at any start,
-  PMIC, card and GD32 keep their power [guess, from that]. The driver takes 16 s at most [guess, the
-  mainline driver]. A kernel hang or full lockup never reboots on its own: only the power
-  button helps. (`/tmp/thread_watchdog` is something else, internal to dspserver/glesgui.)
+- **Hardware watchdog unused**: nothing resets the mixer when the kernel hangs, only the switch does
+  [static]. How the watchdog behaves and why the mod does not use it: "The hardware watchdog" below.
+  (`/tmp/thread_watchdog` is something else, internal to dspserver/glesgui.)
 - **Reboot works** [device, mod card]: `systemctl reboot` over SSH, back on SSH
   after 39 s, from the SD card, eMMC read-only, evolve-node/evolve-app/dspserver/dlzmod-update/
   dlzmod-emmc-ro active.
@@ -190,6 +185,58 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
   [device].
 - USB host: both EHCI/OHCI pairs (`usb@1c19000/400`, `usb@1c1c000/400`) exist; which one is the
   external USB-A port is open (question 18) [static]
+
+### The hardware watchdog
+
+Read for #425 (a frozen mixer restarts by itself) from the stock kernel's config, its device tree and
+its disassembled driver; the matching symbols are in `System-map.5.10.197-sunxi` (`System.map-...` is
+of another build). The same kernel and device tree serve both models. Nothing of it has run on a mixer.
+
+- **The device** [static]: `CONFIG_SUNXI_WATCHDOG=y`, `watchdog@1c20c90` enabled (`sun4i-a10-wdt`, 24 MHz
+  clock), `/dev/watchdog`, one opener at a time (a second gets `EBUSY`). No Mackie program names it, and
+  `RuntimeWatchdogSec` is unset. systemd's `RebootWatchdogSec` stays at its default, so systemd most
+  likely opens it at every ordinary restart and power-off, stock too [guess]
+- **At most 16 s** [static]: that is the default and the driver's maximum, and a longer time is refused.
+  The kernel does not feed it for a program: it would only do so for drivers that name a hardware limit
+- **Opening it starts it** [static], before the first write
+- **When the program ends** [static]: no `nowayout` (config off, not on the kernel's command line), so the
+  "magic close" works: closing stops it if the **last write** held a `V`. Any other close, a crash and a
+  kill included, leaves it running, and the mixer resets within 16 s. A program that writes `V` at
+  every feed is therefore safe to kill at any moment, but for the instant between opening and its first write
+- **When the program lives but does not feed** [static]: reset after 16 s, whatever the reason. A `V`
+  does not help, because nothing closes the device
+- **What the reset is** [static]: the same register and reset bit as the kernel's own restart
+  (`sunxi_wdt_restart`; the device tree has no PSCI node), so the SoC alone, as `systemctl reboot`. Unlike
+  that, nothing is stopped or unmounted first: for the card's files it is a power cut, though the card
+  keeps its power. The slot is 3.3 V only (no UHS), so no card is left in a 1.8 V mode the Boot ROM
+  cannot read [guess: that it then starts from the card as after `systemctl reboot`]
+- **Never run `wdctl` on the mixer**: without `CONFIG_WATCHDOG_SYSFS` it has to open the device, which starts it
+  [static: the config and its strings; guess: that it stops it again]
+
+**Restart When Frozen (#425), on paper; nothing is built.** The rules it has to keep: never a reset while sound is
+running, never because the mixer is slow, and a failure of our own code does nothing.
+
+- **Sound can be seen from outside** [static]: dspserver's audio loop waits on I2S0's count of samples sent (`TXCNT`,
+  `0x01C22028`), which `dlzmod-pinlog` already reads without writing. Standing still or 0 = no sound leaves the
+  processor. Whether it also stops when dspserver dies is open: the DMA may repeat its last block
+  [guess]; then the mixer would never restart, the safe side
+- **A watchdog fed all the time breaks the rules.** Whatever holds the feeder up for 16 s resets the mixer, with nobody
+  checking for sound:
+  - a kernel call that does not give its core back (`PREEMPT_VOLUNTARY`: a real-time program waits for it too)
+  - dspserver's own threads above the feeder on cores 0-2 (RR 50, FIFO 99), with real-time throttling off
+  - a hang in the feeder, or a page it needs from a card that stopped answering
+  - cores 0-2 stuck while the audio loop runs on alone on core 3 [guess: possible, never seen]
+- **What was seen**: a black screen for 20 minutes with the sound on (#6) [device], so frozen programs with sound are
+  real. Since #239 dspserver starts after at most 50 s without a screen [static], so a start whose screen stalls has its audio
+  loop running and must not be reset either. The starts frozen by starvation ended with #140, and one of those
+  recovered at 377 s. Whether the kernel itself ever hung is not known: in most freezes ping still answered, in a few
+  from before #140 it did not (SSH and ping "No route to host", which a starved network program gives too [guess])
+
+| Way | A reset can come | Catches a hung kernel | Keeps the rules |
+|---|---|---|---|
+| A. Fed from the start on, as the issue has it | whenever the feeder is held up for 16 s, sound or not | yes | no |
+| B. Opened only once the program has seen 7 min (start) or 3 min (running) without screen and sound; it looks on every second and closes with `V` if either returns | only in the 16 s after that | no | yes |
+| C. Fed only from the program's start (~14 s) until the first sound, then closed; after that as B | as B, and at a start before the first sound whenever the feeder is held up for 16 s (then up to 16 s into the first sound) | only at a start | all but one: at a start our own failure can reset, twice at most |
 
 ## Network
 
