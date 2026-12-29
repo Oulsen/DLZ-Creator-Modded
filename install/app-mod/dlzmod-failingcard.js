@@ -80,20 +80,23 @@ function DLZMOD_failLook() {
   s.looked = true;
 }
 
-// Mackie's message popup, asked at each poll until its button was pressed: a page switch leaves it
-// (autoCloseModal), but Home closes every popup. Only once no other popup is open: it would come up under a
-// finger that is about to answer a question, and a progress popup's spinner draws over it. A popup that
-// opened on top and closed takes the drawing of this one with it, and this one then blocks every tap
-// unseen: so it is drawn again [sandbox]
-function DLZMOD_failSay(text) {
-  const own = app.mWidgets.find((w) => w.DLZMOD_failing);
+// A popup that stays until it is answered (the failing card's, the crash's), asked for at each poll: a page
+// switch leaves it (autoCloseModal), but Home closes every popup. mark: the property it is found by; open:
+// opens it. Only once no other popup is open: it would come up under a finger that is about to answer a
+// question, and a progress popup's spinner draws over it. A popup that opened on top and closed takes the
+// drawing of this one with it, and this one then blocks every tap unseen: so it is drawn again [sandbox]
+function DLZMOD_popupKeep(mark, open) {
+  const own = app.mWidgets.find((w) => w[mark]);
   if (own) own.onShow();   // Mackie's: dims the page and draws every open popup
-  if (app.mWidgets.length) return;
-  showMessage(text, {
+  if (!app.mWidgets.length) open();
+}
+
+function DLZMOD_failSay(text) {
+  DLZMOD_popupKeep("DLZMOD_failing", () => showMessage(text, {
     DLZMOD_failing: true, autoCloseModal: false, title: "SD Card Problem", icon: $FA.exclamation,
     textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
     func: () => DLZMOD_failSeen(text),
-  });
+  }));
 }
 
 // The message's button. Never throws: Mackie closes the popup after it

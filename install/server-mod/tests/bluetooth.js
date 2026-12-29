@@ -238,3 +238,11 @@ test("bluetooth name: patch.py registers the commands and answers, the rename in
   assert.ok(patcher.includes(p.name) && patcher.includes(p.lite), "patcher: the name and the model marker");
   assert.ok(patcher.includes('"' + "DLZ | Creator XS" + '"') && patcher.includes('"' + "DLZ | Creator" + '"'), "patcher: the stock names");
 });
+test("bluetooth: on again when server.js comes back after a crash, off at power-on as stock (#6)", () => {
+  const marker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dlzbts-")), "init-done");
+  assert.strictEqual(ctx.DLZMOD_btAtStart(1, marker), 0, "power-on: stock turns it on once the screen is up");
+  fs.writeFileSync(marker, "");
+  assert.strictEqual(ctx.DLZMOD_btAtStart(1, marker), 1, "the mixer had started: as it was");
+  assert.strictEqual(ctx.DLZMOD_btAtStart(0, marker), 0, "never on by itself");
+  assert.strictEqual(ctx.DLZMOD_btAtStart(undefined, marker), 0, "an older state without the key");
+});

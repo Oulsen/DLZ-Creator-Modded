@@ -85,8 +85,9 @@ journalctl -b -u dspserver | grep -i i2c    # Q6: does it look for the i2c scrip
     host-only ports; USB0 is OTG and can be a host too), and does U-Boot need VBUS enabled for it?
     (Only matters if we ever boot from USB, see hardware.md.) Also: how much current the port can
     supply, and whether a heavy load (bus-powered drive, phone charging) sags the board's 5 V.
-31. What does a "frozen on the logo" crash look like from inside? Kill glesgui 6 times in 10 s on the
-    SD system and confirm the logo stays while audio keeps running; after a real freeze, read
+31. What does a "frozen on the logo" crash look like from inside? With the mod a killed glesgui comes
+    back (kill it 6 times in 10 s on the SD system: the screen returns after at most ~20 s; mod.md,
+    "After a crash"); is the sound back by itself in between, and with how long a gap per restart? after a real freeze, read
     `/var/log/syslog` and `kern.log` (persist on disk) for the cause (OOM, segfault, kernel oops).
     Known: in the freezes during a start (components/glesgui.md, "Bad starts after a software
     restart") the syslog stops before the cause (its last ~10-40 s never reach the card), so a

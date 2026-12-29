@@ -136,6 +136,7 @@ function DLZMOD_settingsPages(parent, y) {
   DLZMOD_initKeys();
   DLZMOD_hookPopups();
   DLZMOD_hookMessages();
+  DLZMOD_crashStart();
   DLZMOD_failStart();
   Data.regWidget("dlzmod.hideHeader", DLZMOD_applyHeader);   // also when changed from a browser
   Data.regWidget("dlzmod.meterMarks", DLZMOD_applyMeterMarks);
