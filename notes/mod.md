@@ -721,14 +721,16 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   own screen, #65), "From USB Stick..." (#220) or "Upload Update..." (a browser), with "Go Back..."
   next to it on the mixer's own screen while the version before the last update can be put back
   ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
-  the card's width. **Backup and Logs**: the installer's backup (#57, below), Diagnostics on the
-  mixer's own screen or Download Logs in a browser (#302, "Diagnostic Logging" below), the credit.
+  the card's width. **Backup and Logs**: the installer's backup (#57, below), Save Settings
+  and Load Settings, Diagnostics and Save Logs on the mixer's own screen (#390, "Settings and logs on the
+  mixer itself"); in a browser Download Settings and Load Settings (#384) and Download Logs (#302,
+  "Diagnostic Logging" below); the credit.
 - **Backup row on the Mod tab** (#57) [device, XS: the row shows the card's real backup and its size;
-  Delete Backup itself static + unit tests]: "Backup of the internal
-  memory" on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
+  Delete Backup itself static + unit tests]: "Internal memory backup"
+  on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
-  the mixer records". "Delete Backup..." sits under the row, on the mixer's own screen only
+  the mixer records". "Delete..." sits next to the row, on the mixer's own screen only
   and only while there is something to delete; its question says it is the internal memory as it was at the
   install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
   settings). Phones and browsers see the row, not the button.
@@ -1419,6 +1421,45 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
   saved; the question on the screen counts the inputs. [static]
 - **Not verified on a mixer** [guess]: that a pad plays its sound from `DLZ_Pad_Sounds` after the load, and
   how a live load sounds while audio is playing.
+
+## Settings and logs on the mixer itself (#390)
+
+Save Settings, Load Settings and Save Logs on the Mod tab's Backup and Logs card, on the mixer's own
+screen only: a paired browser has the download and the load. Both models, the same code. Code:
+`dlzmod-server-mediafiles.js`, `dlzmod-server-savelogs.js`, `dlzmod-mediafiles.js` (app). Tests:
+`tests/mediafiles.js` in both mods, `tests/savelogs.js`. No file of its own on the card's system.
+
+- **Command** `DLZMOD_FILES {op: list | save | pick | logs}` (`DLZMOD_SCREEN_ONLY`); answers
+  `DLZMOD_FILES_LIST` and `DLZMOD_FILES_RESULT`. Refused while recording and while an update, an upload or a
+  load holds the one write (`DLZMOD_updateWrite`), which each of the three holds too. [static]
+- **Save Settings** writes the tar of `GET /dlzmod-settings.tar` (the same functions send both, so the same
+  things stay out) to `dlzmod-settings/dlzmod-settings-<xs|full>-<date>-<time>.tar` on the medium the owner
+  picks; a name that is taken gets `-2`, `-3`. Free space by `df` first, then `.dlzmod-save.part`, sync, read
+  back by `DLZMOD_settingsScan`, rename, sync again under the new name, sync of the folder. A failure removes
+  the file. A power cut or a pulled stick leaves the hidden temp file, which the next save removes, or, in the
+  moment after the rename, a file that may be short on FAT: Load's checks refuse that one. [static]
+- **Read-only again**: a stick at once, so the answer can say it may come out, unless something else made a
+  medium writable meanwhile ("Leave the stick in for now"); the card, and a stick then, 10 s later as always
+  (`DLZMOD_roLater`). [static]
+- **Load Settings** lists `dlzmod-settings-*.tar` from the folder `dlzmod-settings` and the top folder of both
+  media, newest first by the time in the name (60 at most). The picked file is copied to
+  `DLZDATA/dlzmod-settings/settings.tar` by the upload's own function (`DLZMOD_settingsStore`), and from there
+  all is as after an upload (#384): the checks, the question, the load. So only that copy is ever removed or
+  replaced, and a stick pulled after the question does not matter. [static]
+- **A medium that hangs**: 60 s without progress (300 s while the logs are collected) and the screen gets a
+  message; the write stays held until the stuck call ends, so no second writer comes next to it, and the
+  other medium goes read-only as always (a load's copy on the card is closed and removed at once). A look for
+  files gives up after 10 s and is not started twice. Large files are synced every 8 MB, so a slow medium does
+  not look like one that hangs. [static; a real hang is a [guess]]
+- **Only a medium the mixer supports** (`sd` / `usb` is 1, as the screen's rows): stock also mounts a stick in
+  another format, such as ext4, which is never made writable here. After the temp file is opened the mount
+  table is read once more: the mount point of a stick just pulled is a plain folder in RAM. [static]
+- **Save Logs** goes to the stick when one is in, else the card: `dlzmod-logs/dlzmod-logs-<model>-<date>-<time>.txt`
+  with the syslog of the last starts (`dlzmod-bootlog` with its folder set to `/run/dlzmod-savelogs`, removed
+  afterwards), the kernel's messages, `dlzmod-diagsnap` (already in the first with Diagnostic Logging on) and the
+  last 1 MB of each of the card's own logs. When the last start is further back than `dlzmod-bootlog` reads
+  (4 MB, 8 MB with Diagnostic Logging on: days without a restart) the last 4 MB of the syslog go in instead. `DLZMOD_logsMask` takes out what follows a password, key, token or
+  the lock's name; network names and addresses stay. Old files are not removed. [static]
 
 ## State save, one at a time (#355)
 

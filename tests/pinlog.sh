@@ -33,7 +33,9 @@ os.close(fd)
 EOF
 }
 # in place, as sysfs does: the log keeps those files open
-put() { mkdir -p "$(dirname "$R/$1")"; printf '%s\n' "$2" > "$R/$1"; }
+# written over what is there (1<>), not emptied first: the pin log reads at any moment, and a file of
+# the kernel's is never empty in between. So a later value may not be shorter than the one before
+put() { mkdir -p "$(dirname "$R/$1")"; printf '%s\n' "$2" 1<> "$R/$1"; }
 irqs() {
   put proc/interrupts "           CPU0       CPU1       CPU2       CPU3
  82:         99          0          0          0  sunxi_pio_edge  22 Edge      gt911

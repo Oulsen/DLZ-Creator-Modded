@@ -154,8 +154,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
   Wi-Fi, pairings or recordings.
   Loading asks on the mixer's screen and works right away *(a paired computer's Mod tab, Download Settings / Load Settings)*
+- The same file without a computer: save it to the SD card or a USB stick and load it back on the
+  mixer's own screen *(Mod, Save Settings / Load Settings)*
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  or Download Logs on a paired computer's Mod tab)*
+  Save Logs on the mixer's own Mod tab, or Download Logs on a paired computer's)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
   of use *(Mod, Diagnostics)*
 

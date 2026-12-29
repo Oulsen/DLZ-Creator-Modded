@@ -36,3 +36,6 @@ sd.env
 dev/push.env
 # Git Bash's crash dumps (grep.exe.stackdump and the like)
 *.stackdump
+
+# the tests' settings files of released versions: invented content, no backup
+!tests/fixtures/settings-files/*.tar

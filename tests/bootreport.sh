@@ -178,7 +178,8 @@ BL=$PWD/install/sd-system/dlzmod-bootlog
 mkdir -p "$TMP/run"
 # Diagnostic Logging off (#302): its marker never this machine's /var/lib
 export DLZMOD_DIAG_FILE=$TMP/no-diag-on
-DLZMOD_BOOTLOG_DIR=$TMP/run DLZMOD_BOOTLOG_SYSLOG=$TMP/syslog sh "$BL" > "$TMP/bootlog.out" 2>&1 || bad "bootlog: exit $?"
+# TMPDIR: its working files stay in its own folder too, which Save Logs removes after a run it stopped
+TMPDIR=$TMP/none DLZMOD_BOOTLOG_DIR=$TMP/run DLZMOD_BOOTLOG_SYSLOG=$TMP/syslog sh "$BL" > "$TMP/bootlog.out" 2>&1 || bad "bootlog: exit $?"
 o=$TMP/run/syslog-last-boots.txt
 [ "$(grep '^=====' "$o" | head -1)" = "===== boot 1 of 4 (oldest first) =====" ] && [ "$(grep -c '^=====' "$o")" = 4 ] \
   && ok "bootlog: 4 starts" || bad "bootlog: $(grep '^=====' "$o")"

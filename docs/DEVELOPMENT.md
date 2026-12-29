@@ -586,6 +586,16 @@ issue's technical notes point to the note section instead of copying it.
   PR (`docs/vX.Y.Z-bump`), before any other change of the new cycle, so every branch builds the same
   version and the dev card takes any of them. Feature and fix branches never bump
   ([notes/updates.md](../notes/updates.md), "Versions and channels").
+  The same PR adds the released version's settings files, one per model, made by its own code from
+  its tag ("Releases", step 5; `git fetch --tags` when it is not here), so that every later version
+  is tested to still load them (#414):
+
+  ```bash
+  node tests/settings-file-make.js vX.Y.Z    # the version just released
+  git add tests/fixtures/settings-files/vX.Y.Z-xs.tar tests/fixtures/settings-files/vX.Y.Z-full.tar
+  ```
+
+  The server mod's tests fail while a version older than `VERSION` in `CHANGELOG.md` has no files.
 - **Patches**: a correction to the released version that should not wait for the next release
   (`develop` already holds the next version's work from the bump on). In order:
   1. A branch `patch/...` from `main`, a PR into `main` with the review a PR into `develop` gets
@@ -602,7 +612,11 @@ issue's technical notes point to the note section instead of copying it.
   A docs-only patch (the README, the install guide) ends there: no version, tag or release files.
   A patch that changes what runs on the mixer is a new version `vX.Y.Z+1`: its branch sets
   `VERSION` and adds a `## vX.Y.Z+1` section to `CHANGELOG.md`; the merge into `develop` keeps
-  `develop`'s `VERSION` and puts that section below `develop`'s own. The tag goes on `main`'s patch
+  `develop`'s `VERSION` and puts that section below `develop`'s own. Settings files ("Version bump"):
+  the patch branch adds those of the version it patches (`main` does not have them yet; `develop`'s
+  are the same bytes, so the merge is clean), and the `sync/...` branch adds the patch's own in a
+  commit after the merge (`node tests/settings-file-make.js vX.Y.Z+1 origin/main`, which needs no
+  tag). The tag goes on `main`'s patch
   commit (the tag's workflow already checks "on `main`" and `VERSION`). Its release build is made
   from `main`'s tip after the patch PR's merge: `release.sh` takes a `VERSION` whose last number is
   not 0 for a patch, so `build` and `check` compare the build with `origin/main` instead of
