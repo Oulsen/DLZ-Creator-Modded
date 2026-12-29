@@ -28,7 +28,7 @@ whole start from the kernel's first line, a start that hangs included, with no l
   renderer string" in the network log, at 25-33 s with #140; its "Client connected." when that line
   was lost), not in the first 300 s of a start whose
   screen does not come (a stall: read the network log instead), and without a network log not
-  before 30 s after the user says the screen is up (that one is a rule for Claude: the wrapper
+  before 30 s after the user says the screen is up (that one is a rule for you: the wrapper
   cannot see the start). Wait for the user to say it is up, then one login with all reads in it. The wrapper refuses `run` and `get` by the newest network log (exit 4); `DLZ_SSH_EARLY=1` only
   when the user agrees to an earlier login. The guard cannot see a start whose first lines have not
   arrived yet (before Wi-Fi, ~15-25 s; the log still shows the previous start), so the rule stands
@@ -106,9 +106,9 @@ checked programs take no unquoted `*` `?` `[` (quote the pattern). Refused outri
 and `2>&1`), a lone `&`. A read stops after 120 s (`DLZ_SSH_TIMEOUT`), so `-f`/`-w` follows end
 there; a confirmed write (`DLZ_SSH_WRITE=1`) has no limit, so it is never cut off halfway. `get` takes remote names of `A-Z a-z 0-9 _ . / + ~ -` only, and overwrites the local file
 without asking. A refusal is a stop sign, not an obstacle: do not rephrase the
-command to get past it. A refused *read* is a false positive in the wrapper: widen the list, add the
-case to `test-guard.sh` (offline, never connects; CI runs it), run it until ALL OK, then rerun the
-same command.
+command to get past it. A refused *read* may be a false positive in the wrapper: tell the user and
+leave it at that. The list is only widened in a PR of its own (`AGENTS.md`, "The rules themselves"), with
+the case added to `test-guard.sh` (offline, never connects; CI runs it) and ALL OK.
 
 ## Anything else: strict confirmation
 
@@ -128,7 +128,7 @@ Prefer the project's own paths over live edits: a change to the mod goes through
 
 ## Never, not even with confirmation
 
-The project's hard rules (`CLAUDE.md`) apply over SSH too; point to them and refuse:
+The project's hard rules (`AGENTS.md`) apply over SSH too; point to them and refuse:
 
 - no write to the eMMC (`mmcblk1` on a card boot: user area, boot0/boot1, RPMB, ext_csd), no
   remount of it read-write, no `mmc` tool; the eMMC is read-only by design (`dlzmod-emmc-ro`)
@@ -143,7 +143,8 @@ The project's hard rules (`CLAUDE.md`) apply over SSH too; point to them and ref
 ## The #257 FPGA reload
 
 Approved by the maintainer as a test at a silent start (#257: outputs silent, meters moving, the
-USB tone back) on the dev card, as a confirmed write like any other, exactly this command:
+USB tone back) on the maintainer's own dev card only (on any other mixer: no, ask the maintainer), as a
+confirmed write like any other, exactly this command:
 
 ```bash
 systemctl stop dspserver faderlink && systemctl restart flash-fpga && systemctl start faderlink dspserver
@@ -193,6 +194,6 @@ Check `notes/system.md` before calling a reading odd; the ones that come up ever
 
 ## Afterwards
 
-Write what was learned into the notes with **[device]** and the date (`CLAUDE.md`: keep notes
+Write what was learned into the notes with **[device]**, without a date (`AGENTS.md`: keep the notes
 current), never the password. At the end of the session: `forget`, and remind the user about the
 test password and SSH keep-on.

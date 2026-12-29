@@ -6,6 +6,8 @@
 - (DLZ FEATURE) Choose which USB channels each headphone mix uses
 - (DLZ BUG) The mixer's programs stay off after crashing a few times in a row, and Bluetooth goes off after a crash
 - (MOD FEATURE) Save all settings to the SD card or a USB stick and load them back, on the mixer itself
+- (MOD FEATURE) Pairing a device checks the PIN as soon as all 6 digits are in
+- (MOD FEATURE) The mixer warns when its SD card starts failing
 
 ## v0.9.1
 

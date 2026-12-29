@@ -18,7 +18,7 @@ const mackieApp = [
   "SwitchBox", "Switcher", "ToggleButton", "TopBar", "UI_IS_PRO", "Util", "VU_STRUCT", "VotCompAttack",
   "VotCompRatio", "VotCompRelease", "VotCompThresh", "VtoCompAttack", "VtoCompRatio", "VtoCompRelease",
   "VotMix", "VtoCompThresh", "VtoMix", "VtoPadFadeIn", "VtoPadFadeOut", "Widget", "_Dims", "_DimsLite", "allStrips", "auxStrips",
-  "app", "askConfirm", "askInput", "calcShortenedWidth", "chConfig", "deconvertVU", "deconvertVUgr", "getAuxColor",
+  "app", "askConfirm", "askInput", "calcShortenedWidth", "chConfig", "deconvertVU", "deconvertVUgr", "fs", "getAuxColor",
   "getIconFont", "lang", "modVuByDb", "setKbdTitle", "showMessage", "showToast", "v2mixText", "v2trimText",
   "wstream",
 ];
@@ -102,6 +102,12 @@ module.exports = [
     languageOptions: { ecmaVersion: 2022, sourceType: "script",
       globals: { ...g(node, "readonly"), ...g(browser, "readonly") } },
     rules: { ...correctness, complexity: "off", "max-lines-per-function": "off" },
+  },
+  {
+    // the check of the rules for AI tools, on GitHub's runner (.github/workflows/rules.yml)
+    files: [".github/**/*.js"],
+    languageOptions: { ecmaVersion: 2022, sourceType: "script", globals: g(node, "readonly") },
+    rules: correctness,
   },
   {
     // the sandbox's fake meters, injected into Mackie's page next to the app mod
