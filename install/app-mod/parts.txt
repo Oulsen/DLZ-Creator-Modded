@@ -44,6 +44,8 @@ dlzmod-audio.js
 dlzmod-media.js
 # a recording that cannot start says why on screen
 dlzmod-recrefused.js
+# the message that the SD card is failing
+dlzmod-failingcard.js
 # Sleep mode, Button Brightness and Sleep After
 dlzmod-sleep.js
 # the player's title line, the mod's mark in stock screens, recordings to a computer
