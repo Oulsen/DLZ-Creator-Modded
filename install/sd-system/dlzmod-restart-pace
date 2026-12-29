@@ -1,0 +1,138 @@
+#!/bin/sh
+# shellcheck shell=dash
+# How soon a mixer service that stopped starts again: dlzmod-restart-pace <service>. ExecStartPre of
+# glesgui, evolve-node, evolve-app, weston-mackie and dspserver (their drop-ins), called by
+# dlzmod-faderlink for faderlink. The first starts after a crash go at once. A service that keeps
+# stopping within SHORT seconds waits longer each time, up to 45 s: systemd alone starts it 5 times in
+# a second or two and then leaves it off until the mixer is switched off and on.
+# systemd 249 has no growing pause of its own (RestartSteps= came with 254).
+# - 45 s: under every unit's start timeout (60 s for dspserver, 90 s for the others)
+# - the third short run already waits: the sixth start then never falls within systemd's limit (5 in
+#   10 s), which stays as it is: without this script, or without its state, a loop ends as on stock
+# - after TRIES short runs in a row (~5 min) it is left off, as on stock: every start of dspserver sets the
+#   audio chips up again and every start of glesgui interrupts the sound, which must not go on for hours
+# - a restart that was asked for (systemctl restart: a new language) is no crash: at once, counted anew
+# - a glesgui that ends leaves graphics memory behind, until none is left and the screen keeps the logo:
+#   Weston is started anew before that (new_weston). All waits together stay under the 90 s
+# Any failure here only means a start without a pause (the drop-ins ignore its exit status).
+set -u
+PROC=${DLZMOD_PACE_PROC:-/proc}
+RUN=${DLZMOD_PACE_RUN:-/run}
+BUFINFO=${DLZMOD_PACE_BUFINFO:-/sys/kernel/debug/dma_buf/bufinfo}
+SHORT=30
+TRIES=10
+# Of the 128 MB for graphics (cma=128M) Weston alone holds ~2.5 MB and a glesgui ~16 MB, up to 15 MB of
+# it left behind at its end [device, XS]. 40 MB: above what one glesgui holds, also with a panel of twice
+# the pixels, and with room for two more starts of such a one. The full-size's own numbers are not known
+HELD_MAX=40000000
+ENDS_MAX=2   # where the memory cannot be read: so many ends of glesgui since Weston's start
+unit=${1:?which service}
+state=$RUN/dlzmod-restart-$unit
+ends_file=$RUN/dlzmod-glesgui-ends
+
+uptime_s() {
+  read -r up _ < "$PROC/uptime"
+  up=${up%%.*}
+}
+
+# read_state <state file>: a service's last start: how many short runs came before it ($short), and when it
+# was ($last, s since power-on; empty: not known)
+read_state() {
+  short=''
+  last=''
+  [ -r "$1" ] && read -r short last < "$1"
+  case ${short:-x}${last:-x} in *[!0-9]*) last='' ;; esac
+}
+
+# graphics memory in use, in bytes ($held; empty: not known). CmaFree does not show it: the kernel lends
+# what is free there to its file cache
+read_held() {
+  held=$(timeout 2 sed -n 's/^Total [0-9]* objects, \([0-9]*\) bytes$/\1/p' "$BUFINFO" 2> /dev/null)
+  case ${held:-x} in *[!0-9]*) held='' ;; esac
+}
+
+# one more end of glesgui since Weston's start ($ends)
+count_end() {
+  ends=0
+  [ -r "$ends_file" ] && read -r ends < "$ends_file"
+  case ${ends:-x} in *[!0-9]*) ends=0 ;; esac
+  ends=$((ends + 1))
+  echo "$ends" > "$ends_file"
+}
+
+# has Weston run for SHORT s? One that has not holds little from before, and starting it anew would hide
+# its own crashes from its count
+weston_ran() (
+  read_state "$RUN/dlzmod-restart-weston-mackie"
+  [ -n "$last" ] && [ $((up - last)) -ge "$SHORT" ]
+)
+
+# is Weston's X display there? Asked of the kernel: a killed Weston leaves the socket's file behind
+x_listens() { grep -q ' 00010000 .*/tmp/\.X11-unix/X0$' "$PROC/net/unix" 2> /dev/null; }
+
+# Weston started anew when too much is left of the glesguis before this one. systemd leaves a glesgui that
+# is still in this step alone then, and Weston's own count takes it for a restart that was asked for
+new_weston() {
+  count_end
+  read_held
+  if [ -n "$held" ]; then
+    [ "$held" -gt "$HELD_MAX" ] || return 0
+    why="$((held / 1000000)) MB of graphics memory in use without glesgui"
+  else
+    [ "$ends" -ge "$ENDS_MAX" ] || return 0
+    why="glesgui ended $ends times, graphics memory in use not known"
+  fi
+  weston_ran || return 0
+  echo "dlzmod-restart-pace: $why, Weston starts anew first"
+  # 15 s: Weston has 10 s to stop
+  timeout 15 systemctl restart weston-mackie.service || echo "dlzmod-restart-pace: Weston's restart failed ($?)"
+  n=0
+  until x_listens || [ "$n" -ge 10 ]; do
+    sleep 1
+    n=$((n + 1))
+  done
+  x_listens || echo "dlzmod-restart-pace: no X display from Weston after $n s, glesgui starts without it"
+  read_held
+  echo "dlzmod-restart-pace: ${held:-unknown} bytes of graphics memory in use after Weston's restart"
+}
+
+read_state "$state"
+uptime_s
+if [ -z "$last" ]; then
+  echo "0 $up" > "$state"
+  exit 0
+fi
+
+# glesgui stops dspserver (SIGSTOP) while its graphics start and lets it go on once it draws: one that
+# died in between leaves the mixer without sound. Weston too: glesgui waits for its start.
+case $unit in
+  glesgui | weston-mackie) killall -CONT /usr/local/bin/dspserver 2> /dev/null || : ;;   # none runs: nothing to wake
+esac
+[ "$unit" != weston-mackie ] || rm -f "$ends_file"
+
+# systemd counts only the starts it does by itself, and from 0 again after a stop that was asked for
+if [ "$(timeout 5 systemctl show "$unit.service" -p NRestarts --value 2> /dev/null)" = 0 ]; then
+  [ "$unit" != glesgui ] || new_weston
+  uptime_s
+  echo "0 $up" > "$state"
+  exit 0
+fi
+
+ran=$((up - last))
+if [ "$ran" -lt "$SHORT" ]; then short=$((short + 1)); else short=0; fi
+case $short in
+  0 | 1 | 2) wait=0 ;;
+  3) wait=5 ;;
+  4) wait=15 ;;
+  *) wait=45 ;;
+esac
+if [ "$short" -gt "$TRIES" ]; then
+  echo "dlzmod-restart-pace: $unit stopped $short times in a row within $SHORT s, left off until the next power-on"
+  systemctl stop --no-block "$unit.service"
+  sleep 45   # the stop ends this script here; if it does not come, the next try starts
+fi
+echo "dlzmod-restart-pace: $unit stopped after $ran s ($short short runs in a row), starts again in $wait s"
+[ "$unit" != glesgui ] || new_weston
+[ "$wait" = 0 ] || sleep "$wait"
+uptime_s
+echo "$short $up" > "$state"

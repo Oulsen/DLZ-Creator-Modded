@@ -167,7 +167,11 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - modprobe.d: `blacklist mali`, `g_ether use_eem=0`, 8189fs power option [static]
 - **Hardware watchdog unused**: `CONFIG_SUNXI_WATCHDOG=y` and the DTB's `watchdog@1c20c90` is enabled,
   but `RuntimeWatchdogSec` in `/etc/systemd/system.conf` is unset and nothing else opens
-  `/dev/watchdog` [static]. A kernel hang or full lockup never reboots on its own: only the power
+  `/dev/watchdog` while the mixer runs [static]. The kernel's restart handler is this same watchdog
+  (`sunxi_wdt_restart`; the DTB has no PSCI node) [static], so a watchdog reset is most likely the
+  reset of an ordinary `systemctl reboot`: the SoC alone, its Boot ROM and boot order as at any start,
+  PMIC, card and GD32 keep their power [guess, from that]. The driver takes 16 s at most [guess, the
+  mainline driver]. A kernel hang or full lockup never reboots on its own: only the power
   button helps. (`/tmp/thread_watchdog` is something else, internal to dspserver/glesgui.)
 - **Reboot works** [device, mod card]: `systemctl reboot` over SSH, back on SSH
   after 39 s, from the SD card, eMMC read-only, evolve-node/evolve-app/dspserver/dlzmod-update/

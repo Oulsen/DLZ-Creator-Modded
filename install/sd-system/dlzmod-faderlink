@@ -42,6 +42,12 @@ shm() {
   rm -rf "$SHM" && mkdir -m 700 "$SHM" && [ -d "$SHM" ] && [ ! -L "$SHM" ] && [ -O "$SHM" ]
 }
 
+# after a crash: at once, or after a pause when it keeps crashing, and off in the end (here and not in
+# the unit: the updater takes faderlink's drop-in only as it is). dspserver does not wait for it: the
+# unit counts as started once this script runs
+PACE=/usr/local/sbin/dlzmod-restart-pace
+[ ! -x "$PACE" ] || "$PACE" faderlink
+
 # (/run is always there: -m applies to the only folder made)
 # shellcheck disable=SC2174
 mkdir -p -m 700 "$DIR" && /usr/bin/touch "$DIR/ran"

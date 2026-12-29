@@ -32,6 +32,7 @@ and `install/graph-mod/dlzmod-graph.js` hold the mod's own code that the patches
 | `dspserver` drop-in: line-buffered stdout | `LD_PRELOAD` of coreutils' `libstdbuf.so` with `_STDBUF_O=L` (what `stdbuf -oL` does; stock's `ExecStart` kept), so dspserver's own lines reach the log as they are written ([components/dspserver.md](components/dspserver.md), "Log and audio chip start") (#136). Works on the device: the chip start lines are in the log at ~27 s of every start [device] |
 | `dlzmod-wait-hub` (from the `dspserver` drop-in) | dspserver waits until server.js listens on port 80, then until glesgui is past its stops (#239, its `/dev/dri` file; 50 s at most in all). If dspserver is done before server.js, the mixer has no audio and ignores REC until a restart, although dspserver does retry its connection (#257, `components/dspserver.md`). Stock gets the order by luck of timing; a slow first boot flips it [device] |
 | `glesgui`, `evolve-node`, `evolve-app` drop-ins | Normal scheduling (`other`, priority 0, nice -20 kept) instead of stock's real-time FIFO 20, which let glesgui and node starve the rest of a start ([system.md](system.md), "Scheduling") (#140). An update checked by a v0.2.0 updater leaves them out (its allowlist); the new updater places them at the next start without an update file (also one that went missing), effective the start after ([updates.md](updates.md)) |
+| `dlzmod-restart-pace` (from the drop-ins of `glesgui`, `evolve-node`, `evolve-app`, `weston-mackie`, `dspserver`, and `dlzmod-faderlink`) | A program that keeps crashing is started again for ~5 min, with a growing pause ("After a crash" below) |
 | `dlzmod-update`, `dlzmod-grow-data` drop-ins | `DefaultDependencies=no` with `After=sysinit.target` and the shutdown ordering, so these two no longer wait for `basic.target` (the FPGA load) and Mackie's node processes, ordered after them, start when stock starts them: the mixer view ~7-9 s sooner [device] ([system.md](system.md), "Boot and services") (#141). Brought and placed like the scheduling drop-ins; the updater takes them only with its own text |
 | `90-dlzmod-usb-wifi.rules`, `70-dlzmod-wifi-zerocd.rules` + `dlzmod-zerocd-eject` | USB Wi-Fi stick support (below) |
 | `ssh.service.d/dlzmod.conf` | SSH only when turned on from the screen (below) |
@@ -1547,6 +1548,56 @@ screen only: a paired browser has the download and the load. Both models, the sa
   last 1 MB of each of the card's own logs. When the last start is further back than `dlzmod-bootlog` reads
   (4 MB, 8 MB with Diagnostic Logging on: days without a restart) the last 4 MB of the syslog go in instead. `DLZMOD_logsMask` takes out what follows a password, key, token or
   the lock's name; network names and addresses stay. Old files are not removed. [static]
+
+## After a crash (#6)
+
+Stock gives up on a program after 5 starts in 10 s; the screen then keeps the logo, or the mixer its
+silence, until the next power-on ([architecture.md](architecture.md), "Processes"). The mod:
+
+- **A growing pause** (`dlzmod-restart-pace`, `ExecStartPre` with its failure ignored, in the drop-ins of
+  glesgui, evolve-node, evolve-app, weston-mackie and dspserver; for faderlink in `dlzmod-faderlink`, as its
+  drop-in is pinned to its text, `FADERLINK_CONF`): a service that ran under 30 s counts as a short run;
+  the first two restarts go at once as on stock, then 5, 15 and 45 s, 45 s from then on. A run of 30 s or more
+  starts the count again. systemd 249 has no growing pause (`RestartSteps=` is 254). State in
+  `/run/dlzmod-restart-<unit>`; a power-on's first start only writes it.
+- **Off after 10 short runs in a row** (~5 min), as stock after its 5: every start of dspserver sets the audio
+  chips up again and writes 48 V again [static], with pops [guess] and every start of glesgui stops dspserver until it
+  draws ([components/glesgui.md](components/glesgui.md)), so an endless loop would harm the sound for hours.
+- **systemd's own limit stays** (5 starts in 10 s): the pauses keep a loop under it, and where they are
+  missing (the script not there yet after a power cut in an update, its state not writable) a loop ends as
+  on stock.
+- **A restart that was asked for** (`systemctl restart`, as `RESTART_GUI` at a new language) goes at once
+  and starts the count again: systemd's `NRestarts` is then 0.
+- **Weston started anew before the graphics memory runs out** (`new_weston`): each glesgui that ends leaves up to
+  15 MB of the 128 MB behind [device, XS: [components/glesgui.md](components/glesgui.md), "Weston"]. Before each
+  start of glesgui but a power-on's first, crash or asked for, however far apart: with over 40 MB in use
+  (`dma_buf/bufinfo`, read while no glesgui runs), so at every 3rd or 4th end on an XS, the script runs `systemctl
+  restart weston-mackie` (up to 15 s), waits up to 10 s for a listening X display (`/proc/net/unix`) and starts
+  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. A new Weston
+  frees the memory: 48 MB before, 1.2 MB after [device, XS]; the log names both.
+  - 40 MB: above what one glesgui holds, also with twice the XS's pixels, with room for two more of those. The
+    full-size's use is not known [guess]
+  - systemd 249 leaves glesgui alone while it is still in `ExecStartPre`, though it `Requires=` Weston: its
+    script runs on, its `NRestarts` stays, so the pauses and the end after 10 stay [static: the dump's systemd].
+    Weston's own `NRestarts` goes to 0 and its count starts again; killing Weston would count as its crash
+  - Never a Weston that has run under 30 s: it would hide Weston's own crashes from Weston's count
+  - All waits together: 79 s at most, under the 90 s start timeout
+- **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
+  between its stop and its first pictures left dspserver stopped [static].
+- **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
+  Save Logs and the boot log copy; the count in the start's report (`restarts`).
+- **Bluetooth** stays on after a crash of server.js (`DLZMOD_btAtStart`,
+  [components/node-backend.md](components/node-backend.md), "Boot mute") [device, XS: the setting, and the
+  channels' mutes].
+- **Not solved**: a restarted dspserver can stay silent with moving meters until a reboot (#257,
+  [components/dspserver.md](components/dspserver.md)). A crash of faderlink restarts dspserver too
+  (`Requires=`, which no drop-in can take away), so it can end the same way.
+- The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
+  the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
+- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on a card image
+  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) [device]: glesgui killed 7
+  times, ~10-20 s apart, came back each time (within ~5 s, the 7th ~9 s), with a new Weston at the 3rd and 6th;
+  dspserver ran on. Not tried there: a crash of server.js during a recording.
 
 ## State save, one at a time (#355)
 
