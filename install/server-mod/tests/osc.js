@@ -416,6 +416,15 @@ osc("pads: press and release, only a pad OSC holds; a second press without a rel
   r.osc("/pads/stop", "i", 0);
   assert.deepStrictEqual(r.ran, [{ cmd: "STOP_ACTIVE_PADS", id: 0 }]);
 });
+osc("pads: /pads/stop does not end the mute of the mixer's start; a censor pad's it does", {}, async (r) => {
+  await r.quiet();
+  r.state["Bleep.sample.mute"] = 9;
+  r.osc("/pads/stop", "i", 1);
+  assert.deepStrictEqual(r.ran, []);
+  r.state["Bleep.sample.mute"] = 2;
+  r.osc("/pads/stop", "i", 1);
+  assert.deepStrictEqual(r.ran, [{ cmd: "STOP_ACTIVE_PADS", id: 0 }]);
+});
 osc("pads: let go after 30 s, when the device is removed and when OSC goes off", {}, async (r) => {
   assert.strictEqual(MS.hold, 30000);
   const last = () => r.ran[r.ran.length - 1].args;

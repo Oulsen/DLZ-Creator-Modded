@@ -1,5 +1,5 @@
-// Network / Time's first card: Wi-Fi (a USB stick) and the mixer name; and on Modded Remote Login (SSH) and
-// diagnostic logging, run by the server mod (DLZMOD_net in dlzmod-server.js). The status comes from the server
+// Network / Time's first card: Wi-Fi (a USB stick) and the mixer name; and in Modded's Support Remote Login (SSH)
+// and Diagnostic Logging, run by the server mod (DLZMOD_net in dlzmod-server.js). The status comes from the server
 // (DLZMOD_NET_STATE); the SSH switch shows it and is no hub key, so nothing about it reaches other clients or
 // srv_data.json.
 // An SSH change sent from here counts as running at once (DLZMOD_sshSend), not only from the server's
@@ -28,33 +28,21 @@ function DLZMOD_setNetState(s) {
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
   DLZMOD_netRepaint();
-  const page = DLZMOD_page();
-  if (page && page.about) {
-    page.about.syncInstall();   // Diagnostic Logging's and Remote Login's buttons
-    page.about.update();
-  }
+  DLZMOD_pairCodeAnswer(s);
 }
 
 // what shows the network status: the Network / Time tab and the popups with a part of it
 function DLZMOD_netRepaint() {
   const page = DLZMOD_page();
   if (page && page.network) page.network.update();
-  for (const ui of [DLZMOD_pairUi, DLZMOD_oscUi, DLZMOD_sshUi]) if (ui.popup) ui.popup.update();
+  for (const ui of [DLZMOD_pairUi, DLZMOD_oscUi, DLZMOD_sshUi, DLZMOD_supportUi]) if (ui.popup) ui.popup.update();
 }
 
-// Diagnostic Logging's label, from the server's network status (DLZMOD_diagFile in
-// dlzmod-server.js); "…" until the first status
-function DLZMOD_diagLabel() {
-  const s = DLZMOD_netState();
-  return s.unknown || s.remote ? "Diagnostic Logging…" : "Diagnostic Logging: " + (s.diag ? "On" : "Off");
-}
-
-// what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing
+// what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing.
+// From Support, which comes back after it
 function DLZMOD_askDiag() {
-  const s = DLZMOD_netState();
-  if (s.unknown || s.remote) return $NET.cmd("DLZMOD_NET", { op: "status" });
-  const on = !!s.diag;
-  new PopupConfirm(app, {
+  const on = !!DLZMOD_netState().diag;
+  DLZMOD_askOver({
     title: on ? "Turn Off Diagnostic Logging?" : "Turn On Diagnostic Logging?", w: 640, font: Font.font(500, "17pt"), textDY: 32,
     text: on
       ? "The logs are ready about 2 minutes after a start.\nSave Logs puts them in one file."
@@ -62,10 +50,11 @@ function DLZMOD_askDiag() {
     buttons: [DLZMOD_popupButton(on ? "Turn Off" : "Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => {
-      DLZMOD_netBusy(on ? "Turning diagnostic logging off…" : "Turning diagnostic logging on…", 30, $FA.exclamation);
+      DLZMOD_netBusy(on ? "Turning diagnostic logging off…" : "Turning diagnostic logging on…", 30, $FA.exclamation,
+        DLZMOD_supportBack);
       $NET.cmd("DLZMOD_NET", { op: "diag", on: !on });
     },
-  });
+  }, DLZMOD_supportBack, true);
 }
 
 // Download Logs (a browser): DLZDATA/dlzmod-logs as one .tar (dlzmod-server.js,
@@ -98,13 +87,7 @@ function DLZMOD_wifiStatusText(s) {
   return ["Not connected", "", Color.text];
 }
 
-// Remote Login's button on the Modded tab, as Diagnostic Logging's (DLZMOD_diagLabel)
-function DLZMOD_sshLabel() {
-  const s = DLZMOD_netState();
-  return s.unknown || s.remote ? "Remote Login (SSH)…" : "Remote Login (SSH): " + (s.ssh ? "On" : "Off");
-}
-
-// Remote Login's first row: the state, a line below it and that line's colour. Other devices get no
+// Remote Login's first row, and its row in Support: the state, a line below it and that line's colour. Other devices get no
 // SSH state (DLZMOD_net), and a change still running (sshBusy) shows as Wi-Fi's "Connecting…" does
 function DLZMOD_sshStatusText(s) {
   if (s.remote) return ["…", "Only on the mixer's own screen", Color.text];
@@ -165,17 +148,19 @@ function DLZMOD_paintStatus(t, line1, line2, color, max, subColor) {
   t.drawText(line2, 24, 118 + more * dy / 2, DLZMOD_note({ color: subColor || Color.text, max: max, dy: dy }));
 }
 
-// Remote Login (SSH), a popup from the Modded tab: on warns (DLZMOD_confirmSsh), then asks for a new password;
+// Remote Login (SSH), a popup from Support, which comes back when it is closed: on warns (DLZMOD_confirmSsh), then asks for a new password;
 // "Keep On After a Restart" can be turned on while it runs, and off also for a marker left behind (both are the
 // server's state, DLZMOD_sshPaths in dlzmod-server.js: without it SSH is off after a restart). Each change
 // takes the popup's place (DLZMOD_backTo).
 function DLZMOD_sshPopup() {
   if (DLZMOD_sshUi.popup) return;
   const W = 540, H = 400;
+  let next = false;   // a change follows, which opens this popup again itself
   DLZMOD_sshUi.popup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup,
     initWidgets: function () {
       const then = (step) => () => {
+        next = true;
         this.close();
         setTimeout(step, 0);   // once the popup has closed
       };
@@ -202,6 +187,7 @@ function DLZMOD_sshPopup() {
     onDestroy: function () {
       DLZMOD_sshUi.popup = null;
       PopupWindow.prototype.onDestroy.call(this);
+      if (!next) DLZMOD_supportBack();
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
@@ -348,14 +334,7 @@ function DLZMOD_netResult(r) {
   const back = DLZMOD_netUi.back;
   DLZMOD_netIdle();
   if (r.ok && r.quiet) return DLZMOD_backTo("network", () => DLZMOD_pairDevices(true));
-  const opts = { title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32 };
-  if (back) {
-    opts.onDestroy = function () {
-      PopupWindow.prototype.onDestroy.call(this);
-      back();
-    };
-  }
-  showMessage(r.text, opts);
+  showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
+    font: Font.font(500, "17pt"), textDY: 32 }, back));
   DLZMOD_netRepaint();
 }

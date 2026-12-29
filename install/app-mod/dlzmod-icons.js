@@ -299,9 +299,5 @@ function DLZMOD_iconGridPaint(p, t) {
       color: on ? Color.black : Color.white, align: "center", valign: "middle" });
   }
   const rows = DLZMOD_iconRows(p.found.length);
-  if (rows <= G.ROWS) return;
-  const track = G.ROWS * G.PITCH - 8, thumb = Math.max(24, track * G.ROWS / rows | 0);
-  const top = G.TOP + (track - thumb) * p.row / (rows - G.ROWS) | 0;
-  t.fRect(Color.buttonBg, G.W - 18, G.TOP, 6, track, 3);
-  t.fRect(Color.main, G.W - 18, top, 6, thumb, 3);
+  DLZMOD_scrollBar(t, G.W - 18, G.TOP, G.ROWS * G.PITCH - 8, G.ROWS, rows, p.row);
 }

@@ -80,7 +80,7 @@ osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
   for (const s of ["192.168.1.5, port 8000", "None yet: move something in the app,\nits device shows here."]) {
     assert.ok(popupWords.includes(s), s);
   }
-  assert.ok(popupWords.some((s) => /network you trust/.test(s)));
+  assert.ok(!popupWords.some((s) => /trust|pretend/.test(s)), "the warning is in the question");
   send({ devices: [{ ip: "10.0.0.7", port: 0 }, { ip: "10.0.0.8", port: 9000 }], ips: [], asking: ["10.0.0.9"],
     stopped: "Port 8000 is in use on the mixer. Pick another port." });
   const w = words(popup());
@@ -88,7 +88,6 @@ osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
     "the address in Settings, About, port 8000", "Port 8000 is in use on the mixer. Pick another port."]) {
     assert.ok(w.includes(s), s);
   }
-  assert.ok(!w.some((s) => /network you trust/.test(s)), "why it stopped instead of the warning");
   assert.ok(w.indexOf("10.0.0.9") < w.indexOf("10.0.0.7"), "who asks first");
 });
 osc("Allow only after a question; the popup makes room for it and comes back, whatever the answer", async (pg) => {
@@ -102,6 +101,9 @@ osc("Allow only after a question; the popup makes room for it and comes back, wh
     assert.ok(w.closed);
     await tick(40);
     assert.deepStrictEqual([ui.popups[0].opts.title, popup(), ui.cmds.length], ["Allow 10.0.0.9?", null, 0]);
+    const { text, textColor } = ui.popups[0].opts;
+    assert.ok(/network you trust/.test(text) && /could pretend/.test(text) && text.split("\n").length <= 3, text);
+    assert.strictEqual(textColor, "red2");
     endQuestion(ui.popups[0], yes);
     assert.deepStrictEqual(ui.cmds.filter((c) => c[1].op === "oscAllow").length, yes ? 1 : 0);
     await tick(40);

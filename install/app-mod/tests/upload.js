@@ -24,7 +24,6 @@ test("update upload: the Modded tab's Upload Update... in a browser opens a pick
     const pg = settingsPage("about");
     assert.strictEqual(pg.about.upload.visible, true);
     assert.strictEqual(pg.about.upload.text, "Upload Update...");
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Not checked yet", null]);
     pg.about.upload.onPress();
     assert.strictEqual(ui.pickers.length, 1);
     const p = ui.pickers[0];

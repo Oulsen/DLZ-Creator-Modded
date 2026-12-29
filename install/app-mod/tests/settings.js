@@ -166,7 +166,7 @@ test("mod's tabs: a tap shows its page alone and asks for what it shows", () => 
   settings();
   const pages = settingsPage();
   const net = ["DLZMOD_NET", { op: "status" }], time = ["DLZMOD_TIME", { op: "status" }];
-  const about = [["DLZMOD_RELEASE", { op: "status" }], net, ["DLZMOD_BACKUP", {}]];
+  const about = [["DLZMOD_RELEASE", { op: "status" }]];
   const tap = (page) => {
     pages.list.forEach((w) => w.hide());   // Mackie's setPage
     ui.cmds.length = 0;

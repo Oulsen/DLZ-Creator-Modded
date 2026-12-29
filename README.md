@@ -7,7 +7,8 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
 > Beta, at your own risk, not supported by Mackie, and it could void your mixer's warranty. Read
 > [Is it safe?](#is-it-safe) and [DISCLAIMER.md](DISCLAIMER.md) first.
 
-- **Control the mixer from your phone, tablet or laptop**, in a web browser, after pairing with a PIN
+- **Control the mixer from your phone, tablet or laptop**, in a web browser: scan a code to pair, or
+  enter a PIN
 - **Its own names:** open it at `http://studio-a.local` on your network, and give it your own
   Bluetooth name
 - **Better meters:** before or after the fader, with colour zones and a dB scale, and the sound
@@ -49,8 +50,9 @@ card, put it in the mixer and follow the screen.
 ## What the mod does
 
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
-**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the backup and support. The
-brackets below say where. Most start as stock: turn on what you want; the few that are on from the start say so.
+**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the settings file and
+**Support**: logs, remote login and the installer's backup. The brackets below say where. Most start as
+stock: turn on what you want; the few that are on from the start say so.
 After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
 what is new and where to find it; the list stays available in the **Modded** tab.
 
@@ -132,8 +134,8 @@ what is new and where to find it; the list stays available in the **Modded** tab
 ### Network and remote control
 
 - Wi-Fi from the mixer's screen, with a USB Wi-Fi stick *(Settings → Network / Time)*
-- Control the mixer from a web browser on a computer, phone or tablet, after pairing with a PIN: on
-  a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
+- Control the mixer from a web browser on a computer, phone or tablet, paired by scanning a code or with
+  a PIN: on a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Settings → Network / Time)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
@@ -142,20 +144,22 @@ what is new and where to find it; the list stays available in the **Modded** tab
   router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote Login (SSH), for support and tinkering *(Settings → Modded)*
+- Remote Login (SSH), for support and tinkering *(Modded, Support)*
 
 ### Updates and safety
 
 - Update without losing recordings or settings: copy the update to the card, send it from a paired
-  computer, copy it from a USB drive, or let the mixer download it *(Modded)*
+  computer, copy it from a USB drive, or let the mixer download it; one large button is always the
+  next step *(Modded)*
 - Looks for a new version every few hours and puts a dot on the cogwheel; only GitHub's
   latest-release request leaves the mixer, and it can be turned off *(Modded)*
-- An update installs only after you tap Install on the mixer's screen; What's New shows what changed
+- An update installs only after you tap Install on the mixer's screen; what changed is shown before the
+  download and after the update
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Modded)*
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Support)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
@@ -166,9 +170,9 @@ what is new and where to find it; the list stays available in the **Modded** tab
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  Save Logs on the mixer's own Modded tab, or Download Logs on a paired computer's)*
+  or Modded, Support: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Modded)*
+  of use *(Modded, Support)*
 
 ### Fixes for stock bugs
 
@@ -252,7 +256,8 @@ copies of what matters.
 - **Recordings.** An SD card can fail, and a bug can cost a take. Copy recordings you care about to
   a computer soon; don't use the mod as the only recorder for a show you cannot repeat.
 - **The network.** The connection to the mixer is not encrypted. Other devices can only control the
-  mixer once you allow it (Remote, off by default) and pair them with the PIN shown there. Only do
+  mixer once you allow it (Remote, off by default) and pair them with the code or PIN shown there. OSC apps
+  need no PIN, only that you allow their device on the mixer's screen (also off by default). Only do
   this on networks you trust, not on an open café or venue Wi-Fi.
 - **Warranty.** For problems with the mixer itself, take the card out before you contact Mackie.
 

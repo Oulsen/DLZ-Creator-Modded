@@ -69,7 +69,7 @@ test("PIN and Devices: the PIN hidden until Show PIN; the addresses, paired devi
     let t = shownBy(pair);
     assert.ok(words(t).includes("••• •••"), "hidden: the screen is often on camera");
     assert.ok(!words(t).some((x) => x.includes("123")));
-    for (const s of ["http://192.168.1.20  or  http://10.0.0.7", "No devices paired yet", "PIN", "A new one after each pairing"]) {
+    for (const s of ["No devices paired yet", "PIN", "A new one after each pairing"]) {
       assert.ok(words(t).includes(s), s);
     }
     pair.revealPin(true);

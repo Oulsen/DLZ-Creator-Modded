@@ -244,10 +244,3 @@ function DLZMOD_addsPaint(w, t, pages) {
   });
   DLZMOD_yellowMarkLine(t, 340, w.h - 47, DLZMOD_note({ max: 330 }));
 }
-
-// the button on the Modded tab, at x, y and bw wide
-function DLZMOD_addsButton(card, x, y, bw) {
-  return DLZMOD_button(card, {
-    anchors: [x, y], size: [bw, 56], text: "What the Mod Adds", onPress: () => DLZMOD_addsList(),
-  });
-}

@@ -50,7 +50,8 @@ function DLZMOD_newPin() {
 // this many pauses in a row, then no pairing until Show PIN (DLZMOD_pairResume)
 const DLZMOD_PAIR_PAUSES = 10;
 
-// the state, read once per folder (the tests swap DLZMOD_pairDir); fails/until: the wrong-PIN pause, in memory
+// the state, read once per folder (the tests swap DLZMOD_pairDir). In memory only: fails/until, the wrong-PIN
+// pause, and pairings, how many since the start
 function DLZMOD_pair() {
   const fs = require("fs");
   const p = DLZMOD_pairState || (DLZMOD_pairState = {});
@@ -72,6 +73,7 @@ function DLZMOD_pair() {
     p.fails = 0;
     p.pauses = 0;
     p.until = 0;
+    p.pairings = 0;
   }
   return p;
 }
@@ -93,15 +95,17 @@ function DLZMOD_pairSave(dir, s) {
 // nor removed does the card keep the old state, until a restart). safer (off, forget): in memory
 // even when the card cannot take it; then the file goes (no file = off at the next start). Returns "saved",
 // "removed" (off now, the file is gone) or "" (not saved: an opening change did not happen; a safer
-// one holds until a restart only)
+// one holds until a restart only). Each change also ends the code on the screen (DLZMOD_pairCodeNew)
 function DLZMOD_pairCommit(next, safer) {
   const fs = require("fs");
   const p = DLZMOD_pair();
   if (DLZMOD_pairSave(p.dir, next)) {
     Object.assign(p, next);
+    DLZMOD_pairCodeEnd();
     return "saved";
   }
   if (!safer) return "";
+  DLZMOD_pairCodeEnd();
   try {
     fs.unlinkSync(p.dir + "/state.json");
     DLZMOD_syncDir(p.dir);
@@ -165,33 +169,39 @@ function DLZMOD_pairResume() {
   console.log("dlzmod: pairing goes on (Show PIN on the mixer)");
 }
 
-// a PIN tried by another device (from: its address, for the log): {ok, token} or {ok: false,
-// wait (seconds), off, stopped}
+// a PIN tried by another device (from: its address, for the log): DLZMOD_pairGuess's answer
 function DLZMOD_pairTry(pin, now = DLZMOD_monoNow(), from = "?") {
+  const crypto = require("crypto");
+  const given = Buffer.from(String(pin || "").trim());
+  return DLZMOD_pairGuess((p) => given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin)), now, from);
+}
+
+// one try to pair, with a PIN or a scanned code's key: {ok, token} or {ok: false, wait (seconds), off,
+// stopped}. isRight(p): whether it was right, asked only when a try counts; wrong ones of both kinds are
+// counted together
+function DLZMOD_pairGuess(isRight, now, from) {
   const p = DLZMOD_pair();
   if (!p.on) return { ok: false, off: true, wait: 0 };
   if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
   if (now < p.until) return { ok: false, wait: Math.ceil((p.until - now) / 1000) };
-  const crypto = require("crypto");
-  const given = Buffer.from(String(pin || "").trim());
-  const good = given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin));
-  if (!good) {
+  if (!isRight(p)) {
     if (++p.fails >= 5) {
       p.fails = 0;
       p.until = now + Math.min(60000 * 2 ** p.pauses, 900000);
       p.pauses++;
-      console.error("dlzmod: 5 wrong PINs, the last from " + from + ": pairing " +
+      console.error("dlzmod: 5 wrong PINs or codes, the last from " + from + ": pairing " +
         (DLZMOD_pairStopped(p) ? "stopped until Show PIN is tapped on the mixer" : "paused"));
       if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
     }
     return { ok: false, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0 };
   }
-  const token = crypto.randomBytes(32).toString("hex");
+  const token = require("crypto").randomBytes(32).toString("hex");
   // a pairing the card did not take is not given out (it would be gone after a restart)
   if (!DLZMOD_pairCommit({ on: true, pin: p.own ? p.pin : DLZMOD_newPin(), own: p.own,
     tokens: p.tokens.concat(DLZMOD_pairHash(token)).slice(-16) }, false)) return { ok: false, wait: 0, failed: true };
   p.fails = 0;
   p.pauses = 0;
+  p.pairings++;
   console.log("dlzmod: a device was paired, from " + from);
   return { ok: true, token: token };
 }
@@ -249,22 +259,18 @@ function DLZMOD_pairSetPin(pin) {
 // the mixer's own addresses, for the owner to type into another device
 function DLZMOD_ipv4s() {
   const os = require("os");
-  const ips = [];
   try {
-    for (const list of Object.values(os.networkInterfaces())) {
-      for (const a of list || []) if (a.family === "IPv4" && !a.internal) ips.push(a.address);
-    }
+    return DLZMOD_pairAddresses(os.networkInterfaces());
   } catch (e) {
-    // best effort: the addresses are only a hint on the screen, the status goes out without them
+    return [];   // best effort: the addresses are only a hint on the screen, the status goes out without them
   }
-  return ips;
 }
 
 // for the screen only (DLZMOD_net's status): never sent to another device
 function DLZMOD_pairStatus(now = DLZMOD_monoNow()) {
   const p = DLZMOD_pair();
   return { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
-    stopped: DLZMOD_pairStopped(p), ips: DLZMOD_ipv4s() };
+    stopped: DLZMOD_pairStopped(p), pairings: p.pairings, code: DLZMOD_pairCodeOn(now), ips: DLZMOD_ipv4s() };
 }
 
 // paired socket.io connections, dropped when the switch goes off or the devices are forgotten
@@ -354,6 +360,7 @@ function DLZMOD_remoteHttp(req, res, next) {
 // files a paired browser may load
 function DLZMOD_remotePaired(req, res, next, path) {
   if (path === "/dlzmod-pair" && req.method === "POST") return DLZMOD_pairPost(req, res);
+  if (path === "/dlzmod-pair") return DLZMOD_pairCodePage(req, res);
   if (!DLZMOD_pairValid(req.headers && req.headers.cookie)) {
     if (path === "/" || path === "/index.html") return DLZMOD_remotePage(res, 200, "", true);
     return DLZMOD_remotePage(res, 403, "Not paired with this mixer.");
@@ -366,7 +373,8 @@ function DLZMOD_remoteTab() {
   return "Settings → Network / Time";
 }
 
-// the PIN form posted: a cookie and on to the mixer, or the form again with what went wrong
+// the PIN form, or a scanned code's key, posted: a cookie and on to the mixer, or the form again with what
+// went wrong
 function DLZMOD_pairPost(req, res) {
   const url = require("url");
   if (!DLZMOD_originOk(req.headers)) return DLZMOD_remotePage(res, 403, "");
@@ -386,17 +394,21 @@ function DLZMOD_pairPost(req, res) {
   });
   req.on("end", () => {
     if (tooBig) return;
-    const r = DLZMOD_pairTry(new url.URLSearchParams(body).get("pin") || "", DLZMOD_monoNow(),
-      String((req.socket && req.socket.remoteAddress) || "?").replace(/^::ffff:/, ""));
+    const sent = new url.URLSearchParams(body), key = sent.get("key");
+    const from = String((req.socket && req.socket.remoteAddress) || "?").replace(/^::ffff:/, "");
+    const r = key === null ? DLZMOD_pairTry(sent.get("pin") || "", DLZMOD_monoNow(), from)
+      : DLZMOD_pairCodeTry(key, DLZMOD_monoNow(), from);
     if (r.ok) {
       res.writeHead(303, { Location: "/", "Cache-Control": "no-store",
         "Set-Cookie": "dlzmod_pair=" + r.token + "; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict" });
       return res.end();
     }
     if (r.off) return DLZMOD_remotePage(res, 403, "Remote Control is off.");
-    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Tap Show PIN on the mixer, then try again.", true);
+    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Open Pair a Device on the mixer, then try again.", true);
     if (r.failed) return DLZMOD_remotePage(res, 503, "The mixer could not save the pairing. Try again.", true);
-    DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds." : "Wrong PIN, try again.", true);
+    DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds."
+      : key === null ? "Wrong PIN, try again."
+      : "This code no longer works. Show a new one on the mixer, or enter the PIN.", true);
   });
 }
 
@@ -431,8 +443,9 @@ function DLZMOD_pinAutoSend(doc, win) {
 // the mod's own small page for other devices, in Mackie's look (Settings' panels: black, thin #333
 // border, Proxima Nova, Mackie green; the model's logo from About), with the mod's marker at the
 // bottom as in the SD card panel: a message, and the PIN form when form is set. Before pairing it
-// loads only DLZMOD_loginFileOk's files
-function DLZMOD_remotePage(res, status, text, form) {
+// loads only DLZMOD_loginFileOk's files. more: HTML after the form. Never inside another page: one of
+// somebody else's could send wrong keys from here (DLZMOD_pairCodePage)
+function DLZMOD_remotePage(res, status, text, form, more) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const logo = globalThis.isDLZLite ? "DLZ_XS" : "DLZ_Creator";
   const font = (w, f) => "@font-face{font-family:PN;font-weight:" + w + ";src:url(/fonts/proximanova/ProximaNova-" + f +
@@ -456,15 +469,17 @@ function DLZMOD_remotePage(res, status, text, form) {
     ".c{flex:1}}</style></head><body><div class=\"c\">" +
     "<img class=\"l\" src=\"/img1x/" + logo + ".png\" alt=\"DLZ Creator\"><h1>Remote Control</h1>" +
     (text ? "<p class=\"m\">" + esc(text) + "</p>" : "") +
-    (form ? "<p>Enter the PIN from the mixer:<br><b>" +
-      (DLZMOD_remoteTab() + " → PIN and Devices").split(" → ")
+    (form ? "<div id=\"pin\"><p>Enter the PIN from the mixer:<br><b>" +
+      (DLZMOD_remoteTab() + " → Pair a Device → Use a PIN Instead").split(" → ")
         .map((s) => "<span class=\"n\">" + esc(s) + "</span>").join(" → ") +
-      "</b><br>then tap Show PIN.</p>" +
+      "</b></p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
-      "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script>" : "") +
+      "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script></div>" : "") +
+    (more || "") +
     "<p class=\"f\"><span>DLZ Creator Modded</span></p></div></body></html>";
-  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+    "X-Frame-Options": "DENY" });
   res.end(html);
 }
 

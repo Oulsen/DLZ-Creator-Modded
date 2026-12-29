@@ -117,6 +117,7 @@ function DLZMOD_settingsQuestion(s) {
 // would answer both
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
+  DLZMOD_supportLeave();
   DLZMOD_filesIdle();
   const cancel = function () {
     this.parent.destroy();

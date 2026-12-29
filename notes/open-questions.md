@@ -7,7 +7,7 @@ like "Q28" keep working.
 
 ## Live checks (read-only, over SSH)
 
-SSH from the Modded tab; the `mixer-ssh` skill wraps it and refuses writes. No load tests on the
+SSH from the Modded tab (Support); the `mixer-ssh` skill wraps it and refuses writes. No load tests on the
 running mixer: it has ~120 MB of free RAM, and a large copy over SSH has hung the screen.
 
 ```bash

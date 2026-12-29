@@ -19,25 +19,25 @@ const press = (popup, text) => {
   assert.deepStrictEqual(closed, [1], text + " closes the question");
 };
 
-test("Backup and Support: Save and Load Settings and Save Logs are on the mixer's own screen only, nothing overlaps", () => {
+test("Settings and Support: Save and Load Settings are on the mixer's own screen only, nothing overlaps", () => {
   start();
   const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
-  assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs, a.diag].map((b) => b.visible), [true, true, true, true]);
-  assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs].map((b) => b.text), ["Save Settings...", "Load Settings...", "Save Logs..."]);
-  const boxes = [a.svSettings, a.openSettings, a.saveLogs, a.diag, a.bk, a.ssh].map(box);
+  const all = [a.svSettings, a.openSettings, a.support, a.adds];
+  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true]);
+  assert.deepStrictEqual(all.map((b) => b.text), ["Save Settings...", "Load Settings...", "Support...", "Show List"]);
+  const boxes = all.map(box);
   boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) =>
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
   a.svSettings.onPress();
-  a.saveLogs.onPress();
-  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Where to Save the Settings?", "Save the Logs on the USB Drive?"]);
+  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Where to Save the Settings?"]);
   a.openSettings.onPress();
   assert.deepStrictEqual(filesCmds(), [{ op: "list" }]);
   ctx.DLZMOD_filesIdle();
   ctx.EXTERNAL = true;
   try {
     const b = settingsPage("about").about;
-    assert.deepStrictEqual([b.svSettings, b.openSettings, b.saveLogs].map((x) => x.visible), [false, false, false]);
+    assert.deepStrictEqual([b.svSettings, b.openSettings, b.support, b.adds].map((x) => x.visible), [false, false, true, true]);
   } finally {
     ctx.EXTERNAL = false;
   }
@@ -49,6 +49,7 @@ test("Save Settings: only what is in the mixer can be picked; with nothing in it
     ctx.DLZMOD_askSaveSettings();
     assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), names);
     assert.match(ui.popups[0].text, /SD card is lost when the card is written again/);
+    assert.match(ui.popups[0].text, /Not in it: Wi-Fi, the lock PIN, paired devices, OSC\.$/);
   }
   for (const [data, text] of [[{ sd: 0, usb: 0 }, /^The mixer sees no SD card or USB drive/], [{ sd: 0, usb: 2 }, /Use FAT32 or exFAT\.$/]]) {
     for (const [title, open] of [["Save Settings", ctx.DLZMOD_askSaveSettings], ["Load Settings", ctx.DLZMOD_loadSettingsList],
@@ -93,7 +94,7 @@ test("Save Logs: says where they go, and sends on Save", () => {
   assert.strictEqual(ui.popups[0].opts.title, "Save the Logs on the USB Drive?");
   assert.match(ui.popups[0].text, /it can take a few minutes\.\nPasswords and keys are left out, network names are in it\.$/);
   assert.deepStrictEqual(filesCmds(), []);
-  ui.popups[0].yes();
+  ui.popups[0].opts.func();
   assert.deepStrictEqual(filesCmds(), [{ op: "logs" }]);
   assert.match(ui.progress[0].text, /Leave the USB drive in/);
   start({ usb: 0 });

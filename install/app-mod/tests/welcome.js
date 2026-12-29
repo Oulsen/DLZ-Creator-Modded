@@ -261,7 +261,6 @@ test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; pag
     withGlobals({ LITE_MODE: 1 }, () => {
       const about = settingsPage("about").about;
       assert.ok(about.adds.globalVisible());
-      if (!external) assert.ok(about.ssh.anchors[0] + about.ssh.size[0] < about.adds.anchors[0], "beside Remote Login");
       about.adds.onPress();
       about.adds.onPress();
       assert.strictEqual(ui.windows.length, 1, "open once");
