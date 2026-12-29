@@ -174,6 +174,10 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - The SD card or USB stick no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting
+- A program of the mixer that crashes a few times in a row (the screen, for one) is tried again for about
+  5 minutes; before, it stayed off after a second or two until you switched the mixer off and on. After a crash of the audio
+  program itself the sound can still stay away until you do
+- Bluetooth stays on when one of the mixer's programs restarts
 - The mixer's software no longer restarts by itself while it is very busy, and its settings are
   never left half-saved
 - The clock no longer jumps back to November 2023 after every power-off. The mixer has no clock
