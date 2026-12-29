@@ -1,13 +1,13 @@
 #!/bin/bash
 # Drop-in ("light") update of the mod on this card, at startup before the mixer software: a package
 # (dlzmod-vX.Y.Z*.tar, the release's own file) in DLZDATA/dlzmod-update/ is checked, and once the
-# mixer's own screen said Install (#65: "pending" for the screen, "approved" back from it), its mod files
+# mixer's own screen said Install ("pending" for the screen, "approved" back from it), its mod files
 # are applied with the same code as the install (apply-mod.sh: guards and units, the app/server
 # patches, mod defaults): run in a sandbox on a copy (step 3), then placed by this script from its
 # allowlist (the mod's own files, and the few Ubuntu files of SYSTEM_FILES). Not boot.scr (only this script's own fixed text, #221), the boot visuals, the installer, the card layout or
 # the safety guards themselves: a package that changes those needs the full install (REINSTALL=yes,
 # REINSTALL_BELOW, or refused here) (notes/updates.md, "Drop-in update"). A package signed with the
-# spare release key can withdraw the release or dev key on this card for good (WITHDRAWN, #63).
+# spare release key can withdraw the release or dev key on this card for good (WITHDRAWN).
 # - success: the package is deleted, the report is DLZDATA/dlzmod-logs/update-N-<version>.txt
 # - refused or failed: nothing of it stays; what it placed is put back from the snapshot taken before
 #   it (files it added are removed), the package stays (to look at) and is not tried again by itself:
@@ -21,6 +21,16 @@
 # opened, and the key must match the package's CHANNEL. No update changes those keys. The guard
 # check below uses this installed script's own known hashes and markers, not the package's.
 # PC rehearsal: DLZMOD_ROOT=<rootfs> DLZMOD_DATA=<mounted DLZDATA> run it there.
+#
+# How to read this file: the main flow is at the bottom, one line per step; each step is a function
+# above it, in the same order. Steps share the variables listed under "What this start knows". A step
+# whose name starts with end_if_ ends the start there when its case applies. fail, refuse and later
+# never come back: they put back what was placed, say why and end the start.
+#
+# Frozen lines (docs/CODING-STANDARDS.md, section 0): every released updater reads the text of a new
+# copy of this script before it places it, and refuses the whole update when the GUARDS list, the
+# first line of the block in check_next_copy or one of the strings that block looks for is not there
+# as it was. Those are marked FROZEN below.
 set -u
 # one block, read in full before it runs (bash reads a script as it goes: a new copy written over
 # this file during the run would otherwise change what it does next)
@@ -28,42 +38,73 @@ set -u
 PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C   # one sort order for every list compared here (comm, the snapshot list)
 ROOT=${DLZMOD_ROOT:-}
-# the rehearsal settings skip the eMMC-lock check (step 1): never on a system running from an SD card,
-# the mixer's own (a PC's / is not on one; a rehearsal chroot has no /sys, so its disk type is unknown)
-if [ -n "$ROOT" ] || [ -n "${DLZMOD_DATA:-}" ] || [ -n "${DLZMOD_CHECK_ONLY:-}" ]; then
-  rdisk=$(lsblk -no PKNAME "$(findmnt -no SOURCE / 2>/dev/null)" 2>/dev/null | head -n 1)
-  if [ -n "$rdisk" ] && [ "$(cat "/sys/block/$rdisk/device/type" 2>/dev/null)" = SD ]; then
-    echo "dlzmod-update: DLZMOD_ROOT, DLZMOD_DATA and DLZMOD_CHECK_ONLY are for PC rehearsals: refused on a system running from an SD card, nothing done"
-    exit 2
+
+# --- Settings for PC rehearsals and tests ---
+
+# The rehearsal settings skip the eMMC-lock check (step 1): never on a system running from an SD card,
+# the mixer's own (a PC's / is not on one; a rehearsal chroot has no /sys, so its disk type is unknown).
+# FROZEN: the test for an SD card
+refuse_rehearsal_on_card() {
+  if [ -n "$ROOT" ] || [ -n "${DLZMOD_DATA:-}" ] || [ -n "${DLZMOD_CHECK_ONLY:-}" ]; then
+    rdisk=$(lsblk -no PKNAME "$(findmnt -no SOURCE / 2>/dev/null)" 2>/dev/null | head -n 1)
+    if [ -n "$rdisk" ] && [ "$(cat "/sys/block/$rdisk/device/type" 2>/dev/null)" = SD ]; then
+      echo "dlzmod-update: DLZMOD_ROOT, DLZMOD_DATA and DLZMOD_CHECK_ONLY are for PC rehearsals: refused on a system running from an SD card, nothing done"
+      exit 2
+    fi
   fi
-fi
-# checks only (tests/update-checks.sh, on a PC): every check of steps 1 and 2 on a rehearsal tree, then
+}
+# Checks only (tests/update-checks.sh, on a PC): every check of steps 1 and 2 on a rehearsal tree, then
 # stop before the snapshot. Nothing is written but its own temp files: no report on DLZDATA, the
 # package stays, the try records go to a temp copy of the state folder. Only with both rehearsal
 # folders set, never on a card's own / (the unit's environment never has it; the sandbox's is empty)
-CHECK_ONLY=${DLZMOD_CHECK_ONLY:-}
-case $CHECK_ONLY in
-  '') ;;
-  1) [ -n "$ROOT" ] && [ -d "$ROOT" ] && [ -n "${DLZMOD_DATA:-}" ] && [ -d "$DLZMOD_DATA" ] \
-       && [ "$(cd "$ROOT" && pwd -P)" != / ] \
-       || { echo "dlzmod-update: checks only needs DLZMOD_ROOT (not /) and DLZMOD_DATA, both folders"; exit 2; } ;;
-  *) echo "dlzmod-update: DLZMOD_CHECK_ONLY can only be 1"; exit 2 ;;
-esac
+read_check_only() {
+  CHECK_ONLY=${DLZMOD_CHECK_ONLY:-}
+  case $CHECK_ONLY in
+    '') ;;
+    1) [ -n "$ROOT" ] && [ -d "$ROOT" ] && [ -n "${DLZMOD_DATA:-}" ] && [ -d "$DLZMOD_DATA" ] \
+         && [ "$(cd "$ROOT" && pwd -P)" != / ] \
+         || { echo "dlzmod-update: checks only needs DLZMOD_ROOT (not /) and DLZMOD_DATA, both folders"; exit 2; } ;;
+    *) echo "dlzmod-update: DLZMOD_CHECK_ONLY can only be 1"; exit 2 ;;
+  esac
+}
+
+# --- What this start knows ---
+
 STATE=$ROOT/var/lib/dlzmod-update
 KEYS=$ROOT/usr/local/share/dlzmod-keys   # release.pub, release2.pub, dev.pub: fixed at install
 MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 1 MB
-LATER_MAX=3   # starts one file may be put off ("later") before it counts as failed
-REPORT=$(mktemp /tmp/dlzmod-update-report.XXXXXX)
-trap 'rm -f "$REPORT"' EXIT   # until finish takes over (below)
-WROTE=no
+LATER_MAX=3   # starts in a row one file may be put off ("later") before its Install is asked for again
+# (FROZEN: this path)
+UNS=/proc/sys/user/max_user_namespaces
+WROTE=no           # DLZDATA was made writable
+NODATA=""          # why DLZDATA is not there: only what needs the card's system alone runs then
+DATA_FS=""         # its file system
+UNS_OLD=""         # user namespaces are off while the sandbox runs (step 3); finish puts this back
+SUM=""             # the update file's record: the sha256 of the package and its signature together
+COUNTED=no         # this start counted one of the file's 3 tries (step 0)
+REPAIRED=""        # a cut-off try was put back (or tried) this start: its report is kept
+REPAIR_FAILED=""   # a put-back failed this start: not tried again until the next start (or placing)
+PLACED=no          # files of this file may be on the card: a try of it was cut off, or placing began
+LATER_COUNT=yes    # a later counts against this file (no: its cause is another file)
+WORK=""            # this start's copy of the update file and everything made from it
+CHECK_STATE=""     # checks only: the temp copy of the state folder
+APPLYING=no        # files are being placed: a stop puts the previous ones back
+LOGV=""            # the package's version and build for the report's name, once known (step 1)
+# the screen during an install (show_installing, close_screen): 9 s from the draw's start are ~1 s for
+# python3 to start and ~8 s on screen
+SHOW_PID="" SHOW_FROM="" SHOW_DIR="" SHOW_HOLD=no SHOW_MIN=9
+
 log() { echo "dlzmod-update: $*"; echo "$*" >> "$REPORT"; }
 put_state() {   # put_state <name> <line>: atomically, flushed with its folder
   echo "$2" > "$STATE/$1.dlzmod-new" && sync "$STATE/$1.dlzmod-new" \
     && mv -f "$STATE/$1.dlzmod-new" "$STATE/$1" && sync -f "$STATE"
 }
 
+# --- What an update may touch, and the safety guards ---
+
 # The safety guards: exact content (sha256) of what the installer puts there. A package that changes
 # them is refused (full install). Update these with the files (mkpackage.sh checks they match).
+# FROZEN: a new copy of this script with another list is refused by the one on the card
 GUARDS="f3e34e4df14fc80566cf827620b8d716cef936b2875ccee22d142770d6ae50a4 etc/systemd/system/flash-gd32.service.d/dlzmod.conf
 297e6fd804a05bf10a816e4b6e9dc664fa859658a75cd1315656a846f6220e0b etc/systemd/system/upgradedaemon.service.d/dlzmod.conf
 a58c5fcfa7b2c3e7b62abb0548f5b9ee460d916cc5e63b77b0ab3636ddadc0b2 etc/systemd/system/upgraderun.service.d/dlzmod.conf
@@ -87,9 +128,10 @@ STOCK_UNITS="flash-gd32.service flash-fpga.service upgradedaemon.service upgrade
 SERVER_MARKERS='dlzmod: FORMAT_SD refused, the SD slot holds the boot card
 dlzmod: firmware updates are disabled on the SD card
 async FIRMWARE_UPDATE(){return{rootResponse:{cmd:"FIRMWARE_UPDATE_FAILED"'
-# what an update may change (snapshot and restore), as patterns relative to the rootfs; boot/boot.scr
-# stays although no package may change it any more (only this script's own fixed text, #221: BOOT_CMD): the snapshot puts back a try an older updater cut
-# off, and seeding it into the stage is what shows a package that removes it (refused by the allowlist)
+# what an update may change (snapshot and restore), as patterns relative to the rootfs. boot/boot.scr
+# is here although no package may change it (only this script's own fixed text, BOOT_CMD): the snapshot
+# puts back a try an older updater cut off, and seeding it into the stage is what shows a package that
+# removes it (refused by the allowlist)
 SNAP_GLOBS="srv/app.js srv/server.js srv/srv_data.json usr/local/sbin/dlzmod-* etc/systemd/system/dlzmod-*.service etc/systemd/system/ssh.socket
 etc/systemd/system/flash-gd32.service etc/systemd/system/flash-fpga.service etc/systemd/system/upgradedaemon.service
 etc/systemd/system/upgraderun.service
@@ -144,7 +186,9 @@ key_sums() {   # the trusted keys: an update must leave them exactly as installe
   ls -A "$KEYS" 2>/dev/null
   (cd "$KEYS" 2>/dev/null && sha256sum -- *) 2>/dev/null
 }
-withdrawn() {   # withdrawn <key>: on this card's withdrawal list (#63; written by the installer and below)
+# withdrawn <key>: on this card's withdrawal list (written by the installer and by withdraw_keys).
+# FROZEN: the search in the list
+withdrawn() {
   [ -e "$STATE/withdrawn" ] || return 1
   grep -qx -- "$1" "$STATE/withdrawn" 2>/dev/null
   [ $? != 1 ]   # a list that cannot be read counts as withdrawing every key
@@ -191,15 +235,11 @@ guards_ok() {   # checked by this installed script, never by the package's code
   [ "$ok" = yes ]
 }
 
-# the screen's question (#65) is about this start's package only: written again below while one
-# waits, so a start that stops before looking (no DLZDATA) leaves no question from an earlier one
-[ -n "$CHECK_ONLY" ] || rm -f "$STATE/pending"
+# --- DLZDATA, the report and the end of a start ---
 
 # DLZDATA: this card's p2 (or the rehearsal's mount; "none": one that cannot be mounted), read-only
 # unless something has to be written. By its place on the card, never by its name: an owner can rename
 # it on a computer, or format it as exFAT, and the hub takes it all the same
-NODATA=""   # why it is not there: only what needs the card's system alone runs then
-DATA_FS=""
 mount_data() {   # mount_data <partition> <folder>: read-only, or NODATA says why not
   local t
   t=$(blkid -p -o value -s TYPE "$1" 2>/dev/null)
@@ -209,44 +249,33 @@ mount_data() {   # mount_data <partition> <folder>: read-only, or NODATA says wh
     *) NODATA="$1 is not FAT32 or exFAT (${t:-nothing found on it})" ;;
   esac
 }
-if [ "${DLZMOD_DATA:-}" = none ]; then
-  NODATA="a rehearsal without it"
-elif [ -n "${DLZMOD_DATA:-}" ]; then
-  DATA=$DLZMOD_DATA
-else
-  root_part=$(findmnt -no SOURCE /)
-  disk_name=$(lsblk -no PKNAME "$root_part")
-  part=/dev/${disk_name}p2
-  if [ "$(cat "/sys/block/$disk_name/device/type" 2>/dev/null)" != SD ]; then
-    echo "dlzmod-update: / is not on an SD card, nothing to do"; exit 0
+find_data() {   # DATA: the folder DLZDATA is mounted on, or NODATA says why there is none
+  if [ "${DLZMOD_DATA:-}" = none ]; then
+    NODATA="a rehearsal without it"
+  elif [ -n "${DLZMOD_DATA:-}" ]; then
+    DATA=$DLZMOD_DATA
+  else
+    root_part=$(findmnt -no SOURCE /)
+    disk_name=$(lsblk -no PKNAME "$root_part")
+    part=/dev/${disk_name}p2
+    if [ "$(cat "/sys/block/$disk_name/device/type" 2>/dev/null)" != SD ]; then
+      echo "dlzmod-update: / is not on an SD card, nothing to do"; exit 0
+    fi
+    DATA=$(mktemp -d /run/dlzmod-update-data.XXXXXX)
+    mount_data "$part" "$DATA"
+    [ -z "$NODATA" ] || rmdir "$DATA"
   fi
-  DATA=$(mktemp -d /run/dlzmod-update-data.XXXXXX)
-  mount_data "$part" "$DATA"
-  [ -z "$NODATA" ] || rmdir "$DATA"
-fi
-[ -z "$NODATA" ] || DATA=/nonexistent   # nothing below may take an empty folder for a DLZDATA without files
+  [ -z "$NODATA" ] || DATA=/nonexistent   # nothing below may take an empty folder for a DLZDATA without files
+}
 writable() {   # DLZDATA read-write from here on
   [ -z "$CHECK_ONLY" ] && [ -z "$NODATA" ] || return 1
   [ "$WROTE" = yes ] && return 0
   [ -n "${DLZMOD_DATA:-}" ] || mount -o remount,rw "$DATA" || return 1
   WROTE=yes
 }
-UNS=/proc/sys/user/max_user_namespaces
-UNS_OLD=""   # user namespaces are off while the sandbox runs (step 3); finish puts this back
-SUM=""
-COUNTED=no    # this start counted one of the file's 3 tries (step 0)
-REPAIRED=""   # a cut-off try was put back (or tried) this start: its report is kept
-REPAIR_FAILED=""   # a put-back failed this start: not tried again until the next start (or placing)
-PLACED=no    # files of this file may be on the card: a try of it was cut off, or placing began
-LATER_COUNT=yes   # a later counts against this file (no: its cause is another file)
-
-WORK=""
-CHECK_STATE=""
-APPLYING=no
-LOGV=""   # the package's version and build for the report's name, once known (step 1)
 logv_clean() { printf '%s' "$1" | tr -cd 'A-Za-z0-9._+-' | cut -c1-40; }   # LOGV as a file name part
-uptime_s() { local u; read -r u _ < /proc/uptime; echo "${u%.*}"; }   # whole seconds since the start (#96)
-finish() {   # the report next to the other logs, then DLZDATA released
+uptime_s() { local u; read -r u _ < /proc/uptime; echo "${u%.*}"; }   # whole seconds since the start
+save_report() {   # the report next to the other logs on DLZDATA
   local n name f last
   # a put-back that keeps failing says so once, not at every start: no new report with the same
   # text as the last one (the files it removed or placed only show at the first try, so those lines
@@ -274,22 +303,14 @@ finish() {   # the report next to the other logs, then DLZDATA released
       && sync "$STATE/last-report.dlzmod-new" && mv -f "$STATE/last-report.dlzmod-new" "$STATE/last-report" && sync -f "$STATE"
     else echo "dlzmod-update: report not saved"; fi
   fi
-  [ -z "$UNS_OLD" ] || echo "$UNS_OLD" > "$UNS" 2>/dev/null
-  rm -f "$REPORT"
-  [ -z "$WORK" ] || rm -rf "$WORK"
-  [ -z "$CHECK_STATE" ] || rm -rf "$CHECK_STATE"
-  [ "$WROTE" = no ] || sync -f "$DATA/."
-  if [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ]; then
-    umount "$DATA" && rmdir "$DATA" || echo "dlzmod-update: DLZDATA could not be unmounted"
-  fi
-  # #96: after an install, the message stays on screen at least SHOW_MIN seconds from its start (a fast
-  # install would otherwise only flash it): the rest is waited here, with the report written and
-  # DLZDATA released; Weston and the mixer software start after this step. Not when stopped (on_term
-  # clears SHOW_FROM) and not after a refusal or a "later" (no reason to hold "installing update..."
-  # up then); those stop the screen here, its last frame stays until Weston takes the display. After an
-  # install the screen keeps running: removing SHOW_DIR tells it to switch to "update installed" /
-  # "starting the mixer..." (--then-when-gone), which it keeps drawing over the console clear of
-  # Weston's chvt until Weston takes the display, and it ends by itself (--then-timeout, 20 s)
+}
+# After an install the message stays on screen at least SHOW_MIN seconds from its start (a fast install
+# would only flash it): the rest is waited here, with the report written and DLZDATA released; Weston
+# and the mixer software start after this step. The screen then keeps running by itself: removing
+# SHOW_DIR tells it to say "starting the mixer..." until Weston takes the display. After a refusal, a
+# "later" or a stop (on_term clears SHOW_FROM) it stops at once (notes/updates.md, "On the screen
+# during the install")
+close_screen() {
   if [ -n "$SHOW_FROM" ] && [ "$SHOW_HOLD" = yes ]; then
     local left=$(( SHOW_FROM + SHOW_MIN - $(uptime_s) ))
     [ "$left" -le 0 ] || sleep "$left"
@@ -298,16 +319,31 @@ finish() {   # the report next to the other logs, then DLZDATA released
   if [ -n "$SHOW_PID" ]; then kill "$SHOW_PID" 2>/dev/null; wait "$SHOW_PID" 2>/dev/null || true; fi
   [ -z "$SHOW_DIR" ] || rm -rf "$SHOW_DIR"
 }
-SHOW_PID="" SHOW_FROM="" SHOW_DIR="" SHOW_HOLD=no SHOW_MIN=9   # 9 s from the draw's start: ~1 s for python3 to start, ~8 s on screen
-trap finish EXIT
-# #1: the clock just past DLZDATA's newest file (a power-off after the clock saver's last save),
-# while it is mounted read-only and before the mixer software starts; here and not as a unit of its
-# own, which would wait for basic.target and hold the mixer software back (#141). Never on a PC
-# rehearsal; a failure leaves the clock as fake-hwclock loaded it. Not on exFAT: dlzmod-clock reads only
-# FAT raw, and looking up each file there could hold every start up for its whole limit (10 s)
-if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ "$DATA_FS" != exfat ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
-  /usr/local/sbin/dlzmod-clock floor "$DATA" || echo "dlzmod-update: the clock floor failed"
-fi
+finish() {   # the EXIT trap: the report, then this start's temp files gone and DLZDATA released
+  save_report
+  [ -z "$UNS_OLD" ] || echo "$UNS_OLD" > "$UNS" 2>/dev/null
+  rm -f "$REPORT"
+  [ -z "$WORK" ] || rm -rf "$WORK"
+  [ -z "$CHECK_STATE" ] || rm -rf "$CHECK_STATE"
+  [ "$WROTE" = no ] || sync -f "$DATA/."
+  if [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ]; then
+    umount "$DATA" && rmdir "$DATA" || echo "dlzmod-update: DLZDATA could not be unmounted"
+  fi
+  close_screen
+}
+# The clock just past DLZDATA's newest file (a power-off after the clock saver's last save), while it is
+# mounted read-only and before the mixer software starts; here and not as a unit of its own, which would
+# wait for basic.target and hold the mixer software back. Never on a PC rehearsal; a failure leaves the
+# clock as fake-hwclock loaded it. Not on exFAT: dlzmod-clock reads only FAT raw, and looking up each
+# file there could hold every start up for its whole limit (10 s)
+set_clock_floor() {
+  if [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -z "$NODATA" ] && [ "$DATA_FS" != exfat ] && [ -z "$CHECK_ONLY" ] && [ -x /usr/local/sbin/dlzmod-clock ]; then
+    /usr/local/sbin/dlzmod-clock floor "$DATA" || echo "dlzmod-update: the clock floor failed"
+  fi
+}
+
+# --- Putting files back, and the ends of a try: repair, fail, later ---
+
 clean_new() {   # half-written files from a write cut off before its rename (put_file/put_link/restore)
   local system
   mapfile -t system <<< "$SYSTEM_FILES"
@@ -318,7 +354,7 @@ clean_new() {   # half-written files from a write cut off before its rename (put
 }
 SELF_FILES='^(usr/local/sbin/dlzmod-update|etc/systemd/system/dlzmod-update\.service|etc/systemd/system/multi-user\.target\.wants/dlzmod-update\.service)$'
 # restore [keep-settings]: the snapshot back, and what the update added removed; not stopped halfway by
-# a TERM. keep-settings (#56, going back; repair): the mixer's settings (srv_data.json) stay as they are now.
+# a TERM. keep-settings (go_back, repair): the mixer's settings (srv_data.json) stay as they are now.
 # This script's own files go last (after what the update added is removed), and only when everything
 # else went back: a cut-off or failed put-back leaves this copy in place, which goes on at the next start
 restore() {
@@ -484,10 +520,18 @@ no_room() {
   { [ -n "$avail" ] && [ "$avail" -lt 1024 ]; } || grep -q 'No space left on device' <<< "${1:-}"
 }
 # systemd's timeout (or a stop) during the apply: put things back first
-on_term() { SHOW_FROM=""; [ -z "$SHOW_PID" ] || kill "$SHOW_PID" 2>/dev/null; if [ "$APPLYING" = yes ]; then log "stopped while applying: putting the previous files back"; restore keep-settings; fi; exit 1; }
-trap on_term TERM INT
+on_term() {
+  SHOW_FROM=""
+  [ -z "$SHOW_PID" ] || kill "$SHOW_PID" 2>/dev/null
+  if [ "$APPLYING" = yes ]; then
+    log "stopped while applying: putting the previous files back"
+    restore keep-settings
+  fi
+  exit 1
+}
 
-U=$DATA/dlzmod-update
+# --- Before any update file is looked at ---
+
 # (the same text as the installer's, install-card.sh; an older one is replaced)
 readme() {
   printf '%s\r\n' "Updates for DLZ Creator Modded go here: copy both update files (dlzmod-vX.Y.Z.tar and" \
@@ -495,35 +539,41 @@ readme() {
     "whether to install the update; after Install, switch the mixer off and on: it is installed at that" \
     "start and then deleted. The result is in dlzmod-logs."
 }
-if [ -z "$NODATA" ] && ! readme | cmp -s - "$U/README.txt"; then
-  writable && mkdir -p "$U" && readme > "$U/README.txt"
-fi
-shopt -s nullglob
-if [ -n "$CHECK_ONLY" ]; then
-  # the state the checks read (the card's version, a cut-off try's snapshot), copied; no try records,
-  # so every run checks afresh
-  CHECK_STATE=$(mktemp -d /tmp/dlzmod-checks.XXXXXX) || { CHECK_STATE=""; later "no room in /tmp"; }
-  for f in version inprogress previous.tar previous.list withdrawn; do
-    [ ! -f "$STATE/$f" ] || cp "$STATE/$f" "$CHECK_STATE/" || later "the state could not be copied"
-  done
-  STATE=$CHECK_STATE
-fi
-mkdir -p "$STATE"
-[ -n "$CHECK_ONLY" ] || clean_new
+refresh_readme() {
+  if [ -z "$NODATA" ] && ! readme | cmp -s - "$U/README.txt"; then
+    writable && mkdir -p "$U" && readme > "$U/README.txt"
+  fi
+}
+# checks only: the state the checks read (the card's version, a cut-off try's snapshot), copied; no try
+# records, so every run checks afresh
+use_checks_only_state() {
+  if [ -n "$CHECK_ONLY" ]; then
+    CHECK_STATE=$(mktemp -d /tmp/dlzmod-checks.XXXXXX) || { CHECK_STATE=""; later "no room in /tmp"; }
+    for f in version inprogress previous.tar previous.list withdrawn; do
+      [ ! -f "$STATE/$f" ] || cp "$STATE/$f" "$CHECK_STATE/" || later "the state could not be copied"
+    done
+    STATE=$CHECK_STATE
+  fi
+}
 # a try that finished, cut before its progress marker went ("finished" is written before the marker
 # goes): it stays installed. What the success path does next is done here, first thing, so no path
 # below (another file there, broken guards, no file) takes the marker for a cut-off try and puts back
 # the files from before it, or Go Back's notes
-inp=$(cat "$STATE/inprogress" 2>/dev/null)
-if [ -z "$CHECK_ONLY" ] && [ -n "$inp" ] && [ "$(cat "$STATE/finished" 2>/dev/null)" = "$inp" ]; then
-  rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries" "$STATE/laters"
-  sync -f "$STATE"
-fi
-if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/inprogress" ] && ! guards_ok > /dev/null; then
-  repair "the guards are not as installed after a try that was cut off" keep
-fi
+keep_finished_try() {
+  inp=$(cat "$STATE/inprogress" 2>/dev/null)
+  if [ -z "$CHECK_ONLY" ] && [ -n "$inp" ] && [ "$(cat "$STATE/finished" 2>/dev/null)" = "$inp" ]; then
+    rm -f "$STATE/failed" "$STATE/inprogress" "$STATE/tries" "$STATE/laters"
+    sync -f "$STATE"
+  fi
+}
+repair_broken_guards() {
+  if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/inprogress" ] && ! guards_ok > /dev/null; then
+    repair "the guards are not as installed after a try that was cut off" keep
+  fi
+}
 # on the mixer (a PC rehearsal sets DLZMOD_ROOT or DLZMOD_DATA): never change anything while the eMMC
-# is writable, or not there yet: 0 locked, 1 one is writable, 2 none seen yet
+# is writable, or not there yet: 0 locked, 1 one is writable, 2 none seen yet.
+# FROZEN: the question to the kernel whether it is read-only
 emmc_locked() {
   local d emmc=0
   [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] || return 0
@@ -535,12 +585,14 @@ emmc_locked() {
   # (it is probed asynchronously: not seen yet means not locked yet, 60-dlzmod-emmc-ro.rules does that)
   [ "$emmc" -gt 0 ] || return 2
 }
-# #140: the scheduling drop-ins of Mackie's GUI and node processes, the same text as
-# sd-system/<unit>.service.d/dlzmod.conf (mkpackage.sh checks). An update checked by an updater from
-# before them (v0.2.0 and older) could not place them (apply-mod.sh leaves them out then): this copy
-# places them at a start without an update file, and puts back one that went missing; one that is
-# there is left as it is. Not while a cut-off try waits to be put back, nor with the eMMC writable.
-# systemd read the units before this ran: they apply from the next start.
+
+# --- The fixed texts this script places itself, at a start without an update file ---
+
+# The scheduling drop-ins of Mackie's GUI and node processes, the same text as
+# sd-system/<unit>.service.d/dlzmod.conf (mkpackage.sh checks). An updater from before them (v0.2.0 and
+# older) cannot place them (apply-mod.sh leaves them out then): this copy does, and puts back one that
+# went missing; one that is there is left as it is. Not while a cut-off try waits to be put back, nor
+# with the eMMC writable. systemd read the units before this ran: they apply from the next start
 SCHED_UNITS="glesgui evolve-node evolve-app"
 SCHED_CONF=$(cat << 'SCHED_EOF'
 # dlzmod (#140): normal scheduling instead of stock's real-time (SCHED_FIFO 20), Nice=-20 kept.
@@ -556,9 +608,9 @@ CPUSchedulingPriority=0
 ExecStartPre=-/usr/local/sbin/dlzmod-restart-pace %p
 SCHED_EOF
 )
-# #141: the same way, the early-start drop-ins of this unit and dlzmod-grow-data (the only drop-ins
-# with DefaultDependencies=no an update may bring, and only with exactly this text: shape_ok; so a
-# later change of this text needs an update that brings the new updater first, as a new path does)
+# The same way, the early-start drop-ins of this unit and dlzmod-grow-data (the only drop-ins with
+# DefaultDependencies=no an update may bring, and only with exactly this text: shape_ok; so a later
+# change of this text needs an update that brings the new updater first, as a new path does)
 EARLY_UNITS="dlzmod-update dlzmod-grow-data"
 EARLY_CONF=$(cat << 'EARLY_EOF'
 # dlzmod (#141): without systemd's default dependencies, so this unit no longer waits for
@@ -573,10 +625,10 @@ Conflicts=shutdown.target
 Before=shutdown.target
 EARLY_EOF
 )
-# #17: the same way, faderlink's drop-in (the Bluetooth name): faderlink through the mod's script,
-# which starts Mackie's faderlink as stock, or once a copy with the owner's Bluetooth name. An update
-# may bring it only with exactly this text (shape_ok: a wrong ExecStart would stop faderlink, and
-# dspserver with it)
+# The same way, faderlink's drop-in (the Bluetooth name): faderlink through the mod's script, which
+# starts Mackie's faderlink as stock, or once a copy with the owner's Bluetooth name. An update may
+# bring it only with exactly this text (shape_ok: a wrong ExecStart would stop faderlink, and dspserver
+# with it)
 FADERLINK_UNITS="faderlink"
 FADERLINK_CONF=$(cat << 'FADERLINK_EOF'
 # dlzmod (#17): faderlink through /usr/local/sbin/dlzmod-faderlink, which starts Mackie's faderlink
@@ -587,14 +639,12 @@ ExecStart=
 ExecStart=/bin/sh -c 'if [ -x /usr/local/sbin/dlzmod-faderlink ] && /bin/sh -n /usr/local/sbin/dlzmod-faderlink; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink'
 FADERLINK_EOF
 )
-# #221: the card's start-up script (boot/boot.scr). U-Boot runs it before any guard, so no package may
-# place it (not on the allowlist); this copy carries the one text it may become instead (BOOT_CMD, the
-# same as sd-system/boot.cmd: mkpackage.sh checks), made into U-Boot's script image here (BOOT_SUM: the
-# image's sha256, checked against BOOT_CMD by mkpackage.sh and update-checks.sh), and writes it at a
-# start without an update file, as the drop-ins above, but only over a script it knows (BOOT_KNOWN:
-# stock, or a text an earlier updater placed; anything else is left as it is). A new text keeps the
-# old BOOT_SUM in BOOT_KNOWN. Empty BOOT_CMD: nothing to place (#56 brings the first script). A bad
-# script costs a card that does not start (the mixer then starts stock, from the eMMC), never the eMMC
+# The card's start-up script (boot/boot.scr). U-Boot runs it before any guard, so no package may place it
+# (not on the allowlist); this copy carries the one text it may become instead: BOOT_CMD, the same as
+# sd-system/boot.cmd, and BOOT_SUM, the sha256 of its U-Boot image (both checked by mkpackage.sh and
+# update-checks.sh). It goes only over a script it knows (BOOT_KNOWN: stock, or a text an earlier
+# updater placed; a new text keeps the old BOOT_SUM there). Empty BOOT_CMD: nothing to place
+# (notes/updates.md, "The card's start-up script by fixed text")
 BOOT_KNOWN="19ddc05aab827c44cb055cdde67142c5e68594d5167cf341ce589161ab7867e8 stock (Mackie's build 1731)"
 BOOT_SUM=""
 BOOT_CMD=$(cat << 'BOOT_EOF'
@@ -668,19 +718,21 @@ missing_dropins() {
   place_dropins early-start "#141" "$EARLY_UNITS" "$EARLY_CONF"
   place_dropins "Bluetooth name" "#17" "$FADERLINK_UNITS" "$FADERLINK_CONF"
   place_bootscr
-  # #188: glesgui's touch on a steady clock (a new card has it from card-core.sh; an updated one gets
-  # it here, once: at later starts the script only reads 4 bytes). Its line goes to the journal: it
-  # says something only when it patches or leaves glesgui alone
+  # glesgui's touch on a steady clock (a new card has it from card-core.sh; an updated one gets it here,
+  # once: at later starts the script only reads 4 bytes). Its line goes to the journal: it says
+  # something only when it patches or leaves glesgui alone
   [ ! -x "$ROOT/usr/local/sbin/dlzmod-glesgui" ] || "$ROOT/usr/local/sbin/dlzmod-glesgui" "$ROOT" || true
 }
-# #56: back to the version before the last update. The snapshot step 3 took before it (previous.tar)
-# holds every file an update may change, the version files and this script included, so putting it
-# back (restore keep-settings) undoes that update whole; the mixer's settings (srv_data.json) stay as
-# they are now, and the snapshot's copy of them is kept as previous-settings.json (root only: it holds
-# the System Lock PIN). Files in $STATE:
+
+# --- Go Back: the version before the last update ---
+
+# The snapshot taken before the last update (previous.tar) holds every file an update may change, the
+# version files and this script included, so putting it back undoes that update whole; the mixer's
+# settings (srv_data.json) stay as they are now, and the snapshot's copy of them is kept as
+# previous-settings.json (root only: it holds the System Lock PIN). Files in $STATE:
 #   revertable  "<sha256 of previous.tar> <the installed label in it>" when going back would change the
-#               version, "<sha256> -" when not: written by an install, or here for a snapshot an
-#               updater from before #56 took; removed with every new snapshot. The Mod page offers it
+#               version, "<sha256> -" when not: written by an install, or here for a snapshot whose
+#               updater knew no Go Back (before v0.6.0); removed with every new snapshot. The Mod page offers it
 #   revert      that sha256: Go Back on the mixer's own screen (the server mod, DLZMOD_updateRevert)
 #   confirm     "<the installed file's record> <n>", written by an install: n starts since then that did
 #               not reach the mixer's own screen (the server mod removes it when that screen loads). At
@@ -689,9 +741,9 @@ missing_dropins() {
 # Only at a start without a cut-off try waiting to be put back, with the eMMC locked, never in checks
 # only. Then this start ends here: the update files on DLZDATA (if any) are looked at by the next.
 revert_label() { tar -xOf "$STATE/previous.tar" var/lib/dlzmod-update/installed 2>/dev/null | head -n 1; }
-# #284: v0.6.0 gave the pads channel a mute button on the screen (#276). A version gone back to without
-# it (its app has no DLZMOD_padsMute, a name dlzmod.js keeps for this) can take that mute away only with
-# a pad set to the mute action, so pads muted now are unmuted, unless they were muted already before the
+# v0.6.0 gave the pads channel a mute button on the screen. A version gone back to without it (its app has
+# no DLZMOD_padsMute, a name dlzmod.js keeps for this) can take that mute away only with a pad set to the
+# mute action, so pads muted now are unmuted, unless they were muted already before the
 # update (previous-settings.json; that version's own pad action did it). srv_data.json is changed only
 # then: its one "s.mute" line as text, the rest byte for byte, atomically, owner and mode kept (this unit
 # runs before the server, which writes it). Snapshots saved since keep their s.mute (accepted: loading
@@ -738,9 +790,9 @@ PY_EOF
     *) rm -f "$f.dlzmod-new"; log "(the pads' mute could not be checked (above): if they stay silent, a pad set to the mute action unmutes them)" ;;
   esac
 }
-go_back() {
-  local why rec="" c n sum label t
-  [ -z "$CHECK_ONLY" ] && [ ! -s "$STATE/inprogress" ] || return 0
+# the steps of go_back; they share its variables: why, rec (the record of an automatic one), n, sum
+# (of the snapshot), label (the version in it), t (the tries) and kept
+go_back_due() {   # 0: this start goes back; 1: it does not (said why, when someone asked for it)
   if [ -s "$STATE/revert" ]; then
     why="Go Back was chosen on the mixer's screen"
     # line 2: the record of an automatic one that did not finish (below), carried to its retry
@@ -752,34 +804,33 @@ go_back() {
     case "$n" in ''|*[!0-9]*) n=0 ;; *) n=$(( 10#${n:0:3} + 1 )) ;; esac   # a damaged count starts again
     if [ "$n" -lt 2 ]; then
       put_state confirm "${c%% *} $n" || echo "dlzmod-update: the start count after the update could not be written"
-      return 0
+      return 1
     fi
     why="the 2 starts after the update did not reach the mixer's screen"
     rec=${c%% *}
   else
     rm -f "$STATE/revert-tries"   # left by a Go Back that was taken back (Don't Go Back)
-    # a snapshot without a note (an updater from before #56 took it): once, then cached
+    # a snapshot without a note (its updater knew no Go Back): once, then cached
     if [ -f "$STATE/previous.tar" ] && [ ! -e "$STATE/revertable" ]; then
       label=$(revert_label)
       [ -n "$label" ] && [ "$label" != "$(head -n 1 "$STATE/installed" 2>/dev/null)" ] || label=-
       put_state revertable "$(sha256sum < "$STATE/previous.tar" | cut -d' ' -f1) $label" || true
     fi
-    return 0
+    return 1
   fi
-  emmc_locked || { echo "dlzmod-update: going back waits for a start with the eMMC locked"; return 0; }
+  emmc_locked || { echo "dlzmod-update: going back waits for a start with the eMMC locked"; return 1; }
   if [ ! -f "$STATE/previous.tar" ] || [ ! -f "$STATE/previous.list" ]; then
     log "NOT GONE BACK: there is no copy of the version before the last update on this card"
-    rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revertable"; sync; return 0
+    rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revertable"; sync; return 1
   fi
   sum=$(sha256sum < "$STATE/previous.tar" | cut -d' ' -f1)
   if [ -s "$STATE/revert" ] && [ "$(head -n 1 "$STATE/revert")" != "$sum" ]; then
     log "NOT GONE BACK: the copy on the card is not the one Go Back was chosen for"
-    rm -f "$STATE/revert"; sync; return 0
+    rm -f "$STATE/revert"; sync; return 1
   fi
-  label=$(revert_label)
-  LOGV=back-to-${label%% *}; [ -n "${label%% *}" ] || LOGV=back
-  LOGV=$(logv_clean "$LOGV")
-  # a put-back that does not finish is tried at 3 starts, then given up (not a write at every start)
+  return 0
+}
+count_go_back() {   # a put-back that does not finish is tried at 3 starts, then given up (not a write at every start)
   t=$(head -n 1 "$STATE/revert-tries" 2>/dev/null)
   case "$t" in ''|*[!0-9]*) t=1 ;; *) t=$(( 10#${t:0:3} + 1 )) ;; esac
   if [ "$t" -gt 3 ]; then
@@ -788,35 +839,50 @@ go_back() {
     rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries"; sync; exit 0
   fi
   put_state revert-tries "$t" || true
-  log "GOING BACK to ${label:-the version before the last update}: $why"
-  # kept: previous-settings.json holds this update's settings from before it (pads_unmute reads it only
-  # then). Not kept, a copy there is an older Go Back's, unless it is newer than this snapshot (an earlier
-  # try of this Go Back wrote it); either way it stays
-  local kept=1
+}
+# kept: previous-settings.json holds this update's settings from before it (pads_unmute reads it only
+# then). Not kept, a copy there is an older Go Back's, unless it is newer than this snapshot (an earlier
+# try of this Go Back wrote it); either way it stays
+keep_old_settings() {
   ( umask 077 && tar -xOf "$STATE/previous.tar" srv/srv_data.json > "$STATE/previous-settings.json.dlzmod-new" ) \
     && sync "$STATE/previous-settings.json.dlzmod-new" \
     && mv -f "$STATE/previous-settings.json.dlzmod-new" "$STATE/previous-settings.json" \
     || { rm -f "$STATE/previous-settings.json.dlzmod-new"
          [ "$STATE/previous-settings.json" -nt "$STATE/previous.tar" ] || kept=
          [ -n "$kept" ] || log "(the settings from before the update could not be kept aside)"; }
-  # all put back means this script's own files too: the older copy runs from the next start, which
-  # knows nothing of these markers, so they go now, also when the guard check below finds something
-  # (no retry could change it: the files are the snapshot's, byte for byte)
+}
+# all put back means this script's own files too: the older copy runs from the next start, which knows
+# nothing of these markers, so they go now, also when the guard check below finds something (no retry
+# could change it: the files are the snapshot's, byte for byte)
+went_back() {
+  rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries" "$STATE/revertable" "$STATE/approved" \
+    "$STATE/previous.tar" "$STATE/previous.list" "$STATE/finished"
+  [ -z "$rec" ] || echo "$rec" > "$STATE/failed"
+  sync
+  pads_unmute "${kept:+$STATE/previous-settings.json}"
+  guards_ok || log "WARNING: the version gone back to does not pass this updater's guard check (above)"
+  if [ -n "$kept" ]; then
+    log "GONE BACK to $label; the settings stay as they are, the ones from before the update are kept aside"
+    log "(var/lib/dlzmod-update/previous-settings.json). The app, the server, the audio engine and udev rules use it now;"
+  else
+    log "GONE BACK to $label; the settings stay as they are. The app, the server, the audio engine and udev rules use it now;"
+  fi
+  log "changed startup units from the next start"
+  [ -n "$ROOT" ] || udevadm control --reload 2>/dev/null
+}
+go_back() {
+  local why rec="" c n sum label t
+  [ -z "$CHECK_ONLY" ] && [ ! -s "$STATE/inprogress" ] || return 0
+  go_back_due || return 0
+  label=$(revert_label)
+  LOGV=back-to-${label%% *}; [ -n "${label%% *}" ] || LOGV=back
+  LOGV=$(logv_clean "$LOGV")
+  count_go_back
+  log "GOING BACK to ${label:-the version before the last update}: $why"
+  local kept=1
+  keep_old_settings
   if restore keep-settings; then
-    rm -f "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries" "$STATE/revertable" "$STATE/approved" \
-      "$STATE/previous.tar" "$STATE/previous.list" "$STATE/finished"
-    [ -z "$rec" ] || echo "$rec" > "$STATE/failed"
-    sync
-    pads_unmute "${kept:+$STATE/previous-settings.json}"
-    guards_ok || log "WARNING: the version gone back to does not pass this updater's guard check (above)"
-    if [ -n "$kept" ]; then
-      log "GONE BACK to $label; the settings stay as they are, the ones from before the update are kept aside"
-      log "(var/lib/dlzmod-update/previous-settings.json). The app, the server, the audio engine and udev rules use it now;"
-    else
-      log "GONE BACK to $label; the settings stay as they are. The app, the server, the audio engine and udev rules use it now;"
-    fi
-    log "changed startup units from the next start"
-    [ -n "$ROOT" ] || udevadm control --reload 2>/dev/null
+    went_back
   else
     log "going back did not finish (this updater stays): the next start tries again"
     # an automatic one: the screen may load now and take "confirm" away, so it goes on as a Go Back
@@ -824,296 +890,342 @@ go_back() {
   fi
   exit 0
 }
-go_back
-if [ -n "$NODATA" ]; then
-  # an update file there (if any) is not seen this start, so its Install stays for the next one
-  repair "an update was cut off while placing its files" keep
-  missing_dropins
-  echo "dlzmod-update: DLZDATA is not available this start: $NODATA"
-  exit 0
-fi
-pkgs=("$U"/dlzmod-*.tar)
-if [ ${#pkgs[@]} = 0 ]; then   # nothing to do (every normal start)
-  # an Install for a file that is gone does not wait for that file to come back (#65)
-  # (and a file put off at earlier starts is gone: its count with it)
-  rm -f "$STATE/unsigned" "$STATE/multiple" "$STATE/approved" "$STATE/laters"
-  # a try cut off while placing, and its file removed since (the guards may be fine, so the repair
-  # above did not run): the files from before it go back, or the card keeps a half-placed update
-  repair "an update was cut off while placing its files and is no longer there"
-  [ -n "$CHECK_ONLY" ] || rm -f "$STATE/finished"   # its files were deleted: nothing left to finish
-  missing_dropins
-  exit 0
-fi
-emmc_locked; case $? in
-  1) later "the internal storage is not locked read-only this start" ;;
-  2) later "the internal storage (eMMC) is not visible this start, so it is not known to be locked" ;;
-esac
-# none of the files below is tried this start: a cut-off try (of any file) is not left half-placed
-if [ ${#pkgs[@]} -gt 1 ]; then
-  repair "an update was cut off while placing its files, and more than one update file is there now" keep
-  names=$(printf '%s\n' "${pkgs[@]##*/}")
-  if [ "$(cat "$STATE/multiple" 2>/dev/null)" = "$names" ]; then [ -n "$REPAIRED" ] || : > "$REPORT"; exit 0; fi   # said so already
-  printf '%s\n' "$names" > "$STATE/multiple"
-  log "more than one update file in dlzmod-update: none installed, leave only one there"
-  exit 0
-fi
-rm -f "$STATE/multiple"
-SRC=${pkgs[0]}
-if [ ! -f "$SRC.sig" ]; then
-  repair "an update was cut off while placing its files, and the update file there now has no signature" keep
-  if [ "$(cat "$STATE/unsigned" 2>/dev/null)" = "${SRC##*/}" ]; then [ -n "$REPAIRED" ] || : > "$REPORT"; exit 0; fi   # said so already
-  printf '%s\n' "${SRC##*/}" > "$STATE/unsigned"
-  log "update file ${SRC##*/} has no signature file (${SRC##*/}.sig) next to it: not installed, copy both files"
-  exit 0
-fi
-rm -f "$STATE/unsigned"
-# everything below works on a copy: what the signature check read is what gets unpacked (the copy is
-# cut off just past the limits; the size checks in step 1 then refuse it)
-WORK=$(mktemp -d /tmp/dlzmod-update.XXXXXX) || { WORK=""; later "no room in /tmp"; }
-PKG=$WORK/package.tar
-SIGF=$WORK/package.tar.sig
-head -c $((MAX_PKG + 1)) "$SRC" > "$PKG" && head -c 65 "$SRC.sig" > "$SIGF" || later "the update file could not be copied"
-# the failure and retry records go by the file and its signature together: the same file with
-# another signature counts as a different try
-SUM=$(cat "$PKG" "$SIGF" | sha256sum | cut -d' ' -f1)
-log "update file ${SRC##*/} (sha256 $(sha256sum < "$PKG" | cut -d' ' -f1))"
-# the file of the last install, when a power cut stopped that install after it had finished (step 3
-# writes "finished" before the progress marker goes and removes it once the files are deleted): not
-# asked about or applied again, only deleted, and Go Back stays as that install left it. Unless the
-# screen said Install for it again (a copy sent after the install, as a reinstall). Another file: the
-# record goes (a marker of that install was cleared at the start)
-if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/finished" ]; then
-  if [ "$(cat "$STATE/finished")" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ]; then
-    if writable && rm -f "$SRC" "$SRC.sig"; then
-      echo "dlzmod-update: ${SRC##*/} was installed at an earlier start (a power cut came before it was deleted):" \
-        "deleted now"
-      sync; rm -f "$STATE/finished"; sync -f "$STATE"   # (the files' deletion on the card first)
-    else
-      echo "dlzmod-update: ${SRC##*/} was installed at an earlier start, but could not be deleted (DLZDATA" \
-        "read-only?): remove it on a computer"
-    fi
-    # no report: the "Updated to" popup comes from "installed" (accepted: the cut may have lost that
-    # install's own report)
-    : > "$REPORT"
+
+# --- Step 0: the update file, and whether this start may try it ---
+
+end_if_no_data() {
+  if [ -n "$NODATA" ]; then
+    # an update file there (if any) is not seen this start, so its Install stays for the next one
+    repair "an update was cut off while placing its files" keep
+    missing_dropins
+    echo "dlzmod-update: DLZDATA is not available this start: $NODATA"
     exit 0
   fi
-  rm -f "$STATE/finished"
-fi
+}
+end_if_no_package() {   # nothing to do (every normal start)
+  if [ ${#pkgs[@]} = 0 ]; then
+    # an Install for a file that is gone does not wait for that file to come back
+    # (and a file put off at earlier starts is gone: its count with it)
+    rm -f "$STATE/unsigned" "$STATE/multiple" "$STATE/approved" "$STATE/laters"
+    # a try cut off while placing, and its file removed since (the guards may be fine, so the repair
+    # above did not run): the files from before it go back, or the card keeps a half-placed update
+    repair "an update was cut off while placing its files and is no longer there"
+    [ -n "$CHECK_ONLY" ] || rm -f "$STATE/finished"   # its files were deleted: nothing left to finish
+    missing_dropins
+    exit 0
+  fi
+}
+require_emmc_locked() {
+  emmc_locked; case $? in
+    1) later "the internal storage is not locked read-only this start" ;;
+    2) later "the internal storage (eMMC) is not visible this start, so it is not known to be locked" ;;
+  esac
+}
+# SRC: the one update file. None of the files is tried when there are more, or when its signature is not
+# there: a cut-off try (of any file) is not left half-placed then
+find_package() {
+  if [ ${#pkgs[@]} -gt 1 ]; then
+    repair "an update was cut off while placing its files, and more than one update file is there now" keep
+    names=$(printf '%s\n' "${pkgs[@]##*/}")
+    if [ "$(cat "$STATE/multiple" 2>/dev/null)" = "$names" ]; then [ -n "$REPAIRED" ] || : > "$REPORT"; exit 0; fi   # said so already
+    printf '%s\n' "$names" > "$STATE/multiple"
+    log "more than one update file in dlzmod-update: none installed, leave only one there"
+    exit 0
+  fi
+  rm -f "$STATE/multiple"
+  SRC=${pkgs[0]}
+  if [ ! -f "$SRC.sig" ]; then
+    repair "an update was cut off while placing its files, and the update file there now has no signature" keep
+    if [ "$(cat "$STATE/unsigned" 2>/dev/null)" = "${SRC##*/}" ]; then [ -n "$REPAIRED" ] || : > "$REPORT"; exit 0; fi   # said so already
+    printf '%s\n' "${SRC##*/}" > "$STATE/unsigned"
+    log "update file ${SRC##*/} has no signature file (${SRC##*/}.sig) next to it: not installed, copy both files"
+    exit 0
+  fi
+  rm -f "$STATE/unsigned"
+}
+# everything below works on a copy: what the signature check read is what gets unpacked (the copy is
+# cut off just past the limits; the size checks in step 1 then refuse it)
+copy_package() {
+  WORK=$(mktemp -d /tmp/dlzmod-update.XXXXXX) || { WORK=""; later "no room in /tmp"; }
+  PKG=$WORK/package.tar
+  SIGF=$WORK/package.tar.sig
+  head -c $((MAX_PKG + 1)) "$SRC" > "$PKG" && head -c 65 "$SRC.sig" > "$SIGF" || later "the update file could not be copied"
+  # the failure and retry records go by the file and its signature together: the same file with
+  # another signature counts as a different try
+  SUM=$(cat "$PKG" "$SIGF" | sha256sum | cut -d' ' -f1)
+  log "update file ${SRC##*/} (sha256 $(sha256sum < "$PKG" | cut -d' ' -f1))"
+}
+# the file of the last install, when a power cut stopped that install after it had finished
+# (note_finished writes "finished" before the progress marker goes and removes it once the files are
+# deleted): not asked about or applied again, only deleted, and Go Back stays as that install left it.
+# Unless the screen said Install for it again (a copy sent after the install, as a reinstall). Another
+# file: the record goes (a marker of that install was cleared at the start)
+end_if_installed_before() {
+  if [ -z "$CHECK_ONLY" ] && [ -s "$STATE/finished" ]; then
+    if [ "$(cat "$STATE/finished")" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" != "$SUM" ]; then
+      if writable && rm -f "$SRC" "$SRC.sig"; then
+        echo "dlzmod-update: ${SRC##*/} was installed at an earlier start (a power cut came before it was deleted):" \
+          "deleted now"
+        sync; rm -f "$STATE/finished"; sync -f "$STATE"   # (the files' deletion on the card first)
+      else
+        echo "dlzmod-update: ${SRC##*/} was installed at an earlier start, but could not be deleted (DLZDATA" \
+          "read-only?): remove it on a computer"
+      fi
+      # no report: the "Updated to" popup comes from "installed" (accepted: the cut may have lost that
+      # install's own report)
+      : > "$REPORT"
+      exit 0
+    fi
+    rm -f "$STATE/finished"
+  fi
+}
 # a cut-off try of another file goes back before this one is looked at (whatever happens to this one
 # below: refused, waiting for Install or tried); one of this file whose put-back failed earlier
 # (failed, with its progress marker kept) is put back again now. Only a try of this file that was cut
 # off goes on (step 3)
-inp=$(cat "$STATE/inprogress" 2>/dev/null)
-if [ -n "$inp" ] && [ "$inp" != "$SUM" ]; then
-  # (not counted against this file: the cause is the other one's put-back)
-  repair "an earlier update file was cut off while applying" \
-    || { LATER_COUNT=no; later "the files from before an earlier cut-off update could not be put back"; }
-elif [ -n "$inp" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
-  repair "this file failed earlier and the files from before it could not all be put back then"
-elif [ -n "$inp" ]; then
-  PLACED=yes   # a try of this file was cut off: it goes on in step 3, or fail puts it back
-fi
+put_back_earlier_try() {
+  inp=$(cat "$STATE/inprogress" 2>/dev/null)
+  if [ -n "$inp" ] && [ "$inp" != "$SUM" ]; then
+    # (not counted against this file: the cause is the other one's put-back)
+    repair "an earlier update file was cut off while applying" \
+      || { LATER_COUNT=no; later "the files from before an earlier cut-off update could not be put back"; }
+  elif [ -n "$inp" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
+    repair "this file failed earlier and the files from before it could not all be put back then"
+  elif [ -n "$inp" ]; then
+    PLACED=yes   # a try of this file was cut off: it goes on in step 3, or fail puts it back
+  fi
+}
 # tried again only after a new Install on the mixer's own screen, which says that it failed before (a
 # failure takes the old one away): the cause may be gone, a power cut or a card without room
-if [ -z "$CHECK_ONLY" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] \
-   && [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
-  log "this file failed before; Install was tapped again, so it is tried once more"
-  rm -f "$STATE/failed" "$STATE/shown-failed" "$STATE/tries"; sync -f "$STATE"   # (shown-failed: a second failure is told too)
-fi
+allow_new_try() {
+  if [ -z "$CHECK_ONLY" ] && [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ] && [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] \
+     && [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
+    log "this file failed before; Install was tapped again, so it is tried once more"
+    rm -f "$STATE/failed" "$STATE/shown-failed" "$STATE/tries"; sync -f "$STATE"   # (shown-failed: a second failure is told too)
+  fi
+}
 pend() {   # pend <label>: this file waits for Install; the server mod reads it for the screen
   { echo "$SUM $1" > "$STATE/pending.dlzmod-new" && mv -f "$STATE/pending.dlzmod-new" "$STATE/pending"; } \
     || { rm -f "$STATE/pending.dlzmod-new"; echo "dlzmod-update: the question for the screen could not be written"; }
 }
-if [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
-  echo "dlzmod-update: ${SRC##*/} failed before, not tried again"
-  # the Mod page offers Install for it. Named after the file (its version is in the package, which may
-  # be what failed the checks); not while an earlier put-back of it is unfinished
-  if [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
-    label=${SRC##*/dlzmod-}
-    label=$(printf '%s' "${label%.tar}" | sed -E 's/^(v[0-9]+\.[0-9]+\.[0-9]+)-(dev-[0-9a-f]+)$/\1 (\2)/' \
-      | tr -cd 'A-Za-z0-9._+() -' | cut -c1-60)
-    pend "${label:-update}"
+end_if_failed_before() {
+  if [ "$(cat "$STATE/failed" 2>/dev/null)" = "$SUM" ]; then
+    echo "dlzmod-update: ${SRC##*/} failed before, not tried again"
+    # the Mod page offers Install for it. Named after the file (its version is in the package, which may
+    # be what failed the checks); not while an earlier put-back of it is unfinished
+    if [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ]; then
+      label=${SRC##*/dlzmod-}
+      label=$(printf '%s' "${label%.tar}" | sed -E 's/^(v[0-9]+\.[0-9]+\.[0-9]+)-(dev-[0-9a-f]+)$/\1 (\2)/' \
+        | tr -cd 'A-Za-z0-9._+() -' | cut -c1-60)
+      pend "${label:-update}"
+    fi
+    [ -n "$REPAIRED" ] || : > "$REPORT"   # no new report for the same failure at every start
+    exit 0
   fi
-  [ -n "$REPAIRED" ] || : > "$REPORT"   # no new report for the same failure at every start
-  exit 0
-fi
-# #65: installed only after Install on the mixer's own screen: the server mod writes this file's
-# record (SUM, from "pending" below) to "approved". A try of this file that was cut off goes on
-# without a new one: its progress marker carries the approval (step 3 uses "approved" up)
-APPROVED=no
-if [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] || [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ]; then
-  APPROVED=yes
-fi
-# only an approved start is a try: waiting for the screen uses up none of the 3
-if [ "$APPROVED" = yes ]; then
-  t=$(cat "$STATE/tries" 2>/dev/null)
-  if [ "${t% *}" = "$SUM" ]; then tries=$(( ${t#* } + 1 )); else tries=1; fi
-  if [ "$tries" -gt 3 ]; then
-    log "stopped 3 times before it finished"
-    fail "it never finished"   # (puts back what its tries placed first)
+}
+# Installed only after Install on the mixer's own screen: the server mod writes this file's record (SUM,
+# from "pending" below) to "approved". A try of this file that was cut off goes on without a new one: its
+# progress marker carries the approval (step 3 uses "approved" up).
+# FROZEN: the comparison with "approved"
+read_approval() {
+  APPROVED=no
+  if [ "$(cat "$STATE/approved" 2>/dev/null)" = "$SUM" ] || [ "$(cat "$STATE/inprogress" 2>/dev/null)" = "$SUM" ]; then
+    APPROVED=yes
   fi
-  echo "$SUM $tries" > "$STATE/tries.new" && sync && mv -f "$STATE/tries.new" "$STATE/tries" && sync && COUNTED=yes
-fi
+}
+count_try() {   # only an approved start is a try: waiting for the screen uses up none of the 3
+  if [ "$APPROVED" = yes ]; then
+    t=$(cat "$STATE/tries" 2>/dev/null)
+    if [ "${t% *}" = "$SUM" ]; then tries=$(( ${t#* } + 1 )); else tries=1; fi
+    if [ "$tries" -gt 3 ]; then
+      log "stopped 3 times before it finished"
+      fail "it never finished"   # (puts back what its tries placed first)
+    fi
+    echo "$SUM $tries" > "$STATE/tries.new" && sync && mv -f "$STATE/tries.new" "$STATE/tries" && sync && COUNTED=yes
+  fi
+}
 
-# 1. the package: size and signature before anything reads its contents, then only plain files and
-# folders under one top folder (tar and the initramfs inside it), both manifests, and the manifest
-# lists exactly the files that are there
-[ "$(stat -c %s "$PKG")" -le "$MAX_PKG" ] || fail "too big for an update file"
-[ "$(stat -c %s "$SIGF")" = 64 ] || fail "the signature file is not an ed25519 signature"
-command -v openssl > /dev/null || fail "openssl is missing on this card: install again with the installer image"
-# KEY: the channel of the key that verified (release2, the spare release key, counts as release).
-# #63: a key on this card's withdrawal list ($STATE/withdrawn, below) verifies nothing any more
-KEY="" KEYFILE=""
-for k in release release2 dev; do
-  [ -f "$KEYS/$k.pub" ] || continue
-  [ -n "$KEY" ] || KEY=none
-  if openssl pkeyutl -verify -pubin -inkey "$KEYS/$k.pub" -rawin -in "$PKG" -sigfile "$SIGF" > /dev/null 2>&1; then
-    KEY=${k%2} KEYFILE=$k
-    ! withdrawn "$k" || KEY=withdrawn
-    break
+# --- Step 1: the package itself ---
+
+# size and signature before anything reads its contents, then only plain files and folders under one top
+# folder (tar and the initramfs inside it), both manifests, and the manifest lists exactly the files that
+# are there
+# KEY: the channel of the key that verified (release2, the spare release key, counts as release). A key
+# on this card's withdrawal list verifies nothing any more.
+# FROZEN: the openssl call, the line that asks withdrawn, and the refusal of a withdrawn key
+check_signature() {
+  [ "$(stat -c %s "$PKG")" -le "$MAX_PKG" ] || fail "too big for an update file"
+  [ "$(stat -c %s "$SIGF")" = 64 ] || fail "the signature file is not an ed25519 signature"
+  command -v openssl > /dev/null || fail "openssl is missing on this card: install again with the installer image"
+  KEY="" KEYFILE=""
+  for k in release release2 dev; do
+    [ -f "$KEYS/$k.pub" ] || continue
+    [ -n "$KEY" ] || KEY=none
+    if openssl pkeyutl -verify -pubin -inkey "$KEYS/$k.pub" -rawin -in "$PKG" -sigfile "$SIGF" > /dev/null 2>&1; then
+      KEY=${k%2} KEYFILE=$k
+      ! withdrawn "$k" || KEY=withdrawn
+      break
+    fi
+  done
+  [ -n "$KEY" ] || fail "this card has no update keys (made before signed updates): install again with the installer image"
+  [ "$KEY" != none ] || fail "not signed with a key this card trusts (a test build on a normal card, or a changed file)"
+  [ "$KEY" != withdrawn ] || fail "signed with the $KEYFILE key, which was withdrawn on this card: it takes no update signed with it"
+  log "signature: $KEYFILE key"
+}
+unpack_package() {   # P: its folder
+  [ "$(dd if="$PKG" bs=1 skip=257 count=5 2>/dev/null)" = ustar ] || fail "not a plain tar file"
+  listing=$(tar -tvf "$PKG") || fail "not a readable tar file"
+  if grep -qv '^[-d]' <<< "$listing"; then fail "contains links or special files"; fi
+  names=$(tar -tf "$PKG")
+  top=${names%%/*}
+  case $top in dlzmod-v*) ;; *) fail "unexpected contents ($top)" ;; esac
+  if grep -v "^$top/" <<< "$names" | grep -q . || grep -qE '(^|/)\.\.(/|$)' <<< "$names"; then fail "unexpected paths in the file"; fi
+  # (a /tmp without room is not the package's fault: no_room)
+  tar -xmf "$PKG" -C "$WORK" --no-same-owner --no-same-permissions \
+    || { no_room && later "no room to unpack the update file"; fail "could not be unpacked"; }
+  P=$WORK/$top
+  (cd "$P" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (outer manifest)"
+}
+unpack_initramfs() {   # T: the mod's files in it
+  usize=$(zcat "$P/initrd.cpio.gz" 2>/dev/null | head -c $((MAX_PKG + 1)) | wc -c)
+  [ "$usize" -le "$MAX_PKG" ] || fail "its initramfs unpacks too big"
+  clist=$(zcat "$P/initrd.cpio.gz" | cpio -itv --quiet 2>/dev/null) || fail "damaged (initramfs)"
+  cnames=$(zcat "$P/initrd.cpio.gz" | cpio -it --quiet 2>/dev/null)
+  # the installer's own initramfs has /dev/console (a device node); nothing else may be special
+  special=$(grep -v '^[-d]' <<< "$clist" | grep -c . || true)
+  if [ "$special" -gt 1 ] || { [ "$special" = 1 ] && ! grep -qx 'dev/console' <<< "$cnames"; } \
+     || grep -v '^[-d]' <<< "$clist" | grep -vq ' dev/console$'; then
+    fail "the initramfs contains links or special files"
   fi
-done
-[ -n "$KEY" ] || fail "this card has no update keys (made before signed updates): install again with the installer image"
-[ "$KEY" != none ] || fail "not signed with a key this card trusts (a test build on a normal card, or a changed file)"
-[ "$KEY" != withdrawn ] || fail "signed with the $KEYFILE key, which was withdrawn on this card: it takes no update signed with it"
-log "signature: $KEYFILE key"
-[ "$(dd if="$PKG" bs=1 skip=257 count=5 2>/dev/null)" = ustar ] || fail "not a plain tar file"
-listing=$(tar -tvf "$PKG") || fail "not a readable tar file"
-if grep -qv '^[-d]' <<< "$listing"; then fail "contains links or special files"; fi
-names=$(tar -tf "$PKG")
-top=${names%%/*}
-case $top in dlzmod-v*) ;; *) fail "unexpected contents ($top)" ;; esac
-if grep -v "^$top/" <<< "$names" | grep -q . || grep -qE '(^|/)\.\.(/|$)' <<< "$names"; then fail "unexpected paths in the file"; fi
-# (a /tmp without room is not the package's fault: no_room)
-tar -xmf "$PKG" -C "$WORK" --no-same-owner --no-same-permissions \
-  || { no_room && later "no room to unpack the update file"; fail "could not be unpacked"; }
-P=$WORK/$top
-(cd "$P" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (outer manifest)"
-usize=$(zcat "$P/initrd.cpio.gz" 2>/dev/null | head -c $((MAX_PKG + 1)) | wc -c)
-[ "$usize" -le "$MAX_PKG" ] || fail "its initramfs unpacks too big"
-clist=$(zcat "$P/initrd.cpio.gz" | cpio -itv --quiet 2>/dev/null) || fail "damaged (initramfs)"
-cnames=$(zcat "$P/initrd.cpio.gz" | cpio -it --quiet 2>/dev/null)
-# the installer's own initramfs has /dev/console (a device node); nothing else may be special
-special=$(grep -v '^[-d]' <<< "$clist" | grep -c . || true)
-if [ "$special" -gt 1 ] || { [ "$special" = 1 ] && ! grep -qx 'dev/console' <<< "$cnames"; } \
-   || grep -v '^[-d]' <<< "$clist" | grep -vq ' dev/console$'; then
-  fail "the initramfs contains links or special files"
-fi
-if grep -qE '^/|(^|/)\.\.(/|$)' <<< "$cnames"; then fail "unexpected paths in the initramfs"; fi
-mkdir "$WORK/root"
-(cd "$WORK/root" && zcat "$P/initrd.cpio.gz" | cpio -idm --quiet --no-absolute-filenames 'pkg/*') 2>> "$REPORT" \
-  || { no_room && later "no room to unpack the update file"; fail "damaged (initramfs)"; }
-(cd "$WORK/root/pkg" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (inner manifest)"
-[ "$(cd "$WORK/root/pkg" && find . -type f ! -name manifest | sed 's#^\./##' | LC_ALL=C sort)" = "$(cut -c67- "$WORK/root/pkg/manifest" | LC_ALL=C sort)" ] \
-  || fail "files that the manifest does not list"
-T=$WORK/root/pkg/mod
+  if grep -qE '^/|(^|/)\.\.(/|$)' <<< "$cnames"; then fail "unexpected paths in the initramfs"; fi
+  mkdir "$WORK/root"
+  (cd "$WORK/root" && zcat "$P/initrd.cpio.gz" | cpio -idm --quiet --no-absolute-filenames 'pkg/*') 2>> "$REPORT" \
+    || { no_room && later "no room to unpack the update file"; fail "damaged (initramfs)"; }
+  (cd "$WORK/root/pkg" && sha256sum -c --quiet manifest) >> "$REPORT" 2>&1 || fail "damaged (inner manifest)"
+  [ "$(cd "$WORK/root/pkg" && find . -type f ! -name manifest | sed 's#^\./##' | LC_ALL=C sort)" = "$(cut -c67- "$WORK/root/pkg/manifest" | LC_ALL=C sort)" ] \
+    || fail "files that the manifest does not list"
+  T=$WORK/root/pkg/mod
+}
 penv() { sed -n "s/^$1=//p" "$P/package.env"; }
-NEWV=$(penv DLZMOD_VERSION)
-log "version $NEWV ($(penv BUILD)), models $(penv MODELS), evolve-node $(penv EVOLVE_NODE)"
-# the report's name like the package's (v0.1.0, v0.1.0-dev-c0e3084); FAT-safe characters only
-LOGV=$NEWV
-case $(penv BUILD) in ''|release) ;; *) LOGV=$NEWV-$(penv BUILD) ;; esac
-LOGV=$(logv_clean "$LOGV")
-# #63: the keys the package withdraws (WITHDRAWN, comma list), onto this card's list right after its
-# signature and contents are checked, before the checks that can refuse it below: the signature says
-# it is the signer's. Only the spare release key adds one (a leaked release key cannot withdraw the
-# spare); from another key's package the name is ignored (every package carries the whole list);
-# release2 itself can never be withdrawn. The list only grows: nothing here removes a line, an update
-# cannot write it (not on the allowlist) and a snapshot never holds it
-for w in $(penv WITHDRAWN | tr ',' ' '); do
-  case $w in release|dev) ;; *) fail "it withdraws a key that cannot be withdrawn ($w)" ;; esac
-  # (logged every time: the report of a package that waited for Install starts afresh)
-  if withdrawn "$w"; then log "the $w key: withdrawn on this card"; continue; fi
-  if [ "$KEYFILE" != release2 ]; then
-    log "the $w key: not withdrawn, only the spare release key can withdraw a key (this file is signed with the $KEYFILE key)"
-    continue
+read_version() {
+  NEWV=$(penv DLZMOD_VERSION)
+  log "version $NEWV ($(penv BUILD)), models $(penv MODELS), evolve-node $(penv EVOLVE_NODE)"
+  # the report's name like the package's (v0.1.0, v0.1.0-dev-c0e3084); FAT-safe characters only
+  LOGV=$NEWV
+  case $(penv BUILD) in ''|release) ;; *) LOGV=$NEWV-$(penv BUILD) ;; esac
+  LOGV=$(logv_clean "$LOGV")
+}
+# The keys the package withdraws (WITHDRAWN, comma list), onto this card's list right after its signature
+# and contents are checked, before the checks that can refuse it below: the signature says it is the
+# signer's. Only the spare release key adds one (a leaked release key cannot withdraw the spare); from
+# another key's package the name is ignored (every package carries the whole list). The list only grows:
+# nothing here removes a line, an update cannot write it (not on the allowlist) and a snapshot never
+# holds it. FROZEN: the names that may be withdrawn, and the test for the spare key
+withdraw_keys() {
+  for w in $(penv WITHDRAWN | tr ',' ' '); do
+    case $w in release|dev) ;; *) fail "it withdraws a key that cannot be withdrawn ($w)" ;; esac
+    # (logged every time: the report of a package that waited for Install starts afresh)
+    if withdrawn "$w"; then log "the $w key: withdrawn on this card"; continue; fi
+    if [ "$KEYFILE" != release2 ]; then
+      log "the $w key: not withdrawn, only the spare release key can withdraw a key (this file is signed with the $KEYFILE key)"
+      continue
+    fi
+    { { cat "$STATE/withdrawn" 2>/dev/null; echo "$w"; } > "$STATE/withdrawn.dlzmod-new" && sync "$STATE/withdrawn.dlzmod-new" \
+        && mv -f "$STATE/withdrawn.dlzmod-new" "$STATE/withdrawn" && sync -f "$STATE"; } \
+      || { rm -f "$STATE/withdrawn.dlzmod-new"; later "the $w key could not be withdrawn (card full?)"; }
+    log "WITHDRAWN: the $w key; this card takes no update signed with it any more"
+  done
+}
+
+# --- Step 2: made for this mixer and this firmware, not older than what is here (but a dev package),
+# applicable here, complete, and the safety guards exactly as they are ---
+
+check_made_for_this_card() {
+  model=full-size; [ -f "$ROOT/root/.dlzlite" ] && model=XS
+  node=$(awk '/^Package: evolve-node$/ {f=1} f && /^Version:/ {print $2; exit}' "$ROOT/var/lib/dpkg/status" 2>/dev/null)
+  case ",$(penv MODELS)," in *",$model,"*) ;; *) fail "made for the $(penv MODELS), this is the $model" ;; esac
+  [ "$(penv EVOLVE_NODE)" = "$node" ] || fail "made for evolve-node $(penv EVOLVE_NODE), this card has $node"
+  [ "$(penv PLACEHOLDER)" = no ] && [ "$(penv DRYRUN_ONLY)" = no ] || fail "not a release package"
+  [ "$(penv CHANNEL)" = "$KEY" ] || fail "a '$(penv CHANNEL)' package signed with the $KEY key"
+  [ "$(cat "$WORK/root/pkg/VERSION")" = "$NEWV" ] || fail "VERSION and package.env disagree"
+}
+check_version() {
+  # after a cut-off try the version file may already be that try's: the card's real version is the one
+  # in the snapshot from before it (step 3 puts that state back)
+  OLDV=""
+  [ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ] || [ ! -f "$STATE/previous.tar" ] \
+    || OLDV=$(tar -xOf "$STATE/previous.tar" var/lib/dlzmod-update/version 2>/dev/null)
+  [ -n "$OLDV" ] || OLDV=$(cat "$STATE/version" 2>/dev/null)
+  # older: only a dev package, on a dev card (only a developer card trusts the dev key, and CHANNEL
+  # matches the key above), to try a patch to the released version on a card that runs the next one
+  if [ -n "$OLDV" ] && [ "$(printf '%s\n%s\n' "$OLDV" "$NEWV" | sort -V | head -n 1)" != "$OLDV" ]; then
+    [ "$KEY" = dev ] || fail "older ($NEWV) than this card's $OLDV"
+    log "older ($NEWV) than this card's $OLDV: taken, a dev package on a developer card"
   fi
-  { { cat "$STATE/withdrawn" 2>/dev/null; echo "$w"; } > "$STATE/withdrawn.dlzmod-new" && sync "$STATE/withdrawn.dlzmod-new" \
-      && mv -f "$STATE/withdrawn.dlzmod-new" "$STATE/withdrawn" && sync -f "$STATE"; } \
-    || { rm -f "$STATE/withdrawn.dlzmod-new"; later "the $w key could not be withdrawn (card full?)"; }
-  log "WITHDRAWN: the $w key; this card takes no update signed with it any more"
-done
-
-# 2. made for this mixer and this firmware, not older than what is here (but a dev package), applicable here, complete,
-# and the safety guards exactly as they are
-model=full-size; [ -f "$ROOT/root/.dlzlite" ] && model=XS
-node=$(awk '/^Package: evolve-node$/ {f=1} f && /^Version:/ {print $2; exit}' "$ROOT/var/lib/dpkg/status" 2>/dev/null)
-case ",$(penv MODELS)," in *",$model,"*) ;; *) fail "made for the $(penv MODELS), this is the $model" ;; esac
-[ "$(penv EVOLVE_NODE)" = "$node" ] || fail "made for evolve-node $(penv EVOLVE_NODE), this card has $node"
-[ "$(penv PLACEHOLDER)" = no ] && [ "$(penv DRYRUN_ONLY)" = no ] || fail "not a release package"
-[ "$(penv CHANNEL)" = "$KEY" ] || fail "a '$(penv CHANNEL)' package signed with the $KEY key"
-[ "$(cat "$WORK/root/pkg/VERSION")" = "$NEWV" ] || fail "VERSION and package.env disagree"
-# after a cut-off try the version file may already be that try's: the card's real version is the one
-# in the snapshot from before it (step 3 puts that state back)
-OLDV=""
-[ -z "$(cat "$STATE/inprogress" 2>/dev/null)" ] || [ ! -f "$STATE/previous.tar" ] \
-  || OLDV=$(tar -xOf "$STATE/previous.tar" var/lib/dlzmod-update/version 2>/dev/null)
-[ -n "$OLDV" ] || OLDV=$(cat "$STATE/version" 2>/dev/null)
-# older: only a dev package, on a dev card (only a developer card trusts the dev key, and CHANNEL
-# matches the key above), to try a patch to the released version on a card that runs the next one
-if [ -n "$OLDV" ] && [ "$(printf '%s\n%s\n' "$OLDV" "$NEWV" | sort -V | head -n 1)" != "$OLDV" ]; then
-  [ "$KEY" = dev ] || fail "older ($NEWV) than this card's $OLDV"
-  log "older ($NEWV) than this card's $OLDV: taken, a dev package on a developer card"
-fi
-# a full install: REINSTALL=yes for the updaters from before #63 (they refuse it); this one reads
+}
+# a full install: REINSTALL=yes for the updaters that know only that (they refuse it); this one reads
 # REINSTALL_BELOW when it is there, so a card installed at that version or later takes it as a drop-in
-below=$(penv REINSTALL_BELOW)
-if [ -n "$below" ]; then
-  case $below in v[0-9]*.[0-9]*.[0-9]*) ;; *) fail "REINSTALL_BELOW is not a version ($below)" ;; esac
-  [ -n "$OLDV" ] && [ "$(printf '%s\n%s\n' "$OLDV" "$below" | sort -V | head -n 1)" = "$below" ] \
-    || fail "this version needs a full install with the installer image (cards from before $below)"
-else
-  [ "$(penv REINSTALL)" = no ] || fail "this version needs a full install with the installer image"
-fi
-for f in apply-mod.sh check-rootfs.sh patch.py modversion.py app-mod/dlzmod.js server-mod/dlzmod-server.js graph-mod/dlzmod-graph.js \
-    sd-system/dlzmod-grow-data sd-system/dlzmod-grow-data.service sd-system/dlzmod-bootlog \
-    sd-system/dlzmod-bootlog.service sd-system/dlzmod-bootreport sd-system/dlzmod-bootreport.service \
-    sd-system/dlzmod-clock sd-system/dlzmod-clock.service \
-    sd-system/dlzmod-pinlog sd-system/dlzmod-pinlog.service sd-system/dlzmod-diagsnap \
-    sd-system/dlzmod-netlog sd-system/dlzmod-netlog.service sd-system/dlzmod-glesgui \
-    sd-system/dlzmod-wait-hub sd-system/dlzmod-restart-pace sd-system/dlzmod-update \
-    sd-system/dlzmod-update.service sd-system/90-dlzmod-usb-wifi.rules sd-system/dspserver.service.d/dlzmod.conf \
-    sd-system/dlzmod-zerocd-eject sd-system/70-dlzmod-wifi-zerocd.rules \
-    sd-system/ssh.service.d/dlzmod.conf sd-system/glesgui.service.d/dlzmod.conf sd-system/evolve-node.service.d/dlzmod.conf \
-    sd-system/evolve-app.service.d/dlzmod.conf sd-system/dlzmod-update.service.d/dlzmod.conf \
-    sd-system/dlzmod-grow-data.service.d/dlzmod.conf sd-system/weston-mackie.service.d/dlzmod.conf \
-    sd-system/faderlink.service.d/dlzmod.conf sd-system/dlzmod-faderlink sd-system/dlzmod-btname $GUARD_SRC; do
-  [ -f "$T/$f" ] || fail "incomplete: $f missing"
-done
-# the new package's own check of this card (its firmware, and the GD32 marker that belongs to its
-# model): package code run as root, so only once every check above has passed
-sh "$T/check-rootfs.sh" "$ROOT" "$model" >> "$REPORT" 2>&1 || fail "this card's software does not pass the package's check (see the report)"
-# fail closed: every guard compared (no process substitution: it needs /dev/fd, and a comparison
-# that cannot run must not pass [PC test])
-i=0 changed=""
-for f in $GUARD_SRC; do
-  i=$((i + 1))
-  sum=$(sed -n "${i}p" <<< "$GUARDS" | cut -d' ' -f1)
-  [ -n "$sum" ] && [ "$(sha256sum < "$T/$f" | cut -d' ' -f1)" = "$sum" ] || changed="$changed $f"
-done
-[ "$i" = 8 ] || fail "guard list broken ($i)"
-# (or every one of them exactly GUARDS_ALSO's)
-if [ -n "$changed" ] && [ -n "$GUARDS_ALSO" ] \
-   && [ "$(for f in $GUARD_SRC; do sha256sum < "$T/$f" | cut -d' ' -f1; done)" = "$(cut -d' ' -f1 <<< "$GUARDS_ALSO")" ]; then
-  changed=""
-fi
-[ -z "$changed" ] || fail "changes a safety guard ($changed): needs a full install"
-bash -n "$T/apply-mod.sh" && bash -n "$T/sd-system/dlzmod-update" || fail "its scripts do not parse"
-# (whether its patches fit this firmware: patch.py --check, the package's own code, runs in the
-# sandbox in step 3, never here as root)
-guards_ok || later "the guards on this card are not as installed: install again with the installer image"
-if [ -n "$CHECK_ONLY" ]; then log "CHECKS PASSED (checks only: nothing applied)"; exit 0; fi
-
-# #65: every check passed, but the mixer's own screen has not said Install for this file yet. Nothing
-# of it is applied (only its signed check-rootfs.sh has run, above, as at every start it waits):
-# "pending" holds its record and checked version for the server mod, which asks on the screen; after
-# Install the next start finds "approved" and goes on. No try counted, no report (the question on the
-# screen is the news; only an earlier cut-off try put back below writes one), the package stays.
+check_no_full_install_needed() {
+  below=$(penv REINSTALL_BELOW)
+  if [ -n "$below" ]; then
+    case $below in v[0-9]*.[0-9]*.[0-9]*) ;; *) fail "REINSTALL_BELOW is not a version ($below)" ;; esac
+    [ -n "$OLDV" ] && [ "$(printf '%s\n%s\n' "$OLDV" "$below" | sort -V | head -n 1)" = "$below" ] \
+      || fail "this version needs a full install with the installer image (cards from before $below)"
+  else
+    [ "$(penv REINSTALL)" = no ] || fail "this version needs a full install with the installer image"
+  fi
+}
+check_complete() {
+  for f in apply-mod.sh check-rootfs.sh patch.py modversion.py app-mod/dlzmod.js server-mod/dlzmod-server.js graph-mod/dlzmod-graph.js \
+      sd-system/dlzmod-grow-data sd-system/dlzmod-grow-data.service sd-system/dlzmod-bootlog \
+      sd-system/dlzmod-bootlog.service sd-system/dlzmod-bootreport sd-system/dlzmod-bootreport.service \
+      sd-system/dlzmod-clock sd-system/dlzmod-clock.service \
+      sd-system/dlzmod-pinlog sd-system/dlzmod-pinlog.service sd-system/dlzmod-diagsnap \
+      sd-system/dlzmod-netlog sd-system/dlzmod-netlog.service sd-system/dlzmod-glesgui \
+      sd-system/dlzmod-wait-hub sd-system/dlzmod-restart-pace sd-system/dlzmod-update \
+      sd-system/dlzmod-update.service sd-system/90-dlzmod-usb-wifi.rules sd-system/dspserver.service.d/dlzmod.conf \
+      sd-system/dlzmod-zerocd-eject sd-system/70-dlzmod-wifi-zerocd.rules \
+      sd-system/ssh.service.d/dlzmod.conf sd-system/glesgui.service.d/dlzmod.conf sd-system/evolve-node.service.d/dlzmod.conf \
+      sd-system/evolve-app.service.d/dlzmod.conf sd-system/dlzmod-update.service.d/dlzmod.conf \
+      sd-system/dlzmod-grow-data.service.d/dlzmod.conf sd-system/weston-mackie.service.d/dlzmod.conf \
+      sd-system/faderlink.service.d/dlzmod.conf sd-system/dlzmod-faderlink sd-system/dlzmod-btname $GUARD_SRC; do
+    [ -f "$T/$f" ] || fail "incomplete: $f missing"
+  done
+}
+check_card_and_guards() {
+  # the new package's own check of this card (its firmware, and the GD32 marker that belongs to its
+  # model): package code run as root, so only once every check above has passed
+  sh "$T/check-rootfs.sh" "$ROOT" "$model" >> "$REPORT" 2>&1 || fail "this card's software does not pass the package's check (see the report)"
+  # fail closed: every guard compared (no process substitution: it needs /dev/fd, and a comparison
+  # that cannot run must not pass [PC test])
+  i=0 changed=""
+  for f in $GUARD_SRC; do
+    i=$((i + 1))
+    sum=$(sed -n "${i}p" <<< "$GUARDS" | cut -d' ' -f1)
+    [ -n "$sum" ] && [ "$(sha256sum < "$T/$f" | cut -d' ' -f1)" = "$sum" ] || changed="$changed $f"
+  done
+  [ "$i" = 8 ] || fail "guard list broken ($i)"
+  # (or every one of them exactly GUARDS_ALSO's)
+  if [ -n "$changed" ] && [ -n "$GUARDS_ALSO" ] \
+     && [ "$(for f in $GUARD_SRC; do sha256sum < "$T/$f" | cut -d' ' -f1; done)" = "$(cut -d' ' -f1 <<< "$GUARDS_ALSO")" ]; then
+    changed=""
+  fi
+  [ -z "$changed" ] || fail "changes a safety guard ($changed): needs a full install"
+  bash -n "$T/apply-mod.sh" && bash -n "$T/sd-system/dlzmod-update" || fail "its scripts do not parse"
+  # (whether its patches fit this firmware: patch.py --check, the package's own code, runs in the
+  # sandbox in step 3, never here as root)
+  guards_ok || later "the guards on this card are not as installed: install again with the installer image"
+}
 pkg_label() {   # named as the installed file names a build ("v0.2.0 (dev-c0e3084)"; a release: "v0.2.0")
   local label=$NEWV
   case $(penv BUILD) in ''|release) ;; *) label="$NEWV ($(penv BUILD))" ;; esac
   printf '%s' "$label" | tr -cd 'A-Za-z0-9._+() -' | cut -c1-60
 }
+# Every check passed, but the mixer's own screen has not said Install for this file yet. Nothing of it is
+# applied (only its signed check-rootfs.sh has run, as at every start it waits): "pending" holds its
+# record and checked version for the server mod, which asks on the screen; after Install the next start
+# finds "approved" and goes on. No try counted, no report (the question on the screen is the news; only an
+# earlier cut-off try put back above writes one), the package stays
 wait_for_approval() {
   local label
   # (a different file's cut-off try was put back above, before this file's checks: then the report
@@ -1128,19 +1240,12 @@ wait_for_approval() {
   echo "dlzmod-update: ${SRC##*/} ($label) waits for Install on the mixer's screen"
   exit 0
 }
-[ "$APPROVED" = yes ] || wait_for_approval
-
-# #96: the screen says so while the update installs, instead of only the logo, so nobody switches the
-# mixer off halfway. Weston takes the display only after this step (its drop-in), so until then the
-# panel shows the framebuffer: the bootsplash off (as Armbian's own units do it), then the start
-# screen's layout (ui.py splash: the logo group of this card's /etc/dlz.png, made raw by its ffmpeg,
-# "update vX.Y.Z checked", a turning spinner at "installing update...", "Do not switch off"), drawn
-# by the checked package's own ui.py and glyphs (signed, like its check-rootfs.sh above), copied to
-# a folder of their own (WORK goes before the screen does), on the live system only. In the background
-# and never a reason to stop: the install does not wait for it, and a draw that fails leaves the logo,
-# as before. finish keeps it at least SHOW_MIN; after an install it then says "starting the mixer..."
-# until Weston takes over, otherwise it stops. An update installed by an
-# updater from before this one, or with Weston already up, shows the logo as before.
+# The screen says so while the update installs, instead of only the logo, so nobody switches the mixer
+# off halfway. Weston takes the display only after this step (its drop-in), so until then the panel shows
+# the framebuffer: the start screen's layout, drawn by the checked package's own ui.py and glyphs (signed,
+# like its check-rootfs.sh), copied to a folder of their own (WORK goes before the screen does). On the
+# live system only, in the background and never a reason to stop: a draw that fails leaves the logo
+# (notes/updates.md, "On the screen during the install")
 show_installing() {
   local ui=$WORK/root/pkg/ui label
   [ -z "$ROOT" ] && [ -z "${DLZMOD_DATA:-}" ] && [ -f "$ui/ui.py" ] && [ -f "$ui/glyphs.bin" ] && [ -c /dev/fb0 ] || return 0
@@ -1165,31 +1270,30 @@ show_installing() {
   ) < /dev/null > /dev/null 2>&1 &
   SHOW_PID=$! SHOW_FROM=$(uptime_s)
 }
-show_installing
 
-# 3. snapshot of everything it may change (once per package: a retry after a power cut keeps the one
-# from before the first try), then apply in a subshell run as a plain command (bash ignores set -e
-# inside a subshell whose status is tested), then the guard check with this script's own list
-other=$(cat "$STATE/inprogress" 2>/dev/null)
-if [ "$other" = "$SUM" ] && [ -f "$STATE/previous.tar" ] && [ -f "$STATE/previous.list" ]; then
-  log "a try of this file was interrupted: keeping the snapshot from before it"
-else
-  # (a different file's cut-off try was put back before this file's checks, so its half-applied
-  # files do not end up in this snapshot; a progress marker without a snapshot has nothing to put
-  # back and is replaced). #56: what the old snapshot offered (going back to it) ends with it
-  rm -f "$STATE/revertable" "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries"
-  snap_list > "$STATE/previous.list.new" && system_list >> "$STATE/previous.list.new" \
-    && sort -u -o "$STATE/previous.list.new" "$STATE/previous.list.new" && tar -cpf "$STATE/previous.tar.new" -C "$ROOT/" -T "$STATE/previous.list.new" \
-    && sync && mv -f "$STATE/previous.list.new" "$STATE/previous.list" && mv -f "$STATE/previous.tar.new" "$STATE/previous.tar" \
-    || { rm -f "$STATE/previous.list.new" "$STATE/previous.tar.new"; later "snapshot not written (card full?)"; }
-  echo "$SUM" > "$STATE/inprogress.new" && sync && mv -f "$STATE/inprogress.new" "$STATE/inprogress" \
-    || { rm -f "$STATE/inprogress.new"; later "progress marker not written (card full?)"; }
-  sync
-  log "snapshot of the current files taken"
-fi
-# the approval is used up: from here a cut-off try goes on by its progress marker, and a finished one,
-# installed or not, needs a new Install for the next file
-rm -f "$STATE/approved"
+# --- Step 3: snapshot, the package's steps in a sandbox on a copy, then placing what they changed ---
+
+# The snapshot of everything it may change: once per package, a retry after a power cut keeps the one
+# from before the first try
+take_snapshot() {
+  other=$(cat "$STATE/inprogress" 2>/dev/null)
+  if [ "$other" = "$SUM" ] && [ -f "$STATE/previous.tar" ] && [ -f "$STATE/previous.list" ]; then
+    log "a try of this file was interrupted: keeping the snapshot from before it"
+  else
+    # (a different file's cut-off try was put back before this file's checks, so its half-applied
+    # files do not end up in this snapshot; a progress marker without a snapshot has nothing to put
+    # back and is replaced). What the old snapshot offered (going back to it) ends with it
+    rm -f "$STATE/revertable" "$STATE/revert" "$STATE/confirm" "$STATE/revert-tries"
+    snap_list > "$STATE/previous.list.new" && system_list >> "$STATE/previous.list.new" \
+      && sort -u -o "$STATE/previous.list.new" "$STATE/previous.list.new" && tar -cpf "$STATE/previous.tar.new" -C "$ROOT/" -T "$STATE/previous.list.new" \
+      && sync && mv -f "$STATE/previous.list.new" "$STATE/previous.list" && mv -f "$STATE/previous.tar.new" "$STATE/previous.tar" \
+      || { rm -f "$STATE/previous.list.new" "$STATE/previous.tar.new"; later "snapshot not written (card full?)"; }
+    echo "$SUM" > "$STATE/inprogress.new" && sync && mv -f "$STATE/inprogress.new" "$STATE/inprogress" \
+      || { rm -f "$STATE/inprogress.new"; later "progress marker not written (card full?)"; }
+    sync
+    log "snapshot of the current files taken"
+  fi
+}
 # The package's own steps (apply-mod.sh: install_sd_system, apply_patches, set_mod_defaults,
 # record_version, the new copy of this script) run on a STAGE, a copy of every file an update may
 # touch, inside a sandbox: their own mount, pid and network namespaces, every mount read-only but the
@@ -1201,49 +1305,32 @@ rm -f "$STATE/approved"
 # refused from here on: nothing of this try is on the card yet, but a cut-off earlier try of this same
 # file may have placed part of it: fail puts that back first
 refuse() { fail "$@"; }
-SB=$WORK/sandbox
-S=$SB/stage
-mkdir -p "$S" "$SB/tmp" || later "no room for the update's stage"
-command -v unshare > /dev/null && command -v setpriv > /dev/null || refuse "unshare or setpriv is missing on this card"
-# seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers).
-# Of SYSTEM_FILES only what the snapshot holds: a try an older updater began goes on without them, and
-# the package's steps replace only the ones they find in the stage (notes/updates.md, "System files")
-{ snap_list
-  grep -xF -- "$SYSTEM_FILES" "$STATE/previous.list"
-  (cd "$ROOT/" && shopt -s nullglob && for f in srv/app.js.orig srv/server.js.orig srv/srv_data.json.orig \
-      var/lib/dlzmod-update/factory-access-removed; do [ -e "$f" ] && echo "$f"; done)
-} | LC_ALL=C sort -u > "$SB/seeds"
-tar -cpf "$SB/seed.tar" -C "$ROOT/" -T "$SB/seeds" 2>> "$REPORT" && tar -xpf "$SB/seed.tar" -C "$S" 2>> "$REPORT" \
-  && rm -f "$SB/seed.tar" || later "the update's stage could not be filled"
-while IFS= read -r f; do
-  [ -e "$S/$f" ] || [ -L "$S/$f" ] || later "the update's stage is incomplete (/$f)"
-done < "$SB/seeds"
-# The sandbox setup, run as root in the new namespaces; it says "ready" on fd 3 just before it hands
-# over (closing fd 3 first), so a failure in the setup (not the package's fault: tried again at the
-# next start) is told apart from a failure of the package's steps.
-# - what the steps see of the system: everything read-only; the stage and its scratch folder at
-#   /run/sb, the package at /run/pkg (read-only), a fresh /run and /tmp (empty: the sockets of
-#   systemd, dbus, udev and the display live there), a /dev with only null/zero/random/urandom
-# - who they are: uid/gid 65533, which no account on the card has (not nobody: a process running
-#   as nobody could reach the stage through /proc), no groups, no capabilities, no new privileges;
-#   with user namespaces switched off around the sandbox (below), a new namespace cannot hand
-#   capabilities back, and real root's files in /proc and /sys stay closed to them either way
-# - mounts hidden under the fresh /proc, /run or /tmp (binfmt_misc under /proc/sys/fs, the DLZDATA
-#   mount under /tmp) cannot be reached any more and are skipped; every other one is made read-only
-#   or the setup stops
-# - only stage/ and tmp/ are theirs: /run/sb itself stays root's, as root writes its lists there after
-#   the steps (after, place-*), so the steps cannot leave a link in their place
-# - what they run: patch.py --check (65, its code for an anchor that does not fit, becomes 213; any
-#   other failure 214) and the package's steps; then, once their shell and every process they left
-#   are gone, the load check (NODE_CHECK, below) in a shell of its own, so nothing the package's
-#   scripts set (PATH, a function, an early exit) changes or skips it. A check stopped by a signal
-#   passes its code on (above 128: later, not the package's fault)
-# The load check: the mixer's own node (/usr/bin/node, by its path, in a clean environment) parses
-# each patched file. Only a parse error (exit 1 and a "SyntaxError: " line, as node 18 prints it
-# [static, the card's node under qemu]) refuses the update (215): the screen would stay blank. Stopped
-# by a signal (the out-of-memory killer's 137, node's own abort on a full heap: 134) it is later. Any
-# other failure means the check itself could not run (no node, it cannot start in the sandbox): one
-# line in the report, and the update goes on without it, as before the check existed. $1: the stage
+fill_stage() {
+  SB=$WORK/sandbox
+  S=$SB/stage
+  mkdir -p "$S" "$SB/tmp" || later "no room for the update's stage"
+  command -v unshare > /dev/null && command -v setpriv > /dev/null || refuse "unshare or setpriv is missing on this card"
+  # seed: what may change (the snapshot's list) and what the steps read (the patch originals, markers).
+  # Of SYSTEM_FILES only what the snapshot holds: a try an older updater began goes on without them, and
+  # the package's steps replace only the ones they find in the stage (notes/updates.md, "System files")
+  { snap_list
+    grep -xF -- "$SYSTEM_FILES" "$STATE/previous.list"
+    (cd "$ROOT/" && shopt -s nullglob && for f in srv/app.js.orig srv/server.js.orig srv/srv_data.json.orig \
+        var/lib/dlzmod-update/factory-access-removed; do [ -e "$f" ] && echo "$f"; done)
+  } | LC_ALL=C sort -u > "$SB/seeds"
+  tar -cpf "$SB/seed.tar" -C "$ROOT/" -T "$SB/seeds" 2>> "$REPORT" && tar -xpf "$SB/seed.tar" -C "$S" 2>> "$REPORT" \
+    && rm -f "$SB/seed.tar" || later "the update's stage could not be filled"
+  while IFS= read -r f; do
+    [ -e "$S/$f" ] || [ -L "$S/$f" ] || later "the update's stage is incomplete (/$f)"
+  done < "$SB/seeds"
+}
+# The load check, run in the sandbox: the mixer's own node (/usr/bin/node, by its path, in a clean
+# environment) parses each patched file. Only a parse error (exit 1 and a "SyntaxError: " line, as node 18
+# prints it [static, the card's node under qemu]) refuses the update (215): the screen would stay blank.
+# Stopped by a signal (the out-of-memory killer's 137, node's own abort on a full heap: 134) it is later.
+# Any other failure means the check itself could not run: one line in the report, and the update goes on
+# without it. $1: the stage. (The text starts at the first column: the tests cut it out by its lines)
+set_node_check() {
 NODE_CHECK=$(cat << 'NODE_CHECK_EOF'
 set -u
 # what node --check does (the file compiled as a CommonJS module), but only the reason is printed:
@@ -1276,6 +1363,7 @@ done
 exit 0
 NODE_CHECK_EOF
 )
+}
 # The library check: a new libcrypto must work before it is on the card. systemd (the first program of
 # every start) and udev load it, so with a bad one the next start ends before this script could put the
 # old one back. With the libraries under $1 and every symbol looked up: systemd and udev start, and
@@ -1283,6 +1371,7 @@ NODE_CHECK_EOF
 # Fails closed (216); only a kill for memory passes on as 137, not the package's fault: in the sandbox the
 # update is tried again at a later start. After the placing any failure puts the files back and asks for
 # Install again: trying again by itself could write the card at every start
+set_lib_check() {
 LIB_CHECK=$(cat << 'LIB_CHECK_EOF'
 set -u
 lib_try() {   # lib_try <what> <command...>
@@ -1315,6 +1404,26 @@ case $c in
 esac
 LIB_CHECK_EOF
 )
+}
+# The sandbox setup, run as root in the new namespaces; it says "ready" on fd 3 just before it hands
+# over (closing fd 3 first), so a failure in the setup (not the package's fault: tried again at the
+# next start) is told apart from a failure of the package's steps (notes/updates.md, "The sandbox and the
+# trust boundary").
+# - what the steps see of the system: everything read-only (a mount that cannot be made so stops the
+#   setup); the stage and its scratch folder at /run/sb, the package at /run/pkg, a fresh /run and /tmp
+#   (the sockets of systemd, dbus, udev and the display live there), a /dev with only
+#   null/zero/random/urandom
+# - who they are: uid/gid 65533, which no account on the card has (not nobody: a process running
+#   as nobody could reach the stage through /proc), no groups, no capabilities, no new privileges
+# - only stage/ and tmp/ are theirs: /run/sb itself stays root's, as root writes its lists there after
+#   the steps (after, place-*), so the steps cannot leave a link in their place
+# - what they run: patch.py --check (65, its code for an anchor that does not fit, becomes 213; any
+#   other failure 214) and the package's steps; then, once their shell and every process they left
+#   are gone, the load check in a shell of its own, so nothing the package's scripts set (PATH, a
+#   function, an early exit) changes or skips it. A check stopped by a signal passes its code on (above
+#   128: later, not the package's fault)
+# FROZEN: the read-only remount, and the user id and the dropped capabilities of setpriv
+set_sandbox() {
 SANDBOX=$(cat << 'SANDBOX_EOF'
 set -euo pipefail
 SB=$1 P=$2 NODE_CHECK=$3 LIB_CHECK=$4 KEY=$5
@@ -1369,44 +1478,51 @@ exec setpriv --reuid=65533 --regid=65533 --clear-groups --bounding-set=-all --in
   /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c "$NODE_CHECK" _ /run/sb/stage
 SANDBOX_EOF
 )
-# (for the library check: links to the copies, no room taken; root's, so the steps can only read them)
-chmod 644 "$PKG" "$SIGF" && ln "$PKG" "$SIGF" "$SB/" || later "the update's stage could not be filled"
-# user namespaces off while the sandbox runs (a global count, back at once after it and in finish;
-# nothing else on the mixer starts one this early)
-if [ -e "$UNS" ]; then
-  UNS_OLD=$(cat "$UNS") && echo 0 > "$UNS" || later "user namespaces could not be switched off for the update sandbox"
-fi
-rl=$(wc -l < "$REPORT")   # (the sandbox's own lines follow this one)
-ready=$(unshare -m -p -n -f --kill-child --mount-proc --propagation private /bin/bash -c "$SANDBOX" _ "$SB" "$T/.." \
-  "$NODE_CHECK" "$LIB_CHECK" "$KEYS/$KEYFILE.pub" 3>&1 >> "$REPORT" 2>&1)
-rc=$?
-[ -z "$UNS_OLD" ] || { echo "$UNS_OLD" > "$UNS"; UNS_OLD=""; }
-[ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"
-# 213-216: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
-case $rc in
-  0) rm -f "$STATE/laters" ;;   # the steps ran to an end: a row of starts that put it off ends
-  213) refuse "does not fit this firmware (patch.py --check)" ;;
-  214) refuse "its patches could not be checked (patch.py --check failed, not on an anchor: see above)" ;;
-  215) refuse "the mixer software it changed does not load (node --check, see above); nothing on the card changed" ;;
-  216) refuse "its new security library does not work on this card (see above); nothing on the card changed" ;;
-  *)
-    # stopped by a signal (the out-of-memory killer: 137) or no room in /tmp: not the package's fault
-    [ "$rc" -le 128 ] || later "a step was stopped (exit $rc: out of memory?); nothing on the card was changed"
-    no_room "$(tail -n +"$((rl + 1))" "$REPORT")" \
-      && later "no room in /tmp for the update's steps; nothing on the card was changed"
-    refuse "a step failed (exit $rc); nothing on the card was changed" ;;
-esac
-
+}
+# ready: the sandbox's setup got to the package's steps; rc: how they ended. User namespaces are off
+# while it runs (a global count, back at once after it and in finish; nothing else on the mixer starts one
+# this early): in a new one the steps could get capabilities back
+run_sandbox() {
+  # (for the library check: links to the copies, no room taken; root's, so the steps can only read them)
+  chmod 644 "$PKG" "$SIGF" && ln "$PKG" "$SIGF" "$SB/" || later "the update's stage could not be filled"
+  if [ -e "$UNS" ]; then
+    UNS_OLD=$(cat "$UNS") && echo 0 > "$UNS" || later "user namespaces could not be switched off for the update sandbox"
+  fi
+  rl=$(wc -l < "$REPORT")   # (the sandbox's own lines follow this one)
+  ready=$(unshare -m -p -n -f --kill-child --mount-proc --propagation private /bin/bash -c "$SANDBOX" _ "$SB" "$T/.." \
+    "$NODE_CHECK" "$LIB_CHECK" "$KEYS/$KEYFILE.pub" 3>&1 >> "$REPORT" 2>&1)
+  rc=$?
+  [ -z "$UNS_OLD" ] || { echo "$UNS_OLD" > "$UNS"; UNS_OLD=""; }
+  [ "$ready" = ready ] || later "the update sandbox could not be set up (exit $rc)"
+}
+judge_sandbox() {
+  # 213-216: the sandbox's own codes (above), which no tool or signal (128 + n, n up to 64) gives
+  case $rc in
+    0) rm -f "$STATE/laters" ;;   # the steps ran to an end: a row of starts that put it off ends
+    213) refuse "does not fit this firmware (patch.py --check)" ;;
+    214) refuse "its patches could not be checked (patch.py --check failed, not on an anchor: see above)" ;;
+    215) refuse "the mixer software it changed does not load (node --check, see above); nothing on the card changed" ;;
+    216) refuse "its new security library does not work on this card (see above); nothing on the card changed" ;;
+    *)
+      # stopped by a signal (the out-of-memory killer: 137) or no room in /tmp: not the package's fault
+      [ "$rc" -le 128 ] || later "a step was stopped (exit $rc: out of memory?); nothing on the card was changed"
+      no_room "$(tail -n +"$((rl + 1))" "$REPORT")" \
+        && later "no room in /tmp for the update's steps; nothing on the card was changed"
+      refuse "a step failed (exit $rc); nothing on the card was changed" ;;
+  esac
+}
 # what the steps changed: "<path>" per file or link that differs, is new, or is gone; nothing else
 # (fifos, devices) may be in the stage
-[ -z "$(find "$S" ! -type f ! -type l ! -type d | head -1)" ] || refuse "the update's steps made special files"
-(cd "$S" && find . \( -type f -o -type l \) | sed 's#^\./##' | LC_ALL=C sort) > "$SB/after"
-changed=$( { comm -23 "$SB/seeds" "$SB/after"
-  while IFS= read -r p; do
-    if [ -L "$S/$p" ]; then [ -L "$ROOT/$p" ] && [ "$(readlink "$ROOT/$p")" = "$(readlink "$S/$p")" ] || echo "$p"
-    else [ -f "$ROOT/$p" ] && [ ! -L "$ROOT/$p" ] && cmp -s "$S/$p" "$ROOT/$p" \
-      && [ "$(stat -c %a "$S/$p")" = "$(stat -c %a "$ROOT/$p")" ] || echo "$p"; fi
-  done < "$SB/after"; } | LC_ALL=C sort -u)
+list_changes() {
+  [ -z "$(find "$S" ! -type f ! -type l ! -type d | head -1)" ] || refuse "the update's steps made special files"
+  (cd "$S" && find . \( -type f -o -type l \) | sed 's#^\./##' | LC_ALL=C sort) > "$SB/after"
+  changed=$( { comm -23 "$SB/seeds" "$SB/after"
+    while IFS= read -r p; do
+      if [ -L "$S/$p" ]; then [ -L "$ROOT/$p" ] && [ "$(readlink "$ROOT/$p")" = "$(readlink "$S/$p")" ] || echo "$p"
+      else [ -f "$ROOT/$p" ] && [ ! -L "$ROOT/$p" ] && cmp -s "$S/$p" "$ROOT/$p" \
+        && [ "$(stat -c %a "$S/$p")" = "$(stat -c %a "$ROOT/$p")" ] || echo "$p"; fi
+    done < "$SB/after"; } | LC_ALL=C sort -u)
+}
 # the allowlist: the mod's own files and nothing else (one folder level, no subfolders). A path
 # outside it needs a full install, or a newer copy of this script first (which brings its own list)
 allowed() {
@@ -1434,13 +1550,13 @@ allowed() {
         glesgui.service.d:dlzmod.conf|evolve-node.service.d:dlzmod.conf|evolve-app.service.d:dlzmod.conf) return 0 ;;
         # (the same for this line)
         dlzmod-update.service.d:dlzmod.conf|dlzmod-grow-data.service.d:dlzmod.conf) return 0 ;;
-        # #96 (the screen during an update), here since v0.3.0 so that it needs no full install of its
-        # own (stock weston-mackie.service starts early itself, after sysinit.target and so after the
-        # eMMC lock; shape_ok refuses a drop-in that sets DefaultDependencies=no)
+        # the screen during an update; stock weston-mackie.service starts early itself, after
+        # sysinit.target and so after the eMMC lock (shape_ok refuses a drop-in that sets
+        # DefaultDependencies=no)
         # (apply-mod.sh greps an installed copy for this line's entry: keep it as written)
         weston-mackie.service.d:dlzmod.conf) return 0 ;;
-        # #17 (the Bluetooth name), here since v0.8.0; on a card an older updater checked, this
-        # script places it from its own text (FADERLINK_CONF)
+        # the Bluetooth name; on a card an older updater checked, this script places it from its own
+        # text (FADERLINK_CONF)
         # (apply-mod.sh greps an installed copy for this line's entry: keep it as written)
         faderlink.service.d:dlzmod.conf) return 0 ;;
         multi-user.target.wants:dlzmod-*.service|sysinit.target.wants:dlzmod-emmc-ro.service) return 0 ;;
@@ -1473,10 +1589,10 @@ shape_ok() {
       etc/systemd/system/ssh.socket|etc/systemd/system/*.wants/*) return 1 ;;
       etc/systemd/system/dlzmod-emmc-ro.service) return 0 ;;   # a guard: its hash is checked
       etc/systemd/system/*.service) ! grep -qiE '^[[:space:]]*DefaultDependencies[[:space:]]*=[[:space:]]*(no|n|false|f|off|0)' "$S/$p" ;;
-      # #141: the early-start drop-ins only as this script knows them; no other drop-in may start early
+      # the early-start drop-ins only as this script knows them; no other drop-in may start early
       etc/systemd/system/dlzmod-update.service.d/dlzmod.conf|etc/systemd/system/dlzmod-grow-data.service.d/dlzmod.conf)
         [ "$(cat "$S/$p")" = "$EARLY_CONF" ] ;;
-      # #17: faderlink's drop-in only as this script knows it (dspserver needs faderlink)
+      # faderlink's drop-in only as this script knows it (dspserver needs faderlink)
       etc/systemd/system/faderlink.service.d/dlzmod.conf) [ "$(cat "$S/$p")" = "$FADERLINK_CONF" ] ;;
       etc/systemd/system/*.service.d/*) ! grep -qiE '^[[:space:]]*DefaultDependencies[[:space:]]*=[[:space:]]*(no|n|false|f|off|0)' "$S/$p" ;;
       etc/udev/rules.d/60-dlzmod-emmc-ro.rules) return 0 ;;   # a guard: its hash is checked
@@ -1487,23 +1603,32 @@ shape_ok() {
     return 0   # removed
   fi
 }
-# names the lists here can carry safely: no spaces, newlines, quotes or glob characters anywhere in
-# the stage (the mod's own names never have them)
-[ -z "$(find "$S" -name '*[!A-Za-z0-9._@+-]*' | head -1)" ] || refuse "the update's steps made a file with an odd name"
-while IFS= read -r p; do
-  [ -n "$p" ] || continue
-  allowed "$p" || refuse "the update changes /$p, which an update may not (needs a full install)"
-  shape_ok "$p" || refuse "the update puts something unexpected at /$p"
-done <<< "$changed"
-# the guards as they would be placed: exactly this script's known content (step 2 checked the
-# package's sources; this checks what its steps actually made of them)
-guards_are "$GUARDS_ALSO" "$S" || while read -r sum f; do
-  [ "$(sha256sum < "$S/$f" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || refuse "the update's steps changed a safety guard (/$f)"
-done <<< "$GUARDS"
-log "files the update changes: $(grep -c . <<< "$changed")"
+# FROZEN: the refusal of a path that is not on the allowlist
+check_changes() {
+  # names the lists here can carry safely: no spaces, newlines, quotes or glob characters anywhere in
+  # the stage (the mod's own names never have them)
+  [ -z "$(find "$S" -name '*[!A-Za-z0-9._@+-]*' | head -1)" ] || refuse "the update's steps made a file with an odd name"
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    allowed "$p" || refuse "the update changes /$p, which an update may not (needs a full install)"
+    shape_ok "$p" || refuse "the update puts something unexpected at /$p"
+  done <<< "$changed"
+  # the guards as they would be placed: exactly this script's known content (step 2 checked the
+  # package's sources; this checks what its steps actually made of them)
+  guards_are "$GUARDS_ALSO" "$S" || while read -r sum f; do
+    [ "$(sha256sum < "$S/$f" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || refuse "the update's steps changed a safety guard (/$f)"
+  done <<< "$GUARDS"
+  log "files the update changes: $(grep -c . <<< "$changed")"
+}
 
-# (b) the new copy of this script, placed last: it must keep this one's guard list and its gates, so
-# no update can quietly drop a check (a version that changes them needs a full install)
+# The new copy of this script, placed last: it must keep this one's guard list and its gates, so no
+# update can quietly drop a check (a version that changes them needs a full install).
+# FROZEN, and for that reason at the first column: every released updater looks in a new copy for the
+# line that starts with "if grep" below, as a whole line, and leaves out everything from there to the
+# next line that is only "fi" while it looks for the strings of the list. Not a letter of that line or of
+# the list may change, and the strings must stay in the code outside this block (never in a comment only:
+# the check would then pass without the code)
+check_next_copy() {
 new=$S/usr/local/sbin/dlzmod-update
 if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then
   [ -f "$new" ] && bash -n "$new" || refuse "its new update script does not parse"
@@ -1527,6 +1652,7 @@ if grep -qx usr/local/sbin/dlzmod-update <<< "$changed"; then
     grep -qF -- "$g" <<< "$code" || refuse "its new update script lacks a check ($g): needs a full install"
   done
 fi
+}
 
 # place: the guards first (flushed), then the rest, this script's own copy and unit last
 place() {
@@ -1547,37 +1673,40 @@ libs_ok() {   # the library check again, on the card itself, when one of SYSTEM_
 }
 self=$SELF_FILES
 guards='^(etc/systemd/system/[^/]+\.service\.d/dlzmod\.conf|etc/udev/rules\.d/60-dlzmod-emmc-ro\.rules|usr/local/sbin/dlzmod-emmc-ro|etc/systemd/system/dlzmod-emmc-ro\.service|etc/systemd/system/sysinit\.target\.wants/dlzmod-emmc-ro\.service)$'
-stock_before=$(stock_sums)
-keys_before=$(key_sums)
-grep -E "$guards" <<< "$changed" > "$SB/place-guards"
-grep -Ev "$guards|$self" <<< "$changed" | grep . > "$SB/place-rest"
-grep -E "$self" <<< "$changed" > "$SB/place-self"
-# (placing changes the card again: a put-back that failed earlier this start is worth another try)
-APPLYING=yes PLACED=yes REPAIR_FAILED=""
-rc=0
-while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-guards"
-sync
-while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-rest"
-sync
-[ "$rc" = 0 ] || log "a file could not be placed"
-[ "$(stock_sums)" = "$stock_before" ] || { log "the update changed a stock unit the guards act on"; rc=1; }
-[ "$(key_sums)" = "$keys_before" ] || { log "the update changed the update keys"; rc=1; }
-if [ "$rc" = 0 ] && guards_ok && libs_ok; then
-  while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-self"
+# FROZEN: the comparison of the update keys before and after
+place_update() {
+  stock_before=$(stock_sums)
+  keys_before=$(key_sums)
+  grep -E "$guards" <<< "$changed" > "$SB/place-guards"
+  grep -Ev "$guards|$self" <<< "$changed" | grep . > "$SB/place-rest"
+  grep -E "$self" <<< "$changed" > "$SB/place-self"
+  # (placing changes the card again: a put-back that failed earlier this start is worth another try)
+  APPLYING=yes PLACED=yes REPAIR_FAILED=""
+  rc=0
+  while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-guards"
   sync
-  [ "$rc" = 0 ] && guards_ok && [ "$(key_sums)" = "$keys_before" ] || rc=1
-else
-  rc=1
-fi
-APPLYING=no
-if [ "$rc" = 0 ]; then
+  while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-rest"
   sync
-  # Written while the progress marker still stands, each flushed before the next step, so a power
-  # cut anywhere from here on leaves a card that knows this try finished: Go Back's notes, then the
-  # file's record as "finished" (a later start deletes the file instead of asking about it again, and
-  # a start that finds the marker lets the placed files stay), then the marker goes, then the files.
-  # #56: the snapshot from before it can be put back (Go Back), and is, by itself, when the next 2
-  # starts do not reach the mixer's screen (go_back); not for the same version again
+  [ "$rc" = 0 ] || log "a file could not be placed"
+  [ "$(stock_sums)" = "$stock_before" ] || { log "the update changed a stock unit the guards act on"; rc=1; }
+  [ "$(key_sums)" = "$keys_before" ] || { log "the update changed the update keys"; rc=1; }
+  if [ "$rc" = 0 ] && guards_ok && libs_ok; then
+    while IFS= read -r p; do place "$p" || rc=1; done < "$SB/place-self"
+    sync
+    [ "$rc" = 0 ] && guards_ok && [ "$(key_sums)" = "$keys_before" ] || rc=1
+  else
+    rc=1
+  fi
+  APPLYING=no
+}
+# Written while the progress marker still stands, each flushed before the next step, so a power cut
+# anywhere from here on leaves a card that knows this try finished: Go Back's notes, then the file's
+# record as "finished" (a later start deletes the file instead of asking about it again, and a start that
+# finds the marker lets the placed files stay), then the marker goes, then the files.
+# The snapshot from before it can be put back (Go Back), and is, by itself, when the next 2 starts do not
+# reach the mixer's screen (go_back); not for the same version again
+note_finished() {
+  sync
   rlabel=$(revert_label)
   if [ -n "$rlabel" ] && [ "$rlabel" != "$(head -n 1 "$STATE/installed" 2>/dev/null)" ]; then
     put_state revertable "$(sha256sum < "$STATE/previous.tar" | cut -d' ' -f1) $rlabel" \
@@ -1595,10 +1724,85 @@ if [ "$rc" = 0 ]; then
     # asked about as a new one
     sync; rm -f "$STATE/finished"; sync -f "$STATE"
   else del="the update files could not be deleted (DLZDATA read-only?): remove them on a computer"; fi
-  SHOW_HOLD=yes   # #96: the screen's minimum time (finish)
+  SHOW_HOLD=yes   # the screen's minimum time (close_screen)
   log "INSTALLED: $NEWV ($(penv BUILD)); $del. The app, the server, the audio engine and udev rules use it now;"
   log "changed startup units from the next start"
   [ -n "$ROOT" ] || udevadm control --reload 2>/dev/null
+}
+
+# --- The main flow ---
+
+refuse_rehearsal_on_card
+read_check_only
+REPORT=$(mktemp /tmp/dlzmod-update-report.XXXXXX)
+trap 'rm -f "$REPORT"' EXIT   # until finish takes over (below)
+# the screen's question is about this start's package only: written again below while one waits, so a
+# start that stops before looking (no DLZDATA) leaves no question from an earlier one
+[ -n "$CHECK_ONLY" ] || rm -f "$STATE/pending"
+find_data
+trap finish EXIT
+set_clock_floor
+trap on_term TERM INT
+
+U=$DATA/dlzmod-update
+refresh_readme
+shopt -s nullglob
+use_checks_only_state
+mkdir -p "$STATE"
+[ -n "$CHECK_ONLY" ] || clean_new
+keep_finished_try
+repair_broken_guards
+go_back
+
+# step 0: the update file, and whether this start may try it
+end_if_no_data
+pkgs=("$U"/dlzmod-*.tar)
+end_if_no_package
+require_emmc_locked
+find_package
+copy_package
+end_if_installed_before
+put_back_earlier_try
+allow_new_try
+end_if_failed_before
+read_approval
+count_try
+
+# step 1: the package itself
+check_signature
+unpack_package
+unpack_initramfs
+read_version
+withdraw_keys
+
+# step 2: made for this card, and the Install for it
+check_made_for_this_card
+check_version
+check_no_full_install_needed
+check_complete
+check_card_and_guards
+if [ -n "$CHECK_ONLY" ]; then log "CHECKS PASSED (checks only: nothing applied)"; exit 0; fi
+# FROZEN: nothing is applied without Install on the screen
+[ "$APPROVED" = yes ] || wait_for_approval
+
+# step 3: snapshot, the package's steps in the sandbox, then placing what they changed
+show_installing
+take_snapshot
+# the approval is used up: from here a cut-off try goes on by its progress marker, and a finished one,
+# installed or not, needs a new Install for the next file
+rm -f "$STATE/approved"
+fill_stage
+set_node_check
+set_lib_check
+set_sandbox
+run_sandbox
+judge_sandbox
+list_changes
+check_changes
+check_next_copy
+place_update
+if [ "$rc" = 0 ]; then
+  note_finished
 else
   log "applying failed"
   fail "see the lines above"   # (puts the previous files back first)
