@@ -3,7 +3,7 @@
 # hooks that patch.py puts into Mackie's code (tests/hooks.js), the build
 # tools' key guards (tests/guards.sh), the report of each start (tests/bootreport.sh), a dev card's
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
-# release (tests/announce.sh), the updater
+# release (tests/announce.sh), the box on older releases (tests/older-box.sh), the updater
 # checks (tests/update-checks.sh), the UI sandbox's guards (tests/ui-sandbox.js), the mixer-ssh
 # skill's read-only guard (offline), ShellCheck (errors) on every shell script, the installer's scripts by busybox sh, and a
 # syntax check of every shell script, JavaScript and Python file. The
@@ -93,6 +93,9 @@ jobs:
 
       - name: Discord message of a release
         run: bash tests/announce.sh
+
+      - name: Box on older releases
+        run: bash tests/older-box.sh
 
       # every released updater must accept the new one (the checkout is shallow and has no tags), and
       # this one's checks in checks-only mode on a fixture tree (as the runner's normal user)
