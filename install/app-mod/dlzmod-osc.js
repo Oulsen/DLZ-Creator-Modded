@@ -61,9 +61,9 @@ function DLZMOD_oscChangePort() {
 function DLZMOD_oscPick(d) {
   if (!d.asking) return DLZMOD_oscDevice(d);
   new PopupConfirm(app, {
-    title: "Allow " + d.ip + "?",
+    title: "Allow " + d.ip + "?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
     text: "It can move faders, mute, play pads,\nand start and stop recordings.\nOnly allow a device you know.",
-    buttons: [{ text: "Allow", colors: [Color.deny, Color.red] }, { text: lang.CANCEL }],
+    buttons: [DLZMOD_popupButton("Allow", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => DLZMOD_oscSend("oscAllow", { ip: d.ip }),
   });
@@ -84,7 +84,7 @@ function DLZMOD_oscPanel(parent, x, y, w, back) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.on = DLZMOD_oscSwitch(this, w);
-      const button = (row, text, onPress) => new E1Button(this, {
+      const button = (row, text, onPress) => DLZMOD_button(this, {
         anchors: [w - 24 - 200, row], size: [200, 56], text: text, onPress: onPress,
         getState: function () {
           this.enabled = !!DLZMOD_oscInfo();
@@ -92,7 +92,7 @@ function DLZMOD_oscPanel(parent, x, y, w, back) {
       });
       this.port = button(168, "Port...", () => DLZMOD_oscChangePort());
       this.devices = button(239, "Devices...", () => DLZMOD_oscList());
-      this.back = new E1Button(this, { anchors: [24, 310], size: [200, 56], text: "Back", onPress: back });
+      this.back = DLZMOD_button(this, { anchors: [24, 310], size: [200, 56], text: "Back", onPress: back });
     },
     paint: function (t) {
       return DLZMOD_oscPaint(this, t);
@@ -121,13 +121,13 @@ function DLZMOD_oscSwitch(panel, w) {
 function DLZMOD_oscPaint(panel, t) {
   DLZMOD_paintPanel(panel, t, "OSC", Color.white, Font.font(500, "20pt"));
   const o = DLZMOD_oscInfo(), max = panel.w - 24 - 200 - 48;
-  DLZMOD_paintRow(t, 24, panel.on.geomCenterY(), "Control with OSC", "For apps such as TouchOSC, QLab and Companion",
+  DLZMOD_paintRow(t, 24, panel.on.geomCenterY(), "Control With OSC", "For apps such as TouchOSC, QLab and Companion",
     panel.w - 24 - 120);
-  const line = { color: Color.red2, font: Font.font(500, "12pt"), align: "left", valign: "middle", max: panel.w - 48 };
+  const line = DLZMOD_note({ color: Color.red2, max: panel.w - 48 });
   t.drawText(o && o.stopped || "Only on a network you trust: another device could pretend to be an allowed one.",
     24, 140, line);
   if (!o) return;
-  DLZMOD_paintRow(t, 24, panel.port.geomCenterY(), "In the app, send to", DLZMOD_oscTarget(o), max);
+  DLZMOD_paintRow(t, 24, panel.port.geomCenterY(), "In the App, Send To", DLZMOD_oscTarget(o), max);
   const [text, look] = DLZMOD_oscDevicesText(o);
   DLZMOD_paintRow(t, 24, panel.devices.geomCenterY(), "Devices", text, max, look ? DLZMOD_accent() : undefined);
 }
@@ -143,7 +143,7 @@ function DLZMOD_oscList() {
       for (let i = 0; i < ROWS; i++) {
         DLZMOD_touchRow(this, [24, TOP + i * ROW_H], [W - 48, ROW_H - 4], i, (p, j) => p.list()[j]);
       }
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [null, null, 24, 18], size: [210, 50], text: "Close", onPress: () => this.close(),
       });
     },
@@ -171,14 +171,14 @@ function DLZMOD_oscListPaint(popup, t) {
   const rows = popup.list();
   if (!rows.length) {
     t.drawText("Move something in the app: its device shows here.", popup.w / 2 | 0, TOP + 3 * ROW_H,
-      { color: Color.text, font: Font.font(500, "14pt"), align: "center", valign: "middle" });
+      DLZMOD_note({ align: "center" }));
   }
   rows.forEach((d, i) => {
     const y = TOP + i * ROW_H, cy = y + (ROW_H - 4) / 2 | 0, color = d.asking ? DLZMOD_accent() : Color.white;
     t.fRect(Color.buttonBg, 24, y, W - 48, ROW_H - 4);
     t.drawText(d.ip, 44, cy, { color: color, font: Font.font(500, "15pt"), align: "left", valign: "middle" });
     t.drawText(d.asking ? "Tap to allow" : d.port ? "Allowed, answers on port " + d.port : "Allowed", W - 44, cy,
-      { color: d.asking ? color : "#888888", font: Font.font(500, "12pt"), align: "right", valign: "middle" });
+      DLZMOD_note({ color: d.asking ? color : Color.text, align: "right" }));
   });
 }
 
@@ -188,7 +188,7 @@ function DLZMOD_oscDevice(d) {
     w: 520, h: 300, bgColor: Color.bgPopup,
     initWidgets: function () {
       // the action once the popup has closed: the keyboard needs the screen to itself
-      const button = (x, y, text, then, more) => new E1Button(this, Object.assign({
+      const button = (x, y, text, then, more) => DLZMOD_button(this, Object.assign({
         anchors: [x, y], size: [230, 56], text: text,
         onPress: () => {
           this.close();
@@ -196,17 +196,17 @@ function DLZMOD_oscDevice(d) {
         },
       }, more));
       button(24, 150, "Answer Port...", () => DLZMOD_oscAskAnswerPort(d));
-      button(266, 150, "Remove", () => DLZMOD_oscSend("oscRemove", { ip: d.ip }), { colors: [Color.deny, Color.red] });
+      button(266, 150, "Remove", () => DLZMOD_oscSend("oscRemove", { ip: d.ip }), { colors: DLZMOD_buttonColors("delete") });
       button(266, 222, lang.CANCEL);
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
       const mid = this.w / 2 | 0;
-      const grey = { color: "#888888", font: Font.font(500, "13pt"), align: "center", valign: "middle" };
-      t.drawText(d.ip, mid, 40, Object.assign({}, grey, { color: Color.white, font: Font.font(600, "18pt") }));
+      const note = DLZMOD_note({ align: "center" });
+      t.drawText(d.ip, mid, 40, DLZMOD_note({ color: Color.white, font: Font.font(600, "18pt"), align: "center" }));
       t.drawText(d.port ? "The mixer answers on port " + d.port + "."
-        : "Answers go back to where its messages come from.", mid, 82, grey);
-      t.drawText("If the app does not follow the mixer, set its receive port.", mid, 108, grey);
+        : "Answers go back to where its messages come from.", mid, 82, note);
+      t.drawText("If the app does not follow the mixer, set its receive port.", mid, 108, note);
     },
   });
 }

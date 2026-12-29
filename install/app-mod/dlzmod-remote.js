@@ -18,7 +18,7 @@ function DLZMOD_pairPanel(parent, x, y, w, onOsc) {
         },
       });
       DLZMOD_pairPinButtons(this, w);
-      this.osc = new E1Button(this, {
+      this.osc = DLZMOD_button(this, {
         anchors: [316, 310], size: [150, 56], text: "OSC...", onPress: onOsc,
       });
       this.shown = false;
