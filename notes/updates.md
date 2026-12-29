@@ -519,8 +519,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     `ssh-keysign`. The update then installs without them and they come with the next one. The same for
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
     install has them all.
-  - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages]; not
-    run yet: `tests/update.sh` cases 90-96, the mixer [guess].
+  - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
+    `tests/update.sh` cases 90-96 on an XS card image: all as meant. Not run yet: the mixer [guess].
 - **Changing a guard** (#411): `GUARDS_ALSO` is a second complete list (the same 8 files, same order)
   that an updater takes wherever it takes `GUARDS`: on the card, in a package, as its next copy's
   own; never a mix. It is empty, so today only `GUARDS` counts. To change a guard: release N ships
