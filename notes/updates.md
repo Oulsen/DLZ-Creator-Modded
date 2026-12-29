@@ -358,7 +358,7 @@ rehearsal: `tests/update.sh` case 3a]:
   only the spinner's rows redrawn, "installing update..." stayed and the other lines were gone;
   with a full frame each second, the rest came up to a second after the spinner's line].
   The job runs at `nice 10` and `oom_score_adj` 500, so with ~120 MB free the
-  OOM killer takes it before the install. After an install (`INSTALLED`), `finish` keeps it on
+  OOM killer takes it before the install. After an install (`INSTALLED`), `close_screen` keeps it on
   screen at least 9 s from its start (`SHOW_MIN`: ~1 s python start, ~8 s visible, so a fast install
   does not just flash it; waited after the report is written and DLZDATA released), then removes the
   screen's folder, which the screen takes as its cue (`--then-when-gone`): "✓ update vX.Y.Z installed",

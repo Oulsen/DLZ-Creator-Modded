@@ -214,7 +214,11 @@ All [static].
   unmutes. So inputs come up ~8 s after the UI: the "mic ~7 s late" seen on the device. Deliberate,
   probably against pops from codecs, preamps and the BT module [guess]. If `GUI_LOADED` never
   arrives, every strip stays muted until reboot [static]. A restart of evolve-node alone skips the
-  mute (marker still there).
+  mute (marker still there), but on stock Bluetooth goes off and stays off, and that is saved as the
+  setting: it is parked at every start of server.js and given back only where the marker is written
+  [static]. The mod keeps it as it was when the marker is there (`DLZMOD_btAtStart`). Such a restart
+  also resets what belongs to a running take (`recState`, `recFile`, `timerState`, the player), so a
+  recording ends there; whether dspserver closes its file then is open [guess: as at a stop].
 - **Pads**: `PADPRSD` is ignored while `lock` is set. Pad modes `E_PAD_MODE` SAMPLE/CONTROL/FX;
   control modes `E_PAD_CONTROL_MODE`: `censor mute locals intercom fade ducking` (with
   `ctrl.hold` = momentary vs. latching). A new pad action needs a case here plus the pad editor in
