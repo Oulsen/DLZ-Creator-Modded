@@ -232,7 +232,7 @@ test("link: snapshots: an older one unlinks, one with the link has no levels and
 
 test("link: patch.py mirrors a message after the remap and before stock's key loop", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
-  assert.ok(src.includes("DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);for(const[a,i]of Object.entries(e))"));
+  assert.ok(src.includes("DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);DLZMOD_hpUsbSwap(e,t);for(const[a,i]of Object.entries(e))"));
 });
 
 test("link: off in Mackie's defaults", () => {

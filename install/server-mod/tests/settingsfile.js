@@ -703,6 +703,23 @@ test("settings load: linked mics get one level; a file from before the link unli
   const old = await go({ "dlzmod.link.0": 1, "i.1.mix": 0.4 }, { "i.0.phantom": 0, "i.0.mute": 1, "i.1.mute": 0 });
   assert.deepStrictEqual([old["dlzmod.link.0"], old["i.0.mute"], old["i.1.mute"], old["i.1.mix"]], [0, 1, 0, 0.4]);
 });
+test("settings load: the headphones' USB channels come along, one pair each; a file without them keeps the owner's (#418)", async () => {
+  const pairs = (l) => Object.fromEntries(l.map((p, hp) => [`a.${hp}.dlzmodUsb`, p]));
+  const go = async (have, file) => {
+    const up = upMedia();
+    const r = rig({ state: Object.assign({ "a.0.send2usb": 0 }, pairs(have)) });
+    const out = logs();
+    try {
+      assert.ok((await loadOf(up, r, goodEntries({ state: file }))).ok);
+    } finally {
+      out.stop();
+    }
+    return have.map((_, hp) => r.data[`a.${hp}.dlzmodUsb`]);
+  };
+  assert.deepStrictEqual(await go([0, 1, 2, 3], pairs([3, 2, 1, 0])), [3, 2, 1, 0]);
+  assert.deepStrictEqual(await go([1, 0, 2, 3], { "a.0.send2usb": 1 }), [1, 0, 2, 3], "from before the choice");
+  assert.deepStrictEqual(await go([1, 0, 2, 3], pairs([2, 2, "0", 7])), [2, 0, 1, 3], "double and invalid ones put right");
+});
 test("settings load: names wait for every sound, each answer gives the next one its time", async () => {
   const pads = [0, 1, 2].map((n) => "B.0." + n + ".");
   const want = {};
