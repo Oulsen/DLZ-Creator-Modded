@@ -48,13 +48,17 @@ function DLZMOD_mediaRowInfo(list, name) {
 }
 
 // the row's name: stock's 48 characters, fewer when they would run into the size. Mackie's table of
-// character widths has the 16 pt font, the list draws in 15 pt
+// character widths has the 16 pt font, the list draws in 15 pt. Measuring leaves its font on the canvas,
+// and the list sets its own only once for all rows: put back
 function DLZMOD_mediaName(list, name) {
   if (!name) return name;
   const shorten = (n) => $F.shortenMid(name, n);
   if (!DLZMOD_mediaRowInfo(list, name)) return shorten(48);
   const room = (list.w - list.textOffsetX - DLZMOD_MEDIA_COLS.room) * 16 / 15;
-  return shorten(Math.min(48, calcShortenedWidth(shorten, Font.font(500, "16pt"), room, 48)));
+  const font = app.ctx.font;
+  const length = calcShortenedWidth(shorten, Font.font(500, "16pt"), room, 48);
+  app.ctx.font = font;
+  return shorten(Math.min(48, length));
 }
 
 function DLZMOD_mediaRow(list, t, i, y, selected) {

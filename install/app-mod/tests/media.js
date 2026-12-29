@@ -62,21 +62,25 @@ test("media list: the drives' own list and an older server's answer stay stock's
 test("media list: a long name ends left of the size, one without a size at stock's 48", () => {
   const long = "W".repeat(60);
   const shortened = { shortenMid: (s, n) => (s.length <= n ? s : s.slice(0, n)) };
-  const old = { f: ctx.$F, calc: ctx.calcShortenedWidth };
+  const old = { f: ctx.$F, calc: ctx.calcShortenedWidth, app: ctx.app };
   let room = 0;
   ctx.$F = shortened;
+  ctx.app = { ctx: { font: "the list's" } };
   ctx.calcShortenedWidth = (fn, font, width, max) => {
+    ctx.app.ctx.font = font;   // as Mackie's does
     room = width;
     return Math.min(max, 33);
   };
   try {
     const list = mediaList({ [long]: [1, ""] }, [long]);
     assert.strictEqual(ctx.DLZMOD_mediaName(list, long).length, 33);
+    assert.strictEqual(ctx.app.ctx.font, "the list's", "the rows keep the list's font");
     assert.ok(room * 15 / 16 + 24 < 726 - 80, "the name's room ends before a size of 80 px");
     assert.strictEqual(ctx.DLZMOD_mediaName(list, "V".repeat(60)).length, 48);
     assert.strictEqual(ctx.DLZMOD_mediaName(list, ""), "");
   } finally {
     ctx.$F = old.f;
     ctx.calcShortenedWidth = old.calc;
+    ctx.app = old.app;
   }
 });

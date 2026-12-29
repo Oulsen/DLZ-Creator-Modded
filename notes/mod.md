@@ -1346,7 +1346,10 @@ browser, the same code for both models [static: unit tests, the patched listing 
   No date from before the mod's first release (`DLZMOD_mediaSince`, 15 Oct 2026): a clock that was never
   set runs on from the factory's day (2023-11-16 on our XS, [system.md](system.md), "Clock"), so such a
   date can look real and be wrong. Files with a right date from before it show their size only. Not
-  caught: a mixer that left the factory after that day and whose clock was never set [guess].
+  caught: a mixer that left the factory after that day and whose clock was never set [guess]; and a clock
+  that was set once but runs behind, as it goes on from the time saved at the last power-off when there
+  is no internet or paired device ("Clock" above): the list shows the date the file got. The date in a
+  name (`DLZMOD_recStamp`) is stricter, as it is only written while the clock is known to be right.
 - **The name** is shortened to what fits left of the size (`DLZMOD_mediaName`), at most stock's 48 characters.
 
 ## Settings download and load (#384)
