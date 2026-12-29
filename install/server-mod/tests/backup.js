@@ -3,7 +3,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { files, upMedia, ctx, plain, test, ls, PHONE, ROOTS, SCREEN, INSTALL } = require("./harness");
+const { files, upMedia, longMounts, ctx, plain, test, ls, PHONE, ROOTS, SCREEN, INSTALL } = require("./harness");
 const { DLZMOD_cmdAllowed: cmdOk } = ctx;
 
 // #57: the installer's backup on the card (DLZMOD_backup, DLZMOD_backupDelete). Same rig as the boot log
@@ -100,6 +100,15 @@ test("backup: nothing to delete is said, and nothing is remounted", async () => 
   const out = await b.del();
   assert.deepStrictEqual([out[0].data.ok, out[0].data.text], [false, "There is no backup on the card."]);
   assert.deepStrictEqual(b.remounts, []);
+});
+test("backup: delete finds the card far down a long mount table", async () => {
+  const b = bkRig(BK), undo = longMounts(b.mounts);
+  try {
+    await b.del();
+    assert.ok(!fs.existsSync(path.join(b.dir, "emmc-user.img.zst")), "deleted");
+  } finally {
+    undo();
+  }
 });
 test("backup: delete only from the mixer's own screen", async () => {
   const b = bkRig(BK);

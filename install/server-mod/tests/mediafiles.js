@@ -2,7 +2,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { ctx, test, tmpDir, upMedia, plain, sendTo, remoteTo, tick, ls, PHONE, SCREEN, ROOTS } = require("./harness");
+const { ctx, test, tmpDir, upMedia, longMounts, plain, sendTo, remoteTo, tick, ls, PHONE, SCREEN, ROOTS } = require("./harness");
 
 const DIR = "dlzmod-settings";
 const PART = ".dlzmod-save.part";
@@ -90,6 +90,15 @@ test("save settings: the same tar as the download, on the stick, under a new nam
   assert.strictEqual(ls(path.join(r.usb, DIR)).length, 3);
   assert.ok(fs.readFileSync(file).equals(before));
   assert.ok(ls(path.join(r.usb, DIR)).every((n) => ctx.DLZMOD_filesName(n)), "the list takes all of them");
+}));
+test("save settings: a stick far down a long mount table is found, before and after the write", () => withRig({}, async (r) => {
+  const undo = longMounts(r.mounts);
+  try {
+    const [m] = await r.go({ op: "save", to: "usb" });
+    assert.ok(m.data.ok, m.data.text);
+  } finally {
+    undo();
+  }
 }));
 test("save settings: on the SD card the answer says that it goes with the card; what is left out is named", () => withRig({ lite: false, state: { "B.0.1.file": "/tmp/mnt/gone.wav" } }, async (r) => {
   const [m] = await r.go({ op: "save", to: "sd" });

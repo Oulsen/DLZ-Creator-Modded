@@ -264,7 +264,8 @@ function DLZMOD_sleepTick(get = globalThis.getDataKey, set = globalThis.setDataK
 }
 
 // once, when the server starts: the backlight on (a server that ended while asleep left it off),
-// the tick at once and every 10 s
+// the tick right away and every 10 s. The first one not inside this call: server.js makes the socket
+// server its setDataKey sends through only after the step that calls this [static]
 function DLZMOD_sleepStart(every = 10000) {
   const s = DLZMOD_sleepState();
   DLZMOD_sleepBacklight(false);
@@ -275,7 +276,7 @@ function DLZMOD_sleepStart(every = 10000) {
       console.error("dlzmod: sleep:", e.message);
     }
   };
-  tick();
+  setImmediate(tick);
   clearInterval(s.timer);
   s.timer = setInterval(tick, every);
 }

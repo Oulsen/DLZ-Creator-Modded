@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { HOST, recRes, ctx, tick, test, upMedia, ls, local, sendTo, remoteTo, plain, paired,
-  clockReset, clockRun, pairIn, gate, httpReq, pairOne, cookie } = require("./harness");
+  longMounts, clockReset, clockRun, pairIn, gate, httpReq, pairOne, cookie } = require("./harness");
 const { DLZMOD_pairSet: pairSet } = ctx;
 
 // #114: a mod update sent from a computer (DLZMOD_updateUpload). The SD card's medium in a temp
@@ -785,6 +785,19 @@ test("usb stick, download: the stream stopped early and destroyed does not end t
   src.destroy();
   await tick(100);
   assert.ok(body.destroyed);
+});
+relTest("usb stick: the stick and the card far down a long mount table are both found", async () => {
+  const up = usbMedia(), undo = longMounts(up.mounts);
+  try {
+    up.put("dlzmod-update", "dlzmod-v0.5.1.tar");
+    const s = [];
+    ctx.DLZMOD_noteState.screen = sendTo(s);
+    await usbCall(sendTo(s), up);
+    assert.strictEqual(relLast(s).error, "");
+    assert.deepStrictEqual(ls(up.dir), ["dlzmod-v0.5.1.tar", "dlzmod-v0.5.1.tar.sig"]);
+  } finally {
+    undo();
+  }
 });
 relTest("usb stick: the same package in both folders counts once (dlzmod-update's); while a check runs it waits", async () => {
   const up = usbMedia();

@@ -157,7 +157,7 @@ test("sleep: the backlight's switch, 4 off and 0 on; a write that fails only log
   }
 });
 
-test("sleep: at the server's start the screen lit, the idle check at once and every period; a throw logs", async () => {
+test("sleep: at the server's start the screen lit, the idle check right away and every period; a throw logs", async () => {
   const r = sleepRig(), keep = ctx.DLZMOD_sleepTick, errs = [];
   let n = 0;
   ctx.DLZMOD_sleepTick = () => {
@@ -167,17 +167,46 @@ test("sleep: at the server's start the screen lit, the idle check at once and ev
   try {
     ctx.DLZMOD_sleepStart(10);
     assert.deepStrictEqual(r.bl, [0], "lit: a server that ended while asleep left it dark");
-    assert.strictEqual(n, 1, "checked at once");
+    await r.flush();
+    assert.strictEqual(n, 1, "checked right away, without waiting a period");
     await tick(80);
     assert.ok(n >= 3, "every period, also after a check that threw: " + n);
     assert.deepStrictEqual(errs, ["dlzmod: sleep: hub not ready"]);
     ctx.DLZMOD_sleepStart(60000);
+    await r.flush();
     const now = n;
     await tick(40);
     assert.strictEqual(n, now, "started again: the old timer is gone");
   } finally {
     clearInterval(ctx.DLZMOD_sleepState().timer);
     ctx.DLZMOD_sleepTick = keep;
+    undo();
+    sleepDone();
+  }
+});
+
+test("sleep: at the start a stored asleep goes back to awake without an error, the hub not yet listening", async () => {
+  const r = sleepRig({ "dlzmod.sleep": 1 }), errs = [], sent = [];
+  const keep = { get: ctx.getDataKey, set: ctx.setDataKey };
+  const undo = logsTo(errs);
+  // server.js: setDataKey sends through its socket server, which it makes only after the step that
+  // runs DLZMOD_sleepStart has returned
+  let hub = null;
+  ctx.getDataKey = r.get;
+  ctx.setDataKey = (k, v) => {
+    r.state[k] = v;
+    hub.send({ [k]: v });
+  };
+  try {
+    await (async () => ctx.DLZMOD_sleepStart(60000))();
+    hub = { send: (m) => sent.push(plain(m)) };
+    await r.flush();
+    assert.deepStrictEqual(errs, []);
+    assert.strictEqual(r.state["dlzmod.sleep"], 0);
+    assert.deepStrictEqual(sent, [{ "dlzmod.sleep": 0 }], "sent to the screens, not only stored");
+  } finally {
+    clearInterval(ctx.DLZMOD_sleepState().timer);
+    Object.assign(ctx, { getDataKey: keep.get, setDataKey: keep.set });
     undo();
     sleepDone();
   }
