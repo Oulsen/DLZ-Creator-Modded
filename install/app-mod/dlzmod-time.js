@@ -66,7 +66,7 @@ function DLZMOD_zoneCard(parent, x, w) {
     size: [w, DLZMOD_panelH()],
     bgColor: Color.bgDark,
     _constructor: function () {
-      this.own = new E1Button(this, {
+      this.own = DLZMOD_button(this, {
         anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Zone", visible: external,
         onPress: () => DLZMOD_setZone(DLZMOD_ownZone()),
         getState: function () {
@@ -74,8 +74,8 @@ function DLZMOD_zoneCard(parent, x, w) {
           this.enabled = !!z && z !== DLZMOD_timeState().zone;
         },
       });
-      this.change = new E1Button(this, {
-        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Change...", onPress: () => DLZMOD_zonePicker(),
+      this.change = DLZMOD_button(this, {
+        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Time Zone...", onPress: () => DLZMOD_zonePicker(),
       });
     },
     paint: function (t) {
@@ -83,11 +83,10 @@ function DLZMOD_zoneCard(parent, x, w) {
       const s = DLZMOD_timeState(), max = this.w - 48;
       t.drawText(s.zone ? DLZMOD_zoneName(s.zone) : "…", 24, 92, { color: Color.white, font: Font.font(500, "16pt"),
         align: "left", valign: "middle", max: max });
-      if (s.offset && s.offset !== DLZMOD_zoneName(s.zone)) t.drawText(s.offset, 24, 118, { color: "#888888", font: Font.font(500, "12pt"), align: "left",
-        valign: "middle", max: max });
-      if (external) DLZMOD_paintRow(t, 24, 178, "This computer", DLZMOD_zoneName(DLZMOD_ownZone()) || "Unknown", max);
-      t.drawText("Recording times follow it, summer time too", this.w / 2 | 0, this.h - 24,
-        { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+      if (s.offset && s.offset !== DLZMOD_zoneName(s.zone)) t.drawText(s.offset, 24, 118, DLZMOD_note({ max: max }));
+      if (external) DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_zoneName(DLZMOD_ownZone()) || "Unknown", max);
+      t.drawText("Recording times follow it, summer time too", this.w / 2 | 0, this.h - 26,
+        DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
@@ -104,15 +103,15 @@ function DLZMOD_clockCard(parent, x, w) {
     size: [w, DLZMOD_panelH()],
     bgColor: Color.bgDark,
     _constructor: function () {
-      this.own = new E1Button(this, {
+      this.own = DLZMOD_button(this, {
         anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Time", visible: external,
         onPress: () => $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() }),
         getState: function () {
           this.enabled = free();
         },
       });
-      this.set = new E1Button(this, {
-        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Set...", onPress: () => DLZMOD_clockPicker(),
+      this.set = DLZMOD_button(this, {
+        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Set Clock...", onPress: () => DLZMOD_clockPicker(),
         getState: function () {
           this.enabled = free();
         },
@@ -124,11 +123,10 @@ function DLZMOD_clockCard(parent, x, w) {
       t.drawText(s.local ? s.local.date + "  " + s.time : "…", 24, 92, { color: Color.white,
         font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
       const [text, color] = DLZMOD_clockSourceText(s);
-      if (text) t.drawText(text, 24, 118, { color: color, font: Font.font(500, "12pt"), align: "left", valign: "middle",
-        max: max });
-      if (external) DLZMOD_paintRow(t, 24, 178, "This computer", DLZMOD_ownTime(), max);
-      t.drawText("With internet the mixer sets its clock itself", this.w / 2 | 0, this.h - 24,
-        { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+      if (text) t.drawText(text, 24, 118, DLZMOD_note({ color: color, max: max }));
+      if (external) DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_ownTime(), max);
+      t.drawText("With internet the mixer sets its clock itself", this.w / 2 | 0, this.h - 26,
+        DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
@@ -137,8 +135,8 @@ function DLZMOD_clockSourceText(s) {
   if (!s.local) return ["", ""];
   return {
     internet: ["Set from the internet", Color.green],
-    hand: ["Set by hand", "#888888"],
-    device: ["From a phone or computer", "#888888"],
+    hand: ["Set by hand", Color.text],
+    device: ["From a phone or computer", Color.text],
   }[s.clock] || ["Not checked since the start (no internet)", DLZMOD_yellow()];
 }
 
@@ -204,15 +202,15 @@ function DLZMOD_clockPicker() {
         DLZMOD_clockArrow(this, [cx(i) - 65, MID - 135], k, 1);
         DLZMOD_clockArrow(this, [cx(i) - 65, MID + 55], k, -1);
       });
-      new E1Button(this, {
-        anchors: [24, null, null, 22], size: [260, 50], text: "Set",
+      DLZMOD_button(this, {
+        anchors: [24, null, null, 22], size: [260, 50], text: "Set Clock", colors: DLZMOD_buttonColors("go"),
         onPress: () => {
           const f = this.f;
           this.close();
           $NET.cmd("DLZMOD_TIME", { op: "clock", time: f });
         },
       });
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
         onPress: () => this.close(),
       });
@@ -238,8 +236,7 @@ function DLZMOD_clockPicker() {
         big));
       t.drawText(":", (cx(3) + cx(4)) / 2 | 0, MID, big);
       t.drawText(DLZMOD_dateText(f.y, f.mo, f.d) + "  " + two(f.h) + ":" + two(f.mi) + "  (" +
-        DLZMOD_zoneName(DLZMOD_timeState().zone) + ")", this.w / 2 | 0, 368, { color: "#888888",
-        font: Font.font(500, "13pt"), align: "center", valign: "middle", max: W - 48 });
+        DLZMOD_zoneName(DLZMOD_timeState().zone) + ")", this.w / 2 | 0, 368, DLZMOD_note({ align: "center", max: W - 48 }));
     },
   });
 }
@@ -335,21 +332,21 @@ function DLZMOD_zoneList() {
 
 // < and > through the zone picker's pages, and Cancel
 function DLZMOD_zonePageButtons(popup, pages) {
-  new E1Button(popup, {
+  DLZMOD_button(popup, {
     anchors: [24, null, null, 22], size: [180, 50], text: "<",
     onPress: () => popup.show(popup.page - 1),
     getState: function () {
       this.enabled = this.parent.page > 0;
     },
   });
-  new E1Button(popup, {
+  DLZMOD_button(popup, {
     anchors: [228, null, null, 22], size: [180, 50], text: ">",
     onPress: () => popup.show(popup.page + 1),
     getState: function () {
       this.enabled = this.parent.page < pages - 1;
     },
   });
-  new E1Button(popup, {
+  DLZMOD_button(popup, {
     anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
     onPress: () => popup.close(),
   });
@@ -399,8 +396,8 @@ function DLZMOD_zonePicker() {
         const x = 24 + (i / ROWS | 0) * colW, y = TOP + (i % ROWS) * ROW_H, cy = y + (ROW_H - 6) / 2 | 0;
         const on = z.zone === cur;
         t.fRect(on ? DLZMOD_accent() : Color.buttonBg, x, y, colW - 6, ROW_H - 6);
-        t.drawText(z.offset, x + 12, cy, { color: on ? Color.black : "#888888", font: Font.font(500, "12pt"),
-          align: "left", valign: "middle" });
+        t.drawText(z.offset, x + 12, cy, DLZMOD_note({ color: on ? Color.black : Color.text,
+          font: Font.font(500, "13pt") }));
         t.drawText(z.cities, x + 112, cy, { color: on ? Color.black : Color.white, font: Font.font(500, "13pt"),
           align: "left", valign: "middle", max: colW - 130 });
       });

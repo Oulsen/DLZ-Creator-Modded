@@ -831,17 +831,17 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
 - **Who**: the mixer's own screen and paired devices (as the upload); others get a refusal. Install
   stays the mixer's own screen's.
 
-## From a USB stick (#220)
+## From a USB drive (#220)
 
 For a mixer without a network or a paired computer [static; unit tests, sandbox; not yet on the
 mixer]:
 
-- **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Stick... next
+- **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... next
   to Check for Updates..., hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
-  USB stick…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
-  "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a grey line
-  under the buttons says what it needs (`DLZMOD_usbHint`): both files in a folder `dlzmod-update`, or
+  USB drive…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
+  "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a line
+  under the buttons says what it needs (`DLZMOD_usbHint`): a USB drive with the update on it, or
   with an unreadable stick the two formats; nothing once a usable stick is in. It names no Wi-Fi stick: the XS's one USB port
   ([hardware.md](hardware.md)) is just a USB port, and a mixer on Ethernet needs no Wi-Fi stick.
   [device, 2026-11-02, dev-cffbde8: the copy from a FAT32 stick on the XS went in and the screen

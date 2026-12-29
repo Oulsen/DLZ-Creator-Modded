@@ -303,17 +303,17 @@ async function DLZMOD_netScan(run, dir, reply) {
 function DLZMOD_netPair(a, result, reply) {
   if (a.op === "pair" && a.on) {
     const r = DLZMOD_pairSet(true);
-    return result(!!r, r ? "Control from other devices is on" : "Could not save the setting");
+    return result(!!r, r ? "Remote Control is on" : "Could not save the setting");
   }
   if (a.op === "pair") {
     const r = DLZMOD_pairSet(false);
-    return result(!!r, r ? "Control from other devices is off.\nAll devices are forgotten."
+    return result(!!r, r ? "Remote Control is off.\nAll devices are forgotten."
       : "Off now, but the card could not save it:\npaired devices may come back after a restart.");
   }
   if (a.op === "pairForget") {
     const r = DLZMOD_pairForget();
     return result(r === "saved", r === "removed"
-      ? "All devices are forgotten.\nThe card could not save the setting, so control\nfrom other devices is off."
+      ? "All devices are forgotten.\nThe card could not save the setting,\nso Remote Control is off."
       : !r ? "Forgotten now, but the card could not save it:\nthey may come back after a restart."
       : DLZMOD_pair().own ? "All devices are forgotten.\nYour own PIN stays." : "All devices are forgotten.\nThe PIN is new.");
   }

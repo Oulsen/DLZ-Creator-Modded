@@ -64,7 +64,7 @@ async function DLZMOD_filesGuard(work, o = {}) {
     timer = setInterval(() => {
       DLZMOD_filesTick(job);
       if (DLZMOD_monoNow() - job.beat < job.limit) return;
-      DLZMOD_filesStop(job, "The SD card or USB stick does not answer.\nTake the stick out and try again.");
+      DLZMOD_filesStop(job, "The SD card or USB drive does not answer.\nTake the USB drive out and try again.");
       reject(DLZMOD_settingsRefuse(job.stop));
       // the work may never end: the media that do answer still go read-only
       DLZMOD_roLater();
@@ -121,7 +121,7 @@ async function DLZMOD_filesWithin(p, ms, late) {
 function DLZMOD_filesMedium(to, roots) {
   const usb = to === "usb";
   const root = usb ? roots[1] : to === "sd" ? roots[0] : "";
-  return root && root !== "-" && !DLZMOD_recMedium(to, globalThis.getDataKey) ? { root: root, usb: usb, name: usb ? "USB stick" : "SD card" } : null;
+  return root && root !== "-" && !DLZMOD_recMedium(to, globalThis.getDataKey) ? { root: root, usb: usb, name: usb ? "USB drive" : "SD card" } : null;
 }
 
 // what the tar writers (DLZMOD_logsWrite) see as the connection: each piece to the end of the open
@@ -246,8 +246,8 @@ async function DLZMOD_filesReadOnly(job, root) {
 // the answer after a save: where the file is, and what to know about that place
 async function DLZMOD_filesSaved(job, to, what, dir, name, card) {
   console.log("dlzmod: " + what + " saved on the " + to.name);
-  const last = !to.usb ? card : (await DLZMOD_filesReadOnly(job, to.root)) ? "You can take the stick out now."
-    : "Leave the stick in for now:\nthe mixer still uses it.";
+  const last = !to.usb ? card : (await DLZMOD_filesReadOnly(job, to.root)) ? "You can take the USB drive out now."
+    : "Leave the USB drive in for now:\nthe mixer still uses it.";
   return "The " + what + " are saved on the " + to.name + ",\nin the folder " + dir + ":\n" + name + "\n" + last;
 }
 
@@ -278,7 +278,7 @@ async function DLZMOD_settingsTarSize(parts) {
 // gets its name. left: what is not in it, for the screen (as X-DLZMod-Left-Out)
 async function DLZMOD_settingsSave(medium, job, roots, o = {}) {
   const to = DLZMOD_filesMedium(medium, roots);
-  if (!to) throw DLZMOD_settingsRefuse("The mixer does not see " + (medium === "usb" ? "a USB stick." : "its SD card."));
+  if (!to) throw DLZMOD_settingsRefuse("The mixer does not see " + (medium === "usb" ? "a USB drive." : "its SD card."));
   try {
     const parts = await DLZMOD_settingsParts(o.paths || DLZMOD_settingsPaths(), roots);
     const model = DLZMOD_settingsModel();
@@ -291,7 +291,7 @@ async function DLZMOD_settingsSave(medium, job, roots, o = {}) {
       }),
     }, o.mounts);
     const text = await DLZMOD_filesSaved(job, to, "settings", DLZMOD_FILES_DIR, name,
-      "It is lost when the card is written again:\na file on a USB stick stays.");
+      "It is lost when the card is written again:\na file on a USB drive stays.");
     return { ok: true, text: text, left: DLZMOD_settingsLeft(parts.left) };
   } catch (e) {
     console.error("dlzmod: settings not saved on the " + to.name + ":", e.message);
@@ -387,7 +387,7 @@ async function DLZMOD_filesPicked(a, roots) {
   const ok = at && DLZMOD_filesName(a.name) && (a.dir === "" || a.dir === DLZMOD_FILES_DIR);
   const dir = ok && (a.dir ? at.root + "/" + a.dir : at.root);
   if (!ok || !(await DLZMOD_recReal(dir, dir + "/" + a.name))) {
-    throw DLZMOD_settingsRefuse("This file is not there any more.\nIs the USB stick still in?");
+    throw DLZMOD_settingsRefuse("This file is not there any more.\nIs the USB drive still in?");
   }
   const size = (await require("fs").promises.lstat(dir + "/" + a.name)).size;
   if (size < 1024 || size > DLZMOD_settingsLimits().upload) throw DLZMOD_settingsRefuse("This is not a settings file (wrong size).");
@@ -399,7 +399,7 @@ async function DLZMOD_filesPicked(a, roots) {
 // pulled after this does not matter. Returns nothing once the screen is asked
 async function DLZMOD_settingsPicked(a, job, roots, send, o = {}) {
   const sd = DLZMOD_filesMedium("sd", roots);
-  if (!sd) throw DLZMOD_settingsRefuse("The mixer does not see its SD card's\nDLZDATA partition.");
+  if (!sd) throw DLZMOD_settingsRefuse("The mixer cannot find DLZDATA on its SD card.");
   const f = await DLZMOD_filesPicked(a, roots);
   const src = DLZMOD_filesSource(f.path, job);
   try {
@@ -432,6 +432,6 @@ function DLZMOD_filesPickError(e, medium) {
   if (e.cut && /recording/.test(e.message)) {
     return "The mixer started a recording, so this stopped.\nTry again when it has finished.";
   }
-  if (e.cut) return "The file could not be read to its end." + (medium.usb ? "\nIs the USB stick still in?" : "");
+  if (e.cut) return "The file could not be read to its end." + (medium.usb ? "\nIs the USB drive still in?" : "");
   return "The mixer could not load this file. Try again.";
 }

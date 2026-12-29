@@ -52,7 +52,7 @@ async function DLZMOD_wifiForget(ssid, run, dir, result) {
 async function DLZMOD_sshSet(a, run, result, sshdDir = "/etc/ssh/sshd_config.d", paths = DLZMOD_sshPaths()) {
   const fs = require("fs");
   if (a.on) {
-    if (!DLZMOD_sshPasswordOk(a.password)) return result(false, "An SSH password has 8 to 64 characters");
+    if (!DLZMOD_sshPasswordOk(a.password)) return result(false, "The password needs 8 to 64 characters");
     const pw = await run("/usr/sbin/chpasswd", [], "root:" + a.password + "\n");
     if (!pw.ok) return result(false, "Could not set the password");
     await run("/bin/sync", []);
@@ -63,27 +63,27 @@ async function DLZMOD_sshSet(a, run, result, sshdDir = "/etc/ssh/sshd_config.d",
       // no such file: password login was never turned off on this card
     }
     const keys = await run("/usr/bin/ssh-keygen", ["-A"], undefined, 180000);
-    if (!keys.ok) return result(false, "Could not make the SSH host keys");
+    if (!keys.ok) return result(false, "Could not turn Remote Login on:\nits keys could not be made.");
     try {
       fs.writeFileSync(paths.on, "");
     } catch (e) {
-      return result(false, "Could not start SSH");
+      return result(false, "Could not turn Remote Login on");
     }
     const on = await run("/bin/systemctl", ["enable", "--now", "ssh"]);
     await run("/bin/sync", []);
-    if (on.ok) return result(true, "SSH is on: log in as root with the new password");
+    if (on.ok) return result(true, "Remote Login is on.\nLog in as root with the new password.");
     DLZMOD_unlinkQuiet(paths.on);
-    return result(false, "Could not start SSH");
+    return result(false, "Could not turn Remote Login on");
   }
   DLZMOD_sshUnmark(paths);
   const off = await run("/bin/systemctl", ["disable", "--now", "ssh"]);
   await run("/bin/sync", []);
-  result(off.ok, off.ok ? "SSH is off" : "Could not stop SSH");
+  result(off.ok, off.ok ? "Remote Login is off" : "Could not turn Remote Login off");
 }
 
 // SSH only starts while one of two markers exists (ssh.service.d/dlzmod.conf, ConditionPathExists=|):
 // `on` in /run, written when it is turned on and gone after a restart, so SSH is off again after
-// every start; and `keep` on the card, when the owner chose "Keep on after a restart". Both are
+// every start; and `keep` on the card, when the owner chose "Keep On After a Restart". Both are
 // written only here, i.e. only from the mixer's own screen; neither is a hub key, which any device
 // on the network could set.
 function DLZMOD_sshPaths(o = {}) {
@@ -120,18 +120,18 @@ function DLZMOD_sshUnmark(paths) {
   DLZMOD_unlinkQuiet(paths.on);
 }
 
-// "Keep on after a restart": on only while SSH runs; off at any time, also for a marker left behind
+// "Keep On After a Restart": on only while SSH runs; off at any time, also for a marker left behind
 // while SSH is not running (it would start SSH at the next start). Off with SSH: DLZMOD_sshSet.
 async function DLZMOD_sshKeep(a, run, result, paths = DLZMOD_sshPaths()) {
   const fs = require("fs");
   const path = require("path");
   if (!a.on) {
-    if (!DLZMOD_sshUnkeep(paths)) return result(false, "The card could not save it:\nSSH starts again at the next start.");
-    return result(true, "SSH turns off at the next start");
+    if (!DLZMOD_sshUnkeep(paths)) return result(false, "The card could not save it:\nRemote Login is on again at the next start.");
+    return result(true, "Remote Login turns off at the next start");
   }
-  if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn SSH on first");
+  if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn Remote Login on first");
   fs.mkdirSync(path.dirname(paths.keep), { recursive: true, mode: 0o700 });
   DLZMOD_writeDurable(paths.keep, "", 0o600);
-  result(true, "SSH stays on after a restart");
+  result(true, "Remote Login stays on after a restart");
 }
 

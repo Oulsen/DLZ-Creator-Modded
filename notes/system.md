@@ -232,8 +232,8 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - **Ports 80 and 89 give full control to anyone on the LAN**, with no authentication: every mixer
   parameter plus `FACTORY_RESET`, `FORMAT_SD/USB`, `FIRMWARE_UPDATE`. `express.static(/srv)` also
   serves `srv_data.json` and the presets [static]. Every socket.io client gets the whole state store
-  as `INIT`, `lock` included [static]. On the mod card other devices need "Control from other
-  devices" and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
+  as `INIT`, `lock` included [static]. On the mod card other devices need Remote Control
+  on and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
   Control", #45)
 - **Stock's file commands reach any file** [static, server.js]: `MEDIA_DELETE` and `MEDIA_RENAME`
   take a path from the client, only rewrite its `sd:`/`usb:` prefix and unlink or rename it as root

@@ -185,11 +185,12 @@ function DLZMOD_iconSearch(prefix, query, back) {
     w: G.W, h: G.H, bgColor: Color.bgPopup, prefix: prefix, query: query, back: back || null, found: [], row: 0,
     initWidgets: function () {
       this.grid = DLZMOD_iconGrid(this);
-      this.field = new E1Button(this, {
-        anchors: [G.X, G.FIELD_Y], size: [G.COLS * G.PITCH - 8, 50], text: "", textStyle: { font: Font.font(500, "14pt") },
+      this.field = DLZMOD_button(this, {
+        anchors: [G.X, G.FIELD_Y], size: [G.COLS * G.PITCH - 8, 50], text: "",
+        textStyle: { font: Font.font(500, "14pt") },
         onPress: () => this.retype(),
       });
-      new E1Button(this, {
+      DLZMOD_button(this, {
         anchors: [null, null, G.X, 20], size: [210, 50], text: lang.CANCEL,
         onPress: () => this.leave(),
       });
@@ -268,7 +269,7 @@ function DLZMOD_iconGrid(popup) {
 
 function DLZMOD_iconSearchPaint(p, t) {
   const G = DLZMOD_ICON_GRID;
-  t.drawText("More icons", p.w / 2 | 0, 24, { color: Color.white, font: Font.font(500, "18pt"), align: "center",
+  t.drawText("More Icons", p.w / 2 | 0, 24, { color: Color.white, font: Font.font(500, "18pt"), align: "center",
     valign: "middle" });
   t.drawText(DLZMOD_ICON_HINT, p.w / 2 | 0, G.TOP - 20, { color: Color.text, font: Font.font(500, "11pt"),
     align: "center", valign: "middle" });

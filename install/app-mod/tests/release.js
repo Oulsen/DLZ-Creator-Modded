@@ -10,13 +10,13 @@ const relAnswer = (s) => Object.assign({}, s, { ref: ctx.DLZMOD_releaseState.ref
 test("release: the Updates row and the left button follow what the check found", () => {
   const pg = relPage();
   try {
-    const COPY = "Copy the update's .tar and .sig to DLZDATA/dlzmod-update";
+    const NONE = "Not checked yet";
     for (const [s, text, color, button] of [
-      [{}, COPY, null, "Check for Updates..."],
+      [{}, NONE, null, "Check for Updates..."],
       [{ state: "checking" }, "Looking for a new version on GitHub...", null, "Check for Updates..."],
       [REL, "v0.5.1 is available (1.2 MB)", "#FFD600", "Download Update..."],
       [Object.assign({}, REL, { state: "downloading" }), "Downloading v0.5.1...", "#FFD600", "Check for Updates..."],
-      [Object.assign({}, REL, { state: "full" }), "v0.5.1 is out: it needs a full install with the installer image", "#FFD600",
+      [Object.assign({}, REL, { state: "full" }), "v0.5.1 is out and needs a full install", "#FFD600",
         "Check for Updates..."],
       [{ state: "current", version: "v0.5.0" }, "Up to date: v0.5.0 is the latest release", null, "Check for Updates..."],
       [{ state: "error", error: "No answer from GitHub. Is the mixer online?" }, "No answer from GitHub. Is the mixer online?", "red2",
@@ -29,12 +29,12 @@ test("release: the Updates row and the left button follow what the check found",
     // an update already on the card comes first, and Download gives way to it
     ctx.DLZMOD_setRelease(REL);
     ctx.DLZMOD_setUpdateStatus({ pending: { sum: "abc", version: "v0.5.1" }, local: true });
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Update v0.5.1 is on the card", "#FFD600"]);
+    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["v0.5.1 is ready to install", "#FFD600"]);
     assert.strictEqual(pg.about.check.text, "Check for Updates...");
     // the row under Check for Updates: Install alone takes the Updates card's width (451 - 48)
     assert.deepStrictEqual([pg.about.install.x, pg.about.install.w, pg.about.usb.visible], [24, 403, false]);
     ctx.DLZMOD_setUpdateStatus({});
-    // no update waiting: From USB Stick (#220) in its place
+    // no update waiting: From USB Drive (#220) in its place
     assert.deepStrictEqual([pg.about.usb.x, pg.about.usb.w, pg.about.install.visible], [24, 403, false]);
     assert.ok(pg.about.auto, "the switch for the check by itself");
     assert.strictEqual(pg.about.auto.key, "dlzmod.updateAuto");
@@ -52,7 +52,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     ctx.DLZMOD_setRelease(REL);
     assert.strictEqual(ui.popups.length, 1, "a new version: Download's question");
     const q = ui.popups[0];
-    assert.strictEqual(q.opts.title, "DLZ Creator Modded update");
+    assert.strictEqual(q.opts.title, "Download This Update?");
     assert.deepStrictEqual(plain(q.opts.buttons.map((b) => b.text)), ["Download", "What's New", "Later"]);
     // Download on the question
     const fake = { parent: { destroy() {
@@ -154,7 +154,7 @@ test("release: only the answer to this page's check ends it, not a state already
     relDone();
   }
 });
-test("usb stick: From USB Stick... copies with a stick in, else says how; not in a browser, not while an update waits", () => {
+test("usb drive: From USB Drive... copies with a drive in, else says how; not in a browser, not while an update waits", () => {
   let pg = relPage({ data: { usb: 1 } });
   try {
     assert.ok(pg.about.usb.visible, "on the mixer's own screen");
@@ -163,28 +163,28 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
     ui.popups.length = 0;
     ctx.DLZMOD_usbPress();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "usb", ref: ctx.DLZMOD_releaseState.ref }]]);
-    assert.strictEqual(ui.progress[0].text, "Copying the update from the USB stick…");
+    assert.strictEqual(ui.progress[0].text, "Copying the update from the USB drive…");
     ctx.DLZMOD_setRelease({ state: "copying", version: "v0.5.1" });
     assert.ok(!ui.progress[0].closed, "still copying: the spinner stays");
-    assert.strictEqual(ctx.DLZMOD_updateRow()[0], "Copying v0.5.1 from the USB stick...");
+    assert.strictEqual(ctx.DLZMOD_updateRow()[0], "Copying v0.5.1 from the USB drive...");
     ctx.DLZMOD_setRelease(relAnswer({ state: "done", version: "v0.5.1", error: "" }));
     assert.ok(ui.progress[0].closed);
     assert.strictEqual(ui.popups.length, 0, "the Install question comes from the server");
     ctx.DLZMOD_usbPress();
-    ctx.DLZMOD_setRelease(relAnswer({ state: "error", error: "More than one mod update on the USB stick." }));
-    assert.deepStrictEqual(ui.popups.map((p) => p.text), ["More than one mod update on the USB stick."]);
+    ctx.DLZMOD_setRelease(relAnswer({ state: "error", error: "More than one mod update on the USB drive." }));
+    assert.deepStrictEqual(ui.popups.map((p) => p.text), ["More than one mod update on the USB drive."]);
     // an update waiting for Install: Install in its place
     ctx.DLZMOD_setUpdateStatus({ local: true, pending: { sum: "a".repeat(64), version: "v0.5.1" } });
     assert.ok(!pg.about.usb.visible && pg.about.install.visible);
     // one that did not install before is only offered: another update can still be fetched, and the row
-    // keeps the failure and its report
-    const failed = "Last update not installed: see dlzmod-logs/update-3.txt on the card";
+    // keeps the failure
+    const failed = "The last update was not installed";
     const again = { sum: "a".repeat(64), version: "v0.5.1", failedBefore: true };
     const back = { sum: "b".repeat(64), version: "v0.4.0" };
     ctx.DLZMOD_setRelease({ state: "" });
     ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: again });
     assert.ok(pg.about.usb.visible && pg.about.install.visible && !pg.about.back.visible);
-    assert.deepStrictEqual([pg.about.install.text, pg.about.usb.text], ["Install Update...", "From USB Stick..."]);
+    assert.deepStrictEqual([pg.about.install.text, pg.about.usb.text], ["Install Update...", "From USB Drive..."]);
     assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), [failed, "red2"]);
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { version: "v0.5.2" }));
     assert.strictEqual(pg.about.check.text, "Download Update...");
@@ -195,18 +195,18 @@ test("usb stick: From USB Stick... copies with a stick in, else says how; not in
     // Install tapped again: it waits like any other
     ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: Object.assign({ approved: true }, again), revert: back });
     assert.ok(!pg.about.usb.visible && !pg.about.install.visible);
-    assert.match(ctx.DLZMOD_updateRow()[0], /^v0\.5\.1 installs at the next start/);
+    assert.match(ctx.DLZMOD_updateRow()[0], /^Switch off and on to install v0\.5\.1$/);
     ctx.DLZMOD_setUpdateStatus({});
-    assert.strictEqual(pg.about.usb.text, "From USB Stick...");
+    assert.strictEqual(pg.about.usb.text, "From USB Drive...");
   } finally {
     ctx.DLZMOD_relIdle();
     relDone();
   }
-  // no FAT stick: greyed out, nothing sent, no popup; the line under the buttons says what it needs
+  // no FAT drive: greyed out, nothing sent, no popup; the line under the buttons says what it needs
   for (const [usb, xs, hint] of [
-    [0, true, "USB stick: the update in a folder dlzmod-update"],
-    [0, false, "USB stick: the update in a folder dlzmod-update"],
-    [2, true, "The mixer cannot read this USB stick: use FAT32 or exFAT"],
+    [0, true, "Put in a USB drive with the update on it"],
+    [0, false, "Put in a USB drive with the update on it"],
+    [2, true, "USB drive not readable: use FAT32 or exFAT"],
     [1, true, ""],
     [1, false, ""],
   ]) {
@@ -240,8 +240,8 @@ test("release: without internet Check for Updates is greyed out and the Updates 
     ctx.DLZMOD_setRelease({ state: "", online: false });
     pg.about.check.getState();
     assert.strictEqual(pg.about.check.enabled, false);
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["No internet: connect the mixer to a network to check for updates", null]);
-    assert.ok(pg.about.usb.visible, "From USB Stick... still there");
+    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["No internet: cannot check for updates", null]);
+    assert.ok(pg.about.usb.visible, "From USB Drive... still there");
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { online: false }));
     pg.about.check.getState();
     assert.strictEqual(pg.about.check.enabled, false, "no Download either");
