@@ -20,7 +20,7 @@ test("settings file: the Mod page's two buttons are for a browser only", () => {
   ctx.EXTERNAL = true;
   try {
     const pg = settingsPage();
-    assert.deepStrictEqual([pg.about.dlSettings.visible, pg.about.dlSettings.text], [true, "Download Settings..."]);
+    assert.deepStrictEqual([pg.about.dlSettings.visible, pg.about.dlSettings.text], [true, "Download Settings"]);
     assert.deepStrictEqual([pg.about.ldSettings.visible, pg.about.ldSettings.text], [true, "Load Settings..."]);
     assert.ok(pg.about.dlSettings.anchors[0] + pg.about.dlSettings.size[0] < pg.about.ldSettings.anchors[0], "side by side");
   } finally {
@@ -67,7 +67,7 @@ test("Load Settings: the picker takes one .tar; the wrong file gets a message an
   ui.pickers[1].files = [FILE];
   ui.pickers[1].onchange();
   assert.deepStrictEqual(ui.attached, [], "answered: out of the page");
-  assert.match(ui.popups.at(-1).text, /^Send dlzmod-settings-xs-2026-12-19-1030\.tar \(1\.\d MB\) to the mixer\?\nThe mixer's screen then asks to load it\.$/);
+  assert.match(ui.popups.at(-1).text, /^dlzmod-settings-xs-2026-12-19-1030\.tar \(1\.\d MB\)\nThe mixer's screen then asks to load it\.$/);
   for (const [files, text] of [[[], /^Choose one settings file/], [[FILE, FILE], /^Choose one settings file/],
     [[{ name: "notes.tar", size: 9 }], /^notes\.tar is not a settings file/], [[{ name: "dlzmod-v0.2.0.tar", size: 9 }], /is not a settings file/],
     [[{ name: FILE.name, size: 0 }], /wrong size/], [[{ name: FILE.name, size: 256 * 1024 * 1024 + 1 }], /wrong size/]]) {
@@ -81,11 +81,11 @@ test("Load Settings: the picker takes one .tar; the wrong file gets a message an
     assert.deepStrictEqual(ui.fetches, []);
   }
 });
-test("Load Settings: Yes sends the file itself and shows the mixer's answer; one at a time", async () => {
+test("Load Settings: Send sends the file itself and shows the mixer's answer; one at a time", async () => {
   reset();
   answer(200, "The settings file is on the mixer.\nConfirm on the mixer's screen.");
   ctx.DLZMOD_settingsSend([FILE]);
-  assert.deepStrictEqual(ui.fetches, [], "nothing before Yes");
+  assert.deepStrictEqual(ui.fetches, [], "nothing before Send");
   ui.popups[0].yes();
   await tick(20);
   assert.strictEqual(ui.toasts.at(-1), "Sending: " + FILE.name);
@@ -95,7 +95,7 @@ test("Load Settings: Yes sends the file itself and shows the mixer's answer; one
   assert.strictEqual(opts.body, FILE, "the file, not read into the page");
   assert.match(ui.popups.at(-1).text, /^The settings file is on the mixer\./);
   assert.strictEqual(ctx.DLZMOD_settingsFile.busy, false);
-  const gone = "This browser is not paired with the mixer any more,\nor control from other devices is off. Reload this page.";
+  const gone = "This browser is not paired with the mixer any more,\nor Remote Control is off. Reload this page.";
   for (const [status, text, o, want] of [[400, "This is not a settings file.", {}, "This is not a settings file."],
     [403, "<!DOCTYPE html>", { type: "text/html" }, gone], [500, "", {}, "The mixer refused it (HTTP 500)."],
     [0, "", { fail: true }, "The upload did not get through. Try again."]]) {
@@ -134,9 +134,9 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   ctx.DLZMOD_askSettings({ id: "abc", mod: "v0.9.0", made: "2026-12-19T10:30", phantom: 2 });
   const p = ui.popups[0];
   assert.strictEqual(p.kind, "confirm");
-  assert.strictEqual(p.opts.title, "Load Settings");
+  assert.strictEqual(p.opts.title, "Load These Settings?");
   assert.strictEqual(p.opts.autoCloseModal, false, "a tap next to it is no answer");
-  assert.strictEqual(p.text, "Load these settings?\nv0.9.0, 2026-12-19\nThe sound changes right away.\nPhantom power comes on: 2 inputs");
+  assert.strictEqual(p.text, "v0.9.0, 2026-12-19\nThey replace the mixer's settings.\nThe sound changes right away.\nPhantom power comes on: 2 inputs");
   assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Load", "Cancel"]);
   p.yes();
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: true }]);
@@ -151,8 +151,8 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   p.opts.buttons[1].onPress.call({ parent: { destroy: () => closed.push(1) } });
   assert.deepStrictEqual(closed, [1]);
   assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_SETTINGS_LOAD", { id: "abc", load: false }]);
-  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ phantom: 1 }), "Load these settings?\nThe sound changes right away.\nPhantom power comes on: 1 input");
-  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ made: "" }), "Load these settings?\nThe sound changes right away.");
+  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ phantom: 1 }), "They replace the mixer's settings.\nThe sound changes right away.\nPhantom power comes on: 1 input");
+  assert.strictEqual(ctx.DLZMOD_settingsQuestion({ made: "" }), "They replace the mixer's settings.\nThe sound changes right away.");
 });
 test("Load Settings: a newer file's question takes the earlier one's place", () => {
   reset();

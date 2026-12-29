@@ -25,10 +25,8 @@ test("update note: a failure comes first, once per failed file", () => {
 test("update status: the installed build, and the last refusal next to it", () => {
   assert.deepStrictEqual(plain(statusFrom(files({}))), { installed: "", failed: "", pending: null, revert: null, local: false });
   assert.deepStrictEqual(plain(statusFrom(files({ installed: "v0.1.0 (dev-b)" }))), { installed: "v0.1.0 (dev-b)", failed: "", pending: null, revert: null, local: false });
-  assert.deepStrictEqual(plain(statusFrom(files({ installed: "v0.1.0", failed: "x", "last-report": "update-2-unknown-version.txt" }))),
-    { installed: "v0.1.0", failed: "Last update not installed: see dlzmod-logs/update-2-unknown-version.txt on the card", pending: null, revert: null, local: false });
   assert.deepStrictEqual(plain(statusFrom(files({ installed: "v0.1.0", failed: "x" }))),
-    { installed: "v0.1.0", failed: "Last update not installed: see dlzmod-logs on the card", pending: null, revert: null, local: false });
+    { installed: "v0.1.0", failed: "The last update was not installed", pending: null, revert: null, local: false });
 });
 test("update note round trip: sent at every screen load until OK, then not again", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dlzupd-"));

@@ -8,42 +8,39 @@ var DLZMOD_filesUi = { popup: null, timer: null, list: null };
 
 const DLZMOD_FILES_LAYOUT = { ROWS: 6, ROW_H: 48, TOP: 66, W: 860, H: 440 };
 
-// the media a file can go to or come from now: [{id, name}], the stick first
+// the media a file can go to or come from now: [{id, name}], the USB drive first
 function DLZMOD_filesMedia() {
-  return [{ id: "usb", name: "USB Stick" }, { id: "sd", name: "SD Card" }].filter((m) => Data.get(m.id) === 1);
+  return [{ id: "usb", name: "USB Drive" }, { id: "sd", name: "SD Card" }].filter((m) => Data.get(m.id) === 1);
 }
 
-// nothing to save to or load from: says so, and why for a stick the mixer cannot read; true: stop there
+// nothing to save to or load from: says so, and why for a USB drive the mixer cannot read; true: stop there
 function DLZMOD_filesNone(title) {
   if (DLZMOD_filesMedia().length) return false;
-  showMessage(Data.get("usb") === 2 ? "The mixer cannot read this USB stick:\nuse FAT32 or exFAT."
-    : "The mixer sees no SD card or USB stick.\nPut in a USB stick and try again.", { title: title });
+  showMessage(Data.get("usb") === 2 ? "The mixer cannot read this USB drive.\nUse FAT32 or exFAT."
+    : "The mixer sees no SD card or USB drive.\nPut in a USB drive and try again.", { title: title });
   return true;
 }
 
 // Save Settings...: where to, only what is in the mixer. DLZMOD_filesAsk, here and at Save Logs: the
 // question about a settings file closes this one (DLZMOD_askSettings)
 function DLZMOD_askSaveSettings() {
-  const title = "Save Settings";
-  if (DLZMOD_filesNone(title)) return;
-  const style = { textStyle: { font: Font.font(600, "16pt") } };
-  const media = DLZMOD_filesMedia().map((m) => Object.assign({ text: m.name, textColors: [Color.main, Color.white],
-    colors: [Color.confirm, Color.main], onPress: function () {
-      this.parent.destroy();
-      DLZMOD_filesSend("Saving the settings.\nDo not switch the mixer off" + (m.id === "usb" ? "\nor take the stick out." : "."),
-        { op: "save", to: m.id });
-    } }, style));
-  askConfirm("Save all settings, presets and pad sounds\nas one file. Where to?\n" +
-    "A file on the SD card is lost when the card\nis written again; one on a USB stick stays.\n" +
+  if (DLZMOD_filesNone("Save Settings")) return;
+  const media = DLZMOD_filesMedia().map((m) => DLZMOD_popupButton(m.name, "go", function () {
+    this.parent.destroy();
+    DLZMOD_filesSend("Saving the settings.\nDo not switch the mixer off" + (m.id === "usb" ? "\nor take the USB drive out." : "."),
+      { op: "save", to: m.id });
+  }));
+  askConfirm("All settings, presets and pad sounds, as one file.\n" +
+    "A file on the SD card is lost when the card is written again.\n" +
     "Not in it: Wi-Fi, the lock PIN, paired devices.", {
-    DLZMOD_filesAsk: true, title: title, w: 760, font: Font.font(500, "16pt"), textDY: 30,
-    buttons: media.concat(Object.assign({ text: "Cancel", onPress: function () {
+    DLZMOD_filesAsk: true, title: "Where to Save the Settings?", w: 760, font: Font.font(500, "17pt"), textDY: 32,
+    buttons: media.concat(DLZMOD_popupButton("Cancel", "", function () {
       this.parent.destroy();
-    } }, style)),
+    })),
   });
 }
 
-// Load Settings...: the files on the card and the stick (DLZMOD_filesListed)
+// Load Settings...: the files on the card and the USB drive (DLZMOD_filesListed)
 function DLZMOD_loadSettingsList() {
   if (DLZMOD_filesNone("Load Settings")) return;
   DLZMOD_filesSend("Looking for settings files.", { op: "list" }, 60);
@@ -51,18 +48,13 @@ function DLZMOD_loadSettingsList() {
 
 // Save Logs...: where they go and what is not in them, then the save
 function DLZMOD_askSaveLogs() {
-  const title = "Save Logs";
-  if (DLZMOD_filesNone(title)) return;
+  if (DLZMOD_filesNone("Save Logs")) return;
   const usb = DLZMOD_filesMedia()[0].id === "usb";
-  askConfirm("Save the logs as one file, for a bug report,\non the " + (usb ? "USB stick" : "SD card") +
-    "?\nIt can take a few minutes.\nPasswords and keys are left out,\nnetwork names are in it." +
-    (usb ? "" : "\nWith a USB stick in, they go there."), {
-    DLZMOD_filesAsk: true, title: title, font: Font.font(500, "16pt"), textDY: 30,
-    buttons: [
-      { text: "Save", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") } },
-    ],
-  }, () => DLZMOD_filesSend("Saving the logs.\nThis can take a few minutes." + (usb ? "\nLeave the stick in." : ""), { op: "logs" }));
+  askConfirm("One file for a bug report; it can take a few minutes.\n" +
+    "Passwords and keys are left out, network names are in it." + (usb ? "" : "\nWith a USB drive in, it goes there."), {
+    DLZMOD_filesAsk: true, title: "Save the Logs on the " + (usb ? "USB Drive?" : "SD Card?"), w: 640,
+    font: Font.font(500, "17pt"), textDY: 32, buttons: [DLZMOD_popupButton("Save", "go"), DLZMOD_popupButton("Cancel")],
+  }, () => DLZMOD_filesSend("Saving the logs.\nThis can take a few minutes." + (usb ? "\nLeave the USB drive in." : ""), { op: "logs" }));
 }
 
 // a request to the server behind a message that stays until its answer, or `seconds` without one (longer
@@ -115,8 +107,8 @@ function DLZMOD_filesListed(l) {
   DLZMOD_filesIdle();
   const files = Array.isArray(l.files) ? l.files : [];
   if (files.length) return DLZMOD_filesPopup(files, l.error);
-  showMessage(l.error || "No settings files found.\nThe mixer looks in the folder dlzmod-settings\n" +
-    "and outside all folders, on the SD card\nand on a USB stick.",
+  showMessage(l.error || "No settings files found on the SD card or USB drive.\n" +
+    "Put them in no folder, or in the folder dlzmod-settings.",
     { title: "Load Settings", font: Font.font(500, "16pt") });
 }
 
@@ -169,6 +161,6 @@ function DLZMOD_filesRowPaint(t, f, y) {
   t.fRect(Color.buttonBg, 24, y, W - 48, ROW_H - 6);
   t.drawText($F.shortenMid(f.name, 42), 40, cy, { color: Color.white, font: Font.font(500, "14pt"), align: "left", valign: "middle", max: 440 });
   t.drawText(f.time, 500, cy, { color: "#bdbdbd", font: Font.font(500, "13pt"), align: "left", valign: "middle", max: 190 });
-  t.drawText(f.medium === "usb" ? "USB Stick" : "SD Card", W - 40, cy,
+  t.drawText(f.medium === "usb" ? "USB Drive" : "SD Card", W - 40, cy,
     { color: "#bdbdbd", font: Font.font(500, "13pt"), align: "right", valign: "middle" });
 }

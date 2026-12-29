@@ -82,8 +82,9 @@ function DLZMOD_settingsSend(files) {
   const bad = DLZMOD_settingsCheck(files);
   if (bad) return showMessage(bad, { title: title });
   const f = files[0];
-  askConfirm("Send " + f.name + " (" + DLZMOD_size(f.size) + ") to the mixer?\n" +
-    "The mixer's screen then asks to load it.", { title: title }, () => {
+  askConfirm(f.name + " (" + DLZMOD_size(f.size) + ")\nThe mixer's screen then asks to load it.", {
+    title: "Send These Settings to the Mixer?", w: 640, buttons: [DLZMOD_popupButton("Send", "go"), DLZMOD_popupButton("Cancel")],
+  }, () => {
     if (s.busy) return;
     s.busy = true;
     showToast("Sending: " + f.name);
@@ -102,10 +103,10 @@ function DLZMOD_settingsBusy() {
   return true;
 }
 
-// the question about an uploaded file (the server's summary), short enough to be read
+// what the question says about an uploaded file (the server's summary), short enough to be read
 function DLZMOD_settingsQuestion(s) {
   const from = [s.mod, String(s.made || "").slice(0, 10)].filter(Boolean).join(", ");
-  return "Load these settings?" + (from ? "\n" + from : "") + "\nThe sound changes right away." +
+  return (from ? from + "\n" : "") + "They replace the mixer's settings.\nThe sound changes right away." +
     (s.phantom > 0 ? "\nPhantom power comes on: " + s.phantom + (s.phantom === 1 ? " input" : " inputs") : "");
 }
 
@@ -123,11 +124,9 @@ function DLZMOD_askSettings(s) {
   };
   (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk || w.DLZMOD_filesAsk).forEach((w) => w.destroy());
   askConfirm(DLZMOD_settingsQuestion(s), {
-    DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [
-      { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") }, onPress: cancel },
-    ],
+    DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load These Settings?", icon: $FA.exclamation, textColor: Color.red2,
+    font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [DLZMOD_popupButton("Load", "delete"), DLZMOD_popupButton("Cancel", "", cancel)],
   }, () => {
     DLZMOD_settingsWait();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: true });

@@ -70,7 +70,7 @@ async function DLZMOD_backupDelete(args, send, root, mounts = "/proc/mounts") {
   }
   if (DLZMOD_recNoRead()) return result(false, "The mixer is busy with a recording.\nDelete the backup when it has finished.");
   const r = root();
-  if (!r || r === "-") return result(false, "The mixer does not see the DLZDATA\npartition of its SD card.");
+  if (!r || r === "-") return result(false, "The mixer cannot find DLZDATA on its SD card.");
   s.running = true;
   try {
     const was = await DLZMOD_backupState(root, true);

@@ -27,7 +27,7 @@ const run = async (pg) => {
   ctx.DLZMOD_download(pg);
   await tick(20);
 };
-test("recordings: a recordings folder on the SD card or USB stick is recognised, nothing else", () => {
+test("recordings: a recordings folder on the SD card or USB drive is recognised, nothing else", () => {
   assert.deepStrictEqual(plain(ctx.DLZMOD_recFolder(XS)), { medium: "sd", dir: "DLZ_Creator_XS_Recordings" });
   assert.deepStrictEqual(plain(ctx.DLZMOD_recFolder("usb:\\DLZ_Creator_Recordings")), { medium: "usb", dir: "DLZ_Creator_Recordings" });
   for (const p of ["", undefined, null, "sd:", "sd:\\", XS + "\\REC_0005", XS + "\\", "sd:\\dlz_creator_xs_recordings",
@@ -72,7 +72,7 @@ test("recordings: nothing selected asks to download all of this folder's recordi
   await run(page());
   assert.deepStrictEqual(ui.fetches, [{ url: "/dlzmod-rec", opts: { cache: "no-store" } }]);
   assert.strictEqual(ui.popups.length, 1);
-  assert.match(ui.popups[0].text, /^Download all 2 recordings \(3\.0 MB\)\?\nYour browser may ask/);
+  assert.match(ui.popups[0].text, /^All 2 recordings \(3\.0 MB\)\.\nYour browser may ask/);
   assert.deepStrictEqual(ui.links, [], "nothing before the answer");
   ui.popups[0].yes();
   await tick(450);
@@ -82,17 +82,17 @@ test("recordings: nothing selected asks to download all of this folder's recordi
   reset();
   answer(FILES);
   await run(page(XS, "REC_0005\\"));
-  assert.match(ui.popups[0].text, /^Download all 2 recordings/, "a folder selected: the same question");
+  assert.match(ui.popups[0].text, /^All 2 recordings/, "a folder selected: the same question");
 });
-test("recordings: a selected recording asks This one or All N; one recording there downloads at once", async () => {
+test("recordings: a selected recording asks This One or All N; one recording there downloads at once", async () => {
   reset();
   answer(FILES);
   await run(page(XS, "Band take.wav"));
   const p = ui.popups[0];
-  assert.match(p.text, /^Download Band take\.wav\nor all 2 recordings \(3\.0 MB\)\?/);
-  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["This one", "All 2", "times"]);
+  assert.match(p.text, /^Band take\.wav\nor all 2 recordings \(3\.0 MB\)\./);
+  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["This One", "All 2", "Cancel"]);
   assert.strictEqual(p.opts.w, 760, "three buttons fit");
-  assert.notDeepStrictEqual(p.opts.buttons[0].colors, p.opts.buttons[1].colors, "This one and All look different");
+  assert.notDeepStrictEqual(p.opts.buttons[0].colors, p.opts.buttons[1].colors, "This One and All look different");
   let destroyed = 0;
   const press = (b) => b.onPress.call({ parent: { destroy: () => destroyed++ } });
   press(p.opts.buttons[0]);
@@ -106,7 +106,7 @@ test("recordings: a selected recording asks This one or All N; one recording the
   ui.links.length = 0;
   press(p.opts.buttons[2]);
   await tick(20);
-  assert.deepStrictEqual(ui.links, [], "the cross: nothing");
+  assert.deepStrictEqual(ui.links, [], "Cancel: nothing");
   assert.strictEqual(destroyed, 3, "each button closes the popup");
   reset();
   answer(FILES.slice(0, 1));
@@ -150,8 +150,8 @@ test("recordings: a piece of a split recording also offers it as one file, from 
   withJoined(joined);
   await run(page(XS, pieces[1]));
   const p = ui.popups[0];
-  assert.match(p.text, /^Download REC_0042_otter_2\.wav, or the 3 pieces\nof REC_0042_otter\.wav as one file \(6\.3 GB\), or all 5 recordings/);
-  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["This piece", "As one file", "All 5", "times"]);
+  assert.match(p.text, /^REC_0042_otter_2\.wav, the 3 pieces\nof REC_0042_otter\.wav as one file \(6\.3 GB\), or all 5 recordings/);
+  assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["This Piece", "As One File", "All 5", "Cancel"]);
   assert.strictEqual(p.opts.w, 960, "four buttons fit");
   const press = (b) => b.onPress.call({ parent: { destroy() {} } });
   press(p.opts.buttons[1]);
@@ -167,11 +167,11 @@ test("recordings: a piece of a split recording also offers it as one file, from 
   reset();
   withJoined(joined);
   await run(page(XS, "Band take.wav"));
-  assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), ["This one", "All 5", "times"]);
+  assert.deepStrictEqual(plain(ui.popups[0].opts.buttons.map((b) => b.text)), ["This One", "All 5", "Cancel"]);
   reset();
   withJoined(joined);
   await run(page());
-  assert.match(ui.popups[0].text, /^Download all 5 recordings/);
+  assert.match(ui.popups[0].text, /^All 5 recordings/);
   ui.popups[0].yes();
   await tick(2200);
   assert.strictEqual(ui.links.length, 5, "the pieces stay as listed, no joined one");

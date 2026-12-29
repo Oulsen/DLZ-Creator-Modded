@@ -29,7 +29,7 @@ test("controls page: a row per control with its channel, its picker on a tap, Ba
       right.paint(rt);
       assert.deepStrictEqual(textsOf(lt), plain(ctls.slice(0, k).map((c) => c[0])), "each row's control");
       const side = plain(ctls.slice(k).map((c) => c[0]));
-      assert.deepStrictEqual(textsOf(rt).slice(0, 1 + side.length), ["Overview page"].concat(side));
+      assert.deepStrictEqual(textsOf(rt).slice(0, 1 + side.length), ["Overview Page"].concat(side));
       // the XS's Samples lost its knob to LR: only its fader on the screen; the full-size swapped two
       assert.deepStrictEqual(textsOf(rt).slice(1 + side.length), lite ? ["On the screen only: 7/8"] : []);
       back.getState();

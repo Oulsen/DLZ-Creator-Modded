@@ -11,6 +11,8 @@
 # - the Time tab's zones (#9, DLZMOD_zoneList) are in the mixer's tzdata, and each row's offset is the
 #   zone's winter offset (standard time: the lower of January's and July's, by the mixer's node)
 # - every Mackie class, helper and lang key the app mod uses exists in the stock app.js (tests/names-check.js)
+# - stopping the active pads unmutes what only a pad muted, never what was muted by hand
+#   (tests/pads-stop-check.js)
 # - the top sheet's clear goes only when the sheet is known to be empty (tests/overlay-check.js, #243)
 #   bash tests/patches.sh
 set -u
@@ -74,6 +76,19 @@ if [ -f "$TMP/app.js" ]; then
   else
     bad "app.js: top sheet: $(grep -v '^ok' "$TMP/overlay.check" | head -5)"
   fi
+fi
+# stopping the active pads keeps what was muted by hand (/pads/stop), with Mackie's own code as
+# patched. The control: unpatched, the cases with a mute by hand (1 and 3) fail on both models
+if [ -f "$TMP/server.js" ]; then
+  if dnode tests/pads-stop-check.js "$TMP/server.js" > "$TMP/stop.check" 2>&1; then
+    ok "server.js: $(grep -c '^ok' "$TMP/stop.check") checks of stopping the active pads (tests/pads-stop-check.js)"
+  else
+    bad "server.js: stopping the active pads: $(grep -v '^ok' "$TMP/stop.check" | head -5)"
+  fi
+  dnode tests/pads-stop-check.js "$TMP/server.js.orig" > "$TMP/stop-orig.check" 2>&1
+  got=$(sed -n 's/^FAIL \([a-z-]*: case [0-9]\).*/\1/p' "$TMP/stop-orig.check" | tr '\n' ';')
+  [ "$got" = "xs: case 1;xs: case 3;full: case 1;full: case 3;" ] && ok "server.js unpatched: cases 1 and 3 fail on both models, as they must" \
+    || bad "the pads stop check on the unpatched server.js: failed '$got': $(head -3 "$TMP/stop-orig.check")"
 fi
 # the Mackie names the app mod reaches into (classes, $NET, lang keys) exist in the stock app.js
 if dnode tests/names-check.js install/app-mod "$TMP/orig-app.js" > "$TMP/names.check" 2>&1; then

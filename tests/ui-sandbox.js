@@ -22,6 +22,7 @@ const ROOT = fs.mkdtempSync(path.join(BUILD, 'ui-sandbox-test-'));
 
 const STAND_IN = `'use strict';
 const cp = require('child_process');
+const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -42,7 +43,12 @@ cp.exec('rm -rf /', (err) => {
     plain.listen(0, () => {
       report.web = web.address();
       report.plain = plain.address();
-      console.log('READY ' + JSON.stringify(report));
+      const udp = dgram.createSocket('udp4');
+      udp.bind(0, '0.0.0.0', () => {
+        report.udp = udp.address();
+        udp.close();
+        console.log('READY ' + JSON.stringify(report));
+      });
     });
   });
 });
@@ -146,7 +152,8 @@ async function main() {
     const W = r.web.port;
     const P = r.plain.port;
 
-    await check('both servers bound to 127.0.0.1 only', () => {
+    await check('both servers and a UDP socket bound to 127.0.0.1 only', () => {
+      assert.strictEqual(r.udp.address, '127.0.0.1');
       assert.strictEqual(r.web.address, '127.0.0.1');
       assert.strictEqual(r.plain.address, '127.0.0.1');
     });

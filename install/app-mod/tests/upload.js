@@ -24,7 +24,7 @@ test("update upload: the Mod page's Upload Update... in a browser opens a picker
     const pg = settingsPage();
     assert.strictEqual(pg.about.upload.visible, true);
     assert.strictEqual(pg.about.upload.text, "Upload Update...");
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Upload the update's .tar and .sig with the button below", null]);
+    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Not checked yet", null]);
     pg.about.upload.onPress();
     assert.strictEqual(ui.pickers.length, 1);
     const p = ui.pickers[0];
@@ -38,7 +38,7 @@ test("update upload: the Mod page's Upload Update... in a browser opens a picker
     p2.onchange();
     assert.deepStrictEqual(ui.attached, [], "answered: out of the page");
     assert.strictEqual(ui.popups.length, 1, "the two files chosen: asks first");
-    assert.match(ui.popups[0].text, /^Send dlzmod-v0\.2\.0\.tar \(1\.\d MB\) to the mixer\?\nThe mixer's screen then asks to install it\.$/);
+    assert.match(ui.popups[0].text, /^dlzmod-v0\.2\.0\.tar \(1\.\d MB\)\nThe mixer's screen then asks to install it\.$/);
   } finally {
     ctx.EXTERNAL = false;
   }
@@ -63,11 +63,11 @@ test("update upload: the wrong files get a message and are not sent", () => {
     assert.deepStrictEqual(ui.fetches, []);
   }
 });
-test("update upload: Yes sends the signature, then the package, and shows the mixer's answer", async () => {
+test("update upload: Send sends the signature, then the package, and shows the mixer's answer", async () => {
   reset();
   uploadAnswer(200, "dlzmod-v0.2.0.tar is on the mixer's card.");
   ctx.DLZMOD_uploadFiles([TAR, SIGF]);
-  assert.deepStrictEqual(ui.fetches, [], "nothing before Yes");
+  assert.deepStrictEqual(ui.fetches, [], "nothing before Send");
   ui.popups[0].yes();
   await tick(20);
   assert.deepStrictEqual(ui.toasts, ["Sending: dlzmod-v0.2.0.tar"]);
@@ -80,7 +80,7 @@ test("update upload: Yes sends the signature, then the package, and shows the mi
   assert.strictEqual(opts.body.parts[1], TAR);
   assert.strictEqual(opts.body.parts.length, 2);
   assert.strictEqual(ui.popups.at(-1).text, "dlzmod-v0.2.0.tar is on the mixer's card.");
-  const gone = "This browser is not paired with the mixer any more,\nor control from other devices is off. Reload this page.";
+  const gone = "This browser is not paired with the mixer any more,\nor Remote Control is off. Reload this page.";
   for (const [status, text, o, want] of [[503, "The mixer is busy with a recording.", {}, "The mixer is busy with a recording."],
     [403, "", {}, gone], [500, "", {}, "The mixer refused it (HTTP 500)."],
     // the pairing gate's HTML pages: never shown as text
@@ -107,7 +107,7 @@ test("update upload: one at a time from the page: a second one while the first i
   ctx.DLZMOD_uploadFiles([TAR, SIGF]);
   assert.strictEqual(ui.popups.at(-1).kind, "message");
   assert.match(ui.popups.at(-1).text, /^An update is being sent to the mixer\.\nWait for its answer\./);
-  // a question still open from before: its Yes sends nothing more
+  // a question still open from before: its Send sends nothing more
   ctx.DLZMOD_uploadState.busy = false;
   ctx.DLZMOD_uploadFiles([TAR, SIGF]);
   const late = ui.popups.at(-1);

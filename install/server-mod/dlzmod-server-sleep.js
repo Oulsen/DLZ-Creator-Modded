@@ -211,9 +211,11 @@ function DLZMOD_sleepKeys(msg, conn, get = globalThis.getDataKey, set = globalTh
     if (!msg || typeof msg !== "object" || !conn) return;
     const s = DLZMOD_sleepState();
     // a change from the screen or another device (a paired browser) is someone using the mixer too:
-    // the idle timer starts again (it does not wake it: Sleep Now is the screen's, waking the hardware's)
+    // the idle timer starts again (it does not wake it: Sleep Now is the screen's, waking the hardware's).
+    // Not over OSC: a lighting desk sends all the time with nobody there
     if (conn !== DLZMOD_ctlFader) {
-      if (!s.on && !DLZMOD_ctlLocalSio(conn) && Object.keys(msg).length) s.last = DLZMOD_monoNow();
+      const hand = !DLZMOD_ctlLocalSio(conn) && !(conn.send && conn.send.dlzmodOsc);
+      if (!s.on && hand && Object.keys(msg).length) s.last = DLZMOD_monoNow();
       return;
     }
     DLZMOD_sleepFaderKeys(msg, s, get, set, lite);
