@@ -535,6 +535,19 @@ longer a reliable trigger.
 - Until Weston takes the display, the panel shows `/dev/fb0` (`sun4i-drmdrmfb`, 32 bpp, 1024x600,
   virtual 1024x1800, fb row 0 at the bottom of the upside-down panel): with the bootsplash `off`,
   whatever is drawn there stays on screen [device: #96 spike]
+- **A killed glesgui leaves graphics memory behind** [device, XS]: buffers in the 128 MB contiguous area
+  (`cma=128M`), as `/sys/kernel/debug/dma_buf/bufinfo` counts them (its last line, `Total N objects, B bytes`).
+  Two minutes into a normal start: 17 objects, 18.4 MB; with the 7th glesgui up after 6 SIGKILLs, Weston and
+  Xwayland still those of the power-on: 103 objects, 106.5 MB. So 12 to 15 MB per end (the 7th's own share is not
+  known) of the ~16 MB a glesgui holds; ~2.5 MB are Weston's own (two 1024x600 scanouts, 1245184 bytes each)
+  [guess: read from the buffer sizes]
+- **What happens when it is used up** [device, XS]: Xwayland (it logs as `weston[...]`)
+  `DRM_IOCTL_MODE_CREATE_DUMB failed: Cannot allocate memory`, `Error getting buffer`; glesgui runs and app.js is
+  connected, sound and buttons work, but the screen keeps Weston's background until the mixer is switched off
+- `CmaFree` is no sign of it: 4.3 MB when stuck, 1.5 MB when healthy [device] (the page cache borrows the area)
+- Whether Weston or Xwayland holds the leftovers is open; that a new Weston (and with it a new Xwayland) frees
+  them is likely, not tried [guess]. The mod starts Weston anew before the area fills up
+  ([mod.md](../mod.md), "After a crash"). The full-size's numbers are not known
 
 ## Boot visuals (in order)
 
@@ -544,7 +557,8 @@ longer a reliable trigger.
 3. glesgui UI
 
 Reading a frozen screen: **logo during use** = Weston is alive but glesgui is not running (crashed,
-or on stock gave up after 5 restarts in 10 s; the mod tries for ~5 min, mod.md "After a crash"); **last UI frame frozen** = glesgui is alive but app.js stopped
+or on stock gave up after 5 restarts in 10 s; the mod tries for ~5 min, mod.md "After a crash"), or it runs
+without graphics memory ("Weston" above) [device]; **last UI frame frozen** = glesgui is alive but app.js stopped
 sending frames, or the whole system hung (no watchdog reboots it, see system.md) [guess: from the
 draw path and unit settings, not yet seen on the device].
 

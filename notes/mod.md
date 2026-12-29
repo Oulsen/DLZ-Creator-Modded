@@ -1501,6 +1501,20 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   on stock.
 - **A restart that was asked for** (`systemctl restart`, as `RESTART_GUI` at a new language) goes at once
   and starts the count again: systemd's `NRestarts` is then 0.
+- **Weston started anew before the graphics memory runs out** (`new_weston`): each glesgui that ends leaves up to
+  15 MB of the 128 MB behind [device, XS: [components/glesgui.md](components/glesgui.md), "Weston"]. Before each
+  start of glesgui but a power-on's first, crash or asked for, however far apart: with over 40 MB in use
+  (`dma_buf/bufinfo`, read while no glesgui runs), so at every 3rd or 4th end on an XS, the script runs `systemctl
+  restart weston-mackie` (up to 15 s), waits up to 10 s for a listening X display (`/proc/net/unix`) and starts
+  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. That a new Weston
+  frees the memory is not proven yet [guess]; the log names the amount before and after.
+  - 40 MB: above what one glesgui holds, also with twice the XS's pixels, with room for two more of those. The
+    full-size's use is not known [guess]
+  - systemd 249 leaves glesgui alone while it is still in `ExecStartPre`, though it `Requires=` Weston: its
+    script runs on, its `NRestarts` stays, so the pauses and the end after 10 stay [static: the dump's systemd].
+    Weston's own `NRestarts` goes to 0 and its count starts again; killing Weston would count as its crash
+  - Never a Weston that has run under 30 s: it would hide Weston's own crashes from Weston's count
+  - All waits together: 79 s at most, under the 90 s start timeout
 - **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
   between its stop and its first pictures left dspserver stopped [static].
 - **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
@@ -1512,8 +1526,9 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   (`Requires=`, which no drop-in can take away), so it can end the same way.
 - The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
   the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
-- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on the
-  mixer not yet.
+- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on a card image
+  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) glesgui killed 6 times came
+  back after 2, 1, 1, 6, 16 and 46 s [device], without the new Weston, which is not tried there yet.
 
 ## State save, one at a time (#355)
 

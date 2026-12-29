@@ -7,6 +7,9 @@
 # - a restart that was asked for: at once, and the count starts again
 # - a crash after 30 s of running: at once, and the count starts again
 # - a graphics service that died: dspserver goes on (glesgui holds it stopped while its graphics start)
+# - graphics memory left behind by glesgui: Weston starts anew above the limit, not below it; by the number
+#   of ends where the memory cannot be read; never a Weston that itself just started; a Weston that fails or
+#   brings no X display holds glesgui up for a bounded time; the count and the end after 10 stay
 # - a state file that cannot be read or written: starts at once
 # - what calls it: the five drop-ins, and dlzmod-faderlink; the units that flash call nothing new;
 #   systemd's own limit stays (without the script a loop ends as on stock)
@@ -39,14 +42,36 @@ cat > "$B/killall" <<'S'
 echo "$*" >> "$T/killed"
 exit 1
 S
-# systemctl: how often systemd restarted the unit by itself ($T/nrestarts; missing: no answer), and stops
+# systemctl: how often systemd restarted the unit by itself ($T/nrestarts; missing: no answer), and stops and
+# restarts; $T/weston: what a restart of Weston does
 cat > "$B/systemctl" <<'S'
 #!/bin/sh
 case $1 in show) cat "$T/nrestarts" ;; *) echo "$*" >> "$T/asked" ;; esac
+case $1 in restart) . "$T/weston" ;; esac
+S
+# holds <bytes>: the kernel's list of graphics buffers, with that total
+cat > "$B/holds" <<'S'
+#!/bin/sh
+printf '%s\n' 'Dma-buf Objects:' '02490368 00000000 00080005 00000002 drm 00015508' 'Total 0 devices attached' '' \
+  "Total 17 objects, $1 bytes" > "$T/bufinfo"
 S
 chmod +x "$B"/*
+holds() { "$B/holds" "$1"; }
 
-fresh() { rm -rf "$T/run"; mkdir "$T/run"; echo 1 > "$T/nrestarts"; echo "12.34 1.00" > "$T/proc/uptime"; }
+fresh() {
+  rm -rf "$T/run"
+  mkdir -p "$T/run" "$T/proc/net"
+  echo 1 > "$T/nrestarts"
+  echo "12.34 1.00" > "$T/proc/uptime"
+  holds 2500000
+  x_display > "$T/proc/net/unix"
+  echo 'holds 2500000' > "$T/weston"
+}
+# x_display: the kernel's line of a listening X display; x_client: of a connection to one
+x_display() { echo '00000000: 00000002 00000000 00010000 0001 01 23456 @/tmp/.X11-unix/X0'; }
+x_client() { echo '00000000: 00000003 00000000 00000000 0001 03 23457 @/tmp/.X11-unix/X0'; }
+# weston_since <s since power-on>: Weston's last start
+weston_since() { echo "0 $1" > "$T/run/dlzmod-restart-weston-mackie"; }
 # after <seconds>: the clock that much later (the service ran that long)
 after() {
   local up
@@ -58,7 +83,8 @@ start() {
   : > "$T/slept"
   : > "$T/killed"
   : > "$T/asked"
-  out=$(PATH=$B:$PATH DLZMOD_PACE_PROC=$T/proc DLZMOD_PACE_RUN=$T/run sh "$PACE" "$@" 2>&1)
+  out=$(PATH=$B:$PATH DLZMOD_PACE_PROC=$T/proc DLZMOD_PACE_RUN=$T/run \
+    DLZMOD_PACE_BUFINFO=$T/bufinfo sh "$PACE" "$@" 2>&1)
   rc=$?
   slept=$(cat "$T/slept")
   slept=${slept:-0}
@@ -130,6 +156,142 @@ for u in glesgui weston-mackie evolve-node evolve-app dspserver faderlink; do
     *) is "not signalled after $u" "" "$killed" ;;
   esac
 done
+
+echo "== graphics memory left behind"
+RENEW="restart weston-mackie.service"
+# one_end <bytes in use> <service, default glesgui>: ends once after a run of 7 s, Weston up since power-on
+one_end() {
+  fresh
+  start "${2:-glesgui}"
+  weston_since 12
+  after 40
+  start "${2:-glesgui}"
+  holds "$1"
+  after 7
+  start "${2:-glesgui}"
+}
+one_end 40000000
+is "40 MB: Weston stays" "" "$asked"
+one_end 40000001
+is "above it: Weston starts anew" "$RENEW" "$asked"
+is "glesgui then at once" "0 0" "$slept $rc"
+case $out in *"(1 short runs in a row)"*"40 MB of graphics memory in use without glesgui, Weston starts anew first"*"2500000 bytes"*"after Weston's restart"*) ok "the log says so" ;; *) bad "log line: $out" ;; esac
+is "the end is counted as a short run" "1 59" "$(cat "$T/run/dlzmod-restart-glesgui")"
+is "dspserver goes on" "-CONT /usr/local/bin/dspserver" "$killed"
+one_end 106467328 evolve-app
+is "not for another service" "" "$asked"
+one_end 106467328 weston-mackie
+is "not by Weston itself" "" "$asked"
+
+fresh
+start glesgui
+weston_since 12
+holds 60000000
+after 86400
+start glesgui
+is "ends far apart add up too" "$RENEW" "$asked"
+echo 0 > "$T/nrestarts"
+holds 60000000
+after 86400
+start glesgui
+is "also at a restart that was asked for" "$RENEW 0" "$asked $slept"
+
+echo "== the memory cannot be read"
+for text in "" "Total 3 objects" "Total 3 objects, x bytes"; do
+  fresh
+  printf '%s\n' "$text" > "$T/bufinfo"
+  start glesgui
+  weston_since 12
+  after 86400
+  start glesgui
+  is "'$text': the first end, Weston stays" "" "$asked"
+  after 86400
+  start glesgui
+  is "'$text': the second, Weston starts anew" "$RENEW" "$asked"
+done
+fresh
+rm "$T/bufinfo"
+start glesgui
+start weston-mackie
+after 40
+start glesgui
+start weston-mackie
+after 40
+start glesgui
+is "no such file: counted from Weston's last start" "" "$asked"
+after 40
+start glesgui
+is "then the second end" "$RENEW" "$asked"
+
+echo "== a Weston that just started"
+one_end 2500000
+holds 106467328
+weston_since 40
+start glesgui
+is "ran under 30 s: stays, its own crashes keep their count" "" "$asked"
+weston_since 29
+start glesgui
+is "ran 30 s: starts anew" "$RENEW" "$asked"
+echo x > "$T/run/dlzmod-restart-weston-mackie"
+start glesgui
+is "its last start not known: stays" "" "$asked"
+
+echo "== a Weston that does not come back"
+fresh
+start glesgui
+weston_since 12
+after 40
+holds 106467328
+echo ': > "$T/proc/net/unix"' > "$T/weston"
+start glesgui
+is "no X display: 10 s, then starts anyway" "10 0" "$(wc -l < "$T/slept") $rc"
+case $out in *"no X display from Weston after 10 s"*) ok "the log says so" ;; *) bad "log line: $out" ;; esac
+x_client > "$T/proc/net/unix"
+echo : > "$T/weston"
+weston_since 12
+start glesgui
+is "a connection left over is no display" 10 "$(wc -l < "$T/slept")"
+x_display > "$T/proc/net/unix"
+echo 'exit 1' > "$T/weston"
+weston_since 12
+start glesgui
+is "systemd refuses: starts at once" "0 0" "$slept $rc"
+case $out in *"Weston's restart failed (1)"*) ok "the log says so" ;; *) bad "log line: $out" ;; esac
+
+echo "== crashes without end, 15 MB left at each, Weston frees them"
+fresh
+start glesgui
+weston_since 12
+after 40
+start glesgui
+held=2500000
+renewed=0
+over=0
+waits=""
+# as systemd does it: Weston's own script runs with its restart
+echo 'holds 2500000; echo "0 $(cut -d. -f1 "$T/proc/uptime")" > "$T/run/dlzmod-restart-weston-mackie"' > "$T/weston"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  held=$(($(sed -n 's/^Total .*, \(.*\) bytes$/\1/p' "$T/bufinfo") + 15000000))
+  [ "$held" -le 100000000 ] || over=1
+  holds "$held"
+  after 7
+  start glesgui
+  [ "$asked" != "$RENEW" ] || renewed=$((renewed + 1))
+  waits="$waits $slept"
+done
+is "the pauses stay" " 0 0 5 15 45 45 45 45 45 45" "$waits"
+is "Weston anew every third end" 3 "$renewed"
+is "never near the 128 MB" 0 "$over"
+holds 106467328
+after 7
+start glesgui
+is "the 11th: left off, before any look at the memory" "stop --no-block glesgui.service" "${asked%%$'\n'*}"
+
+echo "== the longest wait"
+sum=0
+for n in $(grep -oE '^[^#]*timeout [0-9]+' "$PACE" | grep -oE '[0-9]+$'); do sum=$((sum + n)); done
+sum=$((sum + 2 + 10 + 45))   # read_held runs twice; the X display; the longest pause
+if [ "$sum" -lt 90 ]; then ok "$sum s, under glesgui's 90 s"; else bad "$sum s, not under glesgui's 90 s"; fi
 
 echo "== a state file it cannot use"
 for text in "" "x" "3" "3 -5" "3 4x"; do
