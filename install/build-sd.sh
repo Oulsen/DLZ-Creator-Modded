@@ -6,6 +6,7 @@
 # - refuses any source other than the firmware our patches are made for, on the DLZ Creator or XS
 #   (check-rootfs.sh, before copying)
 # - copies the dump to <output.img> and attaches it as a loop device
+# - fetches Ubuntu's newer SSH and encryption packages, pinned (release/ubuntu.sh), once: they stay in build/ubuntu/
 # - renders our boot-visual layers (mklayers.py, Pillow; no version on them, #97)
 # - card-core.sh does the rest: DLZDATA partition, new rootfs UUID, visuals, brick guards, UI and
 #   server mods, optional Wi-Fi/SSH from a config file (see sd.env.example)
@@ -16,12 +17,13 @@
 # Usage: [DLZMOD_SIGNING_KEYS=<key folder>] [SDCONF=sd.env] [DLZMOD_UUID=<uuid>] [SOURCE_DATE_EPOCH=<s>]
 #        build-sd.sh <emmc-user.img> <output.img>
 # Needs: e2fsprogs, dosfstools, fdisk (sfdisk), cpio, zstd, ffmpeg, python3 with Pillow, fonts-dejavu-core,
-# openssl (own dev key only)
+# curl, dpkg, openssl (own dev key only)
 set -euo pipefail
 
 SRC=$1
 OUT=$2
 TOOLS=$(cd "$(dirname "$0")" && pwd)
+. "$TOOLS/release/ubuntu.sh"
 DEVPUB=$TOOLS/keys/dev.pub
 if [ -n "${DLZMOD_SIGNING_KEYS:-}" ] && [ -f "$DLZMOD_SIGNING_KEYS/dev.pub" ]; then
   DEVPUB=$DLZMOD_SIGNING_KEYS/dev.pub
@@ -40,6 +42,7 @@ echo "dev key on the card: $DEVPUB"
 
 CHK=$(mktemp -d)
 LAYERS=$(mktemp -d)
+UBUNTU=$(mktemp -d)
 SRC_LOOP=
 LOOP=
 WROTE=no
@@ -48,7 +51,7 @@ cleanup() {
   mountpoint -q "$CHK" && umount "$CHK"
   [ -z "$SRC_LOOP" ] || losetup -d "$SRC_LOOP"
   [ -z "$LOOP" ] || losetup -d "$LOOP"
-  rm -rf "$CHK" "$LAYERS"
+  rm -rf "$CHK" "$LAYERS" "$UBUNTU"
   # a half-built image must not be flashed by mistake
   [ "$WROTE" = no ] || [ "$DONE" = yes ] || { rm -f "$OUT"; echo "build failed: $OUT removed" >&2; }
 }
@@ -80,6 +83,7 @@ if [ -e "$OUT" ] && [ -n "$(losetup -j "$OUT")" ]; then
   exit 1
 fi
 
+ubuntu_prepare "$TOOLS/../build/ubuntu" "$TOOLS/sd-system/dlzmod-update" "$UBUNTU"
 python3 "$TOOLS/mklayers.py" "$LAYERS"
 WROTE=yes
 cp --sparse=always "$SRC" "$OUT"
@@ -87,7 +91,7 @@ LOOP=$(losetup -P -f --show "$OUT")
 # a dev-channel card: it trusts the dev key besides the release keys (card-core.sh, install_update_keys)
 # a dump has no eMMC CID: the card is not bound to one mixer (dlzmod-cardcheck still compares the
 # flag and GD32 marker with the eMMC of the mixer it starts in: never in the other model)
-DLZMOD_CHANNEL=dev DLZMOD_DEV_PUB=$DEVPUB DLZMOD_MODEL=$model DLZMOD_MIXER_ID=any \
+DLZMOD_CHANNEL=dev DLZMOD_DEV_PUB=$DEVPUB DLZMOD_MODEL=$model DLZMOD_MIXER_ID=any DLZMOD_UBUNTU=$UBUNTU \
   bash "$TOOLS/card-core.sh" "$LOOP" "$LAYERS"
 DONE=yes
 echo "done: $OUT"

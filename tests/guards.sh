@@ -8,7 +8,10 @@
 # - card-core.sh (install_update_keys, run on its own): which keys a card gets per channel;
 #   DLZMOD_DEV_PUB only without a package.env, never a private key
 # - mkinstaller.sh: a release package's image only from a clean tree at the package's COMMIT
-# Needs: Linux or WSL (not Git Bash: the tools it checks run there), bash, openssl, git, python3.
+# - ubuntu-check.sh: a newer SSH or encryption package stops the release build, an index it cannot
+#   trust too; ubuntu.sh: only the pinned packages, only the listed files, no setup script
+# Needs: Linux or WSL (not Git Bash: the tools it checks run there), bash, openssl, git, python3,
+# gpg, gpgv, xz, dpkg.
 # Usage: bash tests/guards.sh (from anywhere)
 set -uo pipefail
 
@@ -161,6 +164,93 @@ rm "$R/install/new-file"
 rm -rf "$R/.git"
 pkg release "$head"; expect "a tree git cannot read is refused" "git cannot read" MI
 [ ! -e "$T/inst-out" ] && ok "no image started" || bad "mkinstaller wrote $T/inst-out"
+
+echo "== Ubuntu's packages (ubuntu-check.sh, ubuntu.sh)"
+# a small archive of our own, signed with a throwaway key: two suites, two packages
+UB=$T/ub; mkdir -p "$UB/pool" "$UB/gpg" "$UB/gpg2"; chmod 700 "$UB/gpg" "$UB/gpg2"
+for g in gpg gpg2; do
+  gpg --homedir "$UB/$g" --batch --quiet --passphrase '' --quick-gen-key "guards $g" ed25519 sign never 2> /dev/null \
+    && gpg --homedir "$UB/$g" --export > "$UB/$g.gpg" || bad "no throwaway key from gpg"
+done
+entry() { printf 'Package: %s\nVersion: %s\nFilename: pool/%s.deb\nSHA256: %s\n\n' "$1" "$2" "$1" "$3"; }
+S1=$(printf '%064d' 1) S2=$(printf '%064d' 2) S3=$(printf '%064d' 3)
+suite() {   # suite <name> [<key folder>]: its package list from stdin, indexed and signed
+  local d=$UB/dists/$1 sum
+  mkdir -p "$d/main/binary-armhf/by-hash/SHA256"
+  xz -c > "$d/Packages.xz"; sum=$(sha256sum < "$d/Packages.xz" | cut -d' ' -f1)
+  cp "$d/Packages.xz" "$d/main/binary-armhf/by-hash/SHA256/$sum"
+  printf 'Suite: %s\nDate: test\nMD5Sum:\n %s 1 main/binary-armhf/Packages.xz\nSHA256:\n %s 1 main/binary-armhf/Packages.xz\n' "$1" "$S3" "$sum" > "$d/Release"
+  gpg --homedir "$UB/${2:-gpg}" --batch --yes --quiet --passphrase '' --clearsign -o "$d/InRelease" "$d/Release" 2> /dev/null
+}
+UC() { bash "$REPO/install/release/ubuntu-check.sh" --mirror "file://$UB" --keyring "$UB/gpg.gpg" --pins "$UB/pins"; }
+uc() {   # uc <exit> <text> <what>
+  local rc; UC > "$T/out" 2>&1; rc=$?
+  if [ $rc = "$1" ] && grep -qF -- "$2" "$T/out"; then ok "$3"; else bad "$3 (rc=$rc, expected $1 and \"$2\")"; sed 's/^/    | /' "$T/out"; fi
+}
+secure() { { entry liba 1.0-1ubuntu1.9 "$S1"; entry sshb 1:8-1 "$S2"; } | suite jammy-security; }
+take=$(printf 'take liba 1.0-1ubuntu1.9 %s pool/liba.deb\ntake sshb 1:8-1 %s pool/sshb.deb' "$S1" "$S2")
+echo "$take" > "$UB/pins"; secure; entry liba 1.0-1ubuntu1.9 "$S1" | suite jammy-updates
+uc 0 "the 2 packages are the newest" "the newest ones pass"
+grep -qF "sshb: the mod brings 1:8-1, Ubuntu's newest is 1:8-1" "$T/out" && ok "each is listed with both versions" || bad "the list is missing"
+printf '%s\r\n' "$take" > "$UB/pins"; uc 0 "are the newest" "(a pins file with CRLF is read too)"; echo "$take" > "$UB/pins"
+entry liba 1.0-1ubuntu1.10 "$S3" | suite jammy-updates
+uc 1 "take liba 1.0-1ubuntu1.10 $S3 pool/liba.deb" "a newer one (.10 after .9) stops, with the line that takes it in"
+{ echo "$take"; echo "skip liba 1.0-1ubuntu1.10 only for big-endian processors"; } > "$UB/pins"
+uc 0 "left out: only for big-endian processors" "left out with a reason: goes on"
+{ echo "$take"; echo "skip liba 1.0-1ubuntu1.10"; } > "$UB/pins"; uc 1 "STOP" "left out without a reason: stops"
+{ echo "$take"; echo "skip liba 1.0-1ubuntu1.9 only for big-endian processors"; } > "$UB/pins"; uc 1 "STOP" "a reason for another version: stops"
+{ echo "$take"; echo "skip sshb 1.0-1ubuntu1.10 only for big-endian processors"; } > "$UB/pins"; uc 1 "STOP" "a reason for another package: stops"
+entry liba 1.0-1ubuntu1.9 "$S1" | suite jammy-updates
+echo "${take/$S1/$S3}" > "$UB/pins"; uc 1 "not the one in Ubuntu's index" "a pinned sha256 that Ubuntu does not list: stops"
+echo "${take/1ubuntu1.9/1ubuntu2}" > "$UB/pins"; uc 1 "newer than anything Ubuntu offers" "a version Ubuntu never had: stops"
+{ echo "$take"; echo "take nolib 1 $S1 pool/nolib.deb"; } > "$UB/pins"; uc 1 "does not have it" "an unknown package: stops"
+{ echo "$take"; echo "tkae liba"; } > "$UB/pins"; uc 1 "neither take nor skip" "a misspelt line: stops"
+: > "$UB/pins"; uc 2 "names no package" "an empty pins file: not checked"
+echo "$take" > "$UB/pins"
+{ entry liba 1.0-1ubuntu1.9 "$S1"; entry sshb 1:8-1 "$S2"; } | suite jammy-security gpg2
+uc 2 "its signature is not good" "an index signed with another key: not checked"
+secure; cp "$UB/dists/jammy-security/Release" "$UB/dists/jammy-security/InRelease"; uc 2 "its signature is not good" "an unsigned one: not checked"
+secure; { cat "$UB/dists/jammy-security/InRelease"; echo "Suite: jammy-security"; } > "$UB/x"; cp "$UB/dists/jammy-updates/InRelease" "$UB/dists/jammy-security/InRelease"
+uc 2 "is of another suite" "another suite's signed index: not checked"
+secure; for f in "$UB"/dists/jammy-security/main/binary-armhf/by-hash/SHA256/*; do entry liba 1.0-1ubuntu1.9 "$S3" | xz -c > "$f"; done
+uc 2 "not the signed one" "a changed package list: not checked"
+mv "$UB/dists/jammy-updates" "$UB/dists/gone"; secure; uc 2 "could not be read" "an archive that does not answer: not checked"
+# the download and what is taken out of it: a package of our own with one listed file
+printf 'SYSTEM_FILES="usr/bin/toola\nusr/lib/libb.so.3"\n' > "$UB/updater"
+elf() { printf '\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\003\000%b\000' "$1"; }
+mkdeb() {   # mkdeb <what toola's processor byte is>: pool/tool.deb, its pin in $UB/pins
+  mkdir -p "$UB/deb/DEBIAN" "$UB/deb/usr/bin" "$UB/deb/usr/lib" "$UB/deb/usr/share/doc/tool" "$UB/launchpad"
+  printf 'Package: tool\nVersion: 1:2-3\nArchitecture: armhf\nMaintainer: guards\nDescription: test\n' > "$UB/deb/DEBIAN/control"
+  printf '#!/bin/sh\ntouch "%s/postinst-ran"\n' "$UB" > "$UB/deb/DEBIAN/postinst"; chmod 755 "$UB/deb/DEBIAN/postinst"
+  elf "$1" > "$UB/deb/usr/bin/toola"; elf '\050' > "$UB/deb/usr/lib/libb.so.3"; echo other > "$UB/deb/usr/bin/other"
+  echo licence > "$UB/deb/usr/share/doc/tool/copyright"
+  dpkg-deb --root-owner-group --build "$UB/deb" "$UB/pool/tool.deb" > /dev/null || bad "no test package"
+  echo "take tool ${2:-1:2-3} $(sha256sum < "$UB/pool/tool.deb" | cut -d' ' -f1) pool/tool.deb" > "$UB/pins"
+  rm -rf "$UB/debs" "$UB/out"
+}
+UP() { bash -c 'set -euo pipefail; . "$1/install/release/ubuntu.sh"; UBUNTU_PINS=$2/pins UBUNTU_ARCHIVE=file://$2 UBUNTU_LAUNCHPAD=file://$2/launchpad
+  ubuntu_prepare "$2/debs" "$2/updater" "$2/out"' _ "$REPO" "$UB"; }
+mkdeb '\050'; UP > "$T/out" 2>&1 && [ "$(cd "$UB/out" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./copyright/tool ./files.txt ./usr/bin/toola ./usr/lib/libb.so.3 " ] \
+  && [ "$(cat "$UB/out/files.txt")" = "$(printf 'usr/bin/toola\nusr/lib/libb.so.3')" ] && ok "only the listed files are taken, with the licence" || { bad "ubuntu_prepare"; cat "$T/out"; }
+[ ! -e "$UB/postinst-ran" ] && ok "the package's setup script did not run" || bad "a setup script ran"
+rm -rf "$UB/out"; echo x >> "$UB/debs/tool.deb"; expect "a kept download that changed is refused" "does not match the pinned sha256" UP
+mkdeb '\050'; mv "$UB/pool/tool.deb" "$UB/launchpad/"; UP > /dev/null 2>&1 && ok "a version the archive dropped comes from Launchpad" || bad "no second source"
+mkdeb '\050'; echo x >> "$UB/pool/tool.deb"; expect "a download that is not the pinned one is refused" "does not match the pinned sha256" UP
+mkdeb '\050'; rm "$UB/pool/tool.deb" "$UB/launchpad/tool.deb"; expect "a package that is nowhere stops the build" "not downloaded" UP
+mkdeb '\050' 1:2-4; expect "another version than the pin says is refused" "is not tool 1:2-4" UP
+mkdeb '\267'; expect "a program for another processor is refused" "is no 32-bit ARM program" UP
+mkdeb '\050'; printf 'SYSTEM_FILES="usr/bin/toolz"\n' > "$UB/updater"; expect "a listed file no package has stops the build" "is in none of" UP
+: > "$UB/updater"; rm -rf "$UB/out"; expect "an updater without its list stops the build" "SYSTEM_FILES not found" UP
+# the build stops at the check, before it builds anything
+mkdir -p "$T/br/install/release"; cp "$REPO/install/release/build-release.sh" "$T/br/install/release/"; cp "$REPO/VERSION" "$T/br/"
+printf 'exit "$(cat "%s/br/rc")"\n' "$T" > "$T/br/install/release/ubuntu-check.sh"; printf 'echo BUILDS\n' > "$T/br/install/release/buildenv.sh"
+for rc in 1 2; do echo $rc > "$T/br/rc"; expect "build-release.sh stops when the check exits $rc" "RELEASE BUILD FAILED" bash "$T/br/install/release/build-release.sh" "$T"
+  ! grep -q BUILDS "$T/out" && ok "and builds nothing" || bad "it built after exit $rc"; done
+echo 0 > "$T/br/rc"; bash "$T/br/install/release/build-release.sh" "$T" > "$T/out" 2>&1; grep -q BUILDS "$T/out" && ok "and builds when it passes" || bad "it does not build after a good check"
+for g in gpg gpg2; do gpgconf --homedir "$UB/$g" --kill all 2> /dev/null; done
+# the shipped pins: the packages of one source at one version, as Ubuntu builds them
+[ "$(awk '$1 == "take" { split($5, p, "/"); v[p[4]] = v[p[4]] " " $3; n++ } END { for (s in v) { m = split(v[s], a, " "); for (i = 2; i <= m; i++) if (a[i] != a[1]) print s; } print n }' "$REPO/install/release/ubuntu-packages.txt")" = 5 ] \
+  && ok "ubuntu-packages.txt: five packages, openssh's and openssl's each at one version" || bad "ubuntu-packages.txt mixes versions of one source"
 
 echo "== the repo"
 [ "$(cd "$REPO" && git status --porcelain -- install/keys; sha256sum install/keys/*.pub)" = "$keys_before" ] \

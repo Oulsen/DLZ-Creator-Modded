@@ -1,0 +1,11 @@
+# Ubuntu's packages for remote login and encryption that the mod brings, for Ubuntu 22.04 (jammy) armhf.
+# Of each only the files on the updater's list (SYSTEM_FILES in sd-system/dlzmod-update) go on a card.
+#   take <package> <version> <sha256> <path in the archive>
+#   skip <package> <version> <reason>     a newer version that is left out: the reason in words
+# install/release/ubuntu-check.sh prints the line for a newer version; before every release it stops
+# until that version is taken in or left out here. After a change: tests/ubuntu-libs.sh
+take libssl3 3.0.2-0ubuntu1.31 c8afa3dbf68478eac23a52cdd68f07f9bf3f54c09de5ba2590630417280210fe pool/main/o/openssl/libssl3_3.0.2-0ubuntu1.31_armhf.deb
+take openssl 3.0.2-0ubuntu1.31 c1dea934f2716dfe98cafddfbbb5fa07eeafa28100acc159ff620db840802871 pool/main/o/openssl/openssl_3.0.2-0ubuntu1.31_armhf.deb
+take openssh-client 1:8.9p1-3ubuntu0.18 8484179f8362c795470631a3c9a8f56a69f58c43e95c555ad3f36c56cf1ef031 pool/main/o/openssh/openssh-client_8.9p1-3ubuntu0.18_armhf.deb
+take openssh-server 1:8.9p1-3ubuntu0.18 2a8c48b7b1487567a39878a55813eaba4d0943babc8fcd9731b7b9596a57dd8a pool/main/o/openssh/openssh-server_8.9p1-3ubuntu0.18_armhf.deb
+take openssh-sftp-server 1:8.9p1-3ubuntu0.18 89748c9a9b5a3361ae04daa5ffbab0af780321a54aed8b8ff49105f00d78d49a pool/main/o/openssh/openssh-sftp-server_8.9p1-3ubuntu0.18_armhf.deb

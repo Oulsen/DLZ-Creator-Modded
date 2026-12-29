@@ -1,0 +1,90 @@
+#!/bin/bash
+# Is what the mod brings of Ubuntu's SSH and encryption packages (ubuntu-packages.txt) still the newest
+# for Ubuntu 22.04? Lists each package with its version and the newest one in Ubuntu's own index, whose
+# signature is checked with Ubuntu's archive key, and compares the pinned sha256s with that index. Runs
+# on the PC before the release build (build-release.sh); GitHub's build of the tag checks the sha256s only.
+#
+# Usage: ubuntu-check.sh [--mirror <url>] [--keyring <file>] [--pins <file>]     (the options: for tests)
+# Exit: 0 all newest, or a newer one left out with a reason; 1 a newer one, or a pin the index does
+# not confirm; 2 the index could not be read or its signature is not good: not checked
+# Needs: curl, gpgv, xz, dpkg, sha256sum, and the package ubuntu-keyring (WSL's Ubuntu has them all)
+set -uo pipefail
+
+MIRROR=https://ports.ubuntu.com/ubuntu-ports
+KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+PINS=$(cd "$(dirname "$0")" && pwd)/ubuntu-packages.txt
+SUITES="jammy-security jammy-updates"
+INDEX=main/binary-armhf/Packages.xz
+FREE_UNTIL=2027-05-31   # Ubuntu's free fixes for 22.04 end (notes/updates.md, "Ubuntu's packages")
+while [ $# -gt 0 ]; do
+  case $1 in
+    --mirror) MIRROR=${2:?}; shift 2 ;;
+    --keyring) KEYRING=${2:?}; shift 2 ;;
+    --pins) PINS=${2:?}; shift 2 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+unchecked() { echo "ubuntu-check: $*: not checked" >&2; exit 2; }
+for c in curl gpgv xz dpkg sha256sum; do command -v "$c" > /dev/null || unchecked "$c is missing"; done
+[ -f "$KEYRING" ] || unchecked "no keyring $KEYRING (package ubuntu-keyring)"
+[ -f "$PINS" ] || unchecked "no $PINS"
+
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+fetch() { curl -fsSL --retry 2 -m 120 -o "$2" "$1" || unchecked "$1 could not be read"; }
+
+# 1. the signed index of each suite: "<package> <version> <sha256> <path>" per line in $W/offered
+: > "$W/offered"
+for suite in $SUITES; do
+  fetch "$MIRROR/dists/$suite/InRelease" "$W/InRelease"
+  # only the signed text is read from here on (gpgv's own output), nothing around it
+  gpgv --keyring "$KEYRING" --output "$W/Release" "$W/InRelease" 2> "$W/gpgv" \
+    || { cat "$W/gpgv" >&2; unchecked "$suite: its signature is not good"; }
+  grep -qx "Suite: $suite" "$W/Release" || unchecked "$suite: the index is of another suite"
+  sum=$(awk -v f="$INDEX" '/^SHA256:/ { on = 1; next } /^[^ ]/ { on = 0 } on && $3 == f { print $1; exit }' "$W/Release")
+  [ ${#sum} = 64 ] || unchecked "$suite: no sha256 for $INDEX"
+  # by its hash: the newest index can already be another one than this Release file's
+  fetch "$MIRROR/dists/$suite/${INDEX%/*}/by-hash/SHA256/$sum" "$W/Packages.xz"
+  echo "$sum  $W/Packages.xz" | sha256sum -c --quiet || unchecked "$suite: the package list is not the signed one"
+  xz -dc "$W/Packages.xz" > "$W/Packages" || unchecked "$suite: the package list does not unpack"
+  awk '/^Package: / { p = $2 } /^Version: / { v = $2 } /^Filename: / { f = $2 } /^SHA256: / { s = $2 }
+    /^$/ { if (p != "") print p, v, s, f; p = "" } END { if (p != "") print p, v, s, f }' "$W/Packages" >> "$W/offered"
+  echo "Ubuntu's $suite of $(sed -n 's/^Date: //p' "$W/Release"), signature good"
+done
+
+# 2. each package the mod brings against the newest one offered
+tr -d '\r' < "$PINS" | grep -v '^#' | grep . > "$W/pins"
+bad=0 n=0
+wrong() { echo "  STOP: $*"; bad=1; }
+while read -r kind name version sha path; do
+  [ "$kind" = take ] || continue
+  n=$((n + 1)) newest="" nsha="" npath=""
+  while read -r _ v s f; do
+    if [ -z "$newest" ] || dpkg --compare-versions "$v" gt "$newest"; then newest=$v nsha=$s npath=$f; fi
+  done < <(awk -v p="$name" '$1 == p' "$W/offered")
+  echo "$name: the mod brings $version, Ubuntu's newest is ${newest:-none}"
+  if [ -z "$newest" ]; then
+    wrong "Ubuntu's index does not have it"
+  elif [ "$version" = "$newest" ]; then
+    [ "$sha $path" = "$nsha $npath" ] || wrong "its sha256 or path is not the one in Ubuntu's index ($nsha $npath)"
+  elif dpkg --compare-versions "$newest" lt "$version"; then
+    wrong "the mod's is newer than anything Ubuntu offers"
+  else
+    reason=$(awk -v p="$name" -v v="$newest" '$1 == "skip" && $2 == p && $3 == v { $1 = $2 = $3 = ""; sub(/^ +/, ""); print; exit }' "$W/pins")
+    if [ ${#reason} -ge 10 ]; then
+      echo "  left out: $reason"
+    else
+      wrong "take it in, or leave it out with a reason in words. In $(basename "$PINS"), one of:"
+      echo "    take $name $newest $nsha $npath"
+      echo "    skip $name $newest <reason>"
+    fi
+  fi
+done < "$W/pins"
+[ "$n" -gt 0 ] || unchecked "$PINS names no package"
+while read -r kind _; do
+  case $kind in take|skip) ;; *) wrong "$(basename "$PINS"): a line that is neither take nor skip: $kind" ;; esac
+done < "$W/pins"
+[ "$(date -u +%Y%m%d)" -le "${FREE_UNTIL//-/}" ] \
+  || echo "Note: Ubuntu's free fixes for 22.04 ended on $FREE_UNTIL, so \"newest\" says nothing about later holes"
+[ "$bad" = 0 ] || exit 1
+echo "ubuntu-check: the $n packages are the newest, or a newer one is left out with a reason"

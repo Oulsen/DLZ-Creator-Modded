@@ -72,7 +72,7 @@ read_check_only() {
 
 STATE=$ROOT/var/lib/dlzmod-update
 KEYS=$ROOT/usr/local/share/dlzmod-keys   # release.pub, release2.pub, dev.pub: fixed at install
-MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 1 MB
+MAX_PKG=$((64 * 1024 * 1024))   # a real package is about 5 MB
 LATER_MAX=3   # starts in a row one file may be put off ("later") before its Install is asked for again
 # (FROZEN: this path)
 UNS=/proc/sys/user/max_user_namespaces
@@ -137,7 +137,8 @@ etc/systemd/system/flash-gd32.service etc/systemd/system/flash-fpga.service etc/
 etc/systemd/system/upgraderun.service
 etc/systemd/system/*.service.d/dlzmod.conf etc/systemd/system/*.wants/dlzmod-*.service etc/udev/rules.d/*dlzmod*
 var/lib/dlzmod-update/version var/lib/dlzmod-update/installed boot/boot.scr usr/local/share/dlzmod-keys/*
-usr/local/share/evolve-a1/mixergraph.js usr/local/share/evolve-a1/mixergraph-dlzlite.js usr/local/share/evolve-a1/mixergraph*.js.orig"
+usr/local/share/evolve-a1/mixergraph.js usr/local/share/evolve-a1/mixergraph-dlzlite.js usr/local/share/evolve-a1/mixergraph*.js.orig
+etc/apt/apt.conf.d/*dlzmod*"
 
 # Ubuntu's own files an update may replace: the programs and libraries that differ between the builds of
 # openssh-server, -client, -sftp-server, openssl and libssl3 for 22.04. Never their settings, keys,
@@ -350,7 +351,7 @@ clean_new() {   # half-written files from a write cut off before its rename (put
   (cd "$ROOT/" && shopt -s nullglob && rm -f etc/systemd/system/*.dlzmod-new etc/systemd/system/*.service.d/*.dlzmod-new \
     etc/systemd/system/*.wants/*.dlzmod-new usr/local/sbin/*.dlzmod-new etc/udev/rules.d/*.dlzmod-new srv/*.dlzmod-new \
     var/lib/dlzmod-update/*.dlzmod-new usr/local/share/dlzmod-keys/*.dlzmod-new boot/*.dlzmod-new \
-    usr/local/share/evolve-a1/*.dlzmod-new "${system[@]/%/.dlzmod-new}")
+    usr/local/share/evolve-a1/*.dlzmod-new etc/apt/apt.conf.d/*.dlzmod-new "${system[@]/%/.dlzmod-new}")
 }
 SELF_FILES='^(usr/local/sbin/dlzmod-update|etc/systemd/system/dlzmod-update\.service|etc/systemd/system/multi-user\.target\.wants/dlzmod-update\.service)$'
 # restore [keep-settings]: the snapshot back, and what the update added removed; not stopped halfway by
@@ -639,6 +640,19 @@ ExecStart=
 ExecStart=/bin/sh -c 'if [ -x /usr/local/sbin/dlzmod-faderlink ] && /bin/sh -n /usr/local/sbin/dlzmod-faderlink; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink'
 FADERLINK_EOF
 )
+# The same way, the switch-off of Ubuntu's package sources (sd-system/99dlzmod-no-sources): an update may
+# bring it only with exactly this text (shape_ok: apt's settings can name commands that it runs as root),
+# so a later change of it needs an update that brings the new updater first
+APT_FILE=etc/apt/apt.conf.d/99dlzmod-no-sources
+APT_CONF=$(cat << 'APT_EOF'
+// dlzmod (#54): Ubuntu's package sources are off, whatever sources.list and sources.list.d name.
+// An upgrade could break the screen, runs hundreds of setup scripts as root and makes every card
+// different; security fixes come with the mod's updates. A package file you copied to the card still
+// installs (apt install ./file.deb). Emptying this file switches the sources on until the next update.
+Dir::Etc::sourcelist "/dev/null";
+Dir::Etc::sourceparts "/dev/null";
+APT_EOF
+)
 # The card's start-up script (boot/boot.scr). U-Boot runs it before any guard, so no package may place it
 # (not on the allowlist); this copy carries the one text it may become instead: BOOT_CMD, the same as
 # sd-system/boot.cmd, and BOOT_SUM, the sha256 of its U-Boot image (both checked by mkpackage.sh and
@@ -694,28 +708,41 @@ place_bootscr() {
     rm -f "$t.dlzmod-new"; boot_fail "the card's start-up script could not be placed (tried again at the next start)"
   fi
 }
+place_text() {   # place_text <file> <text>: written next to it, then renamed over it
+  mkdir -p "${1%/*}" && printf '%s\n' "$2" > "$1.dlzmod-new" && chmod 644 "$1.dlzmod-new" \
+    && sync "$1.dlzmod-new" && mv -f "$1.dlzmod-new" "$1" || { rm -f "$1.dlzmod-new"; return 1; }
+}
 place_dropins() {   # place_dropins <what> <issue> <units> <text>
   local u t placed=""
   for u in $3; do
     t=$ROOT/etc/systemd/system/$u.service.d/dlzmod.conf
     { [ -e "$t" ] || [ -L "$t" ]; } && continue
-    if mkdir -p "${t%/*}" && printf '%s\n' "$4" > "$t.dlzmod-new" && chmod 644 "$t.dlzmod-new" \
-       && sync "$t.dlzmod-new" && mv -f "$t.dlzmod-new" "$t"; then
+    if place_text "$t" "$4"; then
       placed="$placed $u"
     else
       # (the journal only, so the boot report shows it: a cause that stays would otherwise write a
       # new report to DLZDATA at every start)
-      rm -f "$t.dlzmod-new"; echo "dlzmod-update: the $1 drop-in of $u could not be placed"
+      echo "dlzmod-update: the $1 drop-in of $u could not be placed"
     fi
   done
   sync
   [ -z "$placed" ] || log "placed the $1 drop-ins of:$placed ($2); they apply from the next start"
+}
+place_no_sources() {   # only where it is missing: one the owner emptied, to use apt, stays so
+  local t=$ROOT/$APT_FILE
+  { [ -e "$t" ] || [ -L "$t" ]; } && return 0
+  if place_text "$t" "$APT_CONF"; then
+    sync; log "switched off Ubuntu's package sources (#54): fixes come with the mod's updates"
+  else
+    echo "dlzmod-update: Ubuntu's package sources could not be switched off (tried again at the next start)"
+  fi
 }
 missing_dropins() {
   [ -z "$CHECK_ONLY" ] && [ ! -s "$STATE/inprogress" ] && emmc_locked || return 0
   place_dropins scheduling "#140" "$SCHED_UNITS" "$SCHED_CONF"
   place_dropins early-start "#141" "$EARLY_UNITS" "$EARLY_CONF"
   place_dropins "Bluetooth name" "#17" "$FADERLINK_UNITS" "$FADERLINK_CONF"
+  place_no_sources
   place_bootscr
   # glesgui's touch on a steady clock (a new card has it from card-core.sh; an updated one gets it here,
   # once: at later starts the script only reads 4 bytes). Its line goes to the journal: it says
@@ -1187,7 +1214,8 @@ check_complete() {
       sd-system/ssh.service.d/dlzmod.conf sd-system/glesgui.service.d/dlzmod.conf sd-system/evolve-node.service.d/dlzmod.conf \
       sd-system/evolve-app.service.d/dlzmod.conf sd-system/dlzmod-update.service.d/dlzmod.conf \
       sd-system/dlzmod-grow-data.service.d/dlzmod.conf sd-system/weston-mackie.service.d/dlzmod.conf \
-      sd-system/faderlink.service.d/dlzmod.conf sd-system/dlzmod-faderlink sd-system/dlzmod-btname $GUARD_SRC; do
+      sd-system/faderlink.service.d/dlzmod.conf sd-system/dlzmod-faderlink sd-system/dlzmod-btname \
+      sd-system/99dlzmod-no-sources ubuntu/files.txt $GUARD_SRC; do
     [ -f "$T/$f" ] || fail "incomplete: $f missing"
   done
 }
@@ -1536,6 +1564,8 @@ allowed() {
     var/lib/dlzmod-update) case $b in version|installed) return 0 ;; esac ;;
     usr/local/sbin) case $b in dlzmod-*) return 0 ;; esac ;;
     etc/udev/rules.d) case $b in *dlzmod*.rules) return 0 ;; esac ;;
+    # (apply-mod.sh greps an installed copy for this line's entry: keep it as written)
+    etc/apt/apt.conf.d) case $b in 99dlzmod-no-sources) return 0 ;; esac ;;
     # not boot/boot.scr: U-Boot runs it before the eMMC lock, so no package places it; a new one comes
     # only as this script's own fixed text (BOOT_CMD, #221), placed at a start by place_bootscr
     etc/systemd/system) case $b in dlzmod-*.service|ssh.socket) return 0 ;; esac ;;
@@ -1594,6 +1624,8 @@ shape_ok() {
       # faderlink's drop-in only as this script knows it (dspserver needs faderlink)
       etc/systemd/system/faderlink.service.d/dlzmod.conf) [ "$(cat "$S/$p")" = "$FADERLINK_CONF" ] ;;
       etc/systemd/system/*.service.d/*) ! grep -qiE '^[[:space:]]*DefaultDependencies[[:space:]]*=[[:space:]]*(no|n|false|f|off|0)' "$S/$p" ;;
+      # the package sources' switch-off only as this script knows it
+      "$APT_FILE") [ "$(cat "$S/$p")" = "$APT_CONF" ] ;;
       etc/udev/rules.d/60-dlzmod-emmc-ro.rules) return 0 ;;   # a guard: its hash is checked
       etc/udev/rules.d/*) ! grep -qiE 'setrw|force_ro[^=]*=[[:space:]]*"?0' "$S/$p" ;;
       *) return 0 ;;

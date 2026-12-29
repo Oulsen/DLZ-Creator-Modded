@@ -1074,7 +1074,8 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   RSA on the A40i) + `systemctl enable --now ssh`; off = `disable --now`. The drop-in also throttles logins
   (`MaxAuthTries=3`, which counts every key an SSH agent offers, `LoginGraceTime=20`,
   `MaxStartups=3:50:10`). The SSH card warns that it
-  gives root over the network, for trusted networks only, and not to run `apt upgrade` (#54).
+  gives root over the network, for trusted networks only, and not to change system files; apt has no
+  sources on the card (#54, [updates.md](updates.md), "Ubuntu's packages").
   While an on/off runs, the card says "Setting up…" or "Switching off…" in yellow and its controls
   wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
@@ -1398,7 +1399,7 @@ power cuts); the mixer still to come]:
   (up to 64 MiB, before the mixer software starts; the same for one copied with a card reader). The
   upload runs inside evolve-node at its high priority (nice -20; real-time before #140), so playback from the card could stutter
   while one writes [guess: to listen for on the mixer]. Node 18's 300 s `requestTimeout` ends a body
-  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 1 MB), which also
+  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 5 MB), which also
   bounds how long a stalled client keeps the card writable. No free-space check first: a full card is
   `ENOSPC`, cleaned up.
 - **Then** (#207): once both files are in place and synced, the server writes their question to

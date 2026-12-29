@@ -216,7 +216,7 @@ function DLZMOD_sshCard(parent, x, w) {
       const warn = { color: Color.red2, font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max };
       t.drawText("Gives full root access to the mixer over the network.", 24, 140, warn);
       t.drawText("Only on a network you trust; normal use does not need it.", 24, 160, warn);
-      t.drawText("Never run apt upgrade or change system files.", 24, 180, warn);
+      t.drawText("Do not change system files.", 24, 180, warn);
       DLZMOD_paintRow(t, 24, this.keepOn.geomCenterY(), "Keep on after a restart",
         "Otherwise SSH turns off at the next start", this.w - 24 - 120);
       if (s.ssh && s.ip) t.drawText("ssh root@" + s.ip, this.w / 2 | 0, 278, { color: "#888888", font: Font.font(500, "12pt"),

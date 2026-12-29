@@ -110,7 +110,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    back a cut-off try and the missing drop-ins still run; the report then stays on the card's system
    (`report-without-dlzdata.txt` in `/var/lib/dlzmod-update`) [PC rehearsal cases 88, 89].
 3. **Check, on a copy in `/tmp`** (tmpfs, ~500 MiB [static: fstab]), before anything in it is read:
-   size at most 64 MiB (a real package is ~1 MB); the ed25519 signature against the card's trusted
+   size at most 64 MiB (a real package is ~5 MB, 4 of them Ubuntu's files: "Ubuntu's packages"); the ed25519 signature against the card's trusted
    keys (a withdrawn one verifies nothing: "Signing keys"), and `CHANNEL` = the channel of the key
    that verified; then the keys the package withdraws (`WITHDRAWN`) onto the card's list; only plain files and folders in the
    tar and in the initramfs inside it (no links, no `..`; the initramfs may hold `dev/console`); both manifests, and the manifest = the file
@@ -463,7 +463,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   dlzmod-update and dlzmod-grow-data (#141), of weston-mackie (#96, since v0.5.0), and of faderlink
   (#17, since v0.8.0: an update checked by an older updater leaves it out, the new one places it from
   its own text, `FADERLINK_CONF`, at the next start without an update file; a package's copy only
-  with exactly that text, as #141's),
+  with exactly that text, as #141's), `etc/apt/apt.conf.d/99dlzmod-no-sources` (#54, since v0.11.0; the
+  same way, `APT_CONF`: "Ubuntu's packages"),
   `dlzmod-*.service` links in `multi-user.target.wants`, and only
   `dlzmod-emmc-ro.service` in `sysinit.target.wants`. Not `boot/boot.scr` (below). Also refused: names
   with a space, newline, quote or glob character; special files; wrongly shaped links; units with
@@ -514,13 +515,45 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   - **The put-back needs none of it**: its programs (bash, tar, cp, mv, cmp, stat, grep, sort, comm,
     sync and the like) do not load `libcrypto`, directly or through another library [static: readelf]. What
     does: `openssl`, `udevadm`, `kmod`, `sshd` and `wpa_supplicant`.
-  - **An older updater** has none of these files in the stage. So the rule for `apply-mod.sh` (#54):
-    replace such a file only when it is in the stage (`[ -f "$MNT/<file>" ]`), and never `ssh-agent` or
+  - **An older updater** has none of these files in the stage. So `apply-mod.sh` (#54,
+    `install_ubuntu_files`) replaces such a file only when it is in the stage, and never `ssh-agent` or
     `ssh-keysign`. The update then installs without them and they come with the next one. The same for
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
     install has them all.
   - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
     `tests/update.sh` cases 90-96 on an XS card image: all as meant. Not run yet: the mixer [guess].
+- **Ubuntu's packages** (#54, #413, from v0.11.0): the card installs nothing from the internet; what it
+  needs of Ubuntu's security fixes comes with the mod.
+  - **Sources off**: `/etc/apt/apt.conf.d/99dlzmod-no-sources` points apt's list and list folder to
+    `/dev/null`, so `apt`, `nala` and the like know no source, also one added later; `sources.list` and
+    `sources.list.d/` stay as they are. `apt upgrade` then has nothing to do, without an error, and
+    `apt install ./file.deb` still works [PC test: the dump's apt under qemu]. An update brings it only
+    with the updater's own text, because apt's settings can name commands. An updater from before
+    v0.11.0 leaves it out, and the new one places it at the next start without an update file; Go Back to
+    such a version removes it. An owner who wants apt empties the file: it stays so until the next update.
+  - **What comes with the mod**: the 17 "System files" of the packages in
+    `install/release/ubuntu-packages.txt`, each pinned by version and sha256. `ubuntu.sh` fetches them on
+    the PC at build time (`build/ubuntu/`; the archive keeps only the newest version, so then from
+    Launchpad) and only unpacks them: no setup script of theirs runs. In the package: `mod/ubuntu/`, with
+    `files.txt` and their licences. `build-sd.sh` and the installer put the same ones on a new card.
+  - **Why these versions** (2026-12-29): the card's builds lack fixes for 88 numbered holes. The one that
+    matters on a mixer with SSH on is CVE-2024-6387 (high, 8.1): code as root over the network, before any
+    login. Next, CVE-2023-48795 (medium: weakens the encryption of a session). OpenSSL's worst (high:
+    CVE-2026-45447, CVE-2026-84782) are in signed mail and DTLS, which nothing on the mixer uses [guess].
+    Left out, not needed by these: every other package with newer versions (curl, GnuTLS,
+    wpa_supplicant, NetworkManager).
+  - **Any mix of old and new works**: `tests/ubuntu-libs.sh` starts the programs that load the
+    libraries with all 8 mixes of libcrypto, libssl and the rest [PC test, qemu]. Who they are:
+    [system.md](system.md), "Who loads OpenSSL". Run it after every change of the pins.
+  - **The check** (`ubuntu-check.sh`, first step of the PC's release build): reads Ubuntu's index of
+    22.04 (signature checked with Ubuntu's archive key), lists each package with both versions, and stops the
+    build when there is a newer one, until it is taken in (`take`) or left out with a reason (`skip`,
+    for that one version) in `ubuntu-packages.txt`. It also stops when it cannot read or trust the index.
+  - **After 31 May 2027** Ubuntu's free fixes for 22.04 end. Not decided. Proposed: the mod keeps the last
+    free versions, takes none from Ubuntu Pro (they need a subscription and may not be passed on [guess]),
+    and says so in the release notes; a later hole that is open to the network with SSH on is then
+    answered in the mod (the setting that avoids it, or SSH off), not by building OpenSSH ourselves. The
+    check says from that day that "newest" means nothing for later holes.
 - **Changing a guard** (#411): `GUARDS_ALSO` is a second complete list (the same 8 files, same order)
   that an updater takes wherever it takes `GUARDS`: on the card, in a package, as its next copy's
   own; never a mix. It is empty, so today only `GUARDS` counts. To change a guard: release N ships

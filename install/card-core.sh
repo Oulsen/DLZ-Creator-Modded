@@ -121,9 +121,11 @@ preflight() {
       sd-system/glesgui.service.d/dlzmod.conf sd-system/evolve-node.service.d/dlzmod.conf sd-system/evolve-app.service.d/dlzmod.conf \
       sd-system/dlzmod-update.service.d/dlzmod.conf sd-system/dlzmod-grow-data.service.d/dlzmod.conf \
       sd-system/weston-mackie.service.d/dlzmod.conf sd-system/faderlink.service.d/dlzmod.conf \
-      sd-system/dlzmod-faderlink sd-system/dlzmod-btname; do
+      sd-system/dlzmod-faderlink sd-system/dlzmod-btname sd-system/99dlzmod-no-sources; do
     [ -f "$TOOLS/$f" ] || missing="$missing $f"
   done
+  # Ubuntu's newer files (release/ubuntu.sh), next to the tools or where build-sd.sh put them
+  [ -s "${DLZMOD_UBUNTU:-$TOOLS/ubuntu}/files.txt" ] || missing="$missing ubuntu/files.txt"
   # the app and server mods' parts, as their parts.txt lists them (patch.py joins them)
   for d in app-mod server-mod; do
     [ -f "$TOOLS/$d/parts.txt" ] || continue
