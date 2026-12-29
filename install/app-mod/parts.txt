@@ -48,6 +48,8 @@ dlzmod-audio.js
 dlzmod-media.js
 # a recording that cannot start says why on screen
 dlzmod-recrefused.js
+# the message that a part of the mixer crashed and runs again
+dlzmod-crashed.js
 # the message that the SD card is failing
 dlzmod-failingcard.js
 # Sleep mode, Button Brightness and Sleep After
