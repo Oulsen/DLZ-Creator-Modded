@@ -90,7 +90,8 @@ function DLZMOD_failSay(text) {
   if (own) own.onShow();   // Mackie's: dims the page and draws every open popup
   if (app.mWidgets.length) return;
   showMessage(text, {
-    DLZMOD_failing: true, autoCloseModal: false, title: "SD Card", font: Font.font(500, "17pt"), textDY: 32,
+    DLZMOD_failing: true, autoCloseModal: false, title: "SD Card Problem", icon: $FA.exclamation,
+    textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
     func: () => DLZMOD_failSeen(text),
   });
 }

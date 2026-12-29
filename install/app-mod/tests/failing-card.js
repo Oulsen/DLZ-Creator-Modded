@@ -128,7 +128,9 @@ test("failing card: the system read-only is said, a page switch leaves the messa
     r.poll();
     assert.deepStrictEqual(r.said(), [NOW]);
     assert.strictEqual(ui.popups[0].opts.autoCloseModal, false, "a page switch leaves it");
-    assert.strictEqual(ui.popups[0].opts.title, "SD Card");
+    assert.strictEqual(ui.popups[0].opts.title, "SD Card Problem");
+    assert.ok(ui.popups[0].opts.icon, "a warning's mark, not only the button's check mark");
+    assert.strictEqual(ui.popups[0].opts.textColor, ctx.Color.red2, "a warning's colour");
     assert.ok(ui.popups[0].text.split("\n").every((l) => l.length <= 44), "fits the popup");
     assert.match(r.logged[0], /failing: the system on it is read-only/);
   });
