@@ -50,7 +50,7 @@ the history ("no longer", "since #141", "used to"). History belongs in git, the 
   with `#N` is tracked in the refactor plan.
 
 **C2. Names.** The JS mods: every top-level name starts with `DLZMOD_`, functions are lowerCamel
-(`DLZMOD_backupRow`), constants UPPER (`DLZMOD_CTL_LED`). Hub keys are `dlzmod.<feature>.<name>`,
+(`DLZMOD_backupText`), constants UPPER (`DLZMOD_CTL_LED`). Hub keys are `dlzmod.<feature>.<name>`,
 messages `DLZMOD_<VERB>`. Shell: UPPER for settings and values shared between scripts, lower or
 `_prefixed` for the rest. Python: PEP 8 (snake_case, CapWords classes). Files on the card are
 `dlzmod-<what>`. A name says what a thing is, not which issue added it. *Reason: the bundle's global

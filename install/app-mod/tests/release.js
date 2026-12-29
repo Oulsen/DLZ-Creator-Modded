@@ -1,6 +1,6 @@
 // Tests for Check for Updates and Download Update (dlzmod-updates.js).
 const assert = require("assert");
-const { reset, settings, ctx, test, plain, ui, relPage, relDone, tick } = require("./harness");
+const { reset, settings, ctx, test, plain, ui, relPage, relDone, tick, canvasLog, textsOf, notesIn } = require("./harness");
 
 // #55: Check for Updates / Download Update (dlzmod-server.js, DLZMOD_release)
 const REL = { state: "newer", installed: "v0.5.0", version: "v0.5.1", size: 1200000, summary: "Recordings are merged.",
@@ -18,7 +18,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     assert.strictEqual(ui.popups.length, 1, "a new version: Download's question");
     const q = ui.popups[0];
     assert.strictEqual(q.opts.title, "Download This Update?");
-    assert.deepStrictEqual(plain(q.opts.buttons.map((b) => b.text)), ["Download", "What's New", "Later"]);
+    assert.deepStrictEqual(plain(q.opts.buttons.map((b) => b.text)), ["Download", "Later"]);
     // Download on the question
     const fake = { parent: { destroy() {
       this.gone = true;
@@ -57,6 +57,28 @@ test("release: Check asks the server; its answer: the question, a message or a s
     ui.popups.length = 0;
     ctx.DLZMOD_setRelease(REL);
     assert.strictEqual(ui.popups.length, 0);
+  } finally {
+    relDone();
+  }
+});
+test("release: Download's question holds the release notes, below both versions and above the buttons", () => {
+  relPage();
+  try {
+    const ask = (more) => {
+      ctx.DLZMOD_askRelease(Object.assign({}, REL, more));
+      return ui.popups.at(-1);
+    };
+    const q = ask({}), area = notesIn(q), t = canvasLog();
+    assert.deepStrictEqual(textsOf(area.view()), ["Recordings are merged.", "• one"]);
+    q.opts.paintCustom.call({ w: q.opts.w, h: q.opts.h }, t);
+    assert.deepStrictEqual(textsOf(t), ["Current version", "v0.5.0", "Update version", "v0.5.1  (1.2 MB)"]);
+    for (const [s, x, y] of t.texts) {
+      assert.ok(y > 50 && y + 14 < area.anchors[1] && x > 0 && x < q.opts.w, s + " is between the title and the notes");
+    }
+    assert.ok(area.anchors[1] + area.h <= q.opts.h - 85, "the notes end above the buttons");
+    assert.ok(area.anchors[0] + area.w <= q.opts.w, "and inside the popup");
+    assert.deepStrictEqual(textsOf(notesIn(ask({ notes: "" })).view()), ["Recordings are merged."], "else the summary");
+    assert.deepStrictEqual(textsOf(notesIn(ask({ notes: "", summary: "" })).view()), ["No release notes."]);
   } finally {
     relDone();
   }
