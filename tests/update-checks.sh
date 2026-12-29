@@ -353,7 +353,7 @@ SHIPPED=$DLZMOD_UBUNTU; DLZMOD_UBUNTU=$TMP/ubuntu-all; cp -r "$SHIPPED" "$DLZMOD
 while IFS= read -r p; do mkdir -p "$DLZMOD_UBUNTU/${p%/*}"; echo "new $p" > "$DLZMOD_UBUNTU/$p"; done <<< "$want"
 chmod 700 "$T411/card/usr/bin/ssh"; out=$(ubu); chmod 755 "$T411/card/usr/bin/ssh"
 no=$(while IFS= read -r p; do [ "$(cat "$T411/u/$p")" = "new $p" ] || echo "$p"; done <<< "$want")
-[ -z "$no" ] && [ "$(stat -c %a "$T411/u/usr/bin/ssh" "$T411/u/usr/bin/scp" | tr '\n' ' ')" = "700 755 " ] && grep -q ": 17 of" <<< "$out" && ! grep -q "left out" <<< "$out" \
+[ -z "$no" ] && [ "$(stat -c %a "$T411/u/usr/bin/ssh" "$T411/u/usr/bin/scp" | tr '\n' ' ')" = "700 755 " ] && grep -q ": 17 files as" <<< "$out" && ! grep -q "left out" <<< "$out" \
   && ok "with all 17 on the list it replaces all 17, each with the old one's mode" || bad "install_ubuntu_files: $out; old: $(echo $no)"
 out=$(ubu 'rm usr/sbin/sshd usr/bin/scp; ln -s ssh usr/bin/scp')
 [ ! -e "$T411/u/usr/sbin/sshd" ] && [ "$(readlink "$T411/u/usr/bin/scp")" = ssh ] && grep -q "2 files left out" <<< "$out" \
