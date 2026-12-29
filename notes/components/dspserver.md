@@ -55,8 +55,8 @@ The codec script names hint at the parts on the board: AKM ADC/DAC, Everest, ESS
   port 80, then for glesgui's graphics, #239; max 50 s in all, then starts anyway). A crash-restart of evolve-node alone does not leave
   dspserver without its state [static]: it reconnects and sends `INIT` (above), server.js answers
   every `INIT` with its whole state, and dspserver's message handler (`0x298f8`) takes that answer's
-  `data` through the same path as single keys, every time, with no "first time only" check. Heard on a
-  mixer while it plays: not yet.
+  `data` through the same path as single keys, every time, with no "first time only" check. The sound
+  plays on through such a crash [device, XS].
 - **A restart while the mixer runs: silent once, with sound once** [device]: an earlier
   `systemctl restart dspserver` (stock binary, server.js up) left every output silent (main L/R,
   both headphones) with moving meters, and `systemctl restart evolve-node` did not bring it back;

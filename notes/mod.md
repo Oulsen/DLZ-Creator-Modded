@@ -1506,8 +1506,8 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   start of glesgui but a power-on's first, crash or asked for, however far apart: with over 40 MB in use
   (`dma_buf/bufinfo`, read while no glesgui runs), so at every 3rd or 4th end on an XS, the script runs `systemctl
   restart weston-mackie` (up to 15 s), waits up to 10 s for a listening X display (`/proc/net/unix`) and starts
-  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. That a new Weston
-  frees the memory is not proven yet [guess]; the log names the amount before and after.
+  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. A new Weston
+  frees the memory: 48 MB before, 1.2 MB after [device, XS]; the log names both.
   - 40 MB: above what one glesgui holds, also with twice the XS's pixels, with room for two more of those. The
     full-size's use is not known [guess]
   - systemd 249 leaves glesgui alone while it is still in `ExecStartPre`, though it `Requires=` Weston: its
@@ -1520,15 +1520,17 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
   Save Logs and the boot log copy; the count in the start's report (`restarts`).
 - **Bluetooth** stays on after a crash of server.js (`DLZMOD_btAtStart`,
-  [components/node-backend.md](components/node-backend.md), "Boot mute").
+  [components/node-backend.md](components/node-backend.md), "Boot mute") [device, XS: the setting, and the
+  channels' mutes].
 - **Not solved**: a restarted dspserver can stay silent with moving meters until a reboot (#257,
   [components/dspserver.md](components/dspserver.md)). A crash of faderlink restarts dspserver too
   (`Requires=`, which no drop-in can take away), so it can end the same way.
 - The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
   the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
 - Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; on a card image
-  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) glesgui killed 6 times came
-  back after 2, 1, 1, 6, 16 and 46 s [device], without the new Weston, which is not tried there yet.
+  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) [device]: glesgui killed 7
+  times, ~10-20 s apart, came back each time (within ~5 s, the 7th ~9 s), with a new Weston at the 3rd and 6th;
+  dspserver ran on. Not tried there: a crash of server.js during a recording.
 
 ## State save, one at a time (#355)
 
