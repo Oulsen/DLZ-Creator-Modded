@@ -595,9 +595,10 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   again (accepted: loading another snapshot, or the pad action, unmutes them).
   Accepted as it is: several headphones with Send to USB on (v0.6.0 gives each its own USB pair)
   are mixed onto USB 3/4 by an older version, as stock does, and its screen can switch them off.
-- **No full install before v1.0** (decided at v0.3.0, the last full install so far): the boot logic
+- **No full install, v1.0.0 included** (v0.3.0 was the last; how v1.0.0 comes as an update:
+  [v1.0.md](v1.0.md)): the boot logic
   of #56 and #19 comes as above, at the highest device-review tier; a bad card `boot.scr` costs a
-  reflash of the card, never the mixer, which starts stock without it. DLZDATA stays FAT32: exFAT (#22) would change
+  reflash of the card, never the mixer, which starts stock without it. DLZDATA stays FAT32: exFAT would change
   the card layout. The rest of the roadmap fits drop-ins (allowlist gaps in two steps; exFAT,
   watchdog, CPU governors and the USB mass-storage gadget are modules or built into the stock
   kernel, no `/boot` change) [static, kernel config of the dump; #56 "Technical notes"].

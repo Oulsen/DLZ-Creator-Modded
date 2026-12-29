@@ -955,7 +955,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   maximum (a loop or cross-link) is cut there, both logged; a folder whose start cluster is out of
   range is left out. FAT12, a broken boot sector or a read error (exit 2, logged) fall back to
   `find` in what is left of the 10 s limit; a raw read over the limit gives no answer and no `find`
-  after it. (`dlzmod-update` mounts DLZDATA as `vfat` only: an exFAT DLZDATA is not mounted, #16.)
+  after it. (`dlzmod-update` mounts an exFAT DLZDATA too, since v0.9.1, but leaves this step out there.)
   On the PC [WSL, FAT32 with 512-byte clusters, loop mount, cold cache]: 0 / 5,000 / 20,000 files
   in one folder ~55 / 54 / 69 ms raw against 45 ms / 6.9 s / 111 s with `find`; the raw times equal
   the kernel's for 301 files (long names, a deleted file, nested folders, 1980 to 2033) [static;
