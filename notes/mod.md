@@ -773,7 +773,7 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   popup (`DLZMOD_sshPopup`), the installer's backup (#57). A browser gets Download Logs and the backup's state only;
   what the server allows is the same as without the popup. Each question takes the popup's place and Support comes
   back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
-  questions (an update, a settings file) close it first (`DLZMOD_supportLeave`). The crash popup's Save Logs opens no
+  questions (an update, a settings file) close it first, and the two popups of the welcome (`DLZMOD_supportLeave`). The crash popup's Save Logs opens no
   Support afterwards.
 - **Backup row in Support** (#57) [device, XS: the row shows the card's real backup and its size;
   Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
@@ -954,8 +954,13 @@ means, and the list What the Mod Adds. The same for both models; the list names 
 - **Closing** it in any way counts, Home included. Time Zone... (`DLZMOD_zonePicker`) and the list take its place and
   count too; it opens again after them, unless something is in the way by then. The answer to a new zone is the zone in
   the welcome, not a message. The green button is the first one not used yet.
-- **The list** (`DLZMOD_addsPages`): a page per subject, what and where. A setting that moves, or a new feature, changes
-  it there and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists.
+- **The list** (`DLZMOD_addsSubjects`, drawn by `DLZMOD_addsList`): one list that scrolls ("Scrolling text", above), a
+  heading per subject and a row per entry, what and where; the yellow mark's meaning and Close stay in place under it.
+  Also from the Modded tab (**Show List**), in a browser too. A setting that moves, or a new feature, changes it there
+  and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists. What needs
+  no finding (safer updates, the recording fixes, the messages) is not in it.
+- **A question from the server** (an update, a settings file) closes the list and the zones first (`DLZMOD_supportLeave`);
+  the welcome does not come back over it, as its button was already pressed.
 - Tested: unit tests; the file with the real `apply-mod.sh` in WSL [PC]; the popups on both models [sandbox]. Not yet: a
   real install on the mixer. `tests/cardbind.sh` checks the file on a rehearsed card.
 

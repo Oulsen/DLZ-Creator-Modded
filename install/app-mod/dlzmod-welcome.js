@@ -147,24 +147,23 @@ function DLZMOD_welcomeTook(r) {
   return false;
 }
 
-// What the Mod Adds: a page per subject, [what, where to find it] (the names on the screen, notes/mod.md, "Welcome").
-// At most DLZMOD_ADDS_ROWS a page
-const DLZMOD_ADDS_ROWS = 8;
-function DLZMOD_addsPages() {
+// What the Mod Adds: the subjects from top to bottom, each with [what, where to find it] (the names on the screen;
+// notes/mod.md, "Welcome after a fresh install")
+function DLZMOD_addsSubjects() {
   const controls = DLZMOD_ctlTabLabel(), one = LITE_MODE ? "knob" : "fader";
   return [
-    ["Network and Settings", [
+    ["Network and Time", [
       ["Time zone and clock, for recording times", "Settings, Network / Time"],
-      ["Control from a phone or computer", "Settings, Network / Time, Remote Control"],
+      ["Control from a phone or computer: scan a code", "Settings, Network / Time, Pair a Device"],
       ["Control from apps such as TouchOSC", "Settings, Network / Time, OSC"],
       ["Wi-Fi with a USB Wi-Fi stick", "Settings, Network / Time"],
+      ["Your own name on the network", "Settings, Network / Time, Mixer Name"],
       ["Your own Bluetooth name", "Settings, Bluetooth / Disk"],
-      ["Save the mixer's settings and load them back", "Settings, Modded"],
-      ["Updates, and back to the version before", "Settings, Modded"],
     ]],
     ["Recordings and Pads", [
       ["Date and time in recording names", "Settings, Recording / Routing"],
       ["Size, date and time of each recording", "Media"],
+      ["Download recordings to a computer", "Media, on a paired computer"],
       ["Ducking: which mics, which channels, how much", "Pads, a Control pad, Ducking"],
       ["Your own fade times", "Pads, a Control pad, Fade"],
       ["A pad that puts the mixer to sleep", "Pads, a Control pad, Sleep"],
@@ -173,6 +172,7 @@ function DLZMOD_addsPages() {
     ]],
     ["Channels and Sound", [
       ["Any stereo source on any stereo channel", "Channel, Setup, Channel Source"],
+      ["A source on the pads channel too", "Channel, Pads, Setup"],
       ["Two mics as one stereo pair", "Channel, Setup, Link Mic"],
       ["A limiter for the main out", "Channel, LR, Limiter"],
       ["A noise gate for the main out", "Channel, LR, Gate"],
@@ -189,26 +189,42 @@ function DLZMOD_addsPages() {
       ["Screen and lights off, now or after a while", "Settings, System"],
       ["Home, REC and AUTOMIX buttons dimmer", "Settings, System"],
     ]],
+    ["Updates and Support", [
+      ["Updates, and back to the version before", "Settings, Modded"],
+      ["Save the mixer's settings and load them back", "Settings, Modded"],
+      ["Logs for a bug report, Diagnostic Logging", "Settings, Modded, Support"],
+      ["Remote Login (SSH), the installer's backup", "Settings, Modded, Support"],
+    ]],
   ];
+}
+
+// X: the list's left edge, WHERE: its second column, from there; TOP, BOTTOM: what is above and below the list;
+// HEAD, ROW: the height of a subject and of an entry
+const DLZMOD_ADDS = { W: 900, H: 520, X: 32, WHERE: 440, TOP: 100, BOTTOM: 92, HEAD: 50, ROW: 38 };
+
+// the rows for DLZMOD_scrollArea
+function DLZMOD_addsRows() {
+  const { WHERE, HEAD, ROW } = DLZMOD_ADDS, style = { align: "left", valign: "middle" };
+  const head = Object.assign({ color: Color.main, font: Font.font(600, "16pt") }, style);
+  const what = Object.assign({ color: Color.white, font: Font.font(500, "14pt"), max: WHERE - 12 }, style);
+  return DLZMOD_addsSubjects().flatMap(([subject, entries]) => [
+    { h: HEAD, paint: (t, y) => t.drawText(subject, 0, y + HEAD / 2, head) },
+    ...entries.map((e) => ({ h: ROW, paint: (t, y, w) => {
+      t.drawText(e[0], 0, y + ROW / 2, what);
+      t.drawText(e[1], WHERE, y + ROW / 2, DLZMOD_note({ font: Font.font(500, "13pt"), max: w - WHERE }));
+    } })),
+  ]);
 }
 
 // The list: back is called when it ends, whichever way (the welcome's way back; the Modded tab has none)
 function DLZMOD_addsList(back) {
-  const s = DLZMOD_welcomeState;
+  const s = DLZMOD_welcomeState, { W, H, X, TOP, BOTTOM } = DLZMOD_ADDS;
   if (s.list) return;
-  const pages = DLZMOD_addsPages();
   s.list = new PopupWindow(app, {
-    w: 900, h: 520, bgColor: Color.bgPopup, page: 0,
+    w: W, h: H, bgColor: Color.bgPopup,
     initWidgets: function () {
-      const turn = (x, text, d) => DLZMOD_button(this, {
-        anchors: [x, null, null, 22], size: [140, 50], text: text,
-        onPress: () => this.show(this.page + d),
-        getState: function () {
-          this.enabled = !!pages[this.parent.page + d];
-        },
-      });
-      turn(24, "<", -1);
-      turn(176, ">", 1);
+      this.list = DLZMOD_scrollArea(this, { anchors: [X, TOP], size: [W - X - 12, H - TOP - BOTTOM],
+        content: DLZMOD_addsRows });
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: "Close", onPress: () => this.close(),
       });
@@ -218,29 +234,19 @@ function DLZMOD_addsList(back) {
       PopupWindow.prototype.onDestroy.call(this);
       if (back) back();
     },
-    show: function (page) {
-      this.page = Math.max(0, Math.min(page, pages.length - 1));
-      this.update();
-    },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      DLZMOD_addsPaint(this, t, pages);
+      DLZMOD_addsPaint(this, t);
     },
   });
 }
 
-function DLZMOD_addsPaint(w, t, pages) {
-  const X = 32, WHERE = 480, TOP = 112, ROW = 40, [subject, rows] = pages[w.page];
-  t.drawText("What the Mod Adds  " + (w.page + 1) + "/" + pages.length, w.w / 2 | 0, 36, { color: Color.white,
-    font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-  t.drawText(subject, X, 82, { color: Color.main, font: Font.font(600, "16pt"), align: "left", valign: "middle" });
-  t.drawText(DLZMOD_external() ? "Where to find it on the mixer's screen" : "Where to find it", WHERE, 82,
+// what stays in place around the list
+function DLZMOD_addsPaint(w, t) {
+  const { X, WHERE } = DLZMOD_ADDS;
+  t.drawText("What the Mod Adds", w.w / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
+    valign: "middle" });
+  t.drawText(DLZMOD_external() ? "Where to find it on the mixer's screen" : "Where to find it", X + WHERE, 78,
     DLZMOD_note());
-  rows.forEach(([what, where], i) => {
-    const y = TOP + i * ROW + ROW / 2;
-    t.drawText(what, X, y, { color: Color.white, font: Font.font(500, "14pt"), align: "left", valign: "middle",
-      max: WHERE - X - 16 });
-    t.drawText(where, WHERE, y, DLZMOD_note({ font: Font.font(500, "13pt"), max: w.w - WHERE - 24 }));
-  });
-  DLZMOD_yellowMarkLine(t, 340, w.h - 47, DLZMOD_note({ max: 330 }));
+  DLZMOD_yellowMarkLine(t, X, w.h - 47, DLZMOD_note({ max: 500 }));
 }

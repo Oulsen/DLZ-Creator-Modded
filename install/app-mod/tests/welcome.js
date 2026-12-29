@@ -1,7 +1,7 @@
 // The welcome after a fresh install and the list What the Mod Adds (../dlzmod-welcome.js): when it comes, when it
 // gives way, what its buttons do. The popups are the screen()'s of the harness, the timers run when a test lets them.
 const { ctx, ui, test, plain, reset, settings, settingsPage, withGlobals, fakeTimers, regs, screen, pressIn, canvasLog,
-  textsOf, enabled } = require("./harness");
+  textsOf, scrolling } = require("./harness");
 const assert = require("assert");
 
 const SEEN = ["DLZMOD_WELCOME_SEEN", null];
@@ -234,11 +234,27 @@ test("welcome: a failure means no welcome, with a line in the log, and no more l
   throw new Error("broken");
 } }));
 
-test("What the Mod Adds: every page fits, the place of each entry is a tab, page or setting that exists", () => {
+test("welcome: a question from the server takes the screen from the list and from the zones; no welcome over it", () => {
+  for (const name of ["What the Mod Adds", "Time Zone..."]) {
+    mixer((m) => {
+      ctx.DLZMOD_welcome();
+      m.look();
+      m.scr.tap(name);
+      const top = ui.windows.at(-1);
+      ctx.DLZMOD_supportLeave();   // what each of these questions starts with (tests/support.js)
+      assert.ok(top.closed, name);
+      m.scr.popup({ title: "Install This Update?" });
+      m.flush();
+      m.look();
+      assert.deepStrictEqual([m.own(), m.scr.open.length], [undefined, 1]);
+    });
+  }
+});
+
+test("What the Mod Adds: the place of each entry is a tab, page or setting that exists, for each model", () => {
   for (const lite of [1, 0]) {
     withGlobals({ LITE_MODE: lite }, () => {
-      const pages = plain(ctx.DLZMOD_addsPages()), rows = pages.flatMap((p) => p[1]);
-      for (const [name, list] of pages) assert.ok(list.length <= 8, name);
+      const rows = plain(ctx.DLZMOD_addsSubjects()).flatMap((s) => s[1]);
       const settingsTabs = ["System", "Bluetooth / Disk", "Recording / Routing", ...plain(ctx.DLZMOD_tabLabels())];
       for (const [what, where] of rows) {
         // the list draws them on one line each: ~50 and ~46 characters [sandbox]
@@ -253,7 +269,7 @@ test("What the Mod Adds: every page fits, the place of each entry is a tab, page
   }
 });
 
-test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; pages, the yellow mark, Close", () => {
+test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; one list that scrolls, and Close", () => {
   for (const external of [false, true]) {
     reset();
     settings();
@@ -264,22 +280,25 @@ test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; pag
       about.adds.onPress();
       about.adds.onPress();
       assert.strictEqual(ui.windows.length, 1, "open once");
-      const w = ui.windows[0];
-      const [prev, next] = ["<", ">"].map((x) => ui.buttons.find((b) => b.parent === w && b.text === x));
-      assert.deepStrictEqual([enabled(prev), enabled(next)], [false, true]);
-      const all = ctx.DLZMOD_addsPages();
-      all.forEach(([subject, rows], i) => {
-        const t = canvasLog();
-        w.paint(t);
-        const texts = textsOf(t);
-        assert.ok(texts.includes("What the Mod Adds  " + (i + 1) + "/" + all.length));
-        assert.ok(texts.includes(subject) && rows.every(([a, b]) => texts.includes(a) && texts.includes(b)), subject);
-        assert.ok(texts.includes("The yellow mark means: added by the mod."));
-        assert.ok(t.rects.some((r) => r[0] === "#FFD600"), "the mark itself");
-        assert.strictEqual(texts.includes("Where to find it on the mixer's screen"), external);
-        next.onPress();
-      });
-      assert.deepStrictEqual([w.page, enabled(prev), enabled(next)], [all.length - 1, true, false]);
+      const w = ui.windows[0], frame = canvasLog();
+      w.paint(frame);
+      assert.deepStrictEqual(textsOf(frame), ["What the Mod Adds",
+        external ? "Where to find it on the mixer's screen" : "Where to find it", "The yellow mark means: added by the mod."]);
+      assert.ok(frame.rects.some((r) => r[0] === "#FFD600"), "the mark itself");
+      assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close"], "no pages");
+      const area = scrolling(w.list), all = ctx.DLZMOD_addsSubjects();
+      const seen = new Set(textsOf(area.view()));
+      assert.ok(seen.has(all[0][0]) && !seen.has(all.at(-1)[0]), "it starts at the top");
+      area.ondown(10, 300);
+      for (let y = 300; area.at < area.height - area.h; y -= 60) {
+        area.onmove(10, y - 60);
+        textsOf(area.view()).forEach((x) => seen.add(x));
+      }
+      for (const [subject, entries] of all) {
+        for (const text of [subject, ...entries.flat()]) assert.ok(seen.has(text), text);
+      }
+      const end = area.view().texts, [last] = end.slice(-1);
+      assert.ok(last[0] === all.at(-1)[1].at(-1)[1] && last[2] < area.h, "the last entry whole at the bottom");
       pressIn(w, "Close");
       about.adds.onPress();
       assert.strictEqual(ui.windows.length, 2, "closed: opens again");
