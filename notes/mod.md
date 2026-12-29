@@ -1247,15 +1247,31 @@ timer. Tried in the PC sandbox on both models with a small OSC client; not on a 
   device does not get its own value back, and a value it sends back within 0.5 s of getting it does not move
   the fader. Everything goes to a device at its first packet, from a new port, after a minute's silence and on `/refresh`
   (once a second at most).
-- **Limits**: packets of 1,536 bytes and 64 messages; 500 packets a second per device (over it: dropped, then everything
-  sent again); 1,500 for all senders together: the socket closes for 10 s, one log line in 10 minutes. Five errors in a minute
+- **Recording**: at least 1 s between two changes, whoever made the last one; what comes earlier waits, the latest
+  wish only. Stock's stop sets `recState` READY and clears `recFile` 50 ms later, so a start in between could record without a
+  name [static]. While a start is on its way the state still says READY: a stop waits until it is through. A stop that waits
+  is carried out also when OSC closes, a start is not. Starts: 30 at once, then one every 2 minutes; a refused one (each is a
+  log line, `DLZMOD_recRefused`, and a message on the screen) counts for 6, so 5 tries, then one every 12 minutes: a few hundred log
+  lines a day at most under a flood. A card or stick put in, taken out or chosen fills it up again. Over it the app gets
+  the real state; the mixer's own button always works.
+- **Limits**: packets of 1,536 bytes and 64 messages, 1,500 packets a second for all senders together: over it the socket
+  closes for 10 s, one log line in 10 minutes. A device: 1,000 messages a second. What is no level (mute, solo, a pad's press,
+  `/pads/stop`) and changes something: 40 at once and 20 a second per device, 80 and 40 for all; the full-size's mutes and solos
+  are 17, so a scene fits twice. What is over is dropped, and that device gets everything again a second later. Never dropped
+  for a limit: a pad's release and a stop of the recording; over the message limit a bundle is not opened (64 messages in each
+  packet are too many to read), so the device's pads are let go then, and only a stop inside such a bundle is lost. A flood that closes the
+  socket loses what comes in those 10 s. Five errors in a minute
   switch it off until it is turned off and on or the mixer starts; the page says why.
 - **On the card**: `/var/lib/dlzmod-osc/state.json` (folder 700, file 600, durable write): on, the port, the allowed
   devices. Missing or damaged = off. Off, Remove and Allow follow the pairing's rule (what opens up only once
   saved). Off keeps the devices. Factory Reset, a settings file, an update and Go Back leave it as it is, as they do the pairing; no hub
   key and no log line holds an address.
 - **Accepted**: UDP has no login, so someone on the same network can forge an allowed address (the page says so); anyone
-  there can keep OSC paused with a flood; a device that gets another address from the router must be allowed again.
+  there can keep OSC paused with a flood. A level that keeps swinging goes in 40 times a second without end; stock has no limit
+  there for a paired browser either. The faders have no motors ([faderlink.md](components/faderlink.md)), but faderlink passes the
+  mics', players', pads' and main level on to the GD32 (115200 baud): all nine of the full-size at once come near what that line takes [guess].
+  Stock saves the state every 3 s while mutes, solos, headphone levels or the XS's 9/10 and 11/12 levels keep changing; the
+  other channels', the pads' and the main level do not make it save [static]. A device that gets another address from the router must be allowed again.
 
 ## Recordings to a computer (#26)
 

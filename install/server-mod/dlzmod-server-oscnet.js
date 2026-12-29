@@ -9,14 +9,21 @@
 // Made by DLZMOD_oscStart; a var: DLZMOD_oscOut looks at it from hooks that run before this line.
 // on, port, devices ({ip, port}, port 0: the one it sends from): as on the card. hub: the way into
 // server.js. live: what exists only while the socket is open. held: the pads pressed over OSC and not let
-// go yet (pad -> {ip, timer}); outlives the socket (DLZMOD_oscPadUp). asking: unknown senders (address, when).
-// paused: the timer that opens the socket again after a flood. stopped: why it is not running, for the page
+// go yet (pad -> {ip, timer}); outlives the socket (DLZMOD_oscPadUp). rec: the recording: what is wanted
+// and waits, the last change, the starts left, the card and stick last seen (DLZMOD_oscRecStep).
+// asking: unknown senders (address, when). paused: the timer that opens the socket again after a
+// flood. stopped: why it is not running, for the page
 var DLZMOD_osc;
 
 const DLZMOD_OSC_PORT = 8000;
 const DLZMOD_OSC_MAX = { packet: 1536, messages: 64, devices: 5, asking: 2,
-  // packets a second: one device (more are dropped), and all senders together (then a pause)
-  device: 500, all: 1500, pauseMs: 10000,
+  // a second: messages of one device (more are dropped), and packets of all senders together (then a pause)
+  device: 1000, all: 1500, pauseMs: 10000,
+  // what is no level (mute, solo, pads): one device, and all together. {most: at once, rate: a second}.
+  // The full-size's mutes and solos are 17: a scene fits, and the next one right after it
+  acts: { most: 40, rate: 20 }, allActs: { most: 80, rate: 40 },
+  // recordings started: 30 at once, then one every 2 minutes; one that is refused counts for 6
+  starts: { most: 30, rate: 1 / 120, refused: 6 },
   // this many errors in a minute switch it off
   errors: 5 };
 
@@ -26,6 +33,7 @@ function DLZMOD_oscDir() {
 
 function DLZMOD_oscNew() {
   return { on: false, port: DLZMOD_OSC_PORT, devices: [], hub: null, live: null, held: new Map(),
+    rec: { want: "", timer: null, at: -Infinity, starts: { at: -Infinity, n: 0 }, medium: {} },
     asking: new Map(), paused: null, stopped: "", errors: [], floodLog: -Infinity };
 }
 
@@ -209,6 +217,7 @@ async function DLZMOD_oscOpen() {
   DLZMOD_oscClose();
   s.stopped = "";
   s.errors = [];
+  s.rec.at = DLZMOD_monoNow();   // a change while it was closed went unseen
   const socket = DLZMOD_oscSocket();
   const live = s.live = DLZMOD_oscLive(socket);
   return new Promise((resolve) => {
@@ -234,7 +243,8 @@ async function DLZMOD_oscOpen() {
 // into the mixer (pending: control -> {v, from: the devices that sent it}) and out (dirty)
 function DLZMOD_oscLive(socket) {
   return Object.assign({ socket, ready: false, peers: new Map(), pending: new Map(), dirty: new Set(),
-    applyTimer: null, sendTimer: null, rate: { at: 0, n: 0 } }, DLZMOD_oscControls(!!globalThis.isDLZLite));
+    applyTimer: null, sendTimer: null, rate: { at: 0, n: 0 }, acts: { at: -Infinity, n: 0 } },
+  DLZMOD_oscControls(!!globalThis.isDLZLite));
 }
 
 function DLZMOD_oscClose() {
@@ -250,6 +260,7 @@ function DLZMOD_oscClose() {
       console.error("dlzmod: osc: pad not released:", e.message);
     }
   }
+  DLZMOD_oscRecClose();
   s.live = null;
   clearTimeout(live.applyTimer);
   clearTimeout(live.sendTimer);
@@ -262,9 +273,9 @@ function DLZMOD_oscClose() {
 }
 
 // true while under `most` in this second
-function DLZMOD_oscRate(rate, most, now) {
+function DLZMOD_oscRate(rate, most, now, n = 1) {
   if (now - rate.at >= 1000) Object.assign(rate, { at: now, n: 0 });
-  return ++rate.n <= most;
+  return (rate.n += n) <= most;
 }
 
 function DLZMOD_oscPacket(live, buf, from, now = DLZMOD_monoNow()) {
@@ -273,16 +284,51 @@ function DLZMOD_oscPacket(live, buf, from, now = DLZMOD_monoNow()) {
   const device = s.devices.find((d) => d.ip === from.address);
   if (!device) return DLZMOD_oscAsk(buf, from.address, now);
   const peer = DLZMOD_oscPeer(live, device, from.port, now);
-  if (!DLZMOD_oscRate(peer.rate, DLZMOD_OSC_MAX.device, now)) {
-    // its last value may be among the dropped, also when nothing follows: it gets the mixer's own
-    peer.behind = peer.behind || setTimeout(DLZMOD_oscGuard(() => {
-      peer.behind = null;
-      peer.full = -Infinity;
-      DLZMOD_oscFull(live, peer);
-    }), 1100);
-    return;
+  // over the limit nothing is read any more but a single message: 64 in each packet are too many to read
+  if (now - peer.rate.at < 1000 && peer.rate.n >= DLZMOD_OSC_MAX.device) return DLZMOD_oscOver(live, peer, buf, now);
+  const list = DLZMOD_oscRead(buf);
+  DLZMOD_oscRate(peer.rate, 0, now, Math.max(1, list.length));
+  for (const m of list) DLZMOD_oscMessage(live, peer, m, now);
+}
+
+// a packet over the limit: only what lets go or stops still counts. A bundle is not opened, and a release
+// may be in it: the device's pads are let go
+function DLZMOD_oscOver(live, peer, buf, now) {
+  DLZMOD_oscBehind(live, peer);
+  if (buf[0] === 0x23) return DLZMOD_oscPadsUp(peer.ip);
+  const [m] = DLZMOD_oscRead(buf), c = m && live.paths.get(m.path);
+  if (c && (c.kind === "pad" || c.kind === "record") && typeof m.value === "number" && m.value < 0.5) {
+    DLZMOD_oscMessage(live, peer, m, now);
   }
-  for (const m of DLZMOD_oscRead(buf)) DLZMOD_oscMessage(live, peer, m, now);
+}
+
+// something of this device was dropped, maybe its last value, and nothing may follow: it gets the mixer's own
+function DLZMOD_oscBehind(live, peer) {
+  peer.behind = peer.behind || setTimeout(DLZMOD_oscGuard(() => {
+    peer.behind = null;
+    peer.full = -Infinity;
+    DLZMOD_oscFull(live, peer);
+  }), 1100);
+}
+
+// what is left of a budget now. limit: {most, rate}
+function DLZMOD_oscTokens(budget, limit, now) {
+  const n = Math.min(limit.most, budget.n + (now - budget.at) / 1000 * limit.rate);
+  Object.assign(budget, { at: now, n });
+  return n;
+}
+
+// one action (no level) of this device: false when its budget or everybody's is used up
+function DLZMOD_oscMay(live, peer, now) {
+  const own = DLZMOD_oscTokens(peer.acts, DLZMOD_OSC_MAX.acts, now);
+  const all = DLZMOD_oscTokens(live.acts, DLZMOD_OSC_MAX.allActs, now);
+  if (own < 1 || all < 1) {
+    DLZMOD_oscBehind(live, peer);
+    return false;
+  }
+  peer.acts.n--;
+  live.acts.n--;
+  return true;
 }
 
 // the socket closes for a while: nothing else keeps node from being handed every packet
@@ -316,7 +362,7 @@ function DLZMOD_oscPeer(live, device, port, now = DLZMOD_monoNow()) {
   let p = live.peers.get(device.ip);
   if (!p) {
     p = { ip: device.ip, port: 0, at: -Infinity, full: -Infinity, known: new Map(), sent: new Map(),
-      rate: { at: 0, n: 0 }, behind: null };
+      rate: { at: 0, n: 0 }, acts: { at: -Infinity, n: 0 }, behind: null };
     live.peers.set(device.ip, p);
   }
   const to = device.port || port;
@@ -329,7 +375,7 @@ function DLZMOD_oscPeer(live, device, port, now = DLZMOD_monoNow()) {
 
 // a device's pads let go and its answers stopped
 function DLZMOD_oscForget(live, ip) {
-  for (const [n, h] of [...DLZMOD_oscState().held]) if (h.ip === ip) DLZMOD_oscPadUp(n);
+  DLZMOD_oscPadsUp(ip);
   const p = live.peers.get(ip);
   if (p) clearTimeout(p.behind);
   live.peers.delete(ip);

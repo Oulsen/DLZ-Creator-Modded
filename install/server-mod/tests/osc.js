@@ -444,6 +444,7 @@ osc("System Lock: the pads do nothing, the rest works; a pad held meanwhile is l
   r.osc("/pad/2", "i", 1);
   r.osc("/pads/stop", "i", 1);
   assert.deepStrictEqual(r.ran, []);
+  ctx.DLZMOD_osc.rec.at = -Infinity;   // no change of the recording just before
   r.osc("/ch/1/mute", "i", 1);
   r.osc("/record", "i", 1);
   assert.deepStrictEqual(r.ran, [{ "i.0.mute": 1 }, { cmd: "REC_START", id: 0 }]);
@@ -512,6 +513,7 @@ osc("recording: start, pause, go on, stop, only where it changes something; a 2 
   for (const [p, states] of Object.entries(cmds)) for (const [state, tries] of Object.entries(states)) for (const [v, want] of tries) {
     r.ran.length = 0;
     r.state.recState = +state;
+    ctx.DLZMOD_osc.rec.at = -Infinity;
     r.osc(p, "i", +v);
     assert.deepStrictEqual(r.ran.map((m) => m.cmd), want ? [want] : [], p + " " + v + " at " + state);
   }
@@ -522,7 +524,175 @@ osc("recording: start, pause, go on, stop, only where it changes something; a 2 
   assert.deepStrictEqual([r.got("/record").pop(), r.got("/record/pause").pop()], [2, 1]);
 });
 
-osc("limits: one device over its packets a second is cut off for that second, then told the mixer's values", {}, async (r) => {
+osc("recording: a start right after a stop waits until stock is through with the last take", {
+  state: { recState: 1, recFile: "REC_1" } }, async (r) => {
+  assert.strictEqual(MS.record, 1000, "stock clears the name 50 ms after the stop");
+  await r.quiet();
+  MS.record = 150;
+  try {
+    r.set("recState", 0);   // stopped by hand; as stock's: the name goes later
+    setTimeout(() => r.set("recFile", ""), 50);
+    r.osc("/record", "i", 1);
+    await tick(90);
+    assert.deepStrictEqual(r.ran, []);
+    await tick(110);
+    assert.deepStrictEqual([r.ran, r.state.recFile], [[{ cmd: "REC_START", id: 0 }], ""]);
+    // off and on within that time: only the last counts
+    r.ran.length = 0;
+    r.set("recState", 1);
+    for (const v of [0, 1, 0, 1]) r.osc("/record", "i", v);
+    await tick(200);
+    assert.deepStrictEqual(r.ran, []);
+  } finally {
+    MS.record = 1000;
+  }
+});
+osc("recording: a stop that comes too early is carried out later, also when OSC closed; a start is not", {}, async (r) => {
+  await r.quiet();
+  MS.record = 60;
+  MS.starting = 10;
+  const close = () => net({ op: "osc", on: false }, sendTo([]));
+  const open = async () => {
+    await net({ op: "osc", on: true }, sendTo([]));
+    r.ran.length = 0;
+  };
+  try {
+    // a start on its way: the state says READY until the card is ready
+    inMod("DLZMOD_recStarting = { gone: false }");
+    r.osc("/record", "i", 0);
+    await tick(80);
+    assert.deepStrictEqual(r.ran, []);
+    inMod("DLZMOD_recStarting = null");
+    r.set("recState", 1);
+    await close();
+    await tick(120);
+    assert.deepStrictEqual(r.ran, [{ cmd: "REC_STOP", id: 0 }], "after a start that took its time, OSC closed meanwhile");
+    assert.ok(!ctx.DLZMOD_osc.rec.timer && !ctx.DLZMOD_osc.rec.want);
+    r.set("recState", 0);
+    await open();
+    r.osc("/record", "i", 1);
+    assert.ok(ctx.DLZMOD_osc.rec.timer, "waits");
+    await close();
+    await tick(100);
+    assert.deepStrictEqual(r.ran, []);
+  } finally {
+    inMod("DLZMOD_recStarting = null");
+    Object.assign(MS, { record: 1000, starting: 200 });
+  }
+});
+osc("recording: days of starts, refused or not, come to a few; another card is tried at once", {}, async (r) => {
+  await r.quiet();
+  const { rec } = ctx.DLZMOD_osc, day = 86400000;
+  const flood = async (days, t0) => {   // one start a second, as fast as they go
+    r.ran.length = 0;
+    for (let t = t0; t < t0 + days * day; t += 1000) {
+      rec.want = "record";
+      ctx.DLZMOD_oscRecStep(t);
+      if (r.ran.length !== rec.seen) for (let i = 0; i < 5; i++) await null;   // the hub's answer
+      rec.seen = r.ran.length;
+    }
+    return r.ran.length;
+  };
+  const t0 = ctx.DLZMOD_monoNow() + 5000;
+  const refused = await flood(3, t0);
+  assert.ok(refused >= 5 && refused <= 5 + 3 * 121, refused + " refused in 3 days");
+  r.set("sd", 0);
+  r.set("sd", 0);
+  rec.starts.at = t0 + 3 * day;
+  r.set("sd", 0);
+  assert.strictEqual(rec.starts.at, t0 + 3 * day, "the same again: not another card");
+  r.ran.length = 0;
+  r.set("sd", 1);
+  rec.want = "record";
+  ctx.DLZMOD_oscRecStep(t0 + 3 * day + 2000);
+  assert.strictEqual(r.ran.length, 1);
+  for (let i = 0; i < 5; i++) await null;
+  // starts that work, each stopped again
+  const started = ctx.DLZMOD_oscStarted;
+  ctx.DLZMOD_oscStarted = () => {};
+  try {
+    const ran = await flood(1, t0 + 5 * day);
+    assert.ok(ran >= 30 && ran <= 30 + 721, ran + " in a day");
+  } finally {
+    ctx.DLZMOD_oscStarted = started;
+  }
+});
+osc("recording: twenty short takes one after the other all start", {}, async (r) => {
+  await r.quiet();
+  const { rec } = ctx.DLZMOD_osc;
+  let t = ctx.DLZMOD_monoNow() + 5000;
+  for (let i = 0; i < 20; i++) {
+    for (const [want, state] of [["record", 1], ["stop", 0]]) {
+      rec.want = want;
+      ctx.DLZMOD_oscRecStep(t += 2000);
+      r.state.recState = state;
+      for (let k = 0; k < 5; k++) await null;
+    }
+  }
+  assert.strictEqual(r.ran.filter((m) => m.cmd === "REC_START").length, 20);
+});
+
+osc("limits: a scene of every mute and solo at once goes through in full, and the next one too", { lite: false }, async (r) => {
+  await r.quiet();
+  const all = [...ctx.DLZMOD_osc.live.paths.values()].filter((c) => c.kind === "mute" || c.kind === "solo");
+  assert.strictEqual(all.length, 17);
+  for (const v of [1, 0]) {
+    r.from(TABLET, bundle(...all.map((c) => write(c.path, "i", v))));
+    assert.deepStrictEqual(all.map((c) => r.state[c.key] || 0), all.map(() => v));
+  }
+});
+osc("limits: actions packed into bundles are few, per device and for all; the device gets the mixer's state after it", {
+  saved: { on: true, port: 8000, devices: [1, 2, 3, 4, 5].map((n) => ({ ip: "10.0.0." + n, port: 0 })) } }, async (r) => {
+  const flip = bundle(...Array.from({ length: 30 }, (_, i) => write("/ch/1/mute", "i", i % 2 ? 0 : 1)),
+    ...Array.from({ length: 30 }, () => write("/pads/stop", "i", 1)));
+  for (let i = 0; i < 10; i++) r.from("10.0.0.1", flip);
+  assert.ok(r.ran.length >= MAX.acts.most && r.ran.length <= MAX.acts.most + 5, r.ran.length + " of 600");
+  for (let n = 2; n <= 5; n++) for (let i = 0; i < 10; i++) r.from("10.0.0." + n, flip);
+  assert.ok(r.ran.length >= MAX.allActs.most && r.ran.length <= MAX.allActs.most + 10, r.ran.length + " of 3000");
+  await tick(MS.send * 2);
+  r.osc("/ch/1/mute", "i", r.state["i.0.mute"] ? 0 : 1, "10.0.0.1");
+  r.osc("/ch/1/mute", "i", r.state["i.0.mute"] ? 0 : 1, "10.0.0.1");
+  r.sent.length = 0;
+  await tick(1200 + MS.send * 2);
+  assert.strictEqual(r.got("/ch/1/mute", "10.0.0.1").pop(), r.state["i.0.mute"]);
+});
+osc("limits: a device's messages count, not its packets; what is over is not opened", {}, async (r) => {
+  await r.quiet();
+  const live = ctx.DLZMOD_osc.live, from = { address: TABLET, port: 9000 }, now = ctx.DLZMOD_monoNow() + 5000;
+  const full = bundle(...Array.from({ length: 60 }, () => write("/ch/1/fader", "f", 0.5)));
+  for (let i = 0; i < 100; i++) ctx.DLZMOD_oscPacket(live, full, from, now);
+  const { n } = live.peers.get(TABLET).rate;
+  assert.ok(n >= MAX.device && n < MAX.device + 64, n + " of 6000");
+  r.ran.length = 0;
+  ctx.DLZMOD_oscPacket(live, bundle(write("/ch/2/mute", "i", 1)), from, now);
+  assert.deepStrictEqual(r.ran, []);
+});
+osc("limits: letting a pad go and stopping a recording never fail for one", {}, async (r) => {
+  await r.quiet();
+  const live = ctx.DLZMOD_osc.live, from = { address: TABLET, port: 9000 }, now = ctx.DLZMOD_monoNow() + 5000;
+  const say = (b, at = now) => ctx.DLZMOD_oscPacket(live, b, from, at);
+  const last = () => r.ran[r.ran.length - 1];
+  // no action left
+  say(write("/pad/1", "i", 1));
+  while (live.peers.get(TABLET).acts.n >= 1) say(write("/pads/stop", "i", 1));
+  say(write("/pad/2", "i", 1));
+  assert.strictEqual(last().cmd, "STOP_ACTIVE_PADS", "no other press");
+  say(write("/pad/1", "i", 0));
+  assert.deepStrictEqual(last().args, { idx: 0, val: 0 });
+  // no message left
+  say(write("/pad/3", "i", 1), now + 1500);
+  say(write("/pad/4", "i", 1), now + 1500);
+  while (live.peers.get(TABLET).rate.n < MAX.device) say(noArg("/none"), now + 1500);
+  say(write("/pad/3", "i", 0), now + 1500);
+  assert.deepStrictEqual([last().args, ctx.DLZMOD_osc.held.size], [{ idx: 2, val: 0 }, 1]);
+  say(bundle(write("/pad/4", "i", 0)), now + 1500);
+  assert.deepStrictEqual([last().args, ctx.DLZMOD_osc.held.size], [{ idx: 3, val: 0 }, 0], "a bundle, not opened");
+  r.state.recState = 1;
+  ctx.DLZMOD_osc.rec.at = -Infinity;
+  say(write("/record", "i", 0), now + 1500);
+  assert.strictEqual(last().cmd, "REC_STOP");
+});
+osc("limits: one device over its messages a second is cut off for that second, then told the mixer's values", {}, async (r) => {
   await r.quiet();
   const p = write("/ch/1/mute", "i", 1), now = ctx.DLZMOD_monoNow();
   const live = ctx.DLZMOD_osc.live;

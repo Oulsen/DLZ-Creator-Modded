@@ -171,7 +171,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Nobody on the network, and no prepared SD card or USB stick, can change files on the mixer
 - When a recording can't start (no card, a full or write-protected card, a format the mixer can't
   use), the screen now says why
-- Nobody on the network can control the mixer without a PIN, or, for OSC apps, without your Allow on its screen
+- Nobody on the network can control the mixer without a PIN (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
 - The SD card or USB stick no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting
@@ -200,14 +200,15 @@ An example with TouchOSC on a tablet in the same network:
 | `/phones/1/level` | 0.0 to 1.0 |
 | `/pad/1` to `/pad/6` | 1 pressed, 0 let go (the bank on the screen); comes back as 1 while it plays |
 | `/pads/stop` | 1 stops all pads |
-| `/record` | 1 starts or goes on, 0 stops; comes back as 0, 1 or 2 (paused) |
+| `/record` | 1 starts or goes on, 0 stops (use a toggle button); comes back as 0, 1 or 2 (paused) |
 | `/record/pause` | 1 pauses, 0 goes on |
 | `/ch/1/name` | only from the mixer |
 | `/refresh` | 1 sends everything again |
 
 The number is the first one printed on the channel: 5/6 is `/ch/5`. On the XS that is 1, 2, 3, 5, 9
 and 11, on the full-size 1, 2, 3, 4, 5, 7 and 9. While the System Lock is on the pads do nothing, the rest works.
-OSC has no password: use it only on a network you trust.
+OSC has no password, and another device on your network could pretend to be an allowed one: use it only
+on a network you trust.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). What is coming: [Roadmap](#roadmap).
 
