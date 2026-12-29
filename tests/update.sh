@@ -2460,6 +2460,145 @@ test_89() {
 }
 if case_ "89: DLZDATA by its place, not its name: renamed and exFAT mount, read-only; anything else says why not"; then test_89; fi
 
+# Ubuntu's own files (SYSTEM_FILES). The "newer" ones are the card's with a few bytes added at the end:
+# other files, which work the same. As a package's steps must: only the ones that are in the stage
+SYSF="usr/bin/openssl usr/lib/arm-linux-gnueabihf/libcrypto.so.3 usr/lib/arm-linux-gnueabihf/libssl.so.3 usr/sbin/sshd"
+CRYPTO=usr/lib/arm-linux-gnueabihf/libcrypto.so.3
+cat > "$W"/x-sys.sh <<EOF
+for f in $SYSF; do
+  [ -f "\$MNT/\$f" ] || continue
+  { cat "\$MNT/\$f"; echo "dlzmod newer"; } > "\$TMPDIR/newer"
+  put_file "\$(stat -c %a "\$MNT/\$f")" "\$TMPDIR/newer" "\$MNT/\$f"
+done
+EOF
+# shellcheck disable=SC2086 # the list is split on purpose
+syssum() { (cd "$R" && stat -c '%n %a %u:%g' $SYSF && sha256sum $SYSF) | sha256sum | cut -d' ' -f1; }
+newer() { tail -c 13 "$R/$1" | grep -aq "dlzmod newer"; }
+sysunchanged() { if [ "$(syssum)" = "$SYS0" ]; then ok "$1: openssl, its libraries and sshd as before"; else bad "$1: openssl, a library or sshd CHANGED"; fi; }
+syspkg() {
+  once dlzmod-vsys "$(with x-sys.sh); printf '\n// sys test\n' >> mod/app-mod/dlzmod.js; sed -i 's/^BUILD=.*/BUILD=dev-sys/' package.env" \
+    "sed -i 's/^BUILD=.*/BUILD=dev-sys/' package.env"
+}
+
+test_90() {
+  local f n=0
+  tidy; syspkg; SYS0=$(syssum); rm -f "$ST"/revertable
+  put "$P"; run
+  for f in $SYSF; do if newer "$f"; then n=$((n + 1)); fi; done
+  if installed && [ $n = 4 ] && [ "$(stat -c '%a %u:%g' "$R/$CRYPTO")" = "644 0:0" ]; then
+    ok "installed, the four files replaced, root's and with their modes"
+  else
+    bad "not installed with them ($n of 4 replaced)"
+  fi
+  if chroot "$R" /usr/lib/systemd/systemd --version > /dev/null 2>&1; then ok "systemd starts with the new library"; else bad "systemd does NOT start"; fi
+  # the next update is checked with the new openssl, and Go Back brings the old files back
+  keep; put "$P"; rm -f "$ST"/approved "$ST"/confirm; run_asking
+  if grep -q "waits for Install" "$W"/run.out; then ok "the next update passes its checks with the new openssl"; else bad "the next update: $(tail -2 "$W"/run.out | tr '\n' ' ')"; fi
+  rm -f "$U"/dlzmod-*.tar "$U"/dlzmod-*.tar.sig
+  cut -d' ' -f1 "$ST"/revertable > "$ST"/revert; run_asking
+  if said "GONE BACK"; then ok "Go Back"; else bad "no Go Back"; fi
+  sysunchanged "Go Back"
+  tidy
+}
+if case_ "90: an update that brings newer openssl, libssl, libcrypto and sshd: installed; the next one is checked with them; Go Back puts the old ones back"; then test_90; fi
+
+test_91() {
+  local n
+  tidy; SYS0=$(syssum)
+  # shellcheck disable=SC2016 # the crafted package's own variables
+  for n in "cut:head -c 1000000 \"\$MNT/$CRYPTO\" > \"\$TMPDIR/l\"" "other:cp \"\$MNT/usr/lib/arm-linux-gnueabihf/libssl.so.3\" \"\$TMPDIR/l\""; do
+    echo "${n#*:}; put_file 644 \"\$TMPDIR/l\" \"\$MNT/$CRYPTO\"" > "$W"/x-lib"${n%%:*}".sh
+    put "$(craft dlzmod-vlib"${n%%:*}" "$(with x-lib"${n%%:*}".sh)")"; run
+    refused dlzmod-vlib"${n%%:*}" "security library does not work on this card"
+    sysunchanged "libcrypto (${n%%:*})"
+  done
+  tidy
+}
+if case_ "91: a libcrypto that does not work (cut off; another library): refused in the sandbox, before anything is placed (systemd could not start with it)"; then test_91; fi
+
+test_92() {
+  tidy; syspkg; SYS0=$(syssum)
+  put "$P"; chattr +i "$R"/usr/sbin/sshd; run; chattr -i "$R"/usr/sbin/sshd
+  if grep -q "^placed /$CRYPTO" "$(last)"; then ok "the library had been placed"; else bad "the library was never placed: nothing tested"; fi
+  refused dlzmod-vsys "applying failed"
+  if said "previous files restored"; then ok "put back"; else bad "not put back"; fi
+  sysunchanged "a failed placing"
+  tidy
+}
+if case_ "92: placing fails after the new libraries are on the card (sshd cannot be replaced): the old ones put back"; then test_92; fi
+
+test_93() {
+  local n
+  tidy; SYS0=$(syssum)
+  cat > "$W"/x-nconf.sh <<'EOF'
+mkdir -p "$MNT/etc/ssh" && echo "PermitRootLogin yes" > "$MNT/etc/ssh/sshd_config"
+EOF
+  cat > "$W"/x-nkeys.sh <<'EOF'
+mkdir -p "$MNT/root/.ssh" && echo "ssh-ed25519 test" > "$MNT/root/.ssh/authorized_keys"
+EOF
+  cat > "$W"/x-nlib.sh <<'EOF'
+cp /usr/lib/arm-linux-gnueabihf/libz.so.1 "$MNT/usr/lib/arm-linux-gnueabihf/libz.so.1"
+EOF
+  echo "rm \"\$MNT/$CRYPTO\"" > "$W"/x-ngone.sh
+  echo "ln -sf /usr/lib/arm-linux-gnueabihf/libssl.so.3 \"\$MNT/usr/lib/openssh/sftp-server\"" > "$W"/x-nlink.sh
+  for n in nconf nkeys nlib; do put "$(craft dlzmod-v$n "$(with x-$n.sh)")"; run; refused dlzmod-v$n "which an update may not"; done
+  for n in ngone nlink; do put "$(craft dlzmod-v$n "$(with x-$n.sh)")"; run; refused dlzmod-v$n "something unexpected"; done
+  sysunchanged "five refusals"
+  tidy
+}
+if case_ "93: next to those files: sshd's settings, root's keys, another library, one of them removed or made a link: refused"; then test_93; fi
+
+test_94() {
+  tidy; SYS0=$(syssum)
+  cutoff other-package; run_asking   # (snap.sh takes SNAP_GLOBS alone: a snapshot as an older updater makes it)
+  backnow "an older updater's cut-off try"
+  sysunchanged "an older updater's cut-off try"
+  syspkg; cutoff "$S"; put "$P"; run_asking
+  if installed && grep -q "sys test" "$R"/srv/app.js; then ok "a try an older updater began goes on and installs"; else bad "that try did not go on"; fi
+  sysunchanged "its files are not in that snapshot, so left out"
+  tidy
+}
+if case_ "94: a try cut off under an older updater, whose snapshot has none of these files: put back or gone on with, and none of them removed or changed"; then test_94; fi
+
+test_95() {
+  tidy; SYS0=$(syssum); cp "$R"/srv/app.js "$W"/app.js.95
+  cutoff other-package
+  sed -n '/^SYSTEM_FILES="/,/"$/p;/^system_list() {/,/^}/p' "$R"/usr/local/sbin/dlzmod-update > "$R"/tmp/sys.sh
+  cp "$W"/app.js.95 "$R"/srv/app.js   # (the snapshot is taken again, with those files in it)
+  chroot "$R" /bin/bash -c '. /tmp/snap.sh; . /tmp/sys.sh; ROOT=; export LC_ALL=C; cd /var/lib/dlzmod-update && { snap_list; system_list; } | sort -u > previous.list && tar -cpf previous.tar -C / -T previous.list'
+  echo "// half placed" >> "$R"/srv/app.js
+  head -c 1000 "$R/$CRYPTO" > "$R/$CRYPTO.dlzmod-new"; : > "$W"/broken
+  cp --remove-destination "$W"/broken "$R/$CRYPTO"; cp --remove-destination "$W"/broken "$R"/usr/lib/arm-linux-gnueabihf/libssl.so.3
+  run_asking
+  backnow "a cut-off try with both libraries broken"
+  sysunchanged "a cut-off try with both libraries broken"
+  if [ ! -e "$R/$CRYPTO.dlzmod-new" ]; then ok "the half-written file gone"; else bad "a half-written library left"; fi
+  rm -f "$R"/tmp/sys.sh
+  tidy
+}
+if case_ "95: a cut-off try, openssl's libraries empty: the put-back does not need them"; then test_95; fi
+
+test_96() {
+  local old
+  tidy; syspkg; SYS0=$(syssum)
+  old=$(git -c safe.directory="$REPO" -C "$REPO" show v0.9.1:install/sd-system/dlzmod-update 2>/dev/null)
+  if [ -z "$old" ]; then bad "no tag v0.9.1 here (git fetch --tags)"; return; fi
+  printf '%s\n' "$old" > "$R"/usr/local/sbin/dlzmod-update; chmod 755 "$R"/usr/local/sbin/dlzmod-update
+  put "$P"; run
+  if installed && ! said "full install" && grep -q "sys test" "$R"/srv/app.js && cmp -s <(printf '%s\n' "$NEWU") "$R"/usr/local/sbin/dlzmod-update; then
+    ok "the v0.9.1 updater installs it, the new updater too"
+  else
+    bad "the v0.9.1 updater did not install it"
+  fi
+  sysunchanged "left out by the v0.9.1 updater"
+  cut -d' ' -f1 "$ST"/revertable > "$ST"/revert; run_asking
+  if said "GONE BACK"; then ok "the new updater goes back to v0.9.1's snapshot"; else bad "no Go Back"; fi
+  sysunchanged "Go Back to v0.9.1's snapshot"
+  printf '%s\n' "$NEWU" > "$R"/usr/local/sbin/dlzmod-update; chmod 755 "$R"/usr/local/sbin/dlzmod-update
+  tidy
+}
+if case_ "96: a card on v0.9.1's updater: the update installs without those files, and Go Back from it removes none of them"; then test_96; fi
+
 test_63() {
   chroot "$R" /usr/local/sbin/dlzmod-update > "$W"/run.out 2>&1
   if grep -q "not on an SD card" "$W"/run.out; then
@@ -2481,6 +2620,7 @@ test_14() {
     fi
   done
   if find "$R"/etc "$R"/srv "$R"/usr/local/sbin "$R"/usr/local/bin "$R"/var/lib/dlzmod-update "$R"/boot \
+    "$R"/usr/bin "$R"/usr/sbin "$R"/usr/lib/openssh "$R"/usr/lib/arm-linux-gnueabihf \
     -name '*.dlzmod-new' 2>/dev/null | grep -q .; then
     bad "temp files left"
   else
