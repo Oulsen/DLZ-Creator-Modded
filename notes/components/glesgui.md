@@ -544,7 +544,7 @@ longer a reliable trigger.
 3. glesgui UI
 
 Reading a frozen screen: **logo during use** = Weston is alive but glesgui is not running (crashed,
-or on stock gave up after 5 restarts in 10 s; the mod keeps trying, mod.md "After a crash"); **last UI frame frozen** = glesgui is alive but app.js stopped
+or on stock gave up after 5 restarts in 10 s; the mod tries for ~5 min, mod.md "After a crash"); **last UI frame frozen** = glesgui is alive but app.js stopped
 sending frames, or the whole system hung (no watchdog reboots it, see system.md) [guess: from the
 draw path and unit settings, not yet seen on the device].
 

@@ -3,18 +3,21 @@
 # How soon a mixer service that stopped starts again: dlzmod-restart-pace <service>. ExecStartPre of
 # glesgui, evolve-node, evolve-app, weston-mackie and dspserver (their drop-ins), called by
 # dlzmod-faderlink for faderlink. The first starts after a crash go at once. A service that keeps
-# stopping within SHORT seconds waits longer each time, up to 45 s, and is never given up on:
-# systemd's own limit (5 starts in 10 s) leaves it off until the mixer is switched off and on, and a
-# retry without a pause keeps the processor, the log and the card busy for as long as it lasts.
+# stopping within SHORT seconds waits longer each time, up to 45 s: systemd alone starts it 5 times in
+# a second or two and then leaves it off until the mixer is switched off and on.
 # systemd 249 has no growing pause of its own (RestartSteps= came with 254).
-# - 45 s: under every unit's start limit (60 s for dspserver, 90 s for the others)
-# - the third short run already waits: the sixth start then never falls within systemd's 10 s, also for
-#   faderlink, whose drop-in cannot switch that limit off (dlzmod-update takes only its fixed text)
+# - 45 s: under every unit's start timeout (60 s for dspserver, 90 s for the others)
+# - the third short run already waits: the sixth start then never falls within systemd's limit (5 in
+#   10 s), which stays as it is: without this script, or without its state, a loop ends as on stock
+# - after TRIES short runs in a row (~5 min) it is left off, as on stock: every start of dspserver sets the
+#   audio chips up again and every start of glesgui interrupts the sound, which must not go on for hours
+# - a restart that was asked for (systemctl restart: a new language) is no crash: at once, counted anew
 # Any failure here only means a start without a pause (the drop-ins ignore its exit status).
 set -u
 PROC=${DLZMOD_PACE_PROC:-/proc}
 RUN=${DLZMOD_PACE_RUN:-/run}
 SHORT=30
+TRIES=10
 unit=${1:?which service}
 state=$RUN/dlzmod-restart-$unit
 
@@ -40,6 +43,12 @@ case $unit in
   glesgui | weston-mackie) killall -CONT /usr/local/bin/dspserver 2> /dev/null || : ;;   # none runs: nothing to wake
 esac
 
+# systemd counts only the starts it does by itself, and from 0 again after a stop that was asked for
+if [ "$(timeout 5 systemctl show "$unit.service" -p NRestarts --value 2> /dev/null)" = 0 ]; then
+  echo "0 $up" > "$state"
+  exit 0
+fi
+
 ran=$((up - last))
 if [ "$ran" -lt "$SHORT" ]; then short=$((short + 1)); else short=0; fi
 case $short in
@@ -48,6 +57,11 @@ case $short in
   4) wait=15 ;;
   *) wait=45 ;;
 esac
+if [ "$short" -gt "$TRIES" ]; then
+  echo "dlzmod-restart-pace: $unit stopped $short times in a row within $SHORT s, left off until the next power-on"
+  systemctl stop --no-block "$unit.service"
+  sleep 45   # the stop ends this script here; if it does not come, the next try starts
+fi
 echo "dlzmod-restart-pace: $unit stopped after $ran s ($short short runs in a row), starts again in $wait s"
 [ "$wait" = 0 ] || sleep "$wait"
 uptime_s

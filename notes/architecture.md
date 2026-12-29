@@ -60,7 +60,7 @@ The six runtime units (faderlink, dspserver, weston-mackie, glesgui, evolve-node
 `Restart=always` with no `RestartSec`, start limit or `WatchdogSec`, so systemd's defaults apply:
 restart after 100 ms, give up after 5 starts in 10 s [static, and the dump's systemd 249 under qemu:
 `tests/crash-restart.sh`]. On stock a process that crash-loops stays dead until reboot; the mod keeps
-starting it, with a growing pause ([mod.md](mod.md), "After a crash"). A process that hangs without
+trying for ~5 min, with a growing pause ([mod.md](mod.md), "After a crash"). A process that hangs without
 exiting is never restarted, with the mod too.
 A crash takes along what `Requires=` the unit, stock and mod: faderlink's restart also restarts
 dspserver, Weston's also glesgui (systemd queues a restart job, which spreads). It never runs

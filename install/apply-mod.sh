@@ -51,7 +51,7 @@ install_sd_system() {
   put_file 644 "$s/60-dlzmod-emmc-ro.rules" "$MNT/etc/udev/rules.d/60-dlzmod-emmc-ro.rules"
   sync
   # Mackie's GUI and node processes at normal scheduling instead of real-time (they could starve
-  # the rest of the start), and started again after every crash; dspserver stays real-time
+  # the rest of the start), and started again when they keep crashing; dspserver stays real-time
   if [ "$sched" = yes ]; then
     for u in glesgui evolve-node evolve-app; do
       put_file 644 "$s/$u.service.d/dlzmod.conf" "$MNT/etc/systemd/system/$u.service.d/dlzmod.conf"

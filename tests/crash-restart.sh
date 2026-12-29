@@ -9,6 +9,10 @@
 # - fader:   the same for faderlink, which dspserver needs
 # - audio:   one crash of dspserver, one of faderlink
 # - stop:    (drop-ins only) glesgui and faderlink stopped in a pause, as a restart of the mixer does
+# - asked:   (drop-ins only) evolve-app restarted on request again and again: never a pause
+# - giveup:  (drop-ins only) dspserver, Weston and evolve-app crash without end: left off after 4 tries
+#   (the mixer: 10), and what needs them with them
+# - noscript: (drop-ins only) dlzmod-restart-pace missing: ends as with Mackie's units alone
 # and in every one: flash-gd32, flash-fpga, upgradedaemon and upgraderun ran once at most.
 # Needs: WSL (Ubuntu, systemd as pid 1), root, qemu-arm, the dump at /mnt/dlz (install/mount-ro.sh).
 # Usage: bash tests/crash-restart.sh (from anywhere)
@@ -24,7 +28,7 @@ sc() { systemctl --user "$@"; }
 starts() { grep -cx "$1" "$W/ev"; }
 state() { sc show "$1" -p ActiveState --value; }
 
-# units <stock|mod>: Mackie's units with stand-in programs; for mod the drop-ins, their paths in $W. Each
+# units <stock|mod> <case>: Mackie's units with stand-in programs; for mod the drop-ins, their paths in $W. Each
 # drop-in is appended to its unit, which is how systemd reads them: under qemu it does not find the
 # *.service.d folders
 units() {
@@ -39,14 +43,17 @@ units() {
   printf '[Unit]\nDescription=stand-in\n' | tee "$W/units/basic.target" "$W/units/sysinit.target" \
     "$W/units/local-fs.target" "$W/units/shutdown.target" > "$W/units/default.target"
   [ "$1" = mod ] || return 0
-  # the 45 s pause as 6 s: the pauses themselves are tests/restart-pace.sh's
-  sed "s#/run}#$W/run-state}#; s#\*) wait=45#*) wait=6#; s#wait=15#wait=6#" \
+  # the 45 s pause as 6 s: the pauses themselves are tests/restart-pace.sh's. Its systemctl asks this
+  # test's systemd (Mackie's screen units set another XDG_RUNTIME_DIR)
+  sed "s#/run}#$W/run-state}#; s#\*) wait=45#*) wait=6#; s#wait=15#wait=6#; s#systemctl #env XDG_RUNTIME_DIR=$W/run systemctl --user #" \
     "$REPO/install/sd-system/dlzmod-restart-pace" > "$W/sbin/dlzmod-restart-pace"
   sed "s#^STOCK=.*#STOCK=$W/faderlink#; s#^DIR=.*#DIR=$W/fl#; s#/usr/local/sbin/#$W/sbin/#; s#=/var/lib/dlzmod/#=$W/#; s#^MARK=.*#MARK=$W/mark#" \
     "$REPO/install/sd-system/dlzmod-faderlink" > "$W/sbin/dlzmod-faderlink"
   printf '#!/bin/sh\nexec %s faderlink\n' "$W/program" > "$W/faderlink"
   printf '#!/bin/sh\n' > "$W/sbin/dlzmod-wait-hub"
   chmod +x "$W"/sbin/* "$W/faderlink"
+  [ "$2" != giveup ] || sed -i 's/^TRIES=10$/TRIES=4/' "$W/sbin/dlzmod-restart-pace"
+  [ "$2" != noscript ] || rm "$W/sbin/dlzmod-restart-pace"
   for u in faderlink dspserver $SCREEN evolve-node evolve-app; do
     # (dspserver's LD_PRELOAD is an ARM library: not for the stand-in)
     grep -vE '^Environment=LD_PRELOAD' "$REPO/install/sd-system/$u.service.d/dlzmod.conf" |
@@ -54,12 +61,14 @@ units() {
   done
 }
 
-case_() {   # case_ <screen|weston|fader|audio|stop> <seconds>: what crashes how often, then what is left
+case_() {   # case_ <case, above> <seconds>: what crashes how often, then what is left
   : > "$W/ev"
   case $1 in
     screen) echo 6 > "$W/crash-glesgui" ;;
     weston) echo 6 > "$W/crash-weston-mackie" ;;
     fader) echo 6 > "$W/crash-faderlink" ;;
+    noscript) echo 99 > "$W/crash-glesgui" ;;
+    giveup) echo 99 | tee "$W/crash-dspserver" "$W/crash-weston-mackie" > "$W/crash-evolve-app" ;;
     stop) echo 99 | tee "$W/crash-faderlink" > "$W/crash-glesgui" ;;
   esac
   sc start --no-block faderlink dspserver $SCREEN evolve-node evolve-app upgradedaemon
@@ -71,6 +80,12 @@ case_() {   # case_ <screen|weston|fader|audio|stop> <seconds>: what crashes how
     sc kill -s SEGV --kill-who=main faderlink
     sleep 2
     echo "after faderlink: dspserver $(starts dspserver) faderlink $(starts faderlink)"
+  fi
+  if [ "$1" = asked ]; then
+    # (slower than systemd's limit of 5 in 10 s, which counts these too)
+    SECONDS=0
+    for _ in 1 2 3 4 5 6; do sc restart evolve-app; sleep 2.2; done
+    [ "$SECONDS" -le 18 ] && echo "asked 6 times: evolve-app $(state evolve-app) $(starts evolve-app)"
   fi
   if [ "$1" = stop ]; then
     SECONDS=0
@@ -95,7 +110,7 @@ if [ "\$n" -gt 0 ]; then echo \$((n - 1)) > $W/crash-\$1; sleep 0.2; kill -SEGV 
 exec sleep 600
 P
   chmod +x "$W/program"
-  units "$3"
+  units "$3" "$4"
   L=$DUMP/usr/lib/arm-linux-gnueabihf
   qemu-arm -L "$DUMP" -E LD_LIBRARY_PATH="$L:$DUMP/usr/lib/systemd" "$DUMP/usr/lib/systemd/systemd" \
     --user --log-target=console > "$W/log" 2>&1 &
@@ -131,6 +146,9 @@ for m in stock mod; do
   run $m audio 4
 done
 run mod stop 4
+run mod asked 4
+run mod giveup 28
+run mod noscript 8
 wait
 
 echo "== glesgui crashes 6 times"
@@ -154,6 +172,13 @@ for m in stock mod; do
 done
 echo "== stopped in a pause"
 has mod-stop 'stopped at once: inactive inactive' "neither holds a restart of the mixer up"
+echo "== asked for"
+has mod-asked 'asked 6 times: evolve-app active 7' "a restart on request never waits"
+echo "== crashes without end"
+for u in dspserver weston-mackie evolve-app; do has mod-giveup "$u: inactive 5" "$u is left off after its tries"; done
+has mod-giveup 'glesgui: inactive [1-9]' "and glesgui with Weston"
+has mod-giveup 'faderlink: active 1' "faderlink runs on"
+has mod-noscript 'glesgui: failed 5' "without the script: given up after 5 starts, as on stock"
 echo "== nothing flashed or updated again"
 for f in "$T"/*.out; do
   n=${f##*/}
