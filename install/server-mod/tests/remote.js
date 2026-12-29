@@ -385,9 +385,12 @@ test("pairing: the PIN page sends the PIN at the sixth digit, once, and is ready
   type("123456");
   assert.strictEqual(sends, 1, "once");
   assert.ok(button.disabled);
+  assert.strictEqual(button.textContent, "Pairing...", "the button says that it is busy");
+  assert.ok(page.includes("button:disabled{"), "and looks like it");
   assert.strictEqual(enter(), false, "Enter out of habit sends nothing more");
   type("12345");
   assert.ok(!button.disabled, "a changed PIN may be sent again");
+  assert.strictEqual(button.textContent, "Pair");
   type("123457");
   type("123458");
   assert.strictEqual(sends, 3, "another PIN pasted over it goes too");

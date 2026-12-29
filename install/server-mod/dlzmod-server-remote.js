@@ -403,7 +403,11 @@ function DLZMOD_pinAutoSend(doc, win) {
   const pin = form.querySelector("input");
   const button = form.querySelector("button");
   let sent = "";
-  const setSent = (value) => { sent = value; button.disabled = value !== ""; };
+  const setSent = (value) => {
+    sent = value;
+    button.disabled = value !== "";
+    button.textContent = button.disabled ? "Pairing..." : "Pair";
+  };
   pin.addEventListener("input", () => {
     if (sent !== "" && pin.value === sent) return;
     const complete = /^[0-9]{6}$/.test(pin.value);
@@ -440,6 +444,7 @@ function DLZMOD_remotePage(res, status, text, form) {
     "color:#f9f9f9;background:#141414;border:1.5px solid #333;border-radius:6px;padding:14px 0 14px 10px;" +
     "margin:0 0 16px}input:focus{outline:none;border-color:#9CCC56}button{width:100%;font:600 19px PN,sans-serif;" +
     "color:#000;background:#9CCC56;border:0;border-radius:6px;padding:14px}button:active{background:#86b347}" +
+    "button:disabled{color:#c2c2c2;background:#333}" +
     ".f{margin:28px 0 0;font-size:13px;color:#888}.f span{color:#FFD600;font-weight:600}" +
     // a computer: in the middle of the window; a phone keeps it at the top, where the keyboard leaves it
     "@media(min-width:600px) and (min-height:500px){body{min-height:100vh;display:flex;align-items:center}" +
