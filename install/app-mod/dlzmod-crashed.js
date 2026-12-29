@@ -52,21 +52,22 @@ function DLZMOD_crashStart() {
 }
 
 // Tells what is there to tell, and looks again as long as something waits: a crash that cannot be told yet, a
-// popup to be answered. One that waits for a recording to end needs no looks: recState calls this
+// popup to be answered. Also while the popup is held back: after a crash of server.js Mackie's app gets the new
+// recState without a call of its hooks; and one that is open already stays drawn
 function DLZMOD_crashLook() {
   const s = DLZMOD_crashState;
   clearTimeout(s.timer);
   s.timer = null;
   try {
-    const waits = DLZMOD_crashTell(), popup = s.say && !DLZMOD_crashRecording();
-    if (popup) DLZMOD_popupKeep("DLZMOD_crashed", () => DLZMOD_crashFree() && DLZMOD_crashPopup(s.say));
-    if (waits || popup) s.timer = setTimeout(DLZMOD_crashLook, waits ? 2000 : 5000);
+    const waits = DLZMOD_crashTell();
+    if (s.say) DLZMOD_popupKeep("DLZMOD_crashed", () => DLZMOD_crashMayOpen() && DLZMOD_crashPopup(s.say));
+    if (waits || s.say) s.timer = setTimeout(DLZMOD_crashLook, waits ? 2000 : 5000);
   } catch (e) {
     console.error("dlzmod: a crash cannot be told on the screen:", e.message);
   }
 }
 
-// The next message: noted, its popup to be shown (s.say), and the line in the header while a recording runs.
+// The next message: noted, its popup to be shown (s.say), and the line in the header while that is held back.
 // true: there is one, but it cannot be told yet
 function DLZMOD_crashTell() {
   const s = DLZMOD_crashState;
@@ -74,7 +75,8 @@ function DLZMOD_crashTell() {
   const c = DLZMOD_crashNext(DLZMOD_crashList(), DLZMOD_crashTold(), now);
   if (!c) return false;
   if (now - c.last < (c.part.silent ? DLZMOD_CRASH_WAIT_SILENT : DLZMOD_CRASH_WAIT)) return true;
-  if (!DLZMOD_crashFree() || app.mWidgets.length) return true;
+  const own = app.mWidgets.find((w) => w.DLZMOD_crashed);
+  if (!DLZMOD_crashFree() || app.mWidgets.some((w) => w !== own)) return true;
   // a popup that still waits gives way, unless it is about a more important part
   const rank = (p) => DLZMOD_CRASH_PARTS.indexOf(p);
   const stays = s.say && rank(DLZMOD_crashPart(s.say)) < rank(c.part);
@@ -82,9 +84,10 @@ function DLZMOD_crashTell() {
   // first: a message that cannot be noted would come again at each start of the app
   fs.writeFileSync(DLZMOD_crashFiles.told, JSON.stringify(Object.assign(c.told, { popup: say })));
   s.say = say;
+  if (own && !stays) own.destroy();   // still open with the older message
   const recording = DLZMOD_crashRecording(), text = DLZMOD_crashText(c.part, c.often, recording);
   console.log("dlzmod: told on the screen: " + text.join(" "));
-  if (recording) DLZMOD_crashLine(text);
+  if (!DLZMOD_crashMayOpen()) DLZMOD_crashLine(text);
   return false;
 }
 
@@ -125,6 +128,12 @@ function DLZMOD_crashNext(list, told, now) {
 // awake, and no warning about the SD card waits, which goes first
 function DLZMOD_crashFree() {
   return canvasWebsocketOpen && app.navBar.visible && !Data.get("dlzmod.sleep") && !DLZMOD_failState.say;
+}
+
+// Whether the popup may open: not over a recording, and not on a locked mixer, where its Save Logs would be a
+// way around the lock. The line in the header tells it meanwhile
+function DLZMOD_crashMayOpen() {
+  return DLZMOD_crashFree() && !DLZMOD_crashRecording() && !Data.get("lock");
 }
 
 // a recording that runs, is paused or is being saved (Mackie's E_REC_STATE)

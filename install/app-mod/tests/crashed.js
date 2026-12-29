@@ -323,15 +323,50 @@ test("crashed: an answer that cannot be noted ends the popup, for this run of th
   assert.deepStrictEqual([m.popups(), m.app.mWidgets.length, ctx.DLZMOD_crashState.say], [[SCREEN], 0, null]);
 }));
 
-test("crashed: a crash while the popup is open: a second one once it is answered", () => mixer((m) => {
+test("crashed: a crash while the popup is open takes its place, unless it is about a lesser part", () => mixer((m) => {
   m.crash("glesgui", 90);
   m.start();
   m.crash("dspserver", 200);
   m.at(220);
-  assert.deepStrictEqual(m.popups(), [SCREEN]);
+  assert.deepStrictEqual([m.popups(), m.app.mWidgets.length], [[SCREEN, SOUND], 1]);
+  m.crash("glesgui", 300);
+  m.at(320);
+  assert.deepStrictEqual([m.popups(), m.app.mWidgets.length], [[], 1]);
   m.scr.tap("OK");
-  m.at(222);
+  m.at(325);
+  assert.deepStrictEqual(m.popups(), []);
+}));
+
+test("crashed: on a locked mixer the line, and the popup with its Save Logs once it is unlocked", () => mixer((m) => {
+  ctx.Data.data.lock = "x";
+  m.crash("dspserver", 85);
+  m.start();
+  assert.deepStrictEqual([m.lines(), m.popups()], [[SOUND], []]);
+  m.at(200);
+  assert.deepStrictEqual([m.lines(), m.popups()], [[], []]);
+  delete ctx.Data.data.lock;
+  m.at(205);
   assert.deepStrictEqual(m.said(), [SOUND]);
+}));
+
+test("crashed: a recording's end without a call of the hook (server.js crashed): the popup comes", () => mixer((m) => {
+  ctx.Data.data.recState = 1;
+  m.crash("evolve-node", 90);
+  m.start();
+  assert.strictEqual(m.lines().length, 1);
+  ctx.Data.data.recState = 0;
+  m.at(105);
+  assert.strictEqual(m.said().length, 1);
+}));
+
+test("crashed: a recording started with the popup open: it stays drawn after a popup on top of it", () => mixer((m) => {
+  m.crash("glesgui", 90);
+  m.start();
+  ctx.Data.data.recState = 1;
+  m.scr.popup({});
+  m.scr.tap();
+  m.at(105);
+  assert.deepStrictEqual([m.app.mWidgets.length, m.app.mWidgets[0].drawn], [1, true]);
 }));
 
 test("crashed: while a recording runs, is paused or saved: the line, and the popup once it ended", () => {
@@ -340,8 +375,7 @@ test("crashed: while a recording runs, is paused or saved: the line, and the pop
       ctx.Data.data.recState = state;
       m.crash("dspserver", 85);
       m.start();
-      const first = [m.lines(), m.popups(), m.timers.timeouts.length];
-      assert.deepStrictEqual(first, [["The sound stopped and was started again.", STOP_FIRST], [], 0], "no looks meanwhile");
+      assert.deepStrictEqual([m.lines(), m.popups()], [["The sound stopped and was started again.", STOP_FIRST], []]);
       m.clock(9000);
       m.rec(2);
       assert.deepStrictEqual([m.lines(), m.popups()], [[], []]);

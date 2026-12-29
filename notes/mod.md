@@ -1586,13 +1586,15 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
   - The app watches `/run` (`fs.watch`, no polling) and looks once at its own start, which tells its own crash.
     What was told, and the popup not answered yet, is in `/run/dlzmod-crash-told`, written before the message
   - It waits 5 s after the last crash, 15 s after one of dspserver or faderlink (until the audio chips are set up
-    [guess]), and until it can be seen: glesgui connected, no popup, no full-screen page, awake, no warning about
+    [guess]), and until it can be seen: glesgui connected, no other popup, no full-screen page, awake, no warning about
     the SD card waiting (a look every 2 s meanwhile). Older than 10 min: not told any more
   - The popup is kept as the failing card's (`DLZMOD_popupKeep`, "A failing card" above): drawn again after one on
     top closed, and again after Home or a new start of the app, until a button was pressed (a look every 5 s)
-  - While a recording runs, is paused or being saved (`recState` 1, 2, 3): the text in the header's message line
-    (`showToast`, red, 8 s a line; the message bar while the header is hidden), and the popup once it ended, however
-    late. More crashes meanwhile: a line each, one popup, about the most important part
+  - While a recording runs, is paused or being saved (`recState` 1, 2, 3), and on a locked mixer (Save Logs would
+    be a way around the lock): the text in the header's message line (`showToast`, red, 8 s a line; the message bar
+    while the header is hidden), and the popup afterwards, however late. A look every 5 s and not only the
+    `recState` hook: after a crash of server.js Mackie's app takes the new state without calling hooks [static]
+  - More crashes meanwhile, or while the popup is open: one popup, about the most important part
   - Several at once: one message, for the sound before the knobs or faders, the screen, the software. The same part at
     most once a minute. 3 crashes of one service within 10 min: "keeps stopping" and to save the logs, then
     nothing about that part for 10 min
