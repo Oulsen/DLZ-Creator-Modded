@@ -18,10 +18,10 @@ test("marks and labels on Mackie's pages: Spectrum, the SD card's note, Hear Sol
   assert.strictEqual(sd.texts[0][3].color, ctx.DLZMOD_accent(), "the mod's name in its colour");
   // the headphone page's Hear Solo label above its switch, the mark left of it
   const solo = canvasLog();
-  const sw = { x: 826, y: 287, geomCenterX: () => 860, geomCenterY: () => 309 };
+  const sw = { x: 826, y: 261, geomCenterX: () => 860, geomCenterY: () => 283 };
   ctx.DLZMOD_hpSoloLabel({ dlzmodSolo: sw }, solo);
-  assert.deepStrictEqual(solo.texts.map((x) => x.slice(0, 3)), [["Hear\nSolo", 860, 275]]);
-  assert.deepStrictEqual(marksOf(solo), [[814, 309]]);
+  assert.deepStrictEqual(solo.texts.map((x) => x.slice(0, 3)), [["Hear Solo", 860, 258]]);
+  assert.deepStrictEqual(marksOf(solo), [[814, 283]]);
   const noSolo = canvasLog();
   ctx.DLZMOD_hpSoloLabel({}, noSolo);
   assert.deepStrictEqual(noSolo.texts, []);
