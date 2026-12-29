@@ -1,4 +1,4 @@
-// Tests for the update popups, Go Back and the installer's backup (dlzmod-updates.js).
+// Tests for the update popups and Go Back (dlzmod-updates.js).
 const assert = require("assert");
 const { test, reset, ctx, ui, plain, relPage, relDone, settings, settingsPage } = require("./harness");
 
@@ -132,42 +132,26 @@ test("update popups: Install's answer and the card check's failure, green or red
   assert.strictEqual(card.text, "The card has errors.\nThe mixer has no sound now. Take the card out to use it normally.");
   assert.deepStrictEqual([card.opts.title, card.opts.textColor], ["DLZ Creator Modded", "red2"]);
 });
-test("update popups: the Modded tab's Updates row and Install button follow the server's status", () => {
+test("update popups: Install asks first, then approves that file; the version is the server's, else the stamped one", () => {
   reset();
   settings();
   const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   try {
-    const P = { sum: "abc", version: "v0.2.0" };
-    const NONE = "Not checked yet";
-    for (const [s, text, color, install] of [
-      [null, NONE, null, false],
-      [{ failed: "The last update was not installed" }, "The last update was not installed", "red2", false],
-      [{ pending: P, local: true }, "v0.2.0 is ready to install", "#FFD600", true],
-      [{ pending: P }, "Install v0.2.0 on the mixer's own screen", "#FFD600", false],
-      [{ pending: Object.assign({ approved: true }, P), local: true },
-        "Switch off and on to install v0.2.0", "#FFD600", false],
-      [{ pending: { version: "v0.2.0" }, local: true }, NONE, null, false],
-    ]) {
-      ctx.DLZMOD_setUpdateStatus(s);
-      assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), [text, color], JSON.stringify(s));
-      assert.strictEqual(pg.about.install.visible, install, "Install button: " + JSON.stringify(s));
-    }
-    ctx.DLZMOD_setUpdateStatus({ pending: P, local: true, installed: "v0.1.0" });
+    ctx.DLZMOD_setUpdateStatus({ pending: { sum: "abc", version: "v0.2.0" }, local: true, installed: "v0.1.0" });
     assert.strictEqual(ctx.DLZMOD_installed(), "v0.1.0");
-    pg.about.install.onPress();
+    pg.about.next.onPress();
     assert.strictEqual(ui.popups.length, 1, "Install asks first");
     ui.popups[0].yes();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_UPDATE_APPROVE", { sum: "abc" }]);
     ctx.DLZMOD_setUpdateStatus({});
     assert.strictEqual(ctx.DLZMOD_installed(), "%%DLZMOD_VERSION%%", "until the server says: the stamped VERSION");
-    assert.strictEqual(pg.about.upload.visible, false, "Upload Update...: not on the mixer's own screen");
   } finally {
     ctx.app = undefined;
     ctx.DLZMOD_setUpdateStatus(null);
   }
 });
-test("update popups: Go Back (#56) on the mixer's own screen asks first, then takes it back; the row says so", () => {
+test("update popups: Go Back (#56) on the mixer's own screen asks first, then takes it back; the status says so", () => {
   reset();
   settings();
   const pg = settingsPage("about");
@@ -196,8 +180,8 @@ test("update popups: Go Back (#56) on the mixer's own screen asks first, then ta
     p.yes();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_UPDATE_REVERT", { sum: "def" }]);
     ctx.DLZMOD_setUpdateStatus({ revert: Object.assign({ asked: true }, R), local: true });
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()),
-      ["Switch off and on to go back to v0.5.0 (dev-1234567)", "#FFD600"]);
+    assert.strictEqual(ctx.DLZMOD_updateStatus(pg.about.step).text, "v0.5.0 (dev-1234567) comes back at the next start");
+    assert.strictEqual(pg.about.next.visible, false, "the next step is the switch");
     assert.strictEqual(pg.about.back.text, "Don't Go Back");
     const n = ui.popups.length;
     pg.about.back.onPress();
@@ -208,61 +192,5 @@ test("update popups: Go Back (#56) on the mixer's own screen asks first, then ta
   } finally {
     ctx.app = undefined;
     ctx.DLZMOD_setUpdateStatus(null);
-  }
-});
-// #57: the installer's backup on the card: its row, Delete Backup... only on the mixer's own screen while
-// there is something to delete, asked first with the reminder to copy it, the answer's colour
-test("backup (#57): the row says what is on the card; Delete Backup... only on the screen, with a backup", () => {
-  reset();
-  settings();
-  const pg = settingsPage("about");
-  ctx.app = { pageSettings: { dlzmod: pg } };
-  try {
-    const row = () => plain(ctx.DLZMOD_backupRow())[0];
-    assert.strictEqual(row(), "…", "before the first answer");
-    assert.strictEqual(pg.about.bk.visible, false);
-    const full = { card: true, busy: false, present: true, size: 978 * 1048576, partial: 0, local: true };
-    for (const [s, text, visible] of [
-      [full, /^1\.0 GB on the SD card$/, true],
-      [Object.assign({}, full, { local: false }), /^1\.0 GB on the SD card$/, false],   // a phone: shown, not deleted
-      [{ card: true, present: false, size: 0, partial: 0, local: true }, /^None on the card: only a new install makes one$/, false],
-      [{ card: true, present: false, size: 0, partial: 5e8, local: true }, /^Unfinished \(500 MB\)$/, true],
-      [{ card: false, local: true }, /^The mixer cannot read the card's files$/, false],
-      [{ card: true, busy: true, local: true }, /^Shown when the recording has finished$/, false],
-    ]) {
-      ctx.DLZMOD_setBackupState(s);
-      assert.match(row(), text, JSON.stringify(s));
-      assert.strictEqual(pg.about.bk.visible, visible, "button: " + JSON.stringify(s));
-    }
-    ctx.DLZMOD_setBackupState(full);
-    pg.about.bk.getState.call(pg.about.bk);
-    assert.strictEqual(pg.about.bk.enabled, true);
-    const n = ui.popups.length;
-    pg.about.bk.onPress();
-    const p = ui.popups.at(-1);
-    assert.strictEqual(ui.popups.length, n + 1);
-    assert.strictEqual(p.kind, "confirm");
-    assert.strictEqual(p.opts.title, "Delete the Installer's Backup?");
-    assert.match(p.text, /^Only a new install can make it again\./);
-    assert.match(p.text, /Copy it to a computer first and keep it private:\nthe folder dlzmod-backup on the SD card\.$/);
-    assert.ok(!/password/i.test(p.text));
-    assert.deepStrictEqual(plain(p.opts.buttons.map((b) => b.text)), ["Delete", "Cancel"]);
-    assert.deepStrictEqual(ui.cmds, [], "Cancel: nothing sent");
-    p.yes();
-    assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_BACKUP_DELETE", {}]);
-    // a phone or a state without a backup: no question
-    for (const s of [Object.assign({}, full, { local: false }), { card: true, local: true }]) {
-      ctx.DLZMOD_setBackupState(s);
-      const m = ui.popups.length;
-      ctx.DLZMOD_askBackupDelete();
-      assert.strictEqual(ui.popups.length, m, JSON.stringify(s));
-    }
-    ctx.DLZMOD_backupResult({ ok: true, text: "The backup is deleted." });
-    assert.strictEqual(ui.popups.at(-1).opts.textColor, "green");
-    ctx.DLZMOD_backupResult({ ok: false, text: "The mixer is busy with a recording." });
-    assert.strictEqual(ui.popups.at(-1).opts.textColor, "red2");
-  } finally {
-    ctx.app = undefined;
-    ctx.DLZMOD_setBackupState(null);
   }
 });

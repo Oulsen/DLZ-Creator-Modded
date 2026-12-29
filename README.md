@@ -49,8 +49,9 @@ card, put it in the mixer and follow the screen.
 ## What the mod does
 
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
-**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the backup and support. The
-brackets below say where. Most start as stock: turn on what you want; the few that are on from the start say so.
+**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the settings file and
+**Support**: logs, remote login and the installer's backup. The brackets below say where. Most start as
+stock: turn on what you want; the few that are on from the start say so.
 
 ### Sound
 
@@ -140,12 +141,13 @@ brackets below say where. Most start as stock: turn on what you want; the few th
   router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote Login (SSH), for support and tinkering *(Settings → Modded)*
+- Remote Login (SSH), for support and tinkering *(Modded, Support)*
 
 ### Updates and safety
 
 - Update without losing recordings or settings: copy the update to the card, send it from a paired
-  computer, copy it from a USB drive, or let the mixer download it *(Modded)*
+  computer, copy it from a USB drive, or let the mixer download it; one large button is always the
+  next step *(Modded)*
 - Looks for a new version every few hours and puts a dot on the cogwheel; only GitHub's
   latest-release request leaves the mixer, and it can be turned off *(Modded)*
 - An update installs only after you tap Install on the mixer's screen; What's New shows what changed
@@ -153,7 +155,7 @@ brackets below say where. Most start as stock: turn on what you want; the few th
   screen twice after an update, it goes back by itself *(Modded)*
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Support)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
@@ -164,9 +166,9 @@ brackets below say where. Most start as stock: turn on what you want; the few th
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  Save Logs on the mixer's own Modded tab, or Download Logs on a paired computer's)*
+  or Modded, Support: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Modded)*
+  of use *(Modded, Support)*
 
 ### Fixes for stock bugs
 

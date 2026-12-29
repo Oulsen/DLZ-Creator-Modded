@@ -3,6 +3,8 @@
 ## v0.11.0
 
 - (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
+- (MOD FEATURE) The Updates page has one large button for the next step
+- (MOD FEATURE) Logs, remote login and the installer's backup move behind one Support button
 
 ## v0.10.0
 

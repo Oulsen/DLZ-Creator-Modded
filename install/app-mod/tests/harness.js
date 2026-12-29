@@ -199,6 +199,8 @@ const reset = () => {
   ctx.DLZMOD_oscUi.popup = null;
   ctx.DLZMOD_pairUi.popup = null;
   ctx.DLZMOD_sshUi.popup = null;
+  ctx.DLZMOD_supportUi.popup = null;
+  ctx.DLZMOD_setBackupState(null);
   ctx.DLZMOD_timeUi.zonePopup = null;
   ctx.DLZMOD_timeUi.clockPopup = null;
   ctx.DLZMOD_timeUi.status = null;

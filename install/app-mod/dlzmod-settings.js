@@ -33,15 +33,26 @@ function DLZMOD_hookPopups() {
   };
 }
 
-// What a tab has too much of for its cards is in a popup over it: PIN and Devices, OSC, Remote Login. A popup
+// What a tab has too much of for its cards is in a popup over it: PIN and Devices, OSC, Support. A popup
 // that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to itself, so a
 // question asked from such a popup takes its place, and this opens it again afterwards: only while its tab is
-// still on screen (tab: "network" or "about")
+// still on screen (tab: "network" or "about") and nothing else has come up meanwhile
 function DLZMOD_backTo(tab, open) {
   setTimeout(() => {
     const page = DLZMOD_page();
-    if (page && page[tab] && page[tab].globalVisible()) open();
+    if (page && page[tab] && page[tab].globalVisible() && !(app.mWidgets || []).length) open();
   }, 0);
+}
+
+// the options of a message (showMessage) that ends in back(), whichever way it closes; no back: as they are
+function DLZMOD_messageOver(opts, back) {
+  if (back) {
+    opts.onDestroy = function () {
+      PopupWindow.prototype.onDestroy.call(this);
+      back();
+    };
+  }
+  return opts;
 }
 
 // a question of Mackie's (PopupConfirm) that ends in back(), whichever way it closes; answered: not after its
@@ -49,16 +60,13 @@ function DLZMOD_backTo(tab, open) {
 function DLZMOD_askOver(opts, back, answered) {
   let done = false;
   const func = opts.func;
-  new PopupConfirm(app, Object.assign(opts, {
-    func: () => {
-      done = !!answered;
-      func();
-    },
-    onDestroy: function () {
-      PopupWindow.prototype.onDestroy.call(this);
-      if (!done && back) back();
-    },
-  }));
+  opts.func = () => {
+    done = !!answered;
+    func();
+  };
+  new PopupConfirm(app, DLZMOD_messageOver(opts, back && (() => {
+    if (!done) back();
+  })));
 }
 
 // every 3 s: the status of the tab on screen. With PIN and Devices or OSC open only that part, which starts no

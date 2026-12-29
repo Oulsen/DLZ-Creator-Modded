@@ -746,19 +746,29 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   card, the rest in the popup **PIN and Devices...**; **OSC...** opens OSC's popup ("Control with OSC", below), and
   the line above that button says whether OSC is on or a device asks. **Date and Time** (#9, #13): the clock and the
   time zone, below; a browser has only these, on two cards.
-- **Modded**: two cards. **Updates**: version with What's New, "Automatic Update Check"
-  (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
-  "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
-  own screen, #65), "From USB Drive..." (#220) or "Upload Update..." (a browser), with "Go Back..."
-  next to it on the mixer's own screen while the version before the last update can be put back
-  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
-  the card's width. **Backup and Support**: the installer's backup (#57, below), Save Settings
-  and Load Settings, Diagnostic Logging and Save Logs on the mixer's own screen (#390, "Settings and logs on the
-  mixer itself"), Remote Login (SSH) as a popup (`DLZMOD_sshPopup`); in a browser Download Settings and Load Settings (#384) and Download Logs (#302,
-  "Diagnostic Logging" below); the credit.
-- **Backup row on the Modded tab** (#57) [device, XS: the row shows the card's real backup and its size;
-  Delete Backup itself static + unit tests]: "Installer's Backup"
-  on the Backup and Support card shows whether the installer's backup is on the card and its size (a stat of
+- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
+  screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
+  #56, [updates.md](updates.md), "Going back"); the status; one large green button that is always the next step,
+  the other ways grey under it ("The next step" below); "Automatic Update Check" (#55). Go Back is ~70 px
+  above the large button, so a tap meant for Install does not reach it. **Settings and Support**: Save Settings
+  and Load Settings on the mixer's own screen (#390, "Settings and logs on the mixer itself"), Download Settings
+  and Load Settings in a browser (#384); **Support...**; the credit.
+- **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
+  Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
+  card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
+  stands in its place (`DLZMOD_UPDATE_ELSEWHERE`): switch the mixer off and on (Install or Go Back chosen),
+  install it on the mixer's own screen (a browser), see the release's page (a full install). Without a network the
+  large button is From USB Drive... with a drive in, Upload Update... in a browser, else Check, greyed. An update
+  that failed before is a grey "Try Again..." (the same question as Install), large only when nothing better is left.
+- **Support** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
+  popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), Remote Login (SSH) with its own
+  popup (`DLZMOD_sshPopup`), the installer's backup (#57). A browser gets Download Logs and the backup's state only;
+  what the server allows is the same as without the popup. Each question takes the popup's place and Support comes
+  back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
+  questions (an update, a settings file) close it first (`DLZMOD_supportLeave`). The crash popup's Save Logs opens no
+  Support afterwards.
+- **Backup row in Support** (#57) [device, XS: the row shows the card's real backup and its size;
+  Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (only a new install makes one), an unfinished `.part`, no DLZDATA seen, or "Shown when the
   recording has finished". "Delete..." sits next to the row, on the mixer's own screen only
@@ -1057,11 +1067,12 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
 
 ## Network: Wi-Fi and SSH
 
-Wi-Fi and the mixer's name are on Network / Time, Remote Login (SSH) and Diagnostic Logging on Modded.
+Wi-Fi and the mixer's name are on Network / Time, Remote Login (SSH) and Diagnostic Logging in Support on Modded.
 
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
-- **The poll** (every 3 s while Network / Time or Remote Login is open, not on a sleeping mixer's own screen): with PIN and
+- **The poll** (every 3 s while Network / Time or Remote Login is open, not on a sleeping mixer's own screen; Support
+  asks once, when it opens): with PIN and
   Devices or OSC open only that part (`only: "pair"` or `"osc"`), which starts no program. The whole answer keeps what
   `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
   kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
@@ -1417,8 +1428,8 @@ mixer's own screen (#65), which since #207 asks right after the upload. Nothing 
 unit tests on node 18 (the dump's, under qemu) and `tests/upload.sh` (real FAT image, full card, cut-off,
 power cuts); the mixer still to come]:
 
-- **Where**: Upload Update... on the Modded tab, in the place of Install Update..., only in a browser
-  (`DLZMOD_external`); the Updates row then says to upload the `.tar` and `.sig`. The browser's file
+- **Where**: Upload Update... on the Modded tab, in the place of From USB Drive..., only in a browser
+  (`DLZMOD_external`); the large button when the mixer has no network. The browser's file
   picker takes both files at once; the page checks the pair first (`DLZMOD_uploadCheck`: one
   `dlzmod-*.tar` with a plain name, its own `.tar.sig` of 64 bytes, at most 64 MiB; a copy the
   browser renamed, `(1)`, is refused by name), asks, then sends.
@@ -1511,7 +1522,7 @@ browser, the same code for both models [static: unit tests, the patched listing 
 
 ## Settings download and load (#384)
 
-Download Settings and Load Settings, in a browser on the Modded tab (Backup and Support card). Both models,
+Download Settings and Load Settings, in a browser on the Modded tab (Settings and Support card). Both models,
 the same code; a file only loads on its own model. Code: `dlzmod-server-settingsfile.js`,
 `dlzmod-server-settingstar.js`, `dlzmod-settingsfile.js` (app). Tests: `tests/settingsfile.js` in both mods.
 
@@ -1579,7 +1590,7 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
 
 ## Settings and logs on the mixer itself (#390)
 
-Save Settings, Load Settings and Save Logs on the Modded tab's Backup and Support card, on the mixer's own
+Save Settings and Load Settings on the Modded tab, Save Logs in its Support popup, on the mixer's own
 screen only: a paired browser has the download and the load. Both models, the same code. Code:
 `dlzmod-server-mediafiles.js`, `dlzmod-server-savelogs.js`, `dlzmod-mediafiles.js` (app). Tests:
 `tests/mediafiles.js` in both mods, `tests/savelogs.js`. No file of its own on the card's system.
@@ -1652,7 +1663,7 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
   between its stop and its first pictures left dspserver stopped [static].
 - **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): a popup that names the
-  part that crashed, with **Save Logs...** (the Mod tab's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
+  part that crashed, with **Save Logs...** (Support's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
   mixer's own screen: its app reads the files below itself, a browser has no `fs`.
   - From `dlzmod-restart-pace`: `<service> <seconds since power-on>` as one more line in `/run/dlzmod-crashes` for
     each start after a crash, once its pause is over. Only with a `NRestarts` above 0: what starts again along
@@ -1715,7 +1726,7 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 For an owner with a fault (no sound after a start, dropouts) to send us everything one card can
 say. Off by default; both models, the same code (tested on an XS; the full-size: #303).
 
-- **The switch**: Modded tab, "Diagnostic Logging: Off/On" on the mixer's own screen only. A popup says what
+- **The switch**: Modded tab, Support, on the mixer's own screen only. A popup says what
   it is for and that it uses some processing power (on: how to get the logs), then Turn On / Turn Off.
   It goes through `DLZMOD_NET` (op `diag`: changes only from the mixer's own screen, one at a time;
   the network status carries `diag`). On writes the marker `/var/lib/dlzmod/diag-on` durably
@@ -1760,7 +1771,7 @@ say. Off by default; both models, the same code (tested on an XS; the full-size:
   only when a start was found (else the last copy stays, as before). `dlzmod-bootlog` takes 8 MB of
   the syslog instead of 4 while it is on (the pin log's lines), its unit 180 s instead of 60
   [static; `tests/bootreport.sh`].
-- **Download Logs** (a browser, a paired one's Modded tab): `GET /dlzmod-logs.tar`, the SD card's
+- **Download Logs** (a browser, a paired one's Support popup): `GET /dlzmod-logs.tar`, the SD card's
   `DLZDATA/dlzmod-logs/` as one tar (`dlzmod-logs-<date>-<time>.tar`), served through
   `DLZMOD_recHttp`'s route, so as for the recordings: only paired devices, nothing read while the
   mixer records (503), only the folder's plain files (no links: `O_NOFOLLOW`, no hidden or

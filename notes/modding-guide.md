@@ -124,7 +124,7 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   container, so its `update()` repaints all its cards; its `onShow` asks for the status it shows. Display and
   Modded = two cards of 451, Network / Time = three of ~296, its buttons in line (`DLZMOD_NET_ROWS`). A new
   setting goes on the tab it belongs to; what has no room goes in a popup from its card (PIN and Devices, OSC,
-  Remote Login), not in another row of tabs.
+  Support), not in another row of tabs.
 - A popup of a tab and a question: never one over the other, as the one that closes wipes the one below it
   ("PC sandbox"). The popup closes, then the question or keyboard opens, and `DLZMOD_backTo` opens the popup
   again after it, only while its tab is on screen (`DLZMOD_askOver` for Mackie's questions,
