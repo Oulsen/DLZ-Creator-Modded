@@ -43,7 +43,7 @@ function DLZMOD_restartIdle() {
   const popup = DLZMOD_restartUi.popup;
   clearTimeout(DLZMOD_restartUi.timer);
   DLZMOD_restartUi.popup = DLZMOD_restartUi.timer = null;
-  if (popup) popup.close();
+  DLZMOD_closeOwn(popup);
 }
 
 // the server's answer: the restart is on its way (the message stays until the screen goes dark), or why not

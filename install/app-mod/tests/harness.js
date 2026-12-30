@@ -119,7 +119,13 @@ const ctx = vm.createContext({
   Util: { hex2rgba: (c, a) => c + "@" + a },
   PopupShowProgress: function (parent, p) {
     Object.assign(this, p);
-    this.close = () => (this.closed = true);
+    // as Mackie's: in the UI's list while it is open
+    const open = (parent && parent.mWidgets) || [];
+    this.close = () => {
+      this.closed = true;
+      if (open.includes(this)) open.splice(open.indexOf(this), 1);
+    };
+    open.push(this);
     ui.progress.push(this);
   },
   PopupConfirm: function (parent, p) {

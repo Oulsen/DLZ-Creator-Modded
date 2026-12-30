@@ -77,7 +77,7 @@ function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
 function DLZMOD_filesIdle() {
   const s = DLZMOD_filesUi;
   clearTimeout(s.timer);
-  if (s.popup) s.popup.close();
+  DLZMOD_closeOwn(s.popup);
   s.popup = null;
   s.back = null;
   s.pick = false;

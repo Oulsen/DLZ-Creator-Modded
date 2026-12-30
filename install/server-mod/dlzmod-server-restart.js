@@ -92,7 +92,7 @@ function DLZMOD_restartRefused(args, send, dir, last) {
   const p = DLZMOD_updatePendingFrom(DLZMOD_updateFile(dir));
   if (!p || !p.approved) return "There is no update to install.";
   if (!args || args.sum !== p.sum) return "This update is no longer waiting on the card.";
-  return DLZMOD_restartBusy(last);
+  return DLZMOD_updateLocked() || DLZMOD_restartBusy(last);
 }
 
 // DLZMOD_UPDATE_RESTART {sum}, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): the update

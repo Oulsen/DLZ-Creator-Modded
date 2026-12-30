@@ -427,7 +427,7 @@ function DLZMOD_relIdle() {
   const p = st.popup;
   clearTimeout(st.timer);
   st.popup = null;
-  if (p) p.close();
+  DLZMOD_closeOwn(p);
 }
 
 // what this page's check or download came to

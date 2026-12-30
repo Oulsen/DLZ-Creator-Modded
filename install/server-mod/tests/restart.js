@@ -95,6 +95,14 @@ test("restart: only the mixer's own screen: no browser, paired or not, and no OS
   assert.deepStrictEqual(r.texts(), Array(3).fill("The mixer can only be restarted\non its own screen."));
   assert.deepStrictEqual(r.steps, []);
 });
+test("restart: not on a locked mixer; once unlocked it restarts", async () => {
+  const r = rig({ keys: { lock: "x" } });
+  await r.press();
+  assert.deepStrictEqual([r.texts(), r.steps], [["The mixer is locked.\nUnlock it first."], []]);
+  r.keys.lock = "";
+  await r.press();
+  assert.strictEqual(rebooted(r), 1, "nothing is left held");
+});
 test("restart: no general restart: only with an approved update, and only for that one", async () => {
   const none = rig({ approved: false });
   await none.press();

@@ -28,6 +28,7 @@ const ctx = vm.createContext({ require, process, Buffer, URL, setTimeout, clearT
 // mods apart
 const MOD_FILE = path.join(MOD_DIR, "dlzmod-server.js");
 vm.runInContext(modText(MOD_DIR), ctx, { filename: MOD_FILE });
+ctx.getDataKey = () => undefined;   // the hub's keys (server.js): none set, a test puts its own
 // the mixer's own paths and uptime, swapped for stand-ins below; kept to test them as they are
 const REAL = { pairDir: ctx.DLZMOD_pairDir, clockFile: ctx.DLZMOD_clockFile, diagSys: ctx.DLZMOD_diagSys,
   run: ctx.DLZMOD_run, relGet: ctx.DLZMOD_relGet };

@@ -39,6 +39,13 @@ function DLZMOD_hookPopups() {
   };
 }
 
+// Work that ends closes its own message (p, or null), unless a tap or Home already did: Mackie's close() of a popup
+// that is gone still wipes the dimming and the picture of whatever is open now
+function DLZMOD_closeOwn(p) {
+  const open = typeof app !== "undefined" && app && app.mWidgets;
+  if (p && (!open || open.includes(p))) p.close();
+}
+
 // What a tab has too much of for its cards is in a popup over it: Web Browser, Paired Devices, OSC, SSH, Logs and
 // Backup. A popup that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to
 // itself, so a question asked from such a popup takes its place, and this opens it again afterwards: only while its
@@ -84,7 +91,8 @@ const DLZMOD_ASK_WAIT_MS = 1000;
 // popup of the mod needs nothing here:
 //  - what only shows something or lets pick from it closes. That is every plain PopupWindow, which only the mod
 //    opens, without DLZMOD_unfinished (something typed or set in it that would be lost);
-//  - the question waits for the rest: another question, a message, work that runs, Mackie's popups and the keyboard;
+//  - the question waits for the rest: another question, a message, work that runs, Mackie's popups, the keyboard and
+//    the System Lock, which a question over it would be a way around;
 //  - the welcome gives way and comes back; an older question with the same mark is replaced.
 // mark: the property that open() sets on its popup
 function DLZMOD_askAlone(mark, open) {
@@ -92,7 +100,7 @@ function DLZMOD_askAlone(mark, open) {
   delete DLZMOD_askWaits[mark];
   const popups = ((app && app.mWidgets) || []).slice();
   const closes = (w) => Object.getPrototypeOf(w) === PopupWindow.prototype && !w.DLZMOD_unfinished;
-  if (DLZMOD_askBusy() || popups.some((w) => !w[mark] && !w.DLZMOD_welcome && !closes(w))) {
+  if (Data.get("lock") || DLZMOD_askBusy() || popups.some((w) => !w[mark] && !w.DLZMOD_welcome && !closes(w))) {
     DLZMOD_askWaits[mark] = setTimeout(() => DLZMOD_askAlone(mark, open), DLZMOD_ASK_WAIT_MS);
     return;
   }
