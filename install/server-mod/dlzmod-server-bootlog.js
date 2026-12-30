@@ -67,7 +67,7 @@ async function DLZMOD_bootlogWrite(src, dir, root, mounts) {
   await DLZMOD_rw(async () => {
     const x = await DLZMOD_run("/usr/bin/mount", ["-o", "remount,rw", root]);
     if (!x.ok) throw new Error("remount: " + x.err.trim());
-    if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), root)) {
+    if (!DLZMOD_mountedNow(mounts, root)) {
       throw new Error(root + " is not a writable FAT medium");
     }
     await fsp.mkdir(dir, { recursive: true });

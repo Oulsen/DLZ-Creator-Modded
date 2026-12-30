@@ -610,7 +610,9 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   release still goes through, so nothing stays held) and a press sends `DLZMOD_SLEEP {wake: 1}`, at
   most once a second, which the server takes from the mixer's own screen only [static, tests]. `dlzmod.sleep` is set by the server alone
   (`DLZMOD_keyAllowed` refuses it from every client); a 1 left in `srv_data.json` by a switch-off
-  while asleep is put back to 0 within 10 s of the start (`DLZMOD_sleepTick`).
+  while asleep is put back to 0 at the start (`DLZMOD_sleepTick`). That first tick runs after the step
+  that calls `DLZMOD_sleepStart` has returned: server.js makes the socket server its `setDataKey`
+  sends through only then [static].
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
   nothing for a mode it does not know. Under the System Lock it does nothing, like every pad.
 - Both models: the channel LEDs come from the model's own controls table (`DLZMOD_ctlStock`: 5
@@ -1107,8 +1109,8 @@ Wi-Fi and the mixer's name are on Network / Time, SSH and, in Logs and Backup, D
   RSA on the A40i) + `systemctl enable --now ssh`; off = `disable --now`. The drop-in also throttles logins
   (`MaxAuthTries=3`, which counts every key an SSH agent offers, `LoginGraceTime=20`,
   `MaxStartups=3:50:10`). The question before it goes on (`DLZMOD_confirmSsh`)
-  warns that the password gives full control, for trusted networks only, and not to update Linux (#54); the
-  popup itself ("SSH") has no warning.
+  warns that the password gives full control, for trusted networks only, and not to change Linux; apt has no
+  sources (#54, [updates.md](updates.md), "Ubuntu's packages"); the popup itself ("SSH") has no warning.
   While an on/off runs, the card says "Turning on…" or "Turning off…" in yellow and its controls
   wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
@@ -1495,7 +1497,7 @@ power cuts); the mixer still to come]:
   (up to 64 MiB, before the mixer software starts; the same for one copied with a card reader). The
   upload runs inside evolve-node at its high priority (nice -20; real-time before #140), so playback from the card could stutter
   while one writes [guess: to listen for on the mixer]. Node 18's 300 s `requestTimeout` ends a body
-  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 1 MB), which also
+  that takes longer (a 64 MiB one below about 1.7 Mbit/s; a real package is about 3.5 MB), which also
   bounds how long a stalled client keeps the card writable. No free-space check first: a full card is
   `ENOSPC`, cleaned up.
 - **Then** (#207): once both files are in place and synced, the server writes their question to

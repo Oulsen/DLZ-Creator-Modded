@@ -5,6 +5,9 @@
 - (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
 - (MOD FEATURE) The Updates page has one large button for the next step
 - (MOD FEATURE) SSH has its own button, and the logs and the installer's backup are behind another
+- (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
+- (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
+- (MOD BUG) A sleep error in the log at the start
 
 ## v0.10.0
 
