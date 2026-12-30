@@ -316,13 +316,33 @@ rehearsal: `tests/update.sh` case 3a]:
   the same build.
 - **Install** sends `DLZMOD_UPDATE_APPROVE {sum}`, a screen-only command (`DLZMOD_SCREEN_ONLY` and its
   own check). The server writes the pending record to `approved` (temp file, fsync, rename, folder
-  fsync: the next thing the user does is cut the power) and answers "Ready to install vX.Y.Z. Switch
-  the mixer off and on."; the update installs while the logo shows (about 12 s in all, of
+  fsync: the next thing the user does is cut the power) and answers with the update's record and version:
+  the screen then asks "Restart Now" or "Later" (below); the update installs while the logo shows (about 12 s in all, of
   which 4 s checks [device]), then the popup below says how it went.
-- **Off and on, not a restart from software**: before #140, software restarts on the mod card often
-  hung at the next start (#81, `notes/components/glesgui.md`; 10 of 10 went through since), so the
-  screen asks for the switch, as `dev/push.sh` does (#87); the switch also resets the parts a
-  software restart leaves powered.
+- **Restart Now** (#457; `dlzmod-server-restart.js`, `dlzmod-restart.js`): after Install the screen offers
+  Restart Now (green) or Later; after Later it is the Updates page's large button. It never restarts by
+  itself, and Go Back still asks for the switch.
+  - `DLZMOD_UPDATE_RESTART {sum}`: only from the mixer's own screen (`DLZMOD_SCREEN_ONLY` and its own
+    check; not paired browsers, not OSC, whose connection has no `dlzmodLocal`; port 89 listens on
+    loopback only) and only for the update in `approved`: no general restart button.
+  - Refused with the reason (`DLZMOD_restartBusy`): a recording or pad recording, running, paused or not
+    stored yet, or its file being finished; an upload, download or copy, Save or Load Settings, Save Logs,
+    the backup being deleted, the start-up log being copied, a recording being downloaded; a network or
+    clock change; and stock's commands that store something while they run (`DLZMOD_STORING_CMDS`: snapshots,
+    presets, renaming and deleting recordings, pad sounds, format, factory reset), noted by
+    `DLZMOD_cmdNoted` in stock's dispatcher. One that runs over 2 min counts as stuck. Not covered:
+    downloading Settings or Logs to a browser, which only reads (the download breaks off).
+  - Then, in this order: SD card and USB drive read-only (waited for up to 25 s: the card stays writable
+    for 10 s after an upload), stock's state save forced (`Et`, every 3 s otherwise; stock has no save at
+    power off [static]), `sync` (stock writes snapshots and presets without one), the same checks again,
+    `systemctl reboot`, once. No answer within 100 s (systemd gives a program 90 s to end) or a failure:
+    the screen asks for the switch.
+  - The count of starts without a screen ("Going back") is not touched: the screen that asks has loaded, so
+    `confirm` is gone, and the installing start writes a new one, as after the switch [static].
+  - Why it is allowed now: before #140 software restarts on the mod card often hung at the next start
+    (#81, [glesgui.md](components/glesgui.md)); 10 of 10 went through since [device]. A restart that also
+    installs an update, one in the first 3 minutes after a start, and a noise in the outputs as the
+    programs end are not tested on a mixer yet ([system.md](system.md), "Reboot works").
 - The updater installs only when `approved` holds the record of the file it has just checked: a file
   replaced or changed after Install (another tar or another `.sig`) is asked about again. The approval
   is used up once the snapshot and progress marker are written; a fail before that removes it too,
@@ -773,7 +793,7 @@ refused file is copied and hashed at every start until it is removed (a few seco
 ## Check for Updates (#55)
 
 The mixer finds and downloads a new release itself; installing stays the drop-in update's (the
-Install question on the mixer's screen, then one switch off and on: #65, #207)
+Install question on the mixer's screen, then Restart Now or the switch: #65, #207, #457)
 [static; unit tests, the sandbox (a real check against GitHub from the PC)]:
 
 - **What leaves the mixer**: only GitHub's API request for the latest release

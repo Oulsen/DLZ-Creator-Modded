@@ -391,7 +391,8 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
   recordings, a `*.unfinished` one and a sub-folder), answers its remounts and `df`, and its look for
   a firmware file (`find ... *.upd`: unguarded in server.js, an error there ends the server).
   `/proc/mounts` lists them read-only for the mod's read-only watcher. Mackie's `wavfinalizer` stays
-  blocked. Off by default: other screens expect no media.
+  blocked. Off by default: other screens expect no media. Restart Now (#457) needs it too: the server first
+  sees to it that no medium is writable. Its `systemctl reboot` is only printed in the sandbox.
 - Works: the whole UI, state changes, presets/snapshots, port-89 clients (state persists in the
   sandbox's `srv_data.json`). Not there: dspserver, faderlink, glesgui, so no audio or hardware
   buttons, and no media without `DLZ_FAKE_MEDIA`. Meters show moving fake levels that follow the

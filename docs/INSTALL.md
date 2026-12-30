@@ -140,11 +140,13 @@ mixer has no other way to switch off; this is normal.
   **DLZDATA** as it is too: up to v0.9.0 a renamed drive gets no updates (from v0.9.1 on any name works).
 - **Updates keep your recordings**: when a release has update files, copy both
   (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into `DLZDATA/dlzmod-update/` and switch on.
-  The screen asks whether to install it: tap **Install**, then switch the mixer off and on with the
-  switch on the back. (From v0.2.0 on, a computer paired with the mixer can send both instead, without
+  The screen asks whether to install it: tap **Install**, then **Restart Now**. The sound stops for
+  about a minute, and the mixer never restarts by itself: with **Later** the update installs the next
+  time you switch the mixer on. (Up to v0.10.0 there is no Restart Now: switch the mixer off and on with
+  the switch on the back.) (From v0.2.0 on, a computer paired with the mixer can send both instead, without
   taking the card out: Settings → **Modded** → **Upload Update...** in its web
   browser; up to v0.10.0 the tab is Settings → DLZ Creator Modded → Mod. From v0.5.0 on the mixer's screen asks right after it has arrived: tap **Install**, then
-  switch the mixer off and on once.) With the mixer online, from v0.5.0 on it can also fetch the
+  **Restart Now**.) With the mixer online, from v0.5.0 on it can also fetch the
   update itself: Settings → **Modded** → **Check for Updates...**, then
   **Download**; the screen then asks to install it. Without a network, from v0.5.0 on: put both
   files in a folder `dlzmod-update` on a FAT32 USB drive (from v0.9.0 on also exFAT), plug it into the mixer's USB port and
