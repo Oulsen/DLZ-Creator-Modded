@@ -290,7 +290,7 @@ after a rebuild, and never rebuild while a flash is running; cancel Windows' for
 
 Key-based root login, with SSH on from the first start and after every restart. The key is baked
 into the image, so this is for test cards; installed cards turn SSH on on the mixer (Settings,
-Modded, Support, Remote Login); Wi-Fi is set up in Settings, Network / Time (a USB Wi-Fi stick: tested with the TP-Link
+Modded, SSH...); Wi-Fi is set up in Settings, Network / Time (a USB Wi-Fi stick: tested with the TP-Link
 Archer T3U, driver `88x2bu` from the stock kernel). Keep the config outside the repo:
 
 ```bash
@@ -313,7 +313,7 @@ release image trusts only the release keys: use a second microSD for development
 1. Install it from a dev installer image (`install/release/mkpackage.sh` and `mkinstaller.sh`,
    without `RELEASE=1`, with your own `DLZMOD_SIGNING_KEYS`), or build it with `build-sd.sh` and an
    SSH key in `sd.env` (above).
-2. On the mixer's screen (Settings): connect Wi-Fi (Network / Time), turn Remote Login (SSH) on (Modded, Support)
+2. On the mixer's screen (Settings): connect Wi-Fi (Network / Time), turn SSH on (Modded, SSH...)
    with "Keep On After a Restart".
 3. Make a key only for the dev card, without a passphrase (Git Bash, once):
    `ssh-keygen -t ed25519 -N '' -C dlz-dev-card -f ~/.ssh/dlz-dev`. Without a passphrase `push.sh`

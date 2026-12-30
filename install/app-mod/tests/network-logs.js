@@ -8,7 +8,7 @@ test("Network: Keep On After a Restart, on and off, behind the spinner", async (
   settings();
   onScreen("about");
   try {
-    for (const [press, on, text] of [["onToggleON", true, "Keeping Remote Login on…"], ["onToggleOFF", false, "Remote Login turns off at the next start…"]]) {
+    for (const [press, on, text] of [["onToggleON", true, "Keeping SSH on…"], ["onToggleOFF", false, "SSH turns off at the next start…"]]) {
       ctx.DLZMOD_sshPopup();
       const popup = ui.windows.at(-1);
       popup.keepOn[press]();

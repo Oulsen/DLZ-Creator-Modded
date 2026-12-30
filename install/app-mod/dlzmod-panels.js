@@ -250,7 +250,7 @@ function DLZMOD_metersCard(parent, x, w) {
   });
 }
 
-// The Modded tab: what is installed and how to update it; the mixer's settings as a file, and Support
+// The Modded tab: what is installed and how to update it; the mixer's settings as a file, SSH, and Logs and Backup
 function DLZMOD_moddedPage(parent, y) {
   // The buttons are on this container too (page.about.next, .back ...), whichever card shows them
   return DLZMOD_tabPage(parent, y, {
@@ -266,6 +266,7 @@ function DLZMOD_moddedPage(parent, y) {
     },
     onShow: function () {
       $NET.cmd("DLZMOD_RELEASE", { op: "status" });
+      if (!DLZMOD_external()) $NET.cmd("DLZMOD_NET", { op: "status" });   // SSH's line
       setTimeout(DLZMOD_releaseSeen, 0);   // once the page is on screen
     },
     syncUpdates: function () {
@@ -365,15 +366,15 @@ function DLZMOD_updateSync(about) {
   about.back.text = back && back.asked ? "Don't Go Back" : "Go Back...";
 }
 
-// the Settings and Support card (right)
+// the Settings and Advanced card (right). A browser gets nothing about SSH
 function DLZMOD_settingsCard(about, x, cw) {
   return DLZMOD_card(about, x, cw, {
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Settings and Support");
+      DLZMOD_paintPanel(this, t, "Settings and Advanced");
       const max = this.w - 48;
+      const [line, color] = DLZMOD_external() ? ["Logs for a bug report"] : DLZMOD_sshLine(DLZMOD_netState());
       DLZMOD_paintRow(t, 24, 96, "The Mixer's Settings", "With all presets and pad sounds, as one file", max);
-      DLZMOD_paintRow(t, 24, 248, "If Something Is Wrong", DLZMOD_external() ? "Logs for a bug report"
-        : "Logs, remote login, the installer's backup", max);
+      DLZMOD_paintRow(t, 24, 232, "Advanced", line, max, color);
       // the credit, no explanation: smaller, as it would not fit otherwise
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 19,
         DLZMOD_note({ align: "center", max: max }));
@@ -381,8 +382,8 @@ function DLZMOD_settingsCard(about, x, cw) {
   });
 }
 
-// the Settings and Support card's buttons, set on the page (about.support, and the settings' two: .svSettings
-// and .openSettings, in a browser .dlSettings and .ldSettings)
+// the Settings and Advanced card's buttons, set on the page (about.ssh; about.support: Logs and Backup, in a browser
+// alone in its row; the settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
 function DLZMOD_settingsButtons(about, cw) {
   const R = about.right, half = (cw - 48 - 12) / 2 | 0, external = DLZMOD_external();
   const button = (left, text, visible, press) => DLZMOD_button(R, {
@@ -394,7 +395,11 @@ function DLZMOD_settingsButtons(about, cw) {
   // in a browser as a download and an upload (Load only prepares them: the mixer's own screen confirms)
   about.dlSettings = button(true, "Download Settings", external, () => DLZMOD_downloadSettings());
   about.ldSettings = button(false, "Load Settings...", external, () => DLZMOD_settingsPick());
+  about.ssh = DLZMOD_button(R, {
+    anchors: [24, 266], size: [half, 56], text: "SSH...", visible: !external, onPress: () => DLZMOD_sshPopup(),
+  });
   about.support = DLZMOD_button(R, {
-    anchors: [24, 282], size: [cw - 48, 56], text: "Support...", onPress: () => DLZMOD_supportPopup(),
+    anchors: [external ? 24 : 24 + half + 12, 266], size: [external ? cw - 48 : half, 56], text: "Logs and Backup...",
+    onPress: () => DLZMOD_supportPopup(),
   });
 }

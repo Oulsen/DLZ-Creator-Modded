@@ -2,8 +2,8 @@
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the network status (pair: {on, pin, devices, wait, ips}),
 // which the server sends only to this screen; nothing of it is a hub key. Its card on Network / Time
-// has the switch, OSC and what is on; Pair a Device is a popup (dlzmod-paircode.js), from which one gets to
-// the other: PIN and Devices.
+// has the switch, OSC's and what is on; Pair a Device is a popup (dlzmod-paircode.js), from which one gets to
+// PIN and Devices, and OSC's rest is in another.
 
 // the open PIN and Devices popup, or null: one at a time
 var DLZMOD_pairUi = { popup: null };
@@ -12,8 +12,11 @@ function DLZMOD_pairInfo() {
   return DLZMOD_netState().pair;
 }
 
+// where "Control With OSC" is on the card
+const DLZMOD_PAIR_OSC = 278;
+
 function DLZMOD_pairCard(parent, x, w) {
-  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  const { TOP, BOTTOM } = DLZMOD_NET_ROWS;
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       // ON asks first, OFF switches off right away
@@ -24,6 +27,10 @@ function DLZMOD_pairCard(parent, x, w) {
         DLZMOD_netBusy("Turning Remote Control off…", 30, $FA.lock);
         $NET.cmd("DLZMOD_NET", { op: "pair", on: false });
       });
+      this.oscOn = DLZMOD_stateSwitch(this, w - 24 - 72, DLZMOD_PAIR_OSC - 19, () => {
+        const o = DLZMOD_oscInfo();
+        return [!!(o && o.on), !!o];
+      }, () => DLZMOD_oscSend("osc", { on: true }), () => DLZMOD_oscSend("osc", { on: false }));
       // enabled, never hidden: Mackie's widgets only run getState while visible, so a button that
       // hides itself here stays hidden after the switch goes on [device]
       this.pairDevice = DLZMOD_button(this, {
@@ -44,10 +51,10 @@ function DLZMOD_pairCard(parent, x, w) {
       DLZMOD_paintPanel(this, t, "Remote Control");
       const p = DLZMOD_pairInfo(), s = DLZMOD_netState();
       const [text, look] = DLZMOD_pairStatusText(p, s.remote);
-      // beside the switch
-      DLZMOD_paintStatus(t, !p ? "…" : p.on ? "On" : "Off", text, Color.white, w - 48 - 72 - 8, look && Color.red2);
+      const beside = w - 48 - 72 - 8;   // the switches
+      DLZMOD_paintStatus(t, !p ? "…" : p.on ? "On" : "Off", text, Color.white, beside, look && Color.red2);
       const [osc, asks] = DLZMOD_oscStatusText(DLZMOD_oscInfo());
-      DLZMOD_paintRow(t, 24, ROW, "Control With OSC", osc, w - 48, asks ? DLZMOD_accent() : undefined);
+      DLZMOD_paintStatus(t, "Control With OSC", osc, Color.white, beside, asks && DLZMOD_accent(), DLZMOD_PAIR_OSC);
     },
   });
 }
