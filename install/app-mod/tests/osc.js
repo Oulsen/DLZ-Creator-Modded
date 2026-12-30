@@ -246,6 +246,23 @@ osc("the port: Cancel and a tap outside change nothing and go back to OSC", asyn
     popup().close();
   }
 });
+osc("why the server did not do it takes the popup's place, and the popup comes back once it is read", async (pg) => {
+  for (const text of ["5 devices at most.\nRemove one first.",
+    "That device is not heard any more.\nSend something from it again.", "The card could not save it.",
+    "Port 8000 is in use on the mixer. Pick another port."]) {
+    send({ asking: ["10.0.0.9"] });
+    const w = open(pg);
+    ui.popups.length = 0;
+    ctx.DLZMOD_netResult({ ok: false, title: "OSC", text });
+    assert.deepStrictEqual([!!w.closed, popup() === null, ui.popups.map((p) => p.text)], [true, true, [text]], text);
+    await tick(40);
+    assert.strictEqual(popup(), null, "not before it is read");
+    endQuestion(ui.popups[0], false);
+    await tick(40);
+    assert.ok(popup() && popup() !== w, "back");
+    popup().close();
+  }
+});
 osc("the popup does not come back over another page", async (pg) => {
   send();
   open(pg).port.onPress();

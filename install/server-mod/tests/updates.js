@@ -178,6 +178,27 @@ test("update approve: never from another device, nor for a record that is not th
   assert.strictEqual(s2[0].data.ok, false);
   assert.deepStrictEqual(fs.readdirSync(none), []);
 });
+test("update approve: not on a locked mixer; the start still counts as reached", () => {
+  const had = ctx.getDataKey, dir = pendingDir(), sent = [];
+  let lock = "x";
+  ctx.getDataKey = (k) => (k === "lock" ? lock : undefined);
+  try {
+    fs.writeFileSync(path.join(dir, "confirm"), SUM_B + " 1\n");
+    noteSend(onScreen(sent), dir);
+    assert.ok(!fs.existsSync(path.join(dir, "confirm")), "a locked start is a good one");
+    assert.ok(sent.some((m) => m.cmd === "DLZMOD_UPDATE_ASK"));
+    sent.length = 0;
+    approve({ sum: SUM_A }, onScreen(sent), dir);
+    assert.deepStrictEqual(sent.map((m) => [m.cmd, m.data]),
+      [["DLZMOD_UPDATE_APPROVED", { ok: false, text: "The mixer is locked.\nUnlock it first." }]]);
+    assert.ok(!fs.existsSync(path.join(dir, "approved")));
+    lock = "";
+    approve({ sum: SUM_A }, onScreen(sent), dir);
+    assert.ok(fs.existsSync(path.join(dir, "approved")), "unlocked: as always");
+  } finally {
+    ctx.getDataKey = had;
+  }
+});
 test("update approve: a write that fails says so, and a send that throws is caught", () => {
   const dir = pendingDir();
   fs.mkdirSync(path.join(dir, "approved"));   // where the file should go: the rename fails

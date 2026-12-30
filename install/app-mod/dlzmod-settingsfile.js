@@ -147,7 +147,7 @@ function DLZMOD_settingsWait() {
 function DLZMOD_settingsWaited() {
   const s = DLZMOD_settingsFile;
   clearTimeout(s.timer);
-  if (s.popup) s.popup.close();
+  DLZMOD_closeOwn(s.popup);
   s.popup = null;
 }
 

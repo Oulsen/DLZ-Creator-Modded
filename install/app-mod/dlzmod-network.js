@@ -351,16 +351,18 @@ function DLZMOD_netIdle() {
   DLZMOD_netUi.popup = null;
   DLZMOD_netUi.sshSent = "";
   DLZMOD_netUi.back = null;
-  if (p) p.close();
+  DLZMOD_closeOwn(p);
 }
 
 // outcome of a network change, in the style of Mackie's popups. quiet (a PIN set, a paired device changed): no
-// message, the popup it was asked from shows it
+// message, the popup it was asked from shows it. OSC's popup is open again before its answer comes (no spinner):
+// the message takes its place, as its next update would be drawn over the message
 function DLZMOD_netResult(r) {
-  const back = DLZMOD_netUi.back;
+  const back = DLZMOD_netUi.back, osc = DLZMOD_oscUi.popup;
   DLZMOD_netIdle();
   if (r.ok && r.quiet) return back && back();
+  if (osc) osc.close();
   showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32 }, back));
+    font: Font.font(500, "17pt"), textDY: 32 }, back || (osc && DLZMOD_oscBack)));
   DLZMOD_netRepaint();
 }
