@@ -43,8 +43,8 @@ PC builds the same commit in the same image, unsigned (`build-release.sh`, `UNSI
 that build on the mixer, and checks with `release.sh compare` that the draft's files are its bytes
 and that the signature fits them (`docs/DEVELOPMENT.md`, "Releases"). Seen on the test tag
 `v0.3.0-test1` (commit 7110028): GitHub's installer image was the PC's byte for byte [device:
-GitHub vs PC, 2026-10-26]; not yet seen: a signed release tag, and a draft with the update tar
-(that test's package said a fresh install, so only the image was attached).
+GitHub vs PC, 2026-10-26]. On the signed release tag `v0.11.0` (commit 85ad126) the image and the
+update tar were the PC's byte for byte, and the signature fits the tar [device: GitHub vs PC].
 
 - **The build environment**: a Docker image (`buildenv/Dockerfile`) of Debian trixie-slim pinned by
   digest, with every package from `snapshot.debian.org` at one moment (`SNAPSHOT`), so the tool

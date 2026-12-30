@@ -1,5 +1,7 @@
 # Changelog
 
+## v0.12.0
+
 ## v0.11.0
 
 - (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer
