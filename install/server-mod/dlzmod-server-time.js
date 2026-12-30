@@ -118,9 +118,8 @@ function DLZMOD_tzOffsetMin(zone, ms) {
   }
 }
 
-// the date and time in the zone: fields for the picker and "Tue 28 Oct 2026"
-function DLZMOD_tzLocal(zone, ms) {
-  const off = DLZMOD_tzOffsetMin(zone, ms);
+// the date and time in the zone: fields for the picker and "Tue 28 Oct 2026". off: the zone's offset then
+function DLZMOD_tzLocal(zone, ms, off = DLZMOD_tzOffsetMin(zone, ms)) {
   if (isNaN(off)) return null;
   const d = new Date(ms + off * 60000);
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

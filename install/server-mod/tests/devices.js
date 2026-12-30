@@ -179,6 +179,28 @@ test("devices: paired while the clock was behind: the time moves along when it i
     clockReset();
   }
 });
+test("devices: the list asked for every 3 s makes no new time zone formatter each time", () => {
+  on("zones");
+  for (let i = 0; i < 16; i++) withDate(Date.UTC(2026, i % 12, 3 + i), () => pairAs("Mac"));
+  restart();
+  const intl = vm.runInContext("Intl", ctx), real = intl.DateTimeFormat;
+  let made = 0;
+  intl.DateTimeFormat = function (...a) {
+    made++;
+    return new real(...a);
+  };
+  try {
+    withDate(NOW, () => {
+      const first = list();
+      assert.ok(made <= 17, "the first time one for each device and one for today: " + made);
+      made = 0;
+      assert.deepStrictEqual(list(), first);
+      assert.strictEqual(made, 0);
+    });
+  } finally {
+    intl.DateTimeFormat = real;
+  }
+});
 test("devices: a state file of v0.10.0: all stay paired, nothing known of them, what they are at the next connection, unsaved", () => {
   const token = "a".repeat(64), other = "b".repeat(64);
   const from = { on: true, pin: "482915", own: true, tokens: [hashOf(token), hashOf(other)] };

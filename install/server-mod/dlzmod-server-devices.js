@@ -89,11 +89,21 @@ function DLZMOD_devicesSaved(devices) {
     { name: d.name, kind: d.kind, at: DLZMOD_deviceAt(d), by: d.by, byName: d.byName, may: d.may }]));
 }
 
+// The zone's offset at a moment, kept from one answer to the next: the screen asks every 3 s, and DLZMOD_tzOffsetMin
+// makes a formatter each time, which is slow on the mixer. Offsets change on a quarter of an hour
+var DLZMOD_deviceZone = { name: "", offsets: new Map() };
+function DLZMOD_deviceOffset(zone, ms) {
+  const z = DLZMOD_deviceZone, quarter = Math.floor(ms / 900000);
+  if (z.name !== zone || z.offsets.size > 200) Object.assign(z, { name: zone, offsets: new Map() });
+  if (!z.offsets.has(quarter)) z.offsets.set(quarter, DLZMOD_tzOffsetMin(zone, ms));
+  return z.offsets.get(quarter);
+}
+
 // "30 Dec, 14:02" in the mixer's zone, with the year when it is another one; "" without a time
 function DLZMOD_deviceWhen(at, zone, now = Date.now()) {
-  const l = at ? DLZMOD_tzLocal(zone, at) : null;
+  const local = (ms) => DLZMOD_tzLocal(zone, ms, DLZMOD_deviceOffset(zone, ms)), l = at ? local(at) : null;
   if (!l) return "";
-  const today = DLZMOD_tzLocal(zone, now), two = (n) => String(n).padStart(2, "0");
+  const today = local(now), two = (n) => String(n).padStart(2, "0");
   const [, day, month, year] = l.date.split(" ");
   return day + " " + month + (today && today.y === l.y ? "" : " " + year) + ", " + two(l.h) + ":" + two(l.mi);
 }
