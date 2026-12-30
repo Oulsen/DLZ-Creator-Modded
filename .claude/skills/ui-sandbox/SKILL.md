@@ -53,7 +53,7 @@ All from the repo root in Git Bash; `S=.claude/skills/ui-sandbox/sandbox.sh`.
 - Header shown: `905,60` Settings gear, then the mod's tabs next to Mackie's: `570,116` Display,
   `700,116` Network / Time, `884,116` Modded. Header hidden: 30 px higher (`905,30`, `570,86`, ...) [PC:
   `905,60` with the header hidden lands on the Overview]
-- On Network / Time (header shown): `469,352` Pair a Device..., `469,536` OSC..., `780,536` Time Zone...
+- On Network / Time (header shown): `469,352` Web Browser's Settings, `469,536` OSC's Settings, `780,536` the time zone's Change
 - `DLZ_SHOT_EVAL='<js>'` runs JS in the page before the taps, for states the PC cannot produce,
   e.g. `Data.set("sd",1)` (SD card inserted); `DLZ_SHOT_WAIT=<ms>` after it, `DLZ_SHOT_AFTER=<ms>`
   after the last tap
