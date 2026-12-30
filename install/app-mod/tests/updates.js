@@ -64,7 +64,7 @@ test("Modded: What's New next to the version opens the installed version's notes
     assert.deepStrictEqual(textsOf(scrolling(w.notes).view()), ["Mod features", "• See what changed after an update"]);
     w.paint(t);
     assert.deepStrictEqual(textsOf(t), ["What's New in " + ctx.DLZMOD_version()], "no page numbers");
-    assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close", "All Features..."],
+    assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close", "All Features"],
       "no < and >");
     pg.about.notes.onPress();
     assert.strictEqual(ui.windows.at(-1), w, "one at a time");
@@ -169,7 +169,7 @@ test("update popups: Go Back (#56) on the mixer's own screen asks first, then ta
       assert.strictEqual(pg.about.back.visible, visible, "Go Back button: " + JSON.stringify(s));
     }
     ctx.DLZMOD_setUpdateStatus({ revert: R, local: true });
-    assert.strictEqual(pg.about.back.text, "Go Back...");
+    assert.strictEqual(pg.about.back.text, "Go Back");
     pg.about.back.onPress();
     const p = ui.popups.at(-1);
     assert.strictEqual(p.kind, "confirm");

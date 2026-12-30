@@ -2,7 +2,7 @@
 const assert = require("assert");
 const { ctx, ui, test, reset, settings, settingsPage, plain, tick } = require("./harness");
 
-// #114: Upload Update... in a browser (dlzmod-server.js, DLZMOD_updateUpload)
+// #114: Upload Update in a browser (dlzmod-server.js, DLZMOD_updateUpload)
 const TAR = { name: "dlzmod-v0.2.0.tar", size: 1200000 };
 const SIGF = { name: "dlzmod-v0.2.0.tar.sig", size: 64 };
 // the mixer's answer: the upload's own texts are text/plain, the pairing gate's pages HTML (o.type)
@@ -16,14 +16,14 @@ const uploadAnswer = (status, text, o = {}) => {
       headers: { get: (k) => (k.toLowerCase() === "content-type" ? type : null) } });
   };
 };
-test("update upload: the Modded tab's Upload Update... in a browser opens a picker for the two files", () => {
+test("update upload: the Modded tab's Upload Update in a browser opens a picker for the two files", () => {
   reset();
   settings();
   ctx.EXTERNAL = true;
   try {
     const pg = settingsPage("about");
     assert.strictEqual(pg.about.upload.visible, true);
-    assert.strictEqual(pg.about.upload.text, "Upload Update...");
+    assert.strictEqual(pg.about.upload.text, "Upload Update");
     pg.about.upload.onPress();
     assert.strictEqual(ui.pickers.length, 1);
     const p = ui.pickers[0];
@@ -113,7 +113,7 @@ test("update upload: one at a time from the page: a second one while the first i
   ctx.DLZMOD_uploadState.busy = true;
   late.yes();
   assert.strictEqual(ui.fetches.length, 1, "nothing sent twice");
-  // Upload Update... pressed meanwhile: the message, no picker
+  // Upload Update pressed meanwhile: the message, no picker
   ctx.DLZMOD_uploadPick();
   assert.deepStrictEqual(ui.pickers, [], "no picker while one is sent");
   assert.match(ui.popups.at(-1).text, /^An update is being sent to the mixer\./);

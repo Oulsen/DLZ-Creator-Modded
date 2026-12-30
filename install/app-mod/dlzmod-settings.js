@@ -39,7 +39,7 @@ function DLZMOD_hookPopups() {
   };
 }
 
-// What a tab has too much of for its cards is in a popup over it: Pair a Device, Paired Devices, OSC, SSH, Logs and
+// What a tab has too much of for its cards is in a popup over it: Web Browser, Paired Devices, OSC, SSH, Logs and
 // Backup. A popup that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to
 // itself, so a question asked from such a popup takes its place, and this opens it again afterwards: only while its
 // tab is still on screen (tab: "network" or "about") and nothing else has come up meanwhile
@@ -111,7 +111,7 @@ function DLZMOD_askBusy() {
     !!(DLZMOD_netUi.popup || DLZMOD_releaseState.popup || DLZMOD_restartUi.popup);
 }
 
-// every 3 s: the status of the tab on screen. With Pair a Device, Paired Devices or OSC open only that part, which
+// every 3 s: the status of the tab on screen. With Web Browser, Paired Devices or OSC open only that part, which
 // starts no program (the PIN changes after each pairing). A browser learns from it whether it may pair others. On
 // Modded SSH's state only until it is known and while it changes: otherwise it changes only in its popup. Nothing on
 // the mixer's own screen while it sleeps: off, but the tab still counts as visible

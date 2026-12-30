@@ -1,10 +1,12 @@
-// Paired Devices: which phones and computers may control the mixer, from Pair a Device. Each opens with its name,
-// whether it may pair others, and Forget This Device. The server mod keeps them (dlzmod-server-devices.js) and
-// sends the list only to the mixer's own screen. Also here: the message about a device that another one paired.
+// Paired Devices: which phones and computers may control the mixer, from the Web Browser popup. Each opens
+// with its name, whether it may pair others, and Forget This Device. The server mod keeps them
+// (dlzmod-server-devices.js) and sends the list only to the mixer's own screen. Also here: the message about a
+// device that another one paired.
 
 // list: the server's last ({id, name, kind, when, by, may, connected, paired}, the newest first); popup: the open
-// list, one: the open device, or null; added: what the message says that nobody has closed yet
-var DLZMOD_devicesUi = { list: [], popup: null, one: null, added: [] };
+// list, one: the open device, or null; added: what the message says until it closes, left: the seconds until it
+// does so by itself, counter: their timer
+var DLZMOD_devicesUi = { list: [], popup: null, one: null, added: [], left: 0, counter: null };
 
 const DLZMOD_DEVICES_POPUP = { W: 760, H: 460, TOP: 66, AREA: 304, ROW: 64, GAP: 6 };
 
@@ -46,7 +48,7 @@ function DLZMOD_devicesPopup() {
         },
       });
       this.forget = DLZMOD_button(this, {
-        anchors: [24, null, null, 18], size: [260, 56], text: "Forget All Devices...",
+        anchors: [24, null, null, 18], size: [260, 56], text: "Forget All Devices",
         colors: DLZMOD_buttonColors("delete"), onPress: () => then(DLZMOD_confirmPairForget),
         getState: function () {
           this.enabled = ui.list.length > 0;
@@ -125,8 +127,8 @@ function DLZMOD_devicePopup(id) {
           this.enabled = !!DLZMOD_deviceById(id);
         },
       }, more));
-      this.rename = button(24, "Rename...", DLZMOD_deviceRename);
-      this.forget = button(36 + (W - 60) / 2, "Forget This Device...", DLZMOD_deviceForget,
+      this.rename = button(24, "Rename", DLZMOD_deviceRename);
+      this.forget = button(36 + (W - 60) / 2, "Forget This Device", DLZMOD_deviceForget,
         { colors: DLZMOD_buttonColors("delete") });
       DLZMOD_button(this, {
         anchors: [null, null, 24, 18], size: [168, 56], text: "Close", onPress: () => this.close(),
@@ -196,7 +198,7 @@ function DLZMOD_deviceForget(d) {
     title: "Forget This Device?", w: d.paired ? 760 : 640, font: Font.font(500, "17pt"), textDY: 32,
     text: d.name + (d.name.length > 16 ? "\n" : " ") + "is disconnected and must be paired again." +
       (own ? "\nChange the PIN too if its owner knows it." : "") +
-      (osc.on && (osc.devices || []).length ? "\nIf it also uses OSC, remove it in OSC..." : "") +
+      (osc.on && (osc.devices || []).length ? "\nIf it also uses OSC, remove it under Control With OSC." : "") +
       (d.paired ? "\nIt paired " + (d.paired === 1 ? "another device" : d.paired + " other devices") + "." : ""),
     buttons: [DLZMOD_popupButton(d.paired ? "Only This One" : "Forget", "delete"), ...(d.paired ? [all] : []),
       DLZMOD_popupButton(lang.CANCEL)],
@@ -207,8 +209,10 @@ function DLZMOD_deviceForget(d) {
 
 // ---- a device paired by another one, or with the PIN and nobody had it open here (n.by "")
 
-// The mixer's screen says so once it is free (DLZMOD_askAlone); it stays until somebody closes it, also when the
-// mixer slept meanwhile. Another one before that joins it
+const DLZMOD_DEVICE_NOTE_S = 30;
+
+// The mixer's screen says so once it is free (DLZMOD_askAlone), until a tap or for 30 s in which it can be seen.
+// Another one before that joins it, and it starts again. The list has when and by whom for good
 function DLZMOD_deviceNote(n) {
   const ui = DLZMOD_devicesUi;
   if (!n || !n.name) return;
@@ -216,11 +220,30 @@ function DLZMOD_deviceNote(n) {
   const added = ui.added = ui.added.concat(n.name + (long ? "\n" : " ") + "was paired " +
     (n.by ? "by " + n.by : "with the PIN"));
   DLZMOD_askAlone("DLZMOD_deviceAdded", () => {
+    ui.left = DLZMOD_DEVICE_NOTE_S;
     ui.added = added;   // the older message, closed for this one, had cleared them
+    const label = () => "Close (" + ui.left + ")", close = DLZMOD_popupButton(label());
+    close.getState = function () {
+      this.text = label();
+    };
     const shown = added.slice(added.some((s) => s.includes("\n")) ? -2 : -4), more = added.length - shown.length;
     showMessage((more > 0 ? more + " more, and\n" : "") + shown.join("\n"), DLZMOD_messageOver({
       title: added.length > 1 ? "New Devices" : "New Device", w: 640, font: Font.font(500, "17pt"), textDY: 32,
-      DLZMOD_deviceAdded: true,
-    }, () => (ui.added = [])));
+      DLZMOD_deviceAdded: true, buttons: [close],
+    }, () => {
+      clearInterval(ui.counter);
+      ui.added = [];
+    }));
+    ui.counter = setInterval(DLZMOD_deviceNoteTick, 1000);
   });
+}
+
+// Every second: it counts only while somebody can see it, so not asleep, locked, on a full-screen page or under
+// another popup
+function DLZMOD_deviceNoteTick() {
+  const ui = DLZMOD_devicesUi, own = app.mWidgets.find((w) => w.DLZMOD_deviceAdded);
+  if (!own || !DLZMOD_crashFree() || Data.get("lock") || app.mWidgets.at(-1) !== own) return;
+  if (!app.overlayBgColor) return own.onShow();   // gone with a popup that was on top of it: drawn again
+  if (--ui.left <= 0) return own.close();
+  own.update();
 }

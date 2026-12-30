@@ -56,7 +56,7 @@ osc("the card's line: off, who asks, why it stopped, how many are allowed", () =
     [["On, no devices yet", false], ["On, 1 device", false], ["On, 2 devices", false]]);
   assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9\nwants to control it", true]);
   assert.deepStrictEqual(line({ stopped: "Port 8000 is in use on the mixer. Pick another port." }),
-    ["Not running:\nopen OSC...", true], "the reason is in the popup");
+    ["Not running:\ntap Settings", true], "the reason is in the popup");
 });
 osc("its switch on the card waits for the server's state; on and off right away, nothing asked", (pg) => {
   const card = pg.network.pair, sw = card.oscOn;
@@ -184,7 +184,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
     assert.ok(w.closed);
     await tick(40);
   };
-  await press("Answer Port...");
+  await press("Answer Port");
   const pad = ui.windows.at(-1);
   assert.deepStrictEqual([pads(), pad.value, popup()], [0, "9000", null]);
   await type("<", "<", "<", "<");
@@ -193,7 +193,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   await type("ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 0 }], "empty: automatic");
   assert.ok(popup());
-  await press("Answer Port...");
+  await press("Answer Port");
   await type("9", "0", "0", "1", "ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 9001 }]);
   await press("Remove");
@@ -204,7 +204,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   assert.strictEqual(ui.cmds.length, n);
   assert.ok(popup());
   send({ devices: [{ ip: "10.0.0.7", port: 0 }] });
-  await press("Answer Port...");
+  await press("Answer Port");
   assert.ok(words(ui.windows.at(-1)).includes("Automatic"), "none set yet");
 });
 osc("the port: on the number pad, from the present one; OK only from 1024 to 65535, no message", async (pg) => {

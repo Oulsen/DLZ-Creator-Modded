@@ -135,7 +135,7 @@ function DLZMOD_uploadAsk(state, sum, name) {
 // own text): "noscreen", "again" and "" (the question was not saved)
 const DLZMOD_ASK_TEXT = {
   noscreen: "The mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it.",
-  again: "This update did not install before.\nSwitch the mixer off and on, then tap Try Again...\nin Settings, Modded.",
+  again: "This update did not install before.\nSwitch the mixer off and on, then tap Try Again\nin Settings, Modded.",
   "": "Switch the mixer off and on:\nits screen then asks whether to install it.",
 };
 

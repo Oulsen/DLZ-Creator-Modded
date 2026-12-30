@@ -2,7 +2,7 @@
 // (dlzmod-browser.js).
 const assert = require("assert");
 const { test, reset, settings, onScreen, ctx, enabled, ui, plain, tick, keyboard, pressIn, endQuestion, canvasLog, textsOf,
-  scrolling, fakeTimers, withGlobals } = require("./harness");
+  scrolling, fakeTimers, withGlobals, screen } = require("./harness");
 
 const PHONE = { id: "a1", name: "iPhone", kind: "iPhone", when: "30 Dec, 14:02", by: "", may: true, connected: true, paired: 0 };
 const TABLET = { id: "b2", name: "Kitchen", kind: "Android tablet", when: "30 Dec, 15:10", by: "iPhone", may: false,
@@ -146,7 +146,7 @@ test("a paired device: Rename on the keyboard, its name to start with; empty mea
   Object.assign(ctx.app, app);
   try {
     ctx.DLZMOD_devicePopup("b2");
-    pressIn(devicesUi.one, "Rename...");
+    pressIn(devicesUi.one, "Rename");
     await tick(20);
     assert.strictEqual(devicesUi.popup, null, "no list under the keyboard");
     assert.deepStrictEqual([ui.inputs[0].text, ui.titles[0], kbd.maxInput],
@@ -154,7 +154,7 @@ test("a paired device: Rename on the keyboard, its name to start with; empty mea
     ui.inputs[0].cancel();
     await tick(20);
     assert.ok(devicesUi.one);
-    pressIn(devicesUi.one, "Rename...");
+    pressIn(devicesUi.one, "Rename");
     await tick(20);
     ui.inputs[1].accept(" Studio ");
     await tick(20);
@@ -166,7 +166,7 @@ test("a paired device: Rename on the keyboard, its name to start with; empty mea
       reset();
       at([d]);
       ctx.DLZMOD_devicePopup(d.id);
-      pressIn(devicesUi.one, "Rename...");
+      pressIn(devicesUi.one, "Rename");
       await tick(20);
       ui.inputs.at(-1).accept(typed);
       await tick(20);
@@ -189,7 +189,7 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
     ]) {
       at([d], { own });
       ctx.DLZMOD_devicePopup("a1");
-      const forget = pressIn(devicesUi.one, "Forget This Device...");
+      const forget = pressIn(devicesUi.one, "Forget This Device");
       assert.deepStrictEqual(plain(forget.colors), ["deny", "red"]);
       await tick(20);
       assert.strictEqual(devicesUi.popup, null, "no list under the question");
@@ -201,7 +201,7 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
       assert.ok(devicesUi.one, "Cancel");
       assert.ok(!ui.cmds.some((x) => x[1].op === "deviceForget"));
     }
-    pressIn(devicesUi.one, "Forget This Device...");
+    pressIn(devicesUi.one, "Forget This Device");
     await tick(20);
     endQuestion(ui.popups.at(-1), true);
     assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceForget", id: "a1" }]);
@@ -218,7 +218,7 @@ test("a paired device: Forget with others it paired: only this one, or those too
       for (const i of [0, 1]) {
         at([{ ...PHONE, paired }]);
         ctx.DLZMOD_devicePopup("a1");
-        pressIn(devicesUi.one, "Forget This Device...");
+        pressIn(devicesUi.one, "Forget This Device");
         await tick(20);
         const c = ui.popups[0], b = c.opts.buttons;
         assert.deepStrictEqual(plain(b.slice(0, 2).map((x) => [x.text, x.colors])), labels.map((l) => [l, ["deny", "red"]]));
@@ -238,7 +238,7 @@ test("a paired device: Forget with others it paired: only this one, or those too
       onScreen("network");
       ctx.DLZMOD_setNetState({ pair: PAIR, osc });
       ctx.DLZMOD_deviceForget(PHONE);
-      assert.strictEqual(/\nIf it also uses OSC, remove it in OSC\.\.\.$/.test(ui.popups[0].text), says, JSON.stringify(osc));
+      assert.strictEqual(/\nIf it also uses OSC, remove it under Control With OSC\.$/.test(ui.popups[0].text), says, JSON.stringify(osc));
     }
   } finally {
     reset();
@@ -274,14 +274,14 @@ test("Forget All Devices: at the list, asks in words for a random or your own PI
       at([PHONE], { own });
       ctx.DLZMOD_devicesPopup();
       const n = ui.cmds.length, w = devicesUi.popup;
-      pressIn(w, "Forget All Devices...");
+      pressIn(w, "Forget All Devices");
       assert.ok(w.closed, "the question takes its place");
       await tick(20);
       assert.match(ui.popups.at(-1).text, text);
       endQuestion(ui.popups.at(-1), false);
       assert.strictEqual(ui.cmds.length, n, "nothing before Forget");
       await tick(20);
-      pressIn(devicesUi.popup, "Forget All Devices...");
+      pressIn(devicesUi.popup, "Forget All Devices");
       await tick(20);
       endQuestion(ui.popups.at(-1), true);
       assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "pairForget" }]);
@@ -329,6 +329,63 @@ test("a device paired by another one: the screen says so, also when it sleeps; m
       open[0].close();
     });
   } finally {
+    reset();
+  }
+});
+
+test("New Device: Close counts 30 s down, only while the message can be seen, then it closes; a tap or another device first", () => {
+  reset();
+  settings();
+  const timers = fakeTimers(), scr = screen(), stopped = [];
+  const app = Object.assign(scr.app, { navBar: { visible: true } });
+  const own = () => scr.open.find((w) => w.DLZMOD_deviceAdded);
+  const label = () => {
+    const b = own().buttons[0];
+    b.getState();
+    return b.text;
+  };
+  const tickOf = (n) => {
+    for (let i = 0; i < n; i++) timers.intervals.at(-1).fn();
+  };
+  const show = (text, o) => Object.assign(scr.popup(Object.assign({ text }, o)), { update() {} });
+  try {
+    withGlobals({ app, canvasWebsocketOpen: true, showMessage: show, clearInterval: (id) => stopped.push(id) }, () => {
+      ctx.DLZMOD_deviceNote({ name: "Mac", by: "iPhone" });
+      assert.deepStrictEqual([own().buttons.length, own().buttons[0].text, timers.intervals[0].ms], [1, "Close (30)", 1000]);
+      tickOf(3);
+      assert.strictEqual(label(), "Close (27)");
+      // not while nobody can see it
+      for (const [key, on, off] of [["dlzmod.sleep", 1, 0], ["lock", "x", ""]]) {
+        ctx.Data.data[key] = on;
+        tickOf(40);
+        assert.strictEqual(label(), "Close (27)", key);
+        ctx.Data.data[key] = off;
+      }
+      app.navBar.visible = false;
+      tickOf(40);
+      app.navBar.visible = true;
+      const over = scr.popup({ title: "over it" });
+      tickOf(40);
+      assert.strictEqual(label(), "Close (27)", "a full-screen page, another popup");
+      over.close();
+      assert.strictEqual(app.overlayBgColor, null);
+      tickOf(1);
+      assert.deepStrictEqual([app.overlayBgColor, own().drawn, label()], ["dim", true, "Close (27)"], "drawn again first");
+      // one more: shown too, from 30 again
+      ctx.DLZMOD_deviceNote({ name: "iPad", by: "iPhone" });
+      assert.deepStrictEqual([scr.open.length, own().title, label()], [1, "New Devices", "Close (30)"]);
+      assert.deepStrictEqual([timers.intervals.length, stopped.length], [2, 1], "the older one's timer has stopped");
+      tickOf(29);
+      assert.strictEqual(label(), "Close (1)");
+      tickOf(1);
+      assert.deepStrictEqual([scr.open.length, stopped.length, plain(devicesUi.added)], [0, 2, []], "closed by itself");
+      ctx.DLZMOD_deviceNote({ name: "Mac", by: "" });
+      assert.strictEqual(own().title, "New Device", "what was told is not told again");
+      scr.tap();
+      assert.deepStrictEqual([scr.open.length, stopped.length], [0, 3], "a tap closes it at once");
+    });
+  } finally {
+    timers.restore();
     reset();
   }
 });

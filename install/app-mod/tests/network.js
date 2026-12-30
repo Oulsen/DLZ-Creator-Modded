@@ -4,14 +4,14 @@ const { ctx, test, plain, reset, settings, settingsPage, ui, tick, GREY, YELLOW,
 
 test("Network: the Wi-Fi card's status for each state of the stick", () => {
   for (const [s, want] of [
-    [{ remote: true }, ["Only on the mixer's own screen", "", GREY]],
-    [{ unknown: true }, ["…", "", GREY]],
-    [{ stick: false }, ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick:\nnot all are supported", GREY]],
-    [{ stick: true, wifi: "connected", ssid: "Studio", ip: "192.168.1.20" }, ["Studio", "192.168.1.20", "main"]],
-    [{ stick: true, wifi: "connected", ssid: "", ip: "192.168.1.20" }, ["Connected", "192.168.1.20", "main"]],
-    [{ stick: true, wifi: "connecting" }, ["Connecting…", "", YELLOW]],
-    [{ stick: true, wifi: "unavailable" }, ["Wi-Fi stick not ready", "", GREY]],
-    [{ stick: true, wifi: "disconnected" }, ["Not connected", "", GREY]],
+    [{ remote: true }, ["Only on the mixer's own screen", GREY]],
+    [{ unknown: true }, ["…", GREY]],
+    [{ stick: false }, ["Needs a USB Wi-Fi stick:\nnot all are supported", GREY]],
+    [{ stick: true, wifi: "connected", ssid: "Studio", ip: "192.168.1.20" }, ["Studio\n192.168.1.20", "main"]],
+    [{ stick: true, wifi: "connected", ssid: "", ip: "192.168.1.20" }, ["Connected\n192.168.1.20", "main"]],
+    [{ stick: true, wifi: "connecting" }, ["Connecting…", YELLOW]],
+    [{ stick: true, wifi: "unavailable" }, ["Wi-Fi stick not ready", GREY]],
+    [{ stick: true, wifi: "disconnected" }, ["Not connected", GREY]],
   ]) assert.deepStrictEqual(plain(ctx.DLZMOD_wifiStatusText(s)), want, JSON.stringify(s));
 });
 test("SSH: its popup's status, also while a change runs", () => {
@@ -74,7 +74,7 @@ test("Mixer Name: the Rename button works on the screen only; the keyboard's tex
       ctx.DLZMOD_setNetState(s);
       assert.strictEqual(enabled(rename), want, JSON.stringify(s));
     }
-    assert.strictEqual(rename.text, "Rename...");
+    assert.strictEqual(rename.text, "Rename");
     ctx.DLZMOD_setNetState(base);
     ui.cmds.length = 0;
     rename.onPress();

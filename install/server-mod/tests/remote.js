@@ -289,7 +289,7 @@ test("pairing: HTTP: the mixer itself as stock; other devices: off page, PIN pag
   assert.strictEqual(form.status, 200);
   assert.match(form.body, /<form method="post" action="\/dlzmod-pair">/);
   assert.deepStrictEqual([...form.body.matchAll(/<span class="n">([^<]*)</g)].map((m) => m[1]),
-    ["Settings", "Network / Time", "Pair a Device", "Use a PIN Instead"], "where the PIN is");
+    ["Settings", "Network / Time", "Web Browser", "Use a PIN Instead"], "where the PIN is");
   assert.ok(!form.body.includes(pairStatus().pin), "the PIN is never on the page");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/app.js")).status, 403, "not paired: not even the UI");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/srv_data.json")).status, 403);

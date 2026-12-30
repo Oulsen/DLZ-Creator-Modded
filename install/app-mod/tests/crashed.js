@@ -239,7 +239,7 @@ test("crashed: the popup: title, icon, colour by weight, Save Logs first and OK,
   const Color = ctx.Color, main = "confirm";
   for (const [unit, n, title, color, advised] of [
     ["dspserver", 1, "Sound Problem", Color.red2, "OK"], ["faderlink", 1, "Controls Problem", Color.red2, "OK"],
-    ["glesgui", 1, "Screen Problem", Color.yellow, "OK"], ["glesgui", 3, "Screen Problem", Color.red2, "Save Logs..."],
+    ["glesgui", 1, "Screen Problem", Color.yellow, "OK"], ["glesgui", 3, "Screen Problem", Color.red2, "Save Logs"],
     ["evolve-node", 1, "Software Problem", Color.yellow, "OK"],
   ]) {
     mixer((m) => {
@@ -247,7 +247,7 @@ test("crashed: the popup: title, icon, colour by weight, Save Logs first and OK,
       m.start();
       const [p] = m.shown;
       assert.deepStrictEqual([p.title, p.icon, p.textColor, p.autoCloseModal], [title, "exclamation", color, false]);
-      assert.deepStrictEqual(p.buttons.map((b) => b.text).join(), "Save Logs...,OK");
+      assert.deepStrictEqual(p.buttons.map((b) => b.text).join(), "Save Logs,OK");
       const marked = p.buttons.filter((b) => b.colors && b.colors[0] === main);
       assert.deepStrictEqual(marked.map((b) => b.text).join(), advised);
       assert.ok(p.text.split("\n").every((l) => l.length <= 54), "fits the popup");
@@ -255,8 +255,8 @@ test("crashed: the popup: title, icon, colour by weight, Save Logs first and OK,
   }
 });
 
-test("crashed: Save Logs... closes the popup, then asks as the Mod page's button; OK asks nothing", () => {
-  for (const [label, asked] of [["Save Logs...", 1], ["OK", 0]]) {
+test("crashed: Save Logs closes the popup, then asks as the Mod page's button; OK asks nothing", () => {
+  for (const [label, asked] of [["Save Logs", 1], ["OK", 0]]) {
     const open = [];
     mixer((m) => {
       m.crash("glesgui", 90);
@@ -286,7 +286,7 @@ test("crashed: not answered, the popup comes again: after Home, a tap unseen, a 
   assert.ok(m.app.mWidgets[0].drawn, "drawn again");
   m.scr.popup({});
   m.scr.tap();
-  m.scr.tap("Save Logs...");
+  m.scr.tap("Save Logs");
   assert.strictEqual(m.app.mWidgets.length, 0, "tapped before it was drawn again: no question about logs");
   m.at(815);
   assert.deepStrictEqual(m.popups(), [SCREEN]);

@@ -480,6 +480,7 @@ test("pairing by a device: the right gone, the device forgotten, Remote Control 
   const d = await guestWithRight("paused");
   pair().pauses = 10;
   const s = await code(d);
+  assert.match((await post("pin=000000")).body, /On the mixer open Settings, Network \/ Time, Web Browser, then try again\./);
   assert.deepStrictEqual([s.key, s.refused, pair().pauses], [undefined, "Too many wrong PINs.\nTry again later.", 10],
     "and it does not let pairing go on, as the screen does");
 });

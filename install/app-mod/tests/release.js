@@ -141,7 +141,7 @@ test("release: only the answer to this page's check ends it, not a state already
     relDone();
   }
 });
-test("usb drive: From USB Drive... copies with a drive in, else says how; not in a browser", () => {
+test("usb drive: From USB Drive copies with a drive in, else says how; not in a browser", () => {
   let pg = relPage({ data: { usb: 1 } });
   try {
     assert.ok(pg.about.usb.visible, "on the mixer's own screen");
@@ -194,7 +194,7 @@ test("usb drive: From USB Drive... copies with a drive in, else says how; not in
   }
   pg = relPage({ external: true, data: { usb: 1 } });
   try {
-    assert.ok(!pg.about.usb.visible, "a browser has Upload Update... instead");
+    assert.ok(!pg.about.usb.visible, "a browser has Upload Update instead");
   } finally {
     relDone();
   }

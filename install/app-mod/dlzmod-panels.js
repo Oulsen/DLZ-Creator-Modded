@@ -353,7 +353,7 @@ function DLZMOD_updateButtons(about, cw) {
   about.upload.getState = function () {
     this.enabled = !DLZMOD_updateHeld("upload");
   };
-  // a drive in or out: the next step, From USB Drive... and the line under it; a recording's start and end
+  // a drive in or out: the next step, From USB Drive and the line under it; a recording's start and end
   for (const k of ["usb"].concat(DLZMOD_REC_KEYS)) Data.regWidget(k, DLZMOD_moddedSync);
   about.auto = DLZMOD_switch(about.left, cw, L.AUTO, "dlzmod.updateAuto", () => about.update(), DLZMOD_accent());
 }
@@ -367,7 +367,7 @@ function DLZMOD_versionButtons(about, cw) {
     onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
   });
   about.back = DLZMOD_button(about.left, {
-    anchors: [cw - 24 - w - (w + 14), y], size: [w, 46], text: "Go Back...",
+    anchors: [cw - 24 - w - (w + 14), y], size: [w, 46], text: "Go Back",
     onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
     getState: function () {
       this.enabled = DLZMOD_updateLocal();
@@ -384,8 +384,8 @@ function DLZMOD_updateSync(about) {
   for (const k of ["check", "again", "usb", "upload"]) about[k].setVisible(others.includes(k));
   // (three have no room for their whole names)
   const three = others.length > 2, w = (about.cw - 48 - gap * (others.length - 1)) / others.length | 0;
-  about.check.text = three ? "Check..." : DLZMOD_UPDATE_STEPS.check[0];
-  about.usb.text = three ? "From USB..." : DLZMOD_UPDATE_STEPS.usb[0];
+  about.check.text = three ? "Check" : DLZMOD_UPDATE_STEPS.check[0];
+  about.usb.text = three ? "From USB" : DLZMOD_UPDATE_STEPS.usb[0];
   others.forEach((k, i) => {
     about[k].setSize(w, DLZMOD_UPDATES.OTHERS_H);
     // (anchors: Mackie's layout places a widget by them again later)
@@ -393,7 +393,7 @@ function DLZMOD_updateSync(about) {
   });
   const back = DLZMOD_updateRevertable(), p = DLZMOD_updatePending();
   about.back.setVisible(!!back && (DLZMOD_updateLocal() || DLZMOD_external()) && !(p && p.approved));
-  about.back.text = back && back.asked ? "Don't Go Back" : "Go Back...";
+  about.back.text = back && back.asked ? "Don't Go Back" : "Go Back";
 }
 
 // where the Settings and Advanced card has its two blocks, a row of text and the buttons under it: the first level
@@ -425,16 +425,16 @@ function DLZMOD_settingsButtons(about, cw) {
     anchors: [left ? 24 : 24 + half + 12, top], size: [half, 56], text: text, visible: visible, onPress: press,
   });
   // the mixer's settings as a file and back: on the screen to and from the SD card or a USB drive
-  about.svSettings = button(true, "Save Settings...", !external, () => DLZMOD_askSaveSettings());
-  about.openSettings = button(false, "Load Settings...", !external, () => DLZMOD_loadSettingsList());
+  about.svSettings = button(true, "Save Settings", !external, () => DLZMOD_askSaveSettings());
+  about.openSettings = button(false, "Load Settings", !external, () => DLZMOD_loadSettingsList());
   // in a browser as a download and an upload (Load only prepares them: the mixer's own screen confirms)
   about.dlSettings = button(true, "Download Settings", external, () => DLZMOD_downloadSettings());
-  about.ldSettings = button(false, "Load Settings...", external, () => DLZMOD_settingsPick());
+  about.ldSettings = button(false, "Load Settings", external, () => DLZMOD_settingsPick());
   about.ssh = DLZMOD_button(R, {
-    anchors: [24, low], size: [half, 56], text: "SSH...", enabled: !external, onPress: () => DLZMOD_sshPopup(),
+    anchors: [24, low], size: [half, 56], text: "SSH", enabled: !external, onPress: () => DLZMOD_sshPopup(),
   });
   about.support = DLZMOD_button(R, {
-    anchors: [24 + half + 12, low], size: [half, 56], text: "Logs and Backup...",
+    anchors: [24 + half + 12, low], size: [half, 56], text: "Logs and Backup",
     onPress: () => DLZMOD_supportPopup(),
   });
 }

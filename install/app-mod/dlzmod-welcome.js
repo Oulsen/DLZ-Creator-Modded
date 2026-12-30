@@ -117,7 +117,7 @@ function DLZMOD_welcomePopup() {
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_welcomeClosed();
     },
-    buttons: [button(0, "Time Zone...", DLZMOD_welcomeZone), button(1, "What the Mod Adds", DLZMOD_welcomeList),
+    buttons: [button(0, "Time Zone", DLZMOD_welcomeZone), button(1, "What the Mod Adds", DLZMOD_welcomeList),
       button(2, "Close")],
   });
 }
@@ -161,8 +161,8 @@ function DLZMOD_addsSubjects() {
   return [
     ["Network and Time", [
       ["Time zone and clock, for recording times", "Settings, Network / Time"],
-      ["Control from a phone or computer: scan a code", "Settings, Network / Time, Pair a Device"],
-      ["See and forget each paired device", "Settings, Network / Time, Pair a Device"],
+      ["Control from a phone or computer: scan a code", "Settings, Network / Time, Web Browser"],
+      ["See and forget each paired device", "Settings, Network / Time, Web Browser"],
       ["Control from apps such as TouchOSC", "Settings, Network / Time, Control With OSC"],
       ["Wi-Fi with a USB Wi-Fi stick", "Settings, Network / Time"],
       ["Your own name on the network", "Settings, Network / Time, Mixer Name"],
@@ -186,7 +186,7 @@ function DLZMOD_addsSubjects() {
       ["A limiter for the main out", "Channel, LR, Limiter (Pro mode)"],
       ["A noise gate for the main out", "Channel, LR, Gate (not in Easy)"],
       ["A fourth EQ band, and the sound behind the curve", "Channel, EQ (Pro mode)"],
-      ["More channel icons, with a search", "Channel, the icon, More..."],
+      ["More channel icons, with a search", "Channel, the icon, More"],
       ["Every headphone mix to the computer", "The headphone's page, Send to (Pro mode)"],
       ["Choose which headphones hear solo", "The headphone's page, Hear Solo (Pro mode)"],
     ]],

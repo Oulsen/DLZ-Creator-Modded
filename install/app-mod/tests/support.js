@@ -41,7 +41,7 @@ test("Logs and Backup: everything in it on the mixer; it asks for what it shows"
   assert.strictEqual(enabled(popup.widgets.find((w) => w.onToggleON)), false, "Diagnostic Logging: not before its state is known");
   ctx.DLZMOD_setNetState(NET);
   ctx.DLZMOD_setBackupState(BACKUP);
-  assert.deepStrictEqual(names(popup), ["Save Logs...", "Delete...", "Close"]);
+  assert.deepStrictEqual(names(popup), ["Save Logs", "Delete", "Close"]);
   const t = said(popup);
   for (const s of ["Logs and Backup", "Logs", "Diagnostic Logging", "Installer's Backup",
     "1.0 GB on the SD card. Copy it to a computer, keep it private"]) {
@@ -58,8 +58,8 @@ test("Logs and Backup: a browser downloads the logs and sees whether there is a 
   support({ external: true }, (popup) => {
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_BACKUP", {}]], "no network status asked");
     ctx.DLZMOD_setBackupState(Object.assign({}, BACKUP, { local: false }));
-    assert.deepStrictEqual(names(popup), ["Download Logs", "Delete...", "Close"]);
-    assert.strictEqual(enabled(popup.bk), false, "Delete... is grey");
+    assert.deepStrictEqual(names(popup), ["Download Logs", "Delete", "Close"]);
+    assert.strictEqual(enabled(popup.bk), false, "Delete is grey");
     const diag = popup.widgets.filter((w) => w.paintKnob);
     assert.deepStrictEqual(diag.map((w) => [enabled(w), w.onToggleON]), [[false, undefined]], "Diagnostic Logging too");
     const t = said(popup);
@@ -80,13 +80,13 @@ test("Logs and Backup: the rows and buttons fit the screen and do not overlap", 
 }));
 test("Logs and Backup: Save Logs asks as before, and it comes back after Cancel, the outcome or a missing medium", async () => {
   await support({}, async (popup) => {
-    pressIn(popup, "Save Logs...");
+    pressIn(popup, "Save Logs");
     assert.ok(popup.closed, "the question takes its place");
     await tick(5);
     const q = ui.popups[0];
     assert.strictEqual(q.opts.title, "Save the Logs on the USB Drive?");
     endQuestion(q, false);
-    pressIn(await isBack("Cancel"), "Save Logs...");
+    pressIn(await isBack("Cancel"), "Save Logs");
     await tick(5);
     endQuestion(ui.popups[1], true);
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_FILES", { op: "logs" }]);
@@ -104,7 +104,7 @@ test("Logs and Backup: Save Logs asks as before, and it comes back after Cancel,
     await isBack("the outcome");
   });
   await support({ data: { sd: 0, usb: 0 } }, async (popup) => {
-    pressIn(popup, "Save Logs...");
+    pressIn(popup, "Save Logs");
     await tick(5);
     assert.match(ui.popups[0].text, /^The mixer sees no SD card or USB drive/);
     endQuestion(ui.popups[0], true);
@@ -148,7 +148,7 @@ test("Logs and Backup: Diagnostic Logging asks on or off as before, runs behind 
       p = await isBack("the outcome");
     }
   }));
-test("SSH...: its popup opens from the tab, and Close goes back to the tab", () => support({}, async (popup, pages) => {
+test("SSH: its popup opens from the tab, and Close goes back to the tab", () => support({}, async (popup, pages) => {
   popup.close();
   pages.about.ssh.onPress();
   const ssh = ctx.DLZMOD_sshUi.popup;
@@ -157,7 +157,7 @@ test("SSH...: its popup opens from the tab, and Close goes back to the tab", () 
   await tick(5);
   assert.deepStrictEqual([ctx.DLZMOD_supportUi.popup, ctx.DLZMOD_sshUi.popup], [null, null]);
 }));
-test("Logs and Backup: the backup's row and Delete..., asked first with the reminder to copy it; it comes back (#57)", () =>
+test("Logs and Backup: the backup's row and Delete, asked first with the reminder to copy it; it comes back (#57)", () =>
   support({}, async (popup) => {
     const row = () => ctx.DLZMOD_backupText();
     assert.strictEqual(row(), "…", "before the first answer");
@@ -178,7 +178,7 @@ test("Logs and Backup: the backup's row and Delete..., asked first with the remi
     assert.strictEqual(enabled(popup.bk), true);
     assert.deepStrictEqual(plain(popup.bk.colors), ["deny", "red"]);
     ui.cmds.length = 0;
-    pressIn(popup, "Delete...");
+    pressIn(popup, "Delete");
     await tick(5);
     const q = ui.popups[0];
     assert.strictEqual(q.opts.title, "Delete the Installer's Backup?");
@@ -187,7 +187,7 @@ test("Logs and Backup: the backup's row and Delete..., asked first with the remi
     assert.ok(!/password/i.test(q.text));
     endQuestion(q, false);
     assert.deepStrictEqual(ui.cmds, [], "Cancel: nothing sent");
-    pressIn(await isBack("Cancel"), "Delete...");
+    pressIn(await isBack("Cancel"), "Delete");
     await tick(5);
     endQuestion(ui.popups[1], true);
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_BACKUP_DELETE", {}]);
@@ -208,7 +208,7 @@ test("Logs and Backup: the backup's row and Delete..., asked first with the remi
     }
   }));
 test("Logs and Backup: it does not come back once the Modded tab is gone from the screen", () => support({}, async (popup, pages) => {
-  pressIn(popup, "Save Logs...");
+  pressIn(popup, "Save Logs");
   await tick(5);
   pages.about.visible = false;
   endQuestion(ui.popups[0], false);

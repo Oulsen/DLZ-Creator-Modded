@@ -1,4 +1,4 @@
-// The channel icons' names for the picker's More... search (DLZMOD_ICONS, #375).
+// The channel icons' names for the picker's More search (DLZMOD_ICONS, #375).
 // The UI already loads Font Awesome 5 Pro, Solid and Regular with the same glyphs at the same code points;
 // the Solid file (/srv/fonts/fa/fa-solid-900.woff) is read here. Its glyphs carry
 // their names (the font's post table) and its cmap says where each one sits. Read here once per start
@@ -129,7 +129,7 @@ function DLZMOD_iconNames(p = DLZMOD_iconPaths()) {
   }
 }
 
-// the picker's More... asks (DLZMOD_ICONS), from any client: the answer goes to the sender only
+// the picker's More asks (DLZMOD_ICONS), from any client: the answer goes to the sender only
 function DLZMOD_icons(args, send, p = DLZMOD_iconPaths()) {
   try {
     send({ cmd: "DLZMOD_ICONS_LIST", id: 0, data: DLZMOD_iconNames(p) });

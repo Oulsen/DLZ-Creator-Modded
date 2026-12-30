@@ -473,7 +473,7 @@ APP_PATCHES = [
         'onPress:()=>{let t=Data.get("sd");!1&&t!==E_SD_STATUS.REMOVED&&new PopupConfirm',
     ),
     (
-        # the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
+        # the Bluetooth name on Mackie's Bluetooth panel: a Rename button left of Unpair...,
         # which gives it half its width (DLZMOD_btNameRow); the name between the status and the
         # buttons (DLZMOD_btNamePaint); its state asked for when the tab is picked and when Settings
         # shows on that tab (DLZMOD_btNameAsk)
@@ -804,7 +804,7 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
         # Check for Updates on the Modded tab, and the check by itself: the latest release
         '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),'
-        # the channel icons' names for the picker's More... search
+        # the channel icons' names for the picker's More search
         '$NET.addCallback("DLZMOD_ICONS_LIST",(t=>DLZMOD_setIconNames(t))),',
     ),
     # the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
@@ -1188,7 +1188,7 @@ APP_PATCHES = [
         "setData(t){if(EXTERNAL)return DLZMOD_panelShow(this,t);if(!EXTERNAL){LITE_MODE&&",
     ),
     # channel icons: Mackie's picker gets 3 rows of icons, a taller popup with the colour row moved
-    # down, and More... (the search) as its last button
+    # down, and More (the search) as its last button
     (
         "channel icons: a taller picker",
         'this.widgetName="PopupIconColor",this.setOverlay(!0),this.clickBlockModal=!0,this.bgColor=Color.bgPopup,this.w=780,this.h=320,',
@@ -1200,7 +1200,7 @@ APP_PATCHES = [
         'e.unshift(["",""]),DLZMOD_iconFill(e),e.forEach(((i,s)=>{this.bIcons.push(new ToggleButton(this,{anchors:DLZMOD_iconAnchors(s),',
     ),
     (
-        "channel icons: More...",
+        "channel icons: More",
         ",this.bclrs=[];let i=Color.channel;",
         ",DLZMOD_iconMore(this,e.length),this.bclrs=[];let i=Color.channel;",
     ),
@@ -1515,7 +1515,7 @@ SERVER_PATCHES = [
         # to the SD card's dlzmod-update/ (DLZMOD_updateUpload). The boot log copied to the SD
         # card once a start has finished (DLZMOD_bootlogCopy; this setup runs once, at the start).
         # The check for a new release by itself, and where Download Update puts it
-        # (DLZMOD_releaseWatch), and the USB stick From USB Stick... copies from
+        # (DLZMOD_releaseWatch), and the USB drive From USB Drive copies from
         'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_tabIcon);a.use(DLZMOD_remoteHttp);'
         'a.use(DLZMOD_recHttp((()=>[ce("sd"),ce("usb")])));a.use(DLZMOD_updateUpload((()=>ce("sd"))));'
         'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();'
@@ -1579,7 +1579,7 @@ SERVER_PATCHES = [
         # Check for Updates / Download Update on the Modded tab, from the screen and paired
         # devices (DLZMOD_release); not awaited, a download takes a while
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
-        # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
+        # the picker's More asks for the icons' names, from any client; answers to the sender only (i)
         "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
         # Sleep Now and Wake Up, from the screen and paired devices (i); the screen's touches for the idle timer
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"

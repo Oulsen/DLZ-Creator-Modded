@@ -1,4 +1,4 @@
-// Pairing by scanning a code: the one-time key in the code (Pair a Device on the mixer's screen), the page a
+// Pairing by scanning a code: the one-time key in the code (Web Browser on the mixer's screen), the page a
 // scanned code opens, and which of the mixer's addresses the code holds.
 // The key: 128 random bits, for one pairing, shown for DLZMOD_PAIR_CODE.LIFE at most and only while the popup
 // says it is still open. Here only its hash is kept, in memory; the key itself goes once to the screen that

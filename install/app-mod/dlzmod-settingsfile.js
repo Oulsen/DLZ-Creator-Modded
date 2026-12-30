@@ -43,7 +43,7 @@ function DLZMOD_downloadSettings() {
   }).catch(() => showMessage("The mixer did not answer. Try again.", { title: title }));
 }
 
-// Load Settings... (a browser): the file picker for a settings .tar. In the page while open (a picker
+// Load Settings (a browser): the file picker for a settings .tar. In the page while open (a picker
 // outside it can be dropped by some browsers before it answers); the one of an earlier press
 // (cancelled: no answer) goes. Not while one is being sent
 function DLZMOD_settingsPick() {

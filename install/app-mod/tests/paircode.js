@@ -53,12 +53,12 @@ test("Pair a Device: the code alone, large, with what to do; the key only inside
   assert.ok(!seen().code, "not before the server made a key");
   answer({ code: true }, KEY);
   const s = seen();
-  assert.ok(s.code && s.words.includes("Scan it with your phone's camera"));
+  assert.ok(s.code && s.words.includes("Pair a Device") && s.words.includes("Scan the code with your phone's camera."));
   assert.ok(!s.words.some((w) => /482|915|•|PIN/.test(w)), "no PIN beside the code");
   assert.ok(!s.words.some((w) => w.includes(KEY)));
   assert.deepStrictEqual(plain(ctx.DLZMOD_pairCodeUi.rows), plain(ctx.DLZMOD_qrRows(LINK)));
   assert.ok(!JSON.stringify(ctx.DLZMOD_netState()).includes(KEY), "not kept with the status");
-  assert.deepStrictEqual(labels(popup), ["New Code", "Use a PIN Instead...", "Paired Devices..."]);
+  assert.deepStrictEqual(labels(popup), ["New Code", "Use a PIN Instead", "Paired Devices"]);
 }));
 test("Pair a Device: Use a PIN Instead ends the code, then shows the address and the PIN for 30 s; back makes a new code", () =>
   withPopup((popup, timers) => {
@@ -70,7 +70,7 @@ test("Pair a Device: Use a PIN Instead ends the code, then shows the address and
     assert.ok(s.words.includes("192.168.1.42") && s.words.includes("or 10.0.0.7"));
     answer({ code: true }, KEY);
     assert.ok(!seen().code, "a late answer shows no code beside the PIN");
-    assert.deepStrictEqual(labels(popup), ["Hide PIN", "Scan a Code Instead...", "Paired Devices..."]);
+    assert.deepStrictEqual(labels(popup), ["Hide PIN", "Scan a Code Instead", "Paired Devices"]);
     const timer = timers.timeouts.at(-1);
     assert.strictEqual(timer.ms, 30000);
     timer.fn();
@@ -93,7 +93,9 @@ test("Pair a Device: after a pairing code or PIN goes and it says Paired; a code
   answer({ code: false, pairings: 4, devices: 2, pin: "111222" });
   let s = seen();
   assert.ok(!s.code && s.words.includes("Paired"));
+  assert.ok(labels(popup).includes("Pair a Device"), "the next one");
   popup.again.onPress();
+  assert.ok(labels(popup).includes("New Code"));
   answer({ code: true, pairings: 4 }, KEY);
   assert.ok(seen().code, "the next device");
   answer({ code: false, pairings: 4 });
@@ -241,7 +243,9 @@ test("Pair a Device in a browser that may: the code alone, without PIN or device
     other();
     ctx.DLZMOD_pairCodePopup();
     const popup = ui.windows[0];
+    enabled(popup.again);
     assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === popup).map((b) => b.text).sort(), ["Close", "New Code"]);
+    assert.deepStrictEqual([seen().words[0], seen().words.includes("Web Browser")], ["Pair a Device", false], "it does only that");
     assert.deepStrictEqual(shows(), [true]);
     timers.intervals[0].fn();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "status", only: "pair", code: true }]);

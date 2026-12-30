@@ -434,6 +434,11 @@ function DLZMOD_remoteTab() {
   return "Settings → Network / Time";
 }
 
+// the popup with the code and the PIN on the mixer's screen: the names on the way there
+function DLZMOD_webBrowserAt() {
+  return DLZMOD_remoteTab().split(" → ").concat("Web Browser");
+}
+
 // the PIN form, or a scanned code's key, posted: a cookie and on to the mixer, or the form again with what
 // went wrong
 function DLZMOD_pairPost(req, res) {
@@ -466,7 +471,10 @@ function DLZMOD_pairPost(req, res) {
       return res.end();
     }
     if (r.off) return DLZMOD_remotePage(res, 403, "Remote Control is off.");
-    if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Open Pair a Device on the mixer, then try again.", true);
+    if (r.stopped) {
+      return DLZMOD_remotePage(res, 200, "Too many wrong PINs. On the mixer open " + DLZMOD_webBrowserAt().join(", ") +
+        ", then try again.", true);
+    }
     if (r.full) {
       return DLZMOD_remotePage(res, 200, DLZMOD_DEVICE.MAX + " devices are paired. Forget one on the mixer first.", true);
     }
@@ -541,7 +549,7 @@ function DLZMOD_remotePage(res, status, text, form, more) {
     "<img class=\"l\" src=\"/img1x/" + logo + ".png\" alt=\"DLZ Creator\"><h1>Remote Control</h1>" +
     (text ? "<p class=\"m\">" + esc(text) + "</p>" : "") +
     (form ? "<div id=\"pin\"><p>Enter the PIN from the mixer:<br><b>" +
-      (DLZMOD_remoteTab() + " → Pair a Device → Use a PIN Instead").split(" → ")
+      DLZMOD_webBrowserAt().concat("Use a PIN Instead")
         .map((s) => "<span class=\"n\">" + esc(s) + "</span>").join(" → ") +
       "</b></p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +

@@ -7,7 +7,7 @@ test("Remote Control: which controls work in which state", () => {
   settings();
   const card = onScreen("network").network.pair;
   try {
-    // [switch, its position, Pair a Device, Random PIN, Own PIN, Paired Devices]
+    // [switch, its position, Settings, Random PIN, Own PIN, Paired Devices]
     for (const [p, want] of [
       [undefined, [false, false, false, false, false, false]],
       [{ on: false }, [true, false, false, false, false, false]],
@@ -46,11 +46,11 @@ test("Remote Control: the card says how to open it, how many are paired, or that
   const P = { on: true, devices: 0, ips: ["192.168.1.20", "10.0.0.7"] };
   const text = (p, remote) => plain(ctx.DLZMOD_pairStatusText(p, remote));
   assert.deepStrictEqual(text(undefined, true), ["Only on the\nmixer's own screen", false]);
-  assert.deepStrictEqual(text(undefined), ["", false]);
-  assert.deepStrictEqual(text({ on: false }), ["From a web browser on\na phone or computer", false]);
+  assert.deepStrictEqual(text(undefined), ["…", false]);
+  assert.deepStrictEqual(text({ on: false }), ["Off, for control from\na phone or computer", false]);
   assert.deepStrictEqual(text(P), ["http://192.168.1.20\nNo devices paired yet", false]);
   assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["Address in Settings, About\n2 devices paired", false]);
-  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen Pair a Device", true]);
+  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\ntap Settings", true]);
 });
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
   try {
@@ -243,7 +243,7 @@ test("Remote Control: on asks first, off at once; Random PIN at once, Own PIN on
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "pairPin" }]);
     ctx.DLZMOD_netIdle();
     ctx.DLZMOD_pairCodePopup(true);
-    pressIn(code.popup, "Own PIN...");
+    pressIn(code.popup, "Own PIN");
     await tick(40);
     assert.strictEqual(code.popup, null, "the pad takes its place");
     ui.windows.at(-1).close();

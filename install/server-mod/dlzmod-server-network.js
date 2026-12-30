@@ -275,7 +275,7 @@ async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag
 // the status: another device on the network gets no network name, address or SSH state (DLZMOD_deviceStatus), and
 // nothing is run for it (its polls would otherwise crowd out the screen's, one status at a time); the
 // screen's is dropped while one is still running (a slow NetworkManager, the 3 s poll). only "pair":
-// the Remote Control panel's poll, its own part alone, which starts no program (code: Pair a Device's, which
+// the Remote Control panel's poll, its own part alone, which starts no program (code: the Web Browser popup's, which
 // is still open; list: with the paired devices); "osc": the same for OSC
 async function DLZMOD_netStatus(a, send, reply, state) {
   if (send.dlzmodLocal !== true) return reply("DLZMOD_NET_STATE", DLZMOD_deviceStatus(a, send));
@@ -321,7 +321,7 @@ function DLZMOD_netPair(a, result, reply) {
   }
   const pin = typeof a.pin === "string" ? a.pin.trim() : "";
   const why = DLZMOD_pairSetPin(pin);
-  // done: no message on the screen (quiet), Pair a Device shows the new PIN
+  // done: no message on the screen (quiet), the Web Browser popup shows the new PIN
   if (why) result(false, why);
   else reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
 }

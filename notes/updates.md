@@ -98,7 +98,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 1. **Courier**: the user copies `dlzmod-vX.Y.Z.tar` and its `.tar.sig` into `DLZDATA/dlzmod-update/`
    (a fixed folder with a README, made by the installer; never the card root, so a stray file among
    the recordings cannot trigger anything), or sends both from a paired computer's browser (Upload
-   Update... on the Modded tab, #114: [mod.md](mod.md), "An update from a computer"), which puts the
+   Update on the Modded tab, #114: [mod.md](mod.md), "An update from a computer"), which puts the
    same two files there and, since #207, their question for the screen at once (below).
 2. **Find** (`dlzmod-update`, before evolve-node, evolve-app and dspserver; with DLZDATA mounted
    read-only it first runs the clock floor, `dlzmod-clock floor`, since #1: [mod.md](mod.md)): exactly one
@@ -149,7 +149,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    reading the package; N one past the highest, so the newest report has the highest number).
    Failure restores the snapshot and removes what the update added; the files stay, and the same file
    is not tried again by itself: the start writes `pending` for it (named after the file), the Modded tab
-   offers **Try Again...**, whose question says that it did not install before, and one new Install gives it
+   offers **Try Again**, whose question says that it did not install before, and one new Install gives it
    one new round (3 tries) [static, PC rehearsal case 87]. A package gets 3 tries; a failure that is not
    the package's fault (no eMMC seen yet, the sandbox setup failing) is `later` and gives back the try
    that start counted (the earlier ones stay counted).
@@ -285,10 +285,10 @@ rehearsal: `tests/update.sh` case 3a]:
   checks refuse is never offered: it gets the red popup below, as before.
 - The server mod sends it to the screen in `GUI_LOADED` (`DLZMOD_UPDATE_ASK`), **only to the mixer's
   own screen** (`dlzmodLocal`), laid out as Mackie's firmware update question (current and new
-  version) with **Install** and **Later**. Later closes it; it comes back at every start, and "Install Update..."
+  version) with **Install** and **Later**. Later closes it; it comes back at every start, and "Install Update"
   is the Modded tab's large button meanwhile. Other devices see "Install it on the mixer's own screen"
   in its place.
-- **Right after an upload** (#207): files sent from a paired computer (Upload Update...) get the
+- **Right after an upload** (#207): files sent from a paired computer (Upload Update) get the
   question at once, without a start first. Once both are in place the server writes `pending` itself
   (`DLZMOD_uploadAsk`): the same record the updater would (sha256 of the tar and then the `.sig`,
   hashed as they stream in) and the version from the package's name (`DLZMOD_uploadLabel`,
@@ -877,14 +877,14 @@ Install question on the mixer's screen, then Restart Now or the switch: #65, #20
   clock), then every 6 hours (1 hour after a failed check); not while recording, uploading,
   downloading or checking, and not once a download is on the card ("done": it waits for Install and
   the switch, and is not offered again). Off with "Automatic Update Check" on the Modded tab
-  (`dlzmod.updateAuto`, on by default); Check for Updates... still works then. The result is kept in
+  (`dlzmod.updateAuto`, on by default); Check for Updates still works then. The result is kept in
   the server's memory only: nothing of a check is written to the card.
 - **On the screen** (the mixer's own only): a small red dot on the cogwheel (a patch on Mackie's
   Settings button, `DLZMOD_dot`) and on Settings' Modded tab while a new
   version is out that this tab has not shown yet (`dlzmod.updateSeen`, a hub key: it survives a
   restart). Opening the Modded tab clears it until the next version. Never a popup by itself.
-- **Modded tab**: the Updates card says what the check found; its large button is Check for Updates..., then
-  Download Update... once a newer version is found, then Install Update... ([mod.md](mod.md), "The next step").
+- **Modded tab**: the Updates card says what the check found; its large button is Check for Updates, then
+  Download Update once a newer version is found, then Install Update ([mod.md](mod.md), "The next step").
   Without a way out
   (no default route in `/proc/net/route`, `DLZMOD_relOnline`; sent as `online` with the state, and
   to the screen within 5 s when it differs from what the screen was last told, `DLZMOD_relNetTick`) Check is greyed out or gives its place to
@@ -918,7 +918,7 @@ Install question on the mixer's screen, then Restart Now or the switch: #65, #20
 For a mixer without a network or a paired computer [static; unit tests, sandbox; not yet on the
 mixer]:
 
-- **Modded tab** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... under
+- **Modded tab** (the mixer's own screen only; a browser has Upload Update): From USB Drive under
   the large button, or as the large one with a drive in and no network; hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
   USB drive…"); the state is "copying", then "done" (the screen gets the Install question, #207) or

@@ -2,8 +2,8 @@
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the network status (pair: {on, pin, devices, wait, ips}),
 // which the server sends only to this screen; nothing of it is a hub key. Its card on Network / Time
-// has the switch, OSC's and what is on; Pair a Device is a popup (dlzmod-paircode.js), with the PIN and what changes
-// it, from which one gets to Paired Devices (dlzmod-devices.js); OSC's rest is in another.
+// has the switch, OSC's and what is on; the rest is in a popup, Web Browser (dlzmod-paircode.js), with the code, the
+// PIN and what changes it, from which one gets to Paired Devices (dlzmod-devices.js); OSC's rest is in another.
 
 function DLZMOD_pairInfo() {
   return DLZMOD_netState().pair;
@@ -31,14 +31,14 @@ function DLZMOD_pairCard(parent, x, w) {
       // enabled, never hidden: Mackie's widgets only run getState while visible, so a button that
       // hides itself here stays hidden after the switch goes on [device]
       this.pairDevice = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup(),
+        anchors: [24, TOP], size: [w - 48, 56], text: "Settings", onPress: () => DLZMOD_pairCodePopup(),
         getState: function () {
           const p = DLZMOD_pairInfo();
           this.enabled = !!(p && p.on);
         },
       });
       this.osc = DLZMOD_button(this, {
-        anchors: [24, BOTTOM], size: [w - 48, 56], text: "OSC...", onPress: () => DLZMOD_oscPopup(),
+        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Settings", onPress: () => DLZMOD_oscPopup(),
         getState: function () {
           this.enabled = !!DLZMOD_oscInfo();
         },
@@ -49,15 +49,16 @@ function DLZMOD_pairCard(parent, x, w) {
       const p = DLZMOD_pairInfo(), s = DLZMOD_netState();
       const [text, look] = DLZMOD_pairStatusText(p, s.remote);
       const beside = w - 48 - 72 - 8;   // the switches
-      DLZMOD_paintStatus(t, !p ? "…" : p.on ? "On" : "Off", text, Color.white, beside, look && Color.red2);
+      DLZMOD_paintStatus(t, "Web Browser", text, Color.white, beside, look && Color.red2);
       const [osc, asks] = DLZMOD_oscStatusText(DLZMOD_oscInfo());
       DLZMOD_paintStatus(t, "Control With OSC", osc, Color.white, beside, asks && DLZMOD_accent(), DLZMOD_PAIR_OSC);
     },
   });
 }
 
-// The Remote Control card in a browser: what it holds, in grey, and no switch that would look on or off. Pair a Device
-// works once the server says that this device may pair others, with the code alone (DLZMOD_pairCodePopup)
+// The Remote Control card in a browser: what it holds, in grey, and no switch that would look on or off. Its first
+// button works once the server says that this device may pair others, and says so: Pair a Device, with the code alone
+// (DLZMOD_pairCodePopup)
 function DLZMOD_pairCardBrowser(parent, x, w) {
   const { TOP, BOTTOM } = DLZMOD_NET_ROWS;
   return DLZMOD_card(parent, x, w, {
@@ -65,12 +66,13 @@ function DLZMOD_pairCardBrowser(parent, x, w) {
       this.on = DLZMOD_greySwitch(this, w - 24 - 72, 73);
       this.oscOn = DLZMOD_greySwitch(this, w - 24 - 72, DLZMOD_PAIR_OSC - 19);
       this.pairDevice = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup(),
+        anchors: [24, TOP], size: [w - 48, 56], text: "Settings", onPress: () => DLZMOD_pairCodePopup(),
         getState: function () {
           this.enabled = !!DLZMOD_netState().mayPair;
+          this.text = this.enabled ? "Pair a Device" : "Settings";
         },
       });
-      this.osc = DLZMOD_greyButton(this, BOTTOM, w, "OSC...");
+      this.osc = DLZMOD_greyButton(this, BOTTOM, w, "Settings");
     },
     paint: function (t) {
       const beside = w - 48 - 72 - 8;   // the switches
@@ -82,12 +84,12 @@ function DLZMOD_pairCardBrowser(parent, x, w) {
   });
 }
 
-// the two lines under On or Off, and whether they need a look
+// the two lines under Web Browser, beside its switch, and whether they need a look
 function DLZMOD_pairStatusText(p, remote) {
   if (remote) return ["Only on the\nmixer's own screen", false];
-  if (!p) return ["", false];
-  if (!p.on) return ["From a web browser on\na phone or computer", false];
-  if (p.stopped) return ["Too many wrong PINs:\nopen Pair a Device", true];
+  if (!p) return ["…", false];
+  if (!p.on) return ["Off, for control from\na phone or computer", false];
+  if (p.stopped) return ["Too many wrong PINs:\ntap Settings", true];
   return [DLZMOD_pairAddresses(p)[0] + "\n" + DLZMOD_pairCount(p), false];
 }
 
@@ -100,7 +102,7 @@ function DLZMOD_pairCount(p) {
   return p.devices === 1 ? "1 device paired" : p.devices ? p.devices + " devices paired" : "No devices paired yet";
 }
 
-// after a change of the PIN: Pair a Device again, with the PIN
+// after a change of the PIN: the popup again, with the PIN
 function DLZMOD_pinBack() {
   DLZMOD_backTo("network", () => DLZMOD_pairCodePopup(true));
 }
@@ -129,7 +131,7 @@ function DLZMOD_confirmPair() {
 
 // on a PIN pad in the layout of Mackie's System Lock (PopupLock: 3 x 4 keys, the digits above as
 // underscores), for 6 digits; the server checks it too (not an obvious one). Set: no message,
-// Pair a Device shows the new PIN (DLZMOD_netResult, quiet)
+// the Web Browser popup shows the new PIN (DLZMOD_netResult, quiet)
 function DLZMOD_askOwnPin() {
   DLZMOD_pinPad("Your own PIN", (pin) => {
     DLZMOD_netBusy("Setting your PIN…", 30, $FA.lock, DLZMOD_pinBack);

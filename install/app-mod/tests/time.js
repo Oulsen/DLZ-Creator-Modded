@@ -29,7 +29,7 @@ test("Time: the zone, its offset and the time there; in a browser the list offer
     assert.strictEqual(ctx.DLZMOD_zoneName("America/Argentina/Buenos_Aires"), "America / Argentina / Buenos Aires");
     const n = ui.windows.length;
     pg.network.clock.change.onPress();
-    assert.strictEqual(ui.windows.length, n + 1, "Change... opens the list");
+    assert.strictEqual(ui.windows.length, n + 1, "Change opens the list");
     const follows = () => {
       const c = canvasLog();
       ui.windows.at(-1).paint(c);
@@ -76,7 +76,7 @@ test("Time: the outcome of a change in a Time popup", () => {
 // Clock (#13): the date and time and where they came from, set by hand or from a browser
 const CLOCK = { zone: "Europe/Amsterdam", offset: "UTC+01:00", time: "23:58",
   local: { y: 2026, mo: 1, d: 31, h: 23, mi: 58, date: "Sat 31 Jan 2026" }, clock: "" };
-test("Clock card: where the time came from; Set Clock..., with the computer's time in it, only without internet", () => {
+test("Clock card: where the time came from; Change, with the computer's time in it, only without internet", () => {
   reset();
   settings();
   const c = onScreen("network").network.clock;

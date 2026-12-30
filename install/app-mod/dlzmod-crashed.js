@@ -173,7 +173,7 @@ function DLZMOD_crashPopup(say) {
   showMessage(text.join("\n"), {
     DLZMOD_crashed: true, autoCloseModal: false, title: part.title, icon: $FA.exclamation, w: 640,
     textColor: bad ? Color.red2 : Color.yellow, font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [button("Save Logs...", say.often, DLZMOD_askSaveLogs), button("OK", !say.often, () => {})],
+    buttons: [button("Save Logs", say.often, DLZMOD_askSaveLogs), button("OK", !say.often, () => {})],
   });
 }
 

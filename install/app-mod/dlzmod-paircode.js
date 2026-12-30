@@ -1,8 +1,9 @@
-// Pair a Device: a code for a phone's camera, or, with Use a PIN Instead, the address and the PIN for a computer.
+// The Web Browser popup, which pairs a device: a code for a phone's camera, or, with Use a PIN Instead, the address and
+// the PIN for a computer.
 // The code holds the address and a one-time key the server mod makes (dlzmod-server-paircode.js), never the PIN,
 // and the two are never on the screen together. Opening it asks for the code; a pairing, the server or any way
 // out ends it. While it is open the popup tells the server so; without that the code ends.
-// The browser of a paired device that may pair others has the same popup with the code alone: no PIN, and the
+// The browser of a paired device that may pair others has it as Pair a Device, with the code alone: no PIN, and the
 // mixer's address as that browser itself uses it (dlzmod-server-devices.js).
 
 // popup: the open one, or null. pin: it shows the address and the PIN, not the code. key: of the code on screen,
@@ -114,7 +115,8 @@ function DLZMOD_pairCodeButtons(popup) {
     },
   }));
   button("again", [24, null, null, 18], [CODE, 56], () => (ui.pin ? DLZMOD_pairCodePin(!ui.shown) : DLZMOD_pairCodeAsk()),
-    () => (!ui.pin ? "New Code" : ui.shown ? "Hide PIN" : "Show PIN"), (p) => (ui.pin ? !!(p && p.on) : DLZMOD_pairCodeReady(p)));
+    () => (!ui.pin ? DLZMOD_pairCodeAgain() : ui.shown ? "Hide PIN" : "Show PIN"),
+    (p) => (ui.pin ? !!(p && p.on) : DLZMOD_pairCodeReady(p)));
   DLZMOD_button(popup, {
     anchors: [null, null, 24, 18], size: [168, 56], text: "Close", onPress: () => popup.close(),
   });
@@ -124,14 +126,20 @@ function DLZMOD_pairCodeButtons(popup) {
     setTimeout(step, 0);   // once this one has closed
   };
   button("random", [RIGHT, CHANGE], [half, 56], then(DLZMOD_randomPin), () => "Random PIN", (p) => !!(p && p.on && p.own));
-  button("ownPin", [RIGHT + half + 12, CHANGE], [half, 56], then(DLZMOD_askOwnPin), () => "Own PIN...",
+  button("ownPin", [RIGHT + half + 12, CHANGE], [half, 56], then(DLZMOD_askOwnPin), () => "Own PIN",
     (p) => !!(p && p.on));
   button("other", [RIGHT, TOP + CODE - 56], [W - 24 - RIGHT, 56],
     () => (ui.pin ? DLZMOD_pairCodeAsk() : DLZMOD_pairCodePin(true)),
-    () => (ui.pin ? "Scan a Code Instead..." : "Use a PIN Instead..."),
+    () => (ui.pin ? "Scan a Code Instead" : "Use a PIN Instead"),
     (p) => (ui.pin ? DLZMOD_pairCodeReady(p) : !!(p && p.on)));
-  button("devices", [RIGHT, null, null, 18], [232, 56], then(DLZMOD_devicesPopup), () => "Paired Devices...",
+  button("devices", [RIGHT, null, null, 18], [232, 56], then(DLZMOD_devicesPopup), () => "Paired Devices",
     (p) => !!(p && p.on));
+}
+
+// the button that asks for a code: another one while there is one, or while it comes
+function DLZMOD_pairCodeAgain() {
+  const ui = DLZMOD_pairCodeUi;
+  return ui.asked && !ui.paired && !ui.over && !ui.refused ? "New Code" : "Pair a Device";
 }
 
 // each answer of the server (DLZMOD_setNetState). s.key: the code just asked for; s.refused: why there is none;
@@ -173,8 +181,8 @@ function DLZMOD_pairCodeEnded(p) {
 
 function DLZMOD_pairCodePaint(t) {
   const { W } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi, p = DLZMOD_pairInfo();
-  t.drawText("Pair a Device", W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
-    valign: "middle" });
+  t.drawText(DLZMOD_external() ? "Pair a Device" : "Web Browser", W / 2 | 0, 36,
+    { color: Color.white, font: Font.font(600, "18pt"), align: "center", valign: "middle" });
   if (!p && !DLZMOD_external()) return;
   if (!DLZMOD_pairCodeReady(p) && !(ui.pin && p && p.on)) {
     const lines = !p ? ["This device may not pair others", "The mixer's own screen can allow it"]
@@ -193,7 +201,7 @@ function DLZMOD_pairCodePaint(t) {
 // why nobody can pair now, with the code neither
 function DLZMOD_pairCodeHeld(p, pin) {
   if (p.full) return "16 devices are paired. Forget one first.";
-  if (p.stopped) return "Too many wrong PINs: tap " + (pin ? "Show PIN" : "New Code");
+  if (p.stopped) return "Too many wrong PINs: tap " + (pin ? "Show PIN" : DLZMOD_pairCodeAgain());
   return p.wait ? "Too many wrong PINs: wait " + p.wait + " s" : "";
 }
 
@@ -226,9 +234,9 @@ function DLZMOD_pairCodeSquare(t, p) {
 }
 
 function DLZMOD_pairCodeSteps(t) {
-  DLZMOD_pairCodeLine(t, 88, "Scan it with your phone's camera", { color: Color.white, font: Font.font(500, "18pt") });
-  DLZMOD_pairCodeLine(t, 124, "The phone must be on the same network as the mixer.");
-  DLZMOD_pairCodeLine(t, 148, "The code works once, for 3 minutes.");
+  DLZMOD_pairCodeLine(t, 88, "Pair a Device", { color: Color.white, font: Font.font(500, "18pt") });
+  ["Scan the code with your phone's camera.", "The phone must be on the same network as the mixer.",
+    "The code works once, for 3 minutes."].forEach((line, i) => DLZMOD_pairCodeLine(t, 124 + i * 24, line));
 }
 
 function DLZMOD_pairCodePinSteps(t, p) {

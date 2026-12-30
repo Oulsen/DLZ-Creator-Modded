@@ -59,8 +59,8 @@ test("welcome: 2 s after the server asks, with the time zone's state; without th
   assert.strictEqual(m.own(), undefined, "not before this start's own messages");
   m.look();
   assert.strictEqual(m.own().title, "Welcome to DLZ Creator Modded");
-  assert.deepStrictEqual(plain(m.own().buttons).map((b) => b.text), ["Time Zone...", "What the Mod Adds", "Close"]);
-  assert.deepStrictEqual(green(m.own()), ["Time Zone..."]);
+  assert.deepStrictEqual(plain(m.own().buttons).map((b) => b.text), ["Time Zone", "What the Mod Adds", "Close"]);
+  assert.deepStrictEqual(green(m.own()), ["Time Zone"]);
   assert.strictEqual(m.own().autoCloseModal, false, "a page switch or a tap beside it leaves it");
 }));
 
@@ -160,13 +160,13 @@ test("welcome: a popup on top took its picture along: drawn again, a tap meanwhi
   assert.strictEqual(own.drawn, true);
 }));
 
-test("welcome: Time Zone... opens the chooser; the choice is sent and shown, without a message", () => mixer((m) => {
+test("welcome: Time Zone opens the chooser; the choice is sent and shown, without a message", () => mixer((m) => {
   ctx.DLZMOD_setTimeState(UTC);
   ctx.DLZMOD_welcome();
   m.look();
   assert.ok(painted(m.own(), m.own().paintCustom).includes("Time Zone: UTC"));
   assert.ok(painted(m.own(), m.own().paintCustom).includes("Also later: Settings, Modded, What's New."));
-  m.scr.tap("Time Zone...");
+  m.scr.tap("Time Zone");
   assert.deepStrictEqual([m.scr.open.length, m.seen()], [0, 1], "one popup at a time, and answered");
   const picker = ui.windows.at(-1);
   picker.pick(ctx.DLZMOD_zoneList().find((z) => z.zone === "Europe/Amsterdam"));
@@ -187,7 +187,7 @@ test("welcome: Time Zone... opens the chooser; the choice is sent and shown, wit
 test("welcome: a time zone that could not be set says so, and the welcome comes back after it", () => mixer((m) => {
   ctx.DLZMOD_welcome();
   m.look();
-  m.scr.tap("Time Zone...");
+  m.scr.tap("Time Zone");
   ui.windows.at(-1).close();   // Cancel
   m.flush();
   assert.ok(m.own());
@@ -204,7 +204,7 @@ test("welcome: back from the list only when nothing is in the way; it does not w
   m.scr.tap("What the Mod Adds");
   pressIn(ui.windows.at(-1), "Close");
   m.flush();
-  assert.deepStrictEqual(green(m.own()), ["Time Zone..."]);
+  assert.deepStrictEqual(green(m.own()), ["Time Zone"]);
   m.scr.tap("What the Mod Adds");
   ctx.Data.data.recState = 1;
   pressIn(ui.windows.at(-1), "Close");
@@ -238,7 +238,7 @@ test("welcome: a failure means no welcome, with a line in the log, and no more l
 } }));
 
 test("welcome: a question from the server takes the screen from the list and from the zones; no welcome over it", () => {
-  for (const name of ["What the Mod Adds", "Time Zone..."]) {
+  for (const name of ["What the Mod Adds", "Time Zone"]) {
     mixer((m) => {
       ctx.DLZMOD_welcome();
       m.look();
@@ -259,6 +259,11 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
     withGlobals({ LITE_MODE: lite }, () => {
       const rows = plain(ctx.DLZMOD_addsSubjects()).flatMap((s) => s[1]);
       const about = settingsPage("about").about, modded = [about.ssh, about.support].map((b) => b.text);
+      const { wifi, pair } = settingsPage("network").network, headings = [wifi, pair].flatMap((card) => {
+        const t = canvasLog();
+        card.paint(t);
+        return textsOf(t);
+      });
       const settingsTabs = ["System", "Bluetooth / Disk", "Recording / Routing", ...plain(ctx.DLZMOD_tabLabels())];
       for (const [what, where] of rows) {
         // the list draws them on one line each: ~50 and ~46 characters [sandbox]
@@ -267,7 +272,9 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
         assert.ok(["Settings", "Channel", "Pads", "Media", "Overview", "The headphone's page"].includes(page), where);
         if (page === "Settings") assert.ok(settingsTabs.includes(tab), where);
         const [, button] = /^Settings, Modded, (.*)$/.exec(where) || [];
-        if (button) assert.ok(modded.includes(button + "..."), where);
+        if (button) assert.ok(modded.includes(button), where);
+        const [, heading] = /^Settings, Network \/ Time, (.*)$/.exec(where) || [];
+        if (heading) assert.ok(headings.includes(heading), where);
       }
       // Mackie's Easy, Enhanced, Pro [sandbox, both models]: Channel's tabs differ, a headphone's page is only in Pro
       const mode = (part) => rows.filter((r) => r[1].includes(part)).map((r) => (/ \((.*)\)$/.exec(r[1]) || [])[1]);
@@ -295,8 +302,8 @@ test("What the Mod Adds: from What's New, on the mixer and in a browser; one lis
         timers.flush();
         timers.restore();
       };
-      assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === news).map((b) => b.text), ["Close", "All Features..."]);
-      pressIn(news, "All Features...");
+      assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === news).map((b) => b.text), ["Close", "All Features"]);
+      pressIn(news, "All Features");
       assert.ok(news.closed, "one popup at a time");
       run();
       ctx.DLZMOD_addsList();

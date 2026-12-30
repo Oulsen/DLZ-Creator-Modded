@@ -16,7 +16,7 @@ const QUESTIONS = {
 };
 // every popup of the mod's own: [what opens it, whether the question waits for it]
 const POPUPS = {
-  "Pair a Device": [() => ctx.DLZMOD_pairCodePopup()],
+  "Web Browser": [() => ctx.DLZMOD_pairCodePopup()],
   "Paired Devices": [() => ctx.DLZMOD_devicesPopup()],
   "a paired device": [() => ctx.DLZMOD_devicePopup("a1")],
   OSC: [() => ctx.DLZMOD_oscPopup()],
@@ -122,7 +122,7 @@ test("a question from the server: the list opened from What's New closes too, an
     mixer((m) => {
       onScreen("about");
       const notes = m.add(() => ctx.DLZMOD_releaseNotes({ version: "v0.2.0", notes: "x" }));
-      pressIn(notes, "All Features...");
+      pressIn(notes, "All Features");
       m.open.splice(m.open.indexOf(notes), 1);   // (the stand-in's close leaves it there)
       const list = m.add(() => m.flush());
       assert.ok(list !== notes && ctx.DLZMOD_welcomeState.list === list);

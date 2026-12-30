@@ -130,7 +130,7 @@ test("Settings and Advanced: SSH's line follows the state, only while its tab is
     const t = said(onScreen("about"));
     assert.ok(t.includes("SSH: only on the mixer's own screen") && !t.some((s) => /SSH is/.test(s)), t.join("|"));
     assert.deepStrictEqual([enabled(ctx.app.pageSettings.dlzmod.about.ssh), enabled(ctx.app.pageSettings.dlzmod.about.support)],
-      [false, true], "SSH... is grey, Logs and Backup... works");
+      [false, true], "SSH is grey, Logs and Backup works");
   } finally {
     ctx.EXTERNAL = false;
     ctx.DLZMOD_setNetState(undefined);

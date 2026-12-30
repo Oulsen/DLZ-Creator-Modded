@@ -65,13 +65,13 @@ function DLZMOD_timeCard(parent, x, w) {
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       this.set = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "Set Clock...", onPress: () => DLZMOD_clockPicker(),
+        anchors: [24, TOP], size: [w - 48, 56], text: "Change", onPress: () => DLZMOD_clockPicker(),
         getState: function () {
           this.enabled = DLZMOD_clockFree();
         },
       });
       this.change = DLZMOD_button(this, {
-        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Time Zone...", onPress: () => DLZMOD_zonePicker(),
+        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Change", onPress: () => DLZMOD_zonePicker(),
       });
     },
     paint: function (t) {
