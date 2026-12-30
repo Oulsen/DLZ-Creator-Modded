@@ -236,13 +236,15 @@ function DLZMOD_deviceAddress(socket) {
 }
 
 // a device was paired with this one's code (by), or with the PIN and nobody had it open on the mixer (by ""): the
-// owner did not see it happen, so the mixer's screen says so
+// owner did not see it happen, so the mixer's screen says so. It can rename the device from there: id and kind, as
+// in DLZMOD_deviceList
 function DLZMOD_deviceAdded(hash, by) {
-  const p = DLZMOD_pair();
+  const p = DLZMOD_pair(), d = p.devices[hash] || {};
   if (by) DLZMOD_deviceAsked(by).pairings++;
   try {
     DLZMOD_noteState.screen({ cmd: "DLZMOD_DEVICE_ADDED", id: 0,
-      data: { name: DLZMOD_deviceLabel(p.devices[hash]), by: by ? DLZMOD_deviceLabel(p.devices[by]) : "" } });
+      data: { id: d.id, name: DLZMOD_deviceLabel(d), kind: d.kind || "Device",
+        by: by ? DLZMOD_deviceLabel(p.devices[by]) : "" } });
   } catch (e) {
     console.error("dlzmod: the screen was not told of a new paired device:", e.message);
   }

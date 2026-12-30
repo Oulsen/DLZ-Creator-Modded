@@ -412,7 +412,7 @@ test("devices: paired with the PIN while Pair a Device is not open on the mixer:
   const poll = () => screen({ op: "status", only: "pair", code: true });
   try {
     pairAs("Mac");
-    assert.deepStrictEqual(told, [{ name: "Mac", by: "" }]);
+    assert.deepStrictEqual(told, [{ id: list()[0].id, name: "Mac", kind: "Mac", by: "" }]);
     for (const open of [() => screen({ op: "pairCode", show: true }), poll, () => screen({ op: "pairCode", show: false })]) {
       await open();
       pairAs("Mac");
@@ -487,8 +487,9 @@ test("pairing by a device: a code of its own; the other one is paired by it, may
     assert.match(key, /^[\w-]{22}$/);
     const r = await post("key=" + key, { "user-agent": UA["Android phone"] });
     assert.strictEqual(r.status, 303);
-    assert.deepStrictEqual(told, [{ cmd: "DLZMOD_DEVICE_ADDED", id: 0, data: { name: "Android phone", by: "iPhone" } }]);
     const [added, by] = list();
+    assert.deepStrictEqual(told, [{ cmd: "DLZMOD_DEVICE_ADDED", id: 0,
+      data: { id: added.id, name: "Android phone", kind: "Android phone", by: "iPhone" } }], "the list's id, no token");
     assert.deepStrictEqual([added.name, added.by, added.may, by.paired], ["Android phone", "iPhone", false, 1]);
     const s = await ask(d.send, { op: "status", only: "pair", code: true }, d.got);
     assert.deepStrictEqual([s.pair.pairings, s.pair.code], [1, false], "its popup says Paired");

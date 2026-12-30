@@ -4,8 +4,8 @@
 // device that another one paired.
 
 // list: the server's last ({id, name, kind, when, by, may, connected, paired}, the newest first); popup: the open
-// list, one: the open device, or null; added: what the message says until it closes, left: the seconds until it
-// does so by itself, counter: their timer
+// list, one: the open device, or null; added: the devices the message is about until it closes, left: the seconds
+// until it does so by itself, counter: their timer
 var DLZMOD_devicesUi = { list: [], popup: null, one: null, added: [], left: 0, counter: null };
 
 const DLZMOD_DEVICES_POPUP = { W: 760, H: 460, TOP: 66, AREA: 304, ROW: 64, GAP: 6 };
@@ -32,10 +32,12 @@ function DLZMOD_devicesBack() {
 function DLZMOD_devicesPopup() {
   const { W, H, TOP, AREA } = DLZMOD_DEVICES_POPUP, ui = DLZMOD_devicesUi;
   if (ui.popup) return;
+  let next = false;   // what follows opens the list again itself
   ui.popup = new PopupWindow(app, {
     w: W, h: H, bgColor: Color.bgPopup,
     initWidgets: function () {
       const then = (step) => {
+        next = true;
         this.close();
         setTimeout(step, 0);   // once the popup has closed
       };
@@ -62,6 +64,7 @@ function DLZMOD_devicesPopup() {
     onDestroy: function () {
       ui.popup = null;
       PopupWindow.prototype.onDestroy.call(this);
+      if (!next) DLZMOD_pairCodeBack();
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
@@ -161,9 +164,9 @@ function DLZMOD_devicePaint(t, d) {
   }
 }
 
-// a change for one device, behind the spinner; then the device again
-function DLZMOD_deviceSend(d, text, op, args) {
-  DLZMOD_netBusy(text, 30, $FA.lock, () => DLZMOD_deviceBack(d));
+// a change for one device, behind the spinner; then the device again, or back(true when it is done)
+function DLZMOD_deviceSend(d, text, op, args, back = () => DLZMOD_deviceBack(d)) {
+  DLZMOD_netBusy(text, 30, $FA.lock, back);
   $NET.cmd("DLZMOD_NET", Object.assign({ op: op, id: d.id }, args));
 }
 
@@ -171,13 +174,15 @@ function DLZMOD_deviceBack(d) {
   DLZMOD_backTo("network", () => DLZMOD_devicePopup(d.id));
 }
 
-// what it is does not count as a name of its own: another kind learned later must still show
-function DLZMOD_deviceRename(d) {
+// what it is does not count as a name of its own: another kind learned later must still show. back: without a new
+// name, done(its name, or false): the answer has been read
+function DLZMOD_deviceRename(d, back = () => DLZMOD_deviceBack(d), done = back) {
   DLZMOD_askPassword("Name of this device (empty: " + d.kind + ")", (v) => {
     const name = typeof v === "string" ? v.trim() : "";
-    if (name === d.name) return DLZMOD_deviceBack(d);
-    DLZMOD_deviceSend(d, "Changing the name…", "deviceName", { name: name === d.kind ? "" : name });
-  }, 24, d.name, () => DLZMOD_deviceBack(d));
+    if (name === d.name) return back();
+    DLZMOD_deviceSend(d, "Changing the name…", "deviceName", { name: name === d.kind ? "" : name },
+      (ok) => done(!!ok && (name || d.kind)));
+  }, 24, d.name, back);
 }
 
 // asks first, and says what forgetting alone does not undo. One that paired others: only this one, or those too
@@ -212,13 +217,14 @@ function DLZMOD_deviceForget(d) {
 const DLZMOD_DEVICE_NOTE_S = 15;
 
 // The mixer's screen says so once it is free (DLZMOD_askAlone), until a tap or for 15 s in which it can be seen.
-// Another one before that joins it, and it starts again. The list has when and by whom for good
+// Another one before that joins it, and it starts again. The list has when and by whom for good. n.id, n.kind: as in
+// the list
 function DLZMOD_deviceNote(n) {
   const ui = DLZMOD_devicesUi;
   if (!n || !n.name) return;
   const long = (n.name + n.by).length >= 24;
-  const added = ui.added = ui.added.concat(n.name + (long ? "\n" : " ") + "was paired " +
-    (n.by ? "by " + n.by : "with the PIN"));
+  const added = ui.added = ui.added.concat({ id: n.id, kind: n.kind, name: n.name,
+    text: n.name + (long ? "\n" : " ") + "was paired " + (n.by ? "by " + n.by : "with the PIN") });
   DLZMOD_askAlone("DLZMOD_deviceAdded", () => {
     ui.left = DLZMOD_DEVICE_NOTE_S;
     ui.added = added;   // the older message, closed for this one, had cleared them
@@ -226,16 +232,29 @@ function DLZMOD_deviceNote(n) {
     close.getState = function () {
       this.text = label();
     };
-    const shown = added.slice(added.some((s) => s.includes("\n")) ? -2 : -4), more = added.length - shown.length;
+    const lines = added.map((d) => d.text), shown = lines.slice(lines.some((s) => s.includes("\n")) ? -2 : -4);
+    const more = lines.length - shown.length, one = added.length === 1 && added[0].id ? added[0] : null;
     showMessage((more > 0 ? more + " more, and\n" : "") + shown.join("\n"), DLZMOD_messageOver({
       title: added.length > 1 ? "New Devices" : "New Device", w: 640, font: Font.font(500, "17pt"), textDY: 32,
-      DLZMOD_deviceAdded: true, buttons: [close],
+      DLZMOD_deviceAdded: true, buttons: one ? [DLZMOD_deviceNoteRename(one), close] : [close],
     }, () => {
       clearInterval(ui.counter);
       ui.added = [];
     }));
     ui.counter = setInterval(DLZMOD_deviceNoteTick, 1000);
   });
+}
+
+// Rename in the message about one device: the keyboard in its place, then its new name in the header, or the message
+// why not. No popup of Settings: it can be on any page. Not on a locked mixer, where the keyboard would be a way
+// around the lock
+function DLZMOD_deviceNoteRename(d) {
+  const rename = DLZMOD_popupButton("Rename", "", DLZMOD_closeThen(() =>
+    DLZMOD_deviceRename(d, () => {}, (name) => name && showToast("Renamed to " + name))));
+  rename.getState = function () {
+    this.enabled = !Data.get("lock");
+  };
+  return rename;
 }
 
 // Every second: it counts only while somebody can see it, so not asleep, on a full-screen page or under
