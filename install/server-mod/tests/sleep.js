@@ -55,6 +55,18 @@ test("sleep: an old connection ending after faderlink reconnected changes nothin
   }
 });
 
+// the light of a recording while asleep: test both (DLZMOD_SLEEP_LIGHTS); useLight before the mixer sleeps
+const LIGHTS = ["A", "B"];
+const useLight = (light) => {
+  ctx.DLZMOD_sleepLight = light;
+};
+// what faderlink holds after all it was sent: a key keeps its last value
+const held = (r) => Object.assign({}, ...r.sent);
+const lightKeys = (h) => ["settings.brightness.lit", "settings.brightness.button", "settings.brightness.k", "K.0.color",
+  "K.0.blink"].map((k) => h[k]);
+const LIGHT_OFF = [-2, -2, -2, "#000000", 0];
+const LIGHT_ON = { A: [1, -1.125, -2, "#000000", 0], B: [-2, -2, -0.5, "#ff0000", 1] };
+
 test("sleep: the LEDs dark, the sleep pad keeps its colour and glows, the backlight off", async () => {
   const r = sleepRig();
   try {
@@ -379,7 +391,7 @@ test("button brightness: the slider's level is the LEDs' own (0.6 + 0.4 × the G
   assert.strictEqual(Number((/"dlzmod\.button": ([\d.]+)/.exec(app) || [])[1]), ctx.DLZMOD_BUTTON_DEFAULT,
     "the screen's default (DLZMOD_keys) is the server's");
 });
-test("button brightness: while recording or AUTOMIX is on, at least stock's level, asleep too; back after", async () => {
+test("button brightness: while recording or AUTOMIX is on, at least stock's level; asleep off with AUTOMIX on", async () => {
   const r = sleepRig({ "dlzmod.button": 0 });
   const button = () => r.sent.filter((m) => "settings.brightness.button" in m).map((m) => m["settings.brightness.button"]);
   try {
@@ -396,15 +408,14 @@ test("button brightness: while recording or AUTOMIX is on, at least stock's leve
       assert.deepStrictEqual(button(), [0.7, -2], k + ": stock's level while on, the owner's 0 after");
     }
     r.state["dlzmod.button"] = 1;
-    r.state.hw_rec = 1;
+    r.state.amix = 1;
     assert.strictEqual(ctx.DLZMOD_buttonNow(r.get, false), 1, "a higher own level stays");
     ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
     await r.flush();
-    assert.strictEqual(button().pop(), 0.7, "asleep while recording: REC still shows");
-    r.state.hw_rec = 0;
-    ctx.DLZMOD_ctlLeds({ hw_rec: 0 }, undefined, r.get, 1);
+    assert.strictEqual(button().pop(), -2, "asleep with AUTOMIX on: off");
+    ctx.DLZMOD_ctlLeds({ amix: 1 }, undefined, r.get, 1);
     await r.flush();
-    assert.strictEqual(button().pop(), -2, "asleep, the recording over: off");
+    assert.strictEqual(button().pop(), -2, "AUTOMIX switched on while asleep: off");
     ctx.DLZMOD_sleepSet(false, r.get, r.set, 1);
     await r.flush();
     assert.strictEqual(button().pop(), 1, "awake: the owner's level");
@@ -568,5 +579,87 @@ test("sleep: a paired device changes it at most once a second, the last press st
   } finally {
     [ctx.DLZMOD_monoNow, ctx.setTimeout, ctx.clearTimeout] = keep;
     sleepDone();
+  }
+});
+test("sleep: a red light flashes while recording, both models; dark when paused, over, or only AUTOMIX on (#458)", async () => {
+  for (const light of LIGHTS) for (const lite of [1, 0]) {
+    const r = sleepRig({ hw_rec: 1, amix: 1, "K.0.color": "#ea1a5b", "K.1.color": "#1ba9d5", "K.1.blink": 1 });
+    const change = async (msg) => {
+      Object.assign(r.state, msg);
+      for (const k of Object.keys(msg)) ctx.DLZMOD_ctlLeds({ [k]: msg[k] }, undefined, r.get, lite);
+      await r.flush();
+      return lightKeys(held(r));
+    };
+    try {
+      useLight(light);
+      const before = plain(r.state);
+      ctx.DLZMOD_sleepSet(true, r.get, r.set, lite);
+      await r.flush();
+      assert.deepStrictEqual(lightKeys(held(r)), LIGHT_ON[light], light + ": recording");
+      const h = held(r);
+      assert.deepStrictEqual([h["K.1.color"], h["K.1.blink"], h["i.0.mute"], h["settings.brightness.dim"]],
+        ["#000000", 0, 0, 0], light + ": the other rings and the mute LEDs dark");
+      assert.deepStrictEqual([h["settings.brightness.pad"], h["B.0.2.colorhex"], h["B.0.0.colorhex"]],
+        [0, "#123456", "#000000"], light + ": the sleep pad glows as without a recording");
+      // stock clears hw_rec for a pause and at the end (also with the card full), sets it when it goes on
+      assert.deepStrictEqual(await change({ recState: 2, hw_rec: 0 }), LIGHT_OFF, light + ": paused, AUTOMIX on");
+      assert.deepStrictEqual(await change({ recState: 1, hw_rec: 1 }), LIGHT_ON[light], light + ": goes on");
+      assert.deepStrictEqual(await change({ recState: 5, hw_rec: 0 }), LIGHT_OFF, light + ": the card full");
+      delete r.state.recState;
+      assert.deepStrictEqual(plain(r.state), { ...before, "dlzmod.sleep": 1, hw_rec: 0 }, "nothing of it in the state");
+    } finally {
+      useLight("A");
+      sleepDone();
+    }
+  }
+});
+test("sleep: a recording's light comes back after faderlink reconnects, a bank change and stock's own updates (#458)", async () => {
+  for (const light of LIGHTS) {
+    const r = sleepRig({ hw_rec: 1 });
+    const after = async (msg, conn) => {
+      for (const k of Object.keys(msg)) if (k !== "btStatus") r.state[k] = msg[k];
+      // what stock itself sends faderlink comes first
+      r.sent.push(plain(msg));
+      ctx.DLZMOD_ctlLeds(msg, conn, r.get, 1);
+      await r.flush();
+      return lightKeys(held(r));
+    };
+    try {
+      useLight(light);
+      ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
+      await r.flush();
+      r.sent.length = 0;   // a faderlink that restarted knows nothing
+      assert.deepStrictEqual(await after({ btStatus: 1 }, r.conn), LIGHT_ON[light], light + ": faderlink back");
+      r.sent.length = 0;
+      assert.deepStrictEqual(await after({ bank: 0 }), LIGHT_ON[light], light + ": another bank");
+      for (const msg of [{ "K.0.color": "#00ff00" }, { "K.0.blink": light === "A" ? 1 : 0 },
+        { "settings.brightness.lit": 0.8 }, { "settings.brightness.k": 0.8 }, { "settings.brightness.button": 0.7 }, { "dlzmod.button": 1 }]) {
+        assert.deepStrictEqual(await after(msg), LIGHT_ON[light], light + ": stock sends " + JSON.stringify(msg));
+      }
+    } finally {
+      useLight("A");
+      sleepDone();
+    }
+  }
+});
+test("sleep: waking gives the side knob's ring back as the state has it, black without a colour; nothing stays red (#458)", async () => {
+  const stock = { lit: 0.8, button: 0.7, k: 0.8 };
+  const rings = [[{ "K.0.color": "#ea1a5b", "K.0.blink": 1 }, "#ea1a5b", 1],
+    [{ "K.0.color": "", "K.0.blink": 0 }, "#000000", 0], [{}, "#000000", 0]];
+  for (const light of LIGHTS) for (const [ring, color, blink] of rings) for (const ended of [false, true]) {
+    const r = sleepRig({ hw_rec: 1, ...ring });
+    try {
+      useLight(light);
+      ctx.DLZMOD_sleepSet(true, r.get, r.set, 1);
+      r.state.hw_rec = ended ? 0 : 1;
+      ctx.DLZMOD_ctlLeds({ hw_rec: r.state.hw_rec }, undefined, r.get, 1);
+      ctx.DLZMOD_sleepSet(false, r.get, r.set, 1);
+      await r.flush();
+      assert.deepStrictEqual(lightKeys(held(r)), [stock.lit, stock.button, stock.k, color, blink],
+        light + ", " + JSON.stringify(ring) + (ended ? ", the recording over" : ""));
+    } finally {
+      useLight("A");
+      sleepDone();
+    }
   }
 });
