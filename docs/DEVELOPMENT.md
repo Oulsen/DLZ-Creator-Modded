@@ -340,7 +340,7 @@ that PC's firewall once.
 
 ```bash
 git commit -m "WIP ..."   # only a committed tree is signed; WIP commits disappear in the squash merge
-bash dev/push.sh          # build in WSL, check, copy; switch the mixer off and on; it prints update-N-<version>.txt
+bash dev/push.sh          # look whether the mixer records, build in WSL, check, copy; switch the mixer off and on; it prints update-N-<version>.txt
 ```
 
 Every push needs a new start of the mixer: not during a recording. `push.sh` asks for it and waits:
@@ -352,10 +352,12 @@ or `REINSTALL_BELOW` and a card at that version with an updater that knows it), 
 card's version (unless its updater takes an older dev build, below), and not a file the card refused before. The mixer software keeps DLZDATA mounted
 read-only and writable only while it records: `push.sh` stops when it finds it writable, else makes
 it writable for the copy and read-only again after it. A USB drive works the same way, so before the
-copy, and again right before the restart or the message to switch off, `push.sh` looks at all of them:
-one that is writable means that the mixer records, is paused, has a sample not kept yet or finished less
-than a minute ago. Then, and when the mixer gives no answer, it stops: nothing is copied, or the package
-stays in place for the next start and nothing restarts. Earlier packages in `dlzmod-update/` are
+build, before the copy and right before the restart or the message to switch off, `push.sh` looks at all
+of them: one that is writable means that the mixer records, is paused, has a sample not kept yet or
+finished less than a minute ago. Then, and when the mixer gives no answer, it stops: nothing is built or
+copied, or the package stays in place for the next start and nothing restarts. Push only when the
+mixer's screen is up: without the network log `push.sh` cannot see a start that is still going on (with it,
+it waits as below). Earlier packages in `dlzmod-update/` are
 removed (more than one is never installed). It logs in to the new start only once it has settled
 (with the network log: 30 s after the screen is up; without: 90 s after the mixer has gone away; see
 below), then waits for the updater's report, prints it and says from the report whether the package was installed. Packages
