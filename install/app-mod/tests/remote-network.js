@@ -49,7 +49,7 @@ test("Remote Control: the card says how to open it, how many are paired, or that
   assert.deepStrictEqual(text(undefined), ["…", false]);
   assert.deepStrictEqual(text({ on: false }), ["Off, for control from\na phone or computer", false]);
   assert.deepStrictEqual(text(P), ["http://192.168.1.20\nNo devices paired yet", false]);
-  assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["Address in Settings, About\n2 devices paired", false]);
+  assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["No network: connect a\ncable or Wi-Fi first", false]);
   assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\ntap Settings", true]);
 });
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {

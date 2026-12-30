@@ -84,18 +84,17 @@ function DLZMOD_pairCardBrowser(parent, x, w) {
   });
 }
 
+// what helps without a network, on the card in two lines beside a switch and in the OSC popup in one
+const DLZMOD_NO_NETWORK = "No network: connect a\ncable or Wi-Fi first";
+
 // the two lines under Web Browser, beside its switch, and whether they need a look
 function DLZMOD_pairStatusText(p, remote) {
   if (remote) return ["Only on the\nmixer's own screen", false];
   if (!p) return ["…", false];
   if (!p.on) return ["Off, for control from\na phone or computer", false];
   if (p.stopped) return ["Too many wrong PINs:\ntap Settings", true];
-  return [DLZMOD_pairAddresses(p)[0] + "\n" + DLZMOD_pairCount(p), false];
-}
-
-// what to type into the browser, one for each network the mixer is on
-function DLZMOD_pairAddresses(p) {
-  return p.ips && p.ips.length ? p.ips.map((ip) => "http://" + ip) : ["Address in Settings, About"];
+  if (!p.ips || !p.ips.length) return [DLZMOD_NO_NETWORK, false];
+  return ["http://" + p.ips[0] + "\n" + DLZMOD_pairCount(p), false];   // what to type into the browser
 }
 
 function DLZMOD_pairCount(p) {

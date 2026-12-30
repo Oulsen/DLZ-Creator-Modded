@@ -57,6 +57,7 @@ osc("the card's line: off, who asks, why it stopped, how many are allowed", () =
   assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9\nwants to control it", true]);
   assert.deepStrictEqual(line({ stopped: "Port 8000 is in use on the mixer. Pick another port." }),
     ["Not running:\ntap Settings", true], "the reason is in the popup");
+  assert.deepStrictEqual(line({ ips: [], devices: one }), ["No network: connect a\ncable or Wi-Fi first", false]);
 });
 osc("its switch on the card waits for the server's state; on and off right away, nothing asked", (pg) => {
   const card = pg.network.pair, sw = card.oscOn;
@@ -83,7 +84,7 @@ osc("on the card nothing runs under its switch, into the buttons or past its roo
   assert.ok(y0 > card.pairDevice.anchors[1] + 56 && y1 < card.osc.anchors[1], "between the two buttons");
   for (const lite of [1, 0]) {
     withGlobals({ LITE_MODE: lite }, () => {
-      for (const o of [{ on: false }, {}, { asking: ["192.168.100.200"] },
+      for (const o of [{ on: false }, {}, { ips: [] }, { asking: ["192.168.100.200"] },
         { stopped: "Port 8000 is in use on the mixer. Pick another port." },
         { devices: Array(5).fill({ ip: "10.0.0.7", port: 0 }) }]) {
         send(o);
@@ -122,7 +123,7 @@ osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
   const w = words(popup());
   assert.strictEqual(popup().port.text, "Change Port");
   for (const s of ["10.0.0.7", "Allowed", "Allowed, port 9000", "10.0.0.9", "Tap to allow",
-    "the address in Settings, About, port 8000", "Port 8000 is in use on the mixer. Pick another port."]) {
+    "No network: connect a cable or Wi-Fi first", "Port 8000 is in use on the mixer. Pick another port."]) {
     assert.ok(w.includes(s), s);
   }
   assert.ok(w.indexOf("10.0.0.9") < w.indexOf("10.0.0.7"), "who asks first");
