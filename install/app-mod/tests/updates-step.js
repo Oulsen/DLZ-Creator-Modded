@@ -107,6 +107,68 @@ for (const [where, external, list] of [["on the mixer", false, SCREEN], ["in a b
     }
   });
 }
+// #457: what the server refuses while the mixer records. at(key, value): a key as the hub sends it, with what
+// Mackie's app does for it
+const at = (key, value) => {
+  ctx.Data.data[key] = value;
+  for (const f of regs[key] || []) f();
+};
+const HELD = "Recording: updates wait until it has finished";
+const waits = { status: { pending: WAITS } }, asked = { status: { pending: Object.assign({ approved: true }, WAITS) } };
+// [the situation, in a browser, the step, the buttons that go grey, those that stay]
+const RECORDING = [
+  ["Upload Update...", true, {}, ["upload"], ["next"]],
+  ["Upload Update..., the large one", true, { rel: off() }, ["next"], []],
+  ["Download, in a browser", true, { rel: NEW }, ["next", "upload"], []],
+  ["Install is on the mixer", true, waits, ["upload"], ["check"]],
+  ["Download", false, { rel: NEW, usb: 1 }, ["next", "usb"], []],
+  ["From USB Drive...", false, { usb: 1 }, ["usb"], ["next"]],
+  ["From USB Drive..., the large one", false, { rel: off(), usb: 1 }, ["next"], []],
+  ["Restart Now...", false, asked, ["next"], ["check"]],
+  ["Install", false, waits, [], ["next", "check"]],
+  ["Try Again...", false, { status: failed, usb: 1 }, ["usb"], ["again", "next"]],
+  ["Go Back...", false, { status: { revert: BACK }, usb: 1 }, ["usb"], ["back", "next"]],
+];
+const can = (a, k) => (a[k].getState ? enabled(a[k]) : a[k].visible && a[k].enabled !== false);
+test("next step, while recording: what the server refuses is grey, with the reason, until it has finished", () => {
+  for (const [what, external, o, held, stay] of RECORDING) {
+    page(Object.assign({ external }, o), (a) => {
+      const before = plain(card(a)), all = held.concat(stay);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), [], what + ": before");
+      at("recState", 1);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), held, what + ": grey");
+      const during = plain(card(a));
+      assert.deepStrictEqual([during[0], during[1]], [before[0], held.length ? HELD : before[1]], what);
+      at("recState", 0);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), [], what + ": back by themselves");
+      assert.deepStrictEqual(plain(card(a)), before, what + ": as before");
+    });
+  }
+});
+test("next step, while recording: paused, being saved and the pad recorder count as in the server's check", () => {
+  const ways = [["recState", 1], ["recState", 2], ["recState", 3], ["hw_rec", 1], ["sample.rec.state", 1],
+    ["sample.rec.file", "/tmp/mnt/mmcblk0p2/x/RS_0001.wav"]];
+  for (const external of [false, true]) {
+    page({ external, rel: NEW }, (a) => {
+      for (const [k, v] of ways) {
+        const n = a.updates;
+        at(k, v);
+        assert.ok(a.updates > n, k + ": drawn again");
+        assert.deepStrictEqual([can(a, "next"), plain(card(a))[1]], [false, HELD], k + " " + v);
+        at(k, k === "sample.rec.file" ? "" : 0);
+        assert.strictEqual(can(a, "next"), true, k);
+      }
+      at("recState", 5);
+      assert.strictEqual(can(a, "next"), true, "a full card is no recording");
+    });
+  }
+});
+test("next step, while recording: a download or copy under way keeps its own line", () => {
+  page({ rel: rel("copying"), usb: 1 }, (a) => {
+    at("recState", 1);
+    assert.deepStrictEqual(plain(card(a)).slice(0, 2), ["Copying v0.5.1", "Leave the USB drive in"]);
+  });
+});
 test("next step: the grey buttons share one row, in line with the large one; nothing overlaps", () => {
   for (const [what, o] of SCREEN) {
     page(o, (a) => {

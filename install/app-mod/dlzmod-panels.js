@@ -323,6 +323,7 @@ function DLZMOD_updateButtons(about, cw) {
     },
     getState: function () {
       this.enabled = DLZMOD_updateReady(about.step);
+      this.colors = this.enabled ? DLZMOD_buttonColors("go") : about.greyColors;
     },
   });
   about.greyColors = about.next.colors;
@@ -332,10 +333,13 @@ function DLZMOD_updateButtons(about, cw) {
       onPress: () => press() });
   }
   about.usb.getState = function () {
-    this.enabled = DLZMOD_usbReady() && !DLZMOD_relRunning();
+    this.enabled = DLZMOD_usbReady() && !DLZMOD_relRunning() && !DLZMOD_updateHeld("usb");
   };
-  // a drive in or out: the next step, From USB Drive... and the line under it
-  Data.regWidget("usb", DLZMOD_moddedSync);
+  about.upload.getState = function () {
+    this.enabled = !DLZMOD_updateHeld("upload");
+  };
+  // a drive in or out: the next step, From USB Drive... and the line under it; a recording's start and end
+  for (const k of ["usb"].concat(DLZMOD_REC_KEYS)) Data.regWidget(k, DLZMOD_moddedSync);
   about.auto = DLZMOD_switch(about.left, cw, L.AUTO, "dlzmod.updateAuto", () => about.update(), DLZMOD_accent());
 }
 
@@ -358,7 +362,6 @@ function DLZMOD_updateSync(about) {
   const step = about.step = DLZMOD_updateStep(), known = DLZMOD_UPDATE_STEPS[step];
   about.next.setVisible(!!known);
   about.next.text = known ? known[0] : "";
-  about.next.colors = DLZMOD_updateReady(step) ? DLZMOD_buttonColors("go") : about.greyColors;
   const others = DLZMOD_updateOthers(step), gap = 12;
   for (const k of ["check", "again", "usb", "upload"]) about[k].setVisible(others.includes(k));
   // (three have no room for their whole names)

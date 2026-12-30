@@ -768,6 +768,9 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   install it on the mixer's own screen (a browser), see the release's page (a full install). Without a network the
   large button is From USB Drive... with a drive in, Upload Update... in a browser, else Check, greyed. An update
   that failed before is a grey "Try Again..." (the same question as Install), large only when nothing better is left.
+  While the mixer records (`DLZMOD_recNow`, from the hub's keys, as the server's `DLZMOD_recBusy`) what the server
+  refuses is grey: Download, Upload, From USB Drive and Restart Now; the line under the status says why. Check,
+  Install, Try Again and Go Back work meanwhile.
 - **Scrolling text** (#429; `dlzmod-scroll.js`): the release notes scroll in What's New, in Download's question and
   in the message after an update; a drag, or the wheel in a browser, and a bar at the right only when there is more.
   `DLZMOD_scrollText` takes plain text, `DLZMOD_scrollArea` drawn rows (`content(t, w)` gives `{ h, paint(t, y, w) }`

@@ -232,8 +232,23 @@ function DLZMOD_updateStepRelease(state) {
   return state === "newer" ? "download" : state === "full" ? "full" : "check";
 }
 
+// The hub's keys that say the mixer records, and whether it does: as the server's own check (DLZMOD_recBusy:
+// recording, paused, being saved, the pad recorder and its take until it is stored or dropped). Every screen and
+// browser gets them. Not among them: a recording that only starts, and one finished after a power cut
+const DLZMOD_REC_KEYS = ["hw_rec", "recState", "sample.rec.state", "sample.rec.file"];
+function DLZMOD_recNow() {
+  return !!Data.get("hw_rec") || [1, 2, 3].includes(Data.get("recState")) || Data.get("sample.rec.state") === 1 ||
+    !!Data.get("sample.rec.file");
+}
+
+// the steps the server refuses meanwhile (Install, Go Back and a check only save a choice or look)
+function DLZMOD_updateHeld(step) {
+  return ["download", "now", "usb", "upload"].includes(step) && DLZMOD_recNow();
+}
+
 // whether the large button can be tapped; without internet check and download stay, greyed
 function DLZMOD_updateReady(step) {
+  if (DLZMOD_updateHeld(step)) return false;
   if (step === "check" || step === "download") return !DLZMOD_relOffline();
   return !!(DLZMOD_UPDATE_STEPS[step] || [])[1];
 }
@@ -254,9 +269,14 @@ function DLZMOD_updateLocal() {
 }
 
 // The Updates card's status at this step: {text, color, sub: the line below it, subColor}, no colour for the
-// usual one. An update that failed is told until one goes in
+// usual one. An update that failed is told until one goes in; while the mixer records, the line below says why
+// buttons are grey
 function DLZMOD_updateStatus(step) {
   const s = DLZMOD_updateOnCard(step) || DLZMOD_updateRunning(step) || DLZMOD_updateFound(step);
+  const fetching = step === "downloading" || step === "copying";
+  if (!fetching && [step].concat(DLZMOD_updateOthers(step)).some(DLZMOD_updateHeld)) {
+    return Object.assign(s, { sub: "Recording: updates wait until it has finished", subColor: undefined });
+  }
   const failed = DLZMOD_updateFailed();
   return failed && s.looked && s.text !== failed ? Object.assign(s, { sub: failed, subColor: Color.red2 }) : s;
 }
