@@ -30,9 +30,10 @@ function DLZMOD_welcomeOwn() {
 }
 
 // As the crash message (a recording, the lock, sleep, Mackie's setup, a failing card), and after that one:
-// its timer runs while it has something to tell
+// its timer runs while it has something to tell, or its look failed, which must not hold the welcome back for good
 function DLZMOD_welcomeMayOpen() {
-  return DLZMOD_crashMayOpen() && DLZMOD_crashState.timer === null;
+  const crash = DLZMOD_crashState;
+  return DLZMOD_crashMayOpen() && (crash.timer === null || (crash.failed && !crash.say));
 }
 
 // Shows it once nothing is in the way, and takes it away for what goes first: then it comes back later, but not

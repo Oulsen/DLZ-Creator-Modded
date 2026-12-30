@@ -37,7 +37,7 @@ const mixer = (fn, globals = {}) => {
   ctx.clearTimeout = (x) => t.timeouts.includes(x) && t.timeouts.splice(t.timeouts.indexOf(x), 1);
   const stop = () => {
     t.timeouts.length = app.mWidgets.length = 0;
-    Object.assign(ctx.DLZMOD_crashState, { watch: null, timer: null, say: null });
+    Object.assign(ctx.DLZMOD_crashState, { watch: null, timer: null, say: null, failed: false, errors: [] });
   };
   // the watch is a stand-in: what it calls is called by look(); the real one has a test of its own
   const watched = Object.assign({}, fs, { watch: (d, cb) => {
@@ -457,7 +457,7 @@ test("crashed: no popup while the mixer restarts, also when Home closed that mes
   assert.deepStrictEqual(m.said(), [SCREEN]);
 }));
 
-test("crashed: a file it cannot use gives no message and no second try", () => {
+test("crashed: a file it cannot use gives no message, a slow look and one line in the log", () => {
   const breaks = {
     "what was told, not readable": (m) => fs.writeFileSync(m.told, "{"),
     "what was told, not writable": (m) => ctx.DLZMOD_crashFiles.told = path.join(m.dir, "none", "told"),
@@ -469,8 +469,12 @@ test("crashed: a file it cannot use gives no message and no second try", () => {
       m.crash("glesgui", 90);
       broken(m);
       m.start();
-      assert.deepStrictEqual([m.said(), m.timers.timeouts.length], [[], 0], why);
-      assert.match(m.logs.join("\n"), /(cannot be|are not) told on the screen/, why);
+      for (let i = 0; i < 3; i++) {
+        assert.deepStrictEqual([m.said(), m.timers.timeouts.map((x) => x.ms)], [[], [30000]], why);
+        m.timers.timeouts.splice(0).forEach((x) => x.fn());
+      }
+      assert.strictEqual(m.logs.length, 1, why);
+      assert.match(m.logs[0], /cannot be told on the screen/, why);
     });
   }
   mixer((m) => {
@@ -479,6 +483,25 @@ test("crashed: a file it cannot use gives no message and no second try", () => {
     assert.deepStrictEqual([m.said(), m.timers.timeouts.length, m.logs], [[], 0, []]);
   });
 });
+
+test("crashed: a look that fails once: an open popup stays drawn, a later crash is told", () => mixer((m) => {
+  m.start();
+  m.crash("glesgui", 90);
+  m.look();
+  fs.renameSync(m.list, m.list + "x");
+  fs.mkdirSync(m.list);
+  const over = m.scr.popup({ title: "over it" });
+  over.close();
+  assert.strictEqual(m.app.overlayBgColor, null);
+  m.at(105);
+  assert.deepStrictEqual([m.app.overlayBgColor, m.logs.length], ["dim", 2], "the message and the error");
+  assert.deepStrictEqual(m.said(), [SCREEN]);
+  fs.rmdirSync(m.list);
+  fs.renameSync(m.list + "x", m.list);
+  fs.appendFileSync(m.list, "evolve-node 130\n");
+  m.at(140);
+  assert.deepStrictEqual(m.said(), ["The mixer's software stopped and was started again."]);
+}));
 
 test("crashed: a folder that cannot be watched: what is there is told, later crashes are not", () => mixer((m) => {
   ctx.fs = Object.assign({}, fs, { watch() {

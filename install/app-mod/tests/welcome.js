@@ -135,6 +135,20 @@ test("welcome: open when a recording starts or the mixer is locked: gone at once
   }
 });
 
+test("welcome: not held back by a look for crashes that fails", () => mixer((m) => {
+  Object.assign(ctx.DLZMOD_crashState, { timer: {}, failed: true });
+  try {
+    ctx.DLZMOD_welcome();
+    m.look();
+    assert.ok(m.own());
+    ctx.DLZMOD_crashState.say = { unit: "glesgui" };
+    m.look();
+    assert.strictEqual(m.own(), undefined, "the crash's popup goes first");
+  } finally {
+    Object.assign(ctx.DLZMOD_crashState, { failed: false, say: null });
+  }
+}));
+
 test("welcome: gives way to a failing card's and a crash's message", () => {
   for (const wait of [() => (ctx.DLZMOD_failState.say = "x"), () => (ctx.DLZMOD_crashState.timer = {})]) {
     mixer((m) => {

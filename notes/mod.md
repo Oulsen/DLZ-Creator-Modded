@@ -1845,6 +1845,7 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
     be a way around the lock): the text in the header's message line (`showToast`, red, 8 s a line; the message bar
     while the header is hidden), and the popup afterwards, however late. A look every 5 s and not only the
     `recState` hook: after a crash of server.js Mackie's app takes the new state without calling hooks [static]
+  - A file it cannot read or write: no message, one line in the log, and a look every 30 s until it works
   - More crashes meanwhile, or while the popup is open: one popup, about the most important part
   - Several at once: one message, for the sound before the knobs or faders, the screen, the software. The same part at
     most once a minute. 3 crashes of one service within 10 min: "keeps stopping" and to save the logs, then
