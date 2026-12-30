@@ -326,14 +326,17 @@ for p in etc/ssh/sshd_config etc/ssh/sshd_config.d/x.conf etc/ssh/ssh_config etc
   ! takes "$p" || yes="$yes $p"
 done
 [ -z "$yes" ] && ok "and no neighbour: settings, keys, dpkg's records, other libraries, a path with .." || bad "the allowlist takes:$yes"
-# an updater from before this has none of them in its stage (its snapshot's list), so the package's
-# steps, which replace only what they find there, leave them out: the update goes through without them
+# no updater has them in its SNAP_GLOBS. One without a list for them (before v0.10.0) has none of them in its
+# stage, so the package's steps, which replace only what they find there, leave them out: the update goes
+# through without them
 T411=$TMP/sys; mkdir -p "$T411/card"
 while IFS= read -r p; do mkdir -p "$(dirname "$T411/card/$p")"; echo "old $p" > "$T411/card/$p"; chmod 755 "$T411/card/$p"; done <<< "$want"
 for t in $tags; do
   old=$(git -c safe.directory="$PWD" show "$t:$NEW" 2>/dev/null)
   l=$(ROOT=$T411/card bash -c "$(sed -n '/^SNAP_GLOBS=/,/"$/p;/^snap_list() {/,/^}/p' <<< "$old")"'; snap_list')
-  grep -qF 'snap_list' <<< "$old" && [ -z "$l" ] && ok "the $t updater's stage has none of them" || bad "the $t updater's stage has: $(echo $l)"
+  if grep -q '^SYSTEM_FILES="' <<< "$old"; then what="the $t updater has them on a list of their own, not in SNAP_GLOBS"
+  else what="the $t updater's stage has none of them"; fi
+  grep -qF 'snap_list' <<< "$old" && [ -z "$l" ] && ok "$what" || bad "$what: no, it has $(echo $l)"
 done
 slist() { ROOT=$T411/card bash -c "$(upfn SYSTEM_FILES system_list)"'; system_list'; }
 [ "$(slist)" = "$want" ] && ok "the snapshot takes all of them" || bad "system_list: $(slist | tr '\n' ' ')"
@@ -346,7 +349,9 @@ mkdir -p "$T411/state"; f=$A/libcrypto.so.3
 # what the package's step makes of them (install_ubuntu_files): first the list as it ships, then with all of
 # SYSTEM_FILES in it, as when OpenSSL is taken in: each over the card's own with its mode, never one the
 # card lacks (an older updater's stage has none), never through a link
-ubu() { rm -rf "$T411/u"; cp -a "$T411/card" "$T411/u"; (cd "$T411/u" && eval "${1:-:}"); MNT=$T411/u TOOLS=/none bash -c 'set -e; . install/apply-mod.sh; install_ubuntu_files' 2>&1; }
+# ubu [<code run in the stage>] [<the card's root, when the stage is not the card>]
+ubu() { rm -rf "$T411/u"; cp -a "$T411/card" "$T411/u"; (cd "$T411/u" && eval "${1:-:}"); MNT=$T411/u TOOLS=/none bash -c 'set -e; . install/apply-mod.sh; install_ubuntu_files "$@"' _ "${@:2}" 2>&1; }
+NOTYET="does not place them yet" LACKS="does not have them as plain files:"
 out=$(ubu); changed=$(while IFS= read -r p; do cmp -s "$T411/card/$p" "$T411/u/$p" || echo "$p"; done <<< "$want")
 [ "$changed" = "$(cat "$DLZMOD_UBUNTU/files.txt")" ] && [ "$(wc -l <<< "$changed")" = 10 ] && ! grep -qE 'openssl|libcrypto|libssl|engines-3|ossl-modules' <<< "$changed" \
   && ok "the package's step replaces OpenSSH's 10 files; OpenSSL's 7 stay as on the card" || bad "the shipped list replaces: $(echo $changed)"
@@ -357,11 +362,49 @@ no=$(while IFS= read -r p; do [ "$(cat "$T411/u/$p")" = "new $p" ] || echo "$p";
 [ -z "$no" ] && [ "$(stat -c %a "$T411/u/usr/bin/ssh" "$T411/u/usr/bin/scp" | tr '\n' ' ')" = "700 755 " ] && grep -q ": 17 files as" <<< "$out" && ! grep -q "left out" <<< "$out" \
   && ok "with all 17 on the list it replaces all 17, each with the old one's mode" || bad "install_ubuntu_files: $out; old: $(echo $no)"
 out=$(ubu 'rm usr/sbin/sshd usr/bin/scp; ln -s ssh usr/bin/scp')
-[ ! -e "$T411/u/usr/sbin/sshd" ] && [ "$(readlink "$T411/u/usr/bin/scp")" = ssh ] && grep -q "2 files left out" <<< "$out" \
-  && ok "but none the card lacks or has as a link" || bad "install_ubuntu_files added a file: $out"
-out=$(ubu 'rm -r usr'); [ -z "$(find "$T411/u" -type f)" ] && grep -q "17 files left out" <<< "$out" && ok "an older updater's stage: nothing added, said so" || bad "an older updater's stage: $out"
+[ ! -e "$T411/u/usr/sbin/sshd" ] && [ "$(readlink "$T411/u/usr/bin/scp")" = ssh ] \
+  && grep -qF "$LACKS /usr/bin/scp /usr/sbin/sshd" <<< "$out" && ! grep -qF "$NOTYET" <<< "$out" \
+  && ok "but none the card lacks or has as a link, and says which" || bad "install_ubuntu_files added a file: $out"
+out=$(ubu 'rm -r usr' "$T411/card"); [ -z "$(find "$T411/u" -type f)" ] && grep -q "17 files left out, .*$NOTYET" <<< "$out" && ! grep -qF "$LACKS" <<< "$out" \
+  && ok "an older updater's stage: nothing added, said so" || bad "an older updater's stage: $out"
+# the updater's stage never has a link or a setuid file: those are the card's, not the updater's reason
+rm -rf "$T411/c4"; cp -a "$T411/card" "$T411/c4"; rm "$T411/c4/usr/sbin/sshd"; ln -sf ssh "$T411/c4/usr/bin/scp"; chmod 4755 "$T411/c4/usr/bin/sftp"
+out=$(ubu 'rm -r usr' "$T411/c4"); grep -q "14 files left out, .*$NOTYET" <<< "$out" && grep -qF "$LACKS /usr/bin/scp /usr/bin/sftp /usr/sbin/sshd" <<< "$out" \
+  && ok "both reasons at once, each with its own files" || bad "the two reasons: $out"
+grep -qxF '  [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || card=""' install/apply-mod.sh && grep -qxF '  install_ubuntu_files "$card"' install/apply-mod.sh \
+  && ok "an update compares its stage with the card itself" || bad "an update does not look at the card for the reason"
 mv "$DLZMOD_UBUNTU/usr/sbin/sshd" "$T411/sshd.kept"; ubu > /dev/null && bad "a package without one of them installs" || ok "a file missing in the package stops the step"
 DLZMOD_UBUNTU=$SHIPPED
+# the released updaters that know them (v0.10.0 on), each with its own functions on a small card: snapshot and
+# stage, then this package's step, then its allowlist, shape check and placing. (Not here: its sandbox, the
+# library check and the rest of the package's steps)
+oldplaces() {   # oldplaces <file with an updater>: what it refuses or cannot do; the card is $T411/c5
+  rm -rf "$T411/c5" "$T411/w5"; cp -a "$T411/card" "$T411/c5"; mkdir -p "$T411/c5/state" "$T411/w5"
+  ROOT=$T411/c5 STATE=$T411/c5/state WORK=$T411/w5 REPORT=$T411/w5/report SUM=sum LC_ALL=C bash -c 'set -u
+    log() { :; }; refuse() { echo "refused: $*"; exit 1; }; later() { echo "later: $*"; exit 1; }; unshare() { :; }; setpriv() { :; }
+    '"$(NEW=$1; upfn SYSTEM_FILES SNAP_GLOBS system_list snap_list take_snapshot fill_stage list_changes allowed system_ok shape_ok place)"'
+    take_snapshot; fill_stage
+    (set -e; MNT=$S TOOLS=/none; . install/apply-mod.sh; install_ubuntu_files "$ROOT") >> "$REPORT" || refuse "the step"
+    list_changes
+    while IFS= read -r p; do allowed "$p" && shape_ok "$p" || refuse "$p"; done <<< "$changed"
+    while IFS= read -r p; do place "$p" || refuse "placing $p"; done <<< "$changed"' 2>&1
+}
+n=0
+for t in $tags; do
+  git -c safe.directory="$PWD" show "$t:$NEW" > "$TMP/upd-tag" 2>/dev/null; grep -q '^SYSTEM_FILES="' "$TMP/upd-tag" || continue
+  n=$((n + 1))
+  out=$(oldplaces "$TMP/upd-tag")
+  no=$(while IFS= read -r p; do
+    if grep -qxF "$p" "$SHIPPED/files.txt"; then w="new $p"; else w="old $p"; fi
+    [ "$(cat "$T411/c5/$p") $(stat -c %a "$T411/c5/$p")" = "$w 755" ] || echo "$p"; done <<< "$want")
+  [ -z "$out$no" ] && [ "$(grep -c '^placed ' "$T411/w5/report")" = 10 ] \
+    && ok "the $t updater places OpenSSH's 10 files, OpenSSL's 7 stay" || bad "the $t updater: $out; wrong: $(echo $no)"
+  rm -rf "$T411/c3" "$T411/st3"; mv "$T411/c5/state" "$T411/st3"; mv "$T411/c5" "$T411/c3"
+  LC_ALL=C ROOT=$T411/c3 STATE=$T411/st3 REPORT=$T411/report bash -c 'set -u; on_term() { :; }
+    '"$(upfn SYSTEM_FILES SNAP_GLOBS system_list snap_list extra_dropins clean_new SELF_FILES restore)"'; restore keep-settings' \
+    && diff -r "$T411/card" "$T411/c3" > /dev/null && ok "and this updater puts the old ones back from its snapshot" || bad "Go Back from the $t updater's snapshot: $(diff -r "$T411/card" "$T411/c3" | head -3)"
+done
+[ $n -gt 0 ] || bad "no released updater that knows them among the tags here (git fetch --tags)"
 shp() {   # shp <taken|refused> <what> [<code run on the stage and card>]
   local got
   rm -rf "$T411/stage" "$T411/c2"; cp -a "$T411/card" "$T411/stage"; cp -a "$T411/card" "$T411/c2"
