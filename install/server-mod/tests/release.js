@@ -251,7 +251,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
     // no screen to ask, or the question not saved: the start will not ask for these files, the Modded tab
     // has the Install
     ctx.DLZMOD_noteState.screen = null;
-    const AGAIN = /did not install before\.\nSwitch the mixer off and on, then tap Try Again\.\.\.\nin Settings, Modded\./;
+    const AGAIN = /did not install before\.\nSwitch the mixer off and on, then tap Try Again\nin Settings, Modded\./;
     assert.match((await upCall(failedUp, upReq([SIG, PKG]))).body, AGAIN);
     fs.rmSync(path.join(failedUp.state, "pending"));
     fs.mkdirSync(path.join(failedUp.state, "pending"));
@@ -928,6 +928,12 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
     assert.deepStrictEqual(ls(up.dir), kept);
     assert.ok(!ctx.DLZMOD_updateWrite.running);
   }
+  // all of it came in, but its device was forgotten meanwhile (DLZMOD_pairEndRequests)
+  const gone = upMedia(), greq = upReq([SIG, PKG]);
+  old(gone);
+  greq.dlzmodGone = true;
+  await upCall(gone, greq);
+  assert.deepStrictEqual(ls(gone.dir), kept);
   // fewer bytes than announced
   const short = upMedia();
   old(short);

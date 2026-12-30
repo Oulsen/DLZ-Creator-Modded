@@ -67,42 +67,6 @@ const shownBy = (w) => {
 };
 const words = (t) => t.texts.map((x) => x[0]);
 const colourOf = (t, s) => (t.texts.find((x) => x[0] === s) || [])[1];
-test("PIN and Devices: the PIN hidden until Show PIN; the addresses, paired devices, PIN kind and the wait after wrong PINs", () => {
-  reset();
-  settings();
-  ctx.DLZMOD_pairDevices();
-  const pair = ui.windows[0];
-  const P = { on: true, pin: "123456", own: false, devices: 0, wait: 0, ips: ["192.168.1.20", "10.0.0.7"] };
-  try {
-    for (const [s, text] of [[{}, "Remote Control is off"], [{ pair: { on: false, pin: "123456" } }, "Remote Control is off"]]) {
-      ctx.DLZMOD_setNetState(s);
-      const w = words(shownBy(pair));
-      assert.ok(w.includes(text), text);
-      assert.ok(!w.some((x) => /123|•/.test(x)), "no PIN: " + text);
-    }
-    ctx.DLZMOD_setNetState({ pair: P });
-    let t = shownBy(pair);
-    assert.ok(words(t).includes("••• •••"), "hidden: the screen is often on camera");
-    assert.ok(!words(t).some((x) => x.includes("123")));
-    for (const s of ["No devices paired yet", "PIN", "A new one after each pairing"]) {
-      assert.ok(words(t).includes(s), s);
-    }
-    pair.revealPin(true);
-    assert.ok(words(shownBy(pair)).includes("123 456"), "Show PIN: in two groups of three");
-    pair.revealPin(false);
-    ctx.DLZMOD_setNetState({ pair: { ...P, devices: 1, ips: [], own: true, wait: 30 } });
-    t = shownBy(pair);
-    for (const s of ["1 device paired", "Address in Settings, About", "Your own PIN"]) assert.ok(words(t).includes(s), s);
-    assert.strictEqual(colourOf(t, "Too many wrong PINs: wait 30 s"), "red2");
-    assert.ok(!words(t).includes("Stays until you change it"), "the wait instead");
-    ctx.DLZMOD_setNetState({ pair: { ...P, devices: 3, own: true } });
-    t = shownBy(pair);
-    for (const s of ["3 devices paired", "Stays until you change it"]) assert.ok(words(t).includes(s), s);
-  } finally {
-    pair.revealPin(false);
-    ctx.DLZMOD_setNetState(undefined);
-  }
-});
 test("Wi-Fi list: Connected, Saved and Not supported tags, a lock except on open networks, bars by signal; scanning, error, none", () => {
   reset();
   ctx.DLZMOD_wifiList();
@@ -166,7 +130,7 @@ test("Settings and Advanced: SSH's line follows the state, only while its tab is
     const t = said(onScreen("about"));
     assert.ok(t.includes("SSH: only on the mixer's own screen") && !t.some((s) => /SSH is/.test(s)), t.join("|"));
     assert.deepStrictEqual([enabled(ctx.app.pageSettings.dlzmod.about.ssh), enabled(ctx.app.pageSettings.dlzmod.about.support)],
-      [false, true], "SSH... is grey, Logs and Backup... works");
+      [false, true], "SSH is grey, Logs and Backup works");
   } finally {
     ctx.EXTERNAL = false;
     ctx.DLZMOD_setNetState(undefined);
@@ -197,30 +161,6 @@ test("PIN pad: the digits so far, underscores for the rest", () => {
   assert.deepStrictEqual(words(shownBy(pad)).slice(1), ["4", "2", "_", "_", "_", "_"]);
   pad.close();
 });
-test("PIN and Devices: a shown PIN hides itself after 30 s; hiding it or closing the popup stops that clock", () => {
-  reset();
-  settings();
-  const f = fakeTimers();
-  ctx.DLZMOD_pairDevices();
-  const pair = ui.windows[0];
-  try {
-    pair.revealPin(true);
-    const timer = f.timeouts.at(-1);
-    assert.strictEqual(timer.ms, 30000);
-    timer.fn();
-    assert.strictEqual(pair.shown, false);
-    pair.revealPin(true);
-    const id = f.timeouts.length;
-    pair.revealPin(false);
-    assert.strictEqual(f.cleared.at(-1), id, "the 30 s clock stopped");
-    pair.revealPin(true);
-    const next = f.timeouts.length;
-    pair.close();
-    assert.ok(f.cleared.includes(next), "closed: no clock left");
-  } finally {
-    f.restore();
-  }
-});
 test("mod's tabs: the status every 3 s, only for the tab on screen and while the mixer is awake", () => {
   reset();
   settings();
@@ -245,7 +185,7 @@ test("mod's tabs: the status every 3 s, only for the tab on screen and while the
     ctx.Data.data["dlzmod.sleep"] = 1;
     assert.deepStrictEqual(asked(), [], "asleep, " + tab);
     ctx.EXTERNAL = true;
-    assert.deepStrictEqual(asked(), asks.slice(1), "a browser's screen stays on, and asks for the time alone, " + tab);
+    assert.deepStrictEqual(asked(), tab === "network" ? asks : [], "a browser's screen stays on, " + tab);
     ctx.EXTERNAL = false;
     ctx.Data.data["dlzmod.sleep"] = 0;
   }

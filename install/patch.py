@@ -473,7 +473,7 @@ APP_PATCHES = [
         'onPress:()=>{let t=Data.get("sd");!1&&t!==E_SD_STATUS.REMOVED&&new PopupConfirm',
     ),
     (
-        # the Bluetooth name on Mackie's Bluetooth panel: a Rename... button left of Unpair...,
+        # the Bluetooth name on Mackie's Bluetooth panel: a Rename button left of Unpair...,
         # which gives it half its width (DLZMOD_btNameRow); the name between the status and the
         # buttons (DLZMOD_btNamePaint); its state asked for when the tab is picked and when Settings
         # shows on that tab (DLZMOD_btNameAsk)
@@ -793,6 +793,9 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_NET_STATE",(t=>DLZMOD_setNetState(t))),'
         '$NET.addCallback("DLZMOD_WIFI_LIST",(t=>DLZMOD_setWifiList(t))),'
         '$NET.addCallback("DLZMOD_NET_RESULT",(t=>DLZMOD_netResult(t))),'
+        # Remote Control: a browser that is not paired any more, a device paired without anybody at the mixer
+        '$NET.addCallback("DLZMOD_UNPAIRED",(()=>DLZMOD_unpaired())),'
+        '$NET.addCallback("DLZMOD_DEVICE_ADDED",(t=>DLZMOD_deviceNote(t))),'
         # Network / Time: the zone set, the outcome of a change
         '$NET.addCallback("DLZMOD_TIME_STATE",(t=>DLZMOD_setTimeState(t))),'
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'
@@ -801,7 +804,7 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_TIME_RESULT",(t=>DLZMOD_timeResult(t))),'
         # Check for Updates on the Modded tab, and the check by itself: the latest release
         '$NET.addCallback("DLZMOD_RELEASE_STATE",(t=>DLZMOD_setRelease(t))),'
-        # the channel icons' names for the picker's More... search
+        # the channel icons' names for the picker's More search
         '$NET.addCallback("DLZMOD_ICONS_LIST",(t=>DLZMOD_setIconNames(t))),',
     ),
     # the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
@@ -1185,7 +1188,7 @@ APP_PATCHES = [
         "setData(t){if(EXTERNAL)return DLZMOD_panelShow(this,t);if(!EXTERNAL){LITE_MODE&&",
     ),
     # channel icons: Mackie's picker gets 3 rows of icons, a taller popup with the colour row moved
-    # down, and More... (the search) as its last button
+    # down, and More (the search) as its last button
     (
         "channel icons: a taller picker",
         'this.widgetName="PopupIconColor",this.setOverlay(!0),this.clickBlockModal=!0,this.bgColor=Color.bgPopup,this.w=780,this.h=320,',
@@ -1197,7 +1200,7 @@ APP_PATCHES = [
         'e.unshift(["",""]),DLZMOD_iconFill(e),e.forEach(((i,s)=>{this.bIcons.push(new ToggleButton(this,{anchors:DLZMOD_iconAnchors(s),',
     ),
     (
-        "channel icons: More...",
+        "channel icons: More",
         ",this.bclrs=[];let i=Color.channel;",
         ",DLZMOD_iconMore(this,e.length),this.bclrs=[];let i=Color.channel;",
     ),
@@ -1345,10 +1348,11 @@ SERVER_PATCHES = [
     (
         # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
         # deep enough, overflow the stack, and node 18 ends on the rejection nobody catches. One level
-        # is all Mackie's clients send
+        # is all Mackie's clients send. The rest of a list does not run once its device is gone (forgotten,
+        # Remote Control off): each command is waited for, so a long list would go on
         "hub: a list of messages, no lists in it",
         "if(Array.isArray(e))for(let a of e)await la(a,t);",
-        'if(Array.isArray(e))for(let a of e)Array.isArray(a)?DLZMOD_keyRefused("[]","a list in a list"):await la(a,t);',
+        'if(Array.isArray(e))for(let a of e){if(t.send&&t.send.dlzmodGone)break;Array.isArray(a)?DLZMOD_keyRefused("[]","a list in a list"):await la(a,t)}',
     ),
     (
         # separate track files named after their channels, once a multitrack recording ends. A rename
@@ -1512,7 +1516,7 @@ SERVER_PATCHES = [
         # to the SD card's dlzmod-update/ (DLZMOD_updateUpload). The boot log copied to the SD
         # card once a start has finished (DLZMOD_bootlogCopy; this setup runs once, at the start).
         # The check for a new release by itself, and where Download Update puts it
-        # (DLZMOD_releaseWatch), and the USB stick From USB Stick... copies from
+        # (DLZMOD_releaseWatch), and the USB drive From USB Drive copies from
         'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_tabIcon);a.use(DLZMOD_remoteHttp);'
         'a.use(DLZMOD_recHttp((()=>[ce("sd"),ce("usb")])));a.use(DLZMOD_updateUpload((()=>ce("sd"))));'
         'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();'
@@ -1576,7 +1580,7 @@ SERVER_PATCHES = [
         # Check for Updates / Download Update on the Modded tab, from the screen and paired
         # devices (DLZMOD_release); not awaited, a download takes a while
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
-        # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
+        # the picker's More asks for the icons' names, from any client; answers to the sender only (i)
         "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
         # Sleep Now and Wake Up, from the screen and paired devices (i); the screen's touches for the idle timer
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
@@ -1604,6 +1608,12 @@ SERVER_PATCHES = [
         "eq, four bands: the state's keys, second copy",
         'for(let i=0;i<3;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
         'for(let i=0;i<4;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
+    ),
+    (
+        # the state is copied into a new snapshot: without the mod's keys that are no settings (asleep or not)
+        "snapshots: saved without what goes on at the moment (DLZMOD_snapMoment)",
+        "let t=Object.assign({},dt);",
+        "let t=Object.assign({},dt);DLZMOD_snapMoment(t);",
     ),
     (
         # a snapshot saved with three bands: its keys are set one by one, so band 4 would stay as it is

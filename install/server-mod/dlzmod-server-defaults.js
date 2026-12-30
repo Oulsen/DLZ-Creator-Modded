@@ -1,4 +1,5 @@
-// This part: the keys a snapshot or an older state lacks, filled in as stock's behaviour.
+// This part: the keys a snapshot or an older state lacks, filled in as stock's behaviour, and those a snapshot must
+// not carry.
 // A snapshot saved with three bands has no band 4 keys, and loading sets only the keys it has: the
 // band would stay as it is. Such a snapshot means the band flat. Its values are the state's own (dB),
 // per channel on its own: a file may be cut short. The same for Hear Solo (a.N.dlzmodSolo): a
@@ -7,6 +8,7 @@
 // (-1); the pads their pads only, Keep Pads on (found by s.pan: Mackie's SNAP_SAVE leaves every *.mix
 // out of a snapshot), and not muted (stock's hub keeps no mute of the pads from the screen).
 function DLZMOD_snapEq(snap) {
+  DLZMOD_snapMoment(snap);
   for (const k of Object.keys(snap)) {
     const m = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b1\.gain$/.exec(k);
     if (m && !(m[1] + "b4.gain" in snap)) snap[m[1] + "b4.gain"] = 0;
@@ -17,6 +19,18 @@ function DLZMOD_snapEq(snap) {
     if (k === "s.pan" && !("s.dlzmodPads" in snap)) snap["s.dlzmodPads"] = 1;
     if (k === "s.pan" && !("s.mute" in snap)) snap["s.mute"] = 0;
   }
+}
+
+// Keys that say what goes on at the moment, no settings: whether the mixer sleeps (the server's own switch: set
+// from a file, the screen would be dark and awake, or lit and drop every touch), the channel the EQ page measures,
+// and the version the update dot was cleared for
+function DLZMOD_momentKeys() {
+  return ["dlzmod.sleep", "dlzmod.rta", "dlzmod.updateSeen"];
+}
+
+// a snapshot about to be loaded (older ones have them) or saved (patch.py)
+function DLZMOD_snapMoment(snap) {
+  for (const k of DLZMOD_momentKeys()) delete snap[k];
 }
 
 // Ducking's settings (the pad editor's Ducking page; graph-mod/dlzmod-graph.js reads them),

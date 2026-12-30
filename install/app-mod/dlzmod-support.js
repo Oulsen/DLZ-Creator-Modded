@@ -10,7 +10,7 @@ const DLZMOD_SUPPORT = { W: 760, TOP: 72, ROW_H: 72, BOTTOM: 80, BUTTON: 180 };
 
 // The rows from top to bottom: {name, text: the line below it, add(popup, y, leave): its
 // control, around y; leave(step) closes the popup and then runs step}. A browser downloads the logs and sees
-// whether there is a backup; Diagnostic Logging and Delete... are grey there
+// whether there is a backup; Diagnostic Logging and Delete are grey there
 function DLZMOD_supportRows() {
   const external = DLZMOD_external();
   const button = (text, press, more) => (popup, y, leave) => DLZMOD_button(popup, Object.assign({
@@ -18,7 +18,7 @@ function DLZMOD_supportRows() {
     onPress: leave(press),
   }, more));
   const backup = (popup, y, leave) => {
-    popup.bk = button("Delete...", DLZMOD_askBackupDelete, Object.assign({ visible: false, getState: function () {
+    popup.bk = button("Delete", DLZMOD_askBackupDelete, Object.assign({ visible: false, getState: function () {
       this.enabled = !external && !DLZMOD_backupState().busy;
     } }, external ? {} : { colors: DLZMOD_buttonColors("delete") }))(popup, y, leave);
   };
@@ -33,7 +33,7 @@ function DLZMOD_supportRows() {
   return [
     { name: "Logs", text: () => "One file for a bug report",
       add: external ? button("Download Logs", DLZMOD_downloadLogs)
-        : button("Save Logs...", () => DLZMOD_askSaveLogs(DLZMOD_supportBack)) },
+        : button("Save Logs", () => DLZMOD_askSaveLogs(DLZMOD_supportBack)) },
     { name: "Diagnostic Logging", text: () => "Logs more, to find a fault; off by itself after 7 days of use", add: diag },
     { name: "Installer's Backup", text: DLZMOD_backupText, add: backup },
   ];
@@ -55,7 +55,7 @@ function DLZMOD_supportPopup() {
       });
       this.sync();
     },
-    // Delete... only while there is a backup to delete
+    // Delete only while there is a backup to delete
     sync: function () {
       const b = DLZMOD_backupState();
       this.bk.setVisible((!!b.local || DLZMOD_external()) && !!b.card && (!!b.present || !!b.partial));

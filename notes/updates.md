@@ -98,7 +98,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 1. **Courier**: the user copies `dlzmod-vX.Y.Z.tar` and its `.tar.sig` into `DLZDATA/dlzmod-update/`
    (a fixed folder with a README, made by the installer; never the card root, so a stray file among
    the recordings cannot trigger anything), or sends both from a paired computer's browser (Upload
-   Update... on the Modded tab, #114: [mod.md](mod.md), "An update from a computer"), which puts the
+   Update on the Modded tab, #114: [mod.md](mod.md), "An update from a computer"), which puts the
    same two files there and, since #207, their question for the screen at once (below).
 2. **Find** (`dlzmod-update`, before evolve-node, evolve-app and dspserver; with DLZDATA mounted
    read-only it first runs the clock floor, `dlzmod-clock floor`, since #1: [mod.md](mod.md)): exactly one
@@ -115,7 +115,9 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    that verified; then the keys the package withdraws (`WITHDRAWN`) onto the card's list; only plain files and folders in the
    tar and in the initramfs inside it (no links, no `..`; the initramfs may hold `dev/console`); both manifests, and the manifest = the file
    list; the card's model in `MODELS`, `EVOLVE_NODE`; not older than the card's version
-   (`/var/lib/dlzmod-update/version`; from v0.6.1 a dev-signed package may be, to try a patch on a dev card); no full install needed (`REINSTALL_BELOW` not above the card's
+   (`/var/lib/dlzmod-update/version`; from v0.6.1 a dev-signed package may be, to try a patch on a dev card,
+   but a card on v0.11.0 or later takes no build from before the SSH files, "incomplete": `push.sh` says so
+   before it copies); no full install needed (`REINSTALL_BELOW` not above the card's
    version; without it `REINSTALL=no`); and the package's **guards** byte for byte
    as the installed updater knows them (sha256 list `GUARDS` in `dlzmod-update`, checked against the
    files by `mkpackage.sh`). A package that changes a guard needs a full install. Then the one
@@ -149,7 +151,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    reading the package; N one past the highest, so the newest report has the highest number).
    Failure restores the snapshot and removes what the update added; the files stay, and the same file
    is not tried again by itself: the start writes `pending` for it (named after the file), the Modded tab
-   offers **Try Again...**, whose question says that it did not install before, and one new Install gives it
+   offers **Try Again**, whose question says that it did not install before, and one new Install gives it
    one new round (3 tries) [static, PC rehearsal case 87]. A package gets 3 tries; a failure that is not
    the package's fault (no eMMC seen yet, the sandbox setup failing) is `later` and gives back the try
    that start counted (the earlier ones stay counted).
@@ -285,10 +287,10 @@ rehearsal: `tests/update.sh` case 3a]:
   checks refuse is never offered: it gets the red popup below, as before.
 - The server mod sends it to the screen in `GUI_LOADED` (`DLZMOD_UPDATE_ASK`), **only to the mixer's
   own screen** (`dlzmodLocal`), laid out as Mackie's firmware update question (current and new
-  version) with **Install** and **Later**. Later closes it; it comes back at every start, and "Install Update..."
+  version) with **Install** and **Later**. Later closes it; it comes back at every start, and "Install Update"
   is the Modded tab's large button meanwhile. Other devices see "Install it on the mixer's own screen"
   in its place.
-- **Right after an upload** (#207): files sent from a paired computer (Upload Update...) get the
+- **Right after an upload** (#207): files sent from a paired computer (Upload Update) get the
   question at once, without a start first. Once both are in place the server writes `pending` itself
   (`DLZMOD_uploadAsk`): the same record the updater would (sha256 of the tar and then the `.sig`,
   hashed as they stream in) and the version from the package's name (`DLZMOD_uploadLabel`,
@@ -328,7 +330,8 @@ rehearsal: `tests/update.sh` case 3a]:
   - Refused with the reason (`DLZMOD_restartBusy`): a recording or pad recording, running, paused, starting
     (`DLZMOD_recStartRuns`: up to about 3 s before `recState` shows it) or not stored yet, or its file being
     finished; an upload, download or copy, Save or Load Settings, Save Logs,
-    the backup being deleted, the start-up log being copied, a recording being downloaded; a network or
+    the backup being deleted, the start-up log being copied, a recording being downloaded (by which device, and the
+    switch on the back as the way out when it stalls); a network or
     clock change; and stock's commands that store something while they run (`DLZMOD_STORING_CMDS`: snapshots,
     presets, renaming and deleting recordings, pad sounds, format, factory reset), noted by
     `DLZMOD_cmdNoted` in stock's dispatcher. One that runs over 2 min counts as stuck. Not covered:
@@ -551,7 +554,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     `install_ubuntu_files`) replaces such a file only when it is in the stage, and never `ssh-agent` or
     `ssh-keysign`. The update then installs without them and they come with the next one. The same for
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
-    install has them all.
+    install has them all. The report says which it is: files this updater does not place yet, or, by
+    name, those the card does not have as plain files.
   - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
     `tests/update.sh` cases 90-99 on an XS card image, 90, 96, 97 and 99 on a full-size one, all as meant:
     in 90-97 the card's own OpenSSL files, changed at their end, are added to the package, 99 takes the
@@ -573,6 +577,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     then from Launchpad) and only unpacks them: no setup script of theirs runs. In the package:
     `mod/ubuntu/`, with `files.txt` and their licences. `build-sd.sh` and the installer put the same ones
     on a new card. They ask for libssl3 3.0.2 or newer and for no newer library than the card has [static].
+    An OpenSSH the owner installed is replaced by the mod's at the next update, also when it is newer: the
+    versions are not compared, and `dpkg -l` goes on naming the owner's [static].
   - **OpenSSL stays the card's own** (3.0.2-0ubuntu1.12; decided by the maintainer): systemd, udev and
     wpa_supplicant load `libcrypto`, so a bad one is a card that does not start and cannot put itself back,
     while the holes the newer ones fix are in parts the mixer does not use [guess]. In
@@ -877,14 +883,14 @@ Install question on the mixer's screen, then Restart Now or the switch: #65, #20
   clock), then every 6 hours (1 hour after a failed check); not while recording, uploading,
   downloading or checking, and not once a download is on the card ("done": it waits for Install and
   the switch, and is not offered again). Off with "Automatic Update Check" on the Modded tab
-  (`dlzmod.updateAuto`, on by default); Check for Updates... still works then. The result is kept in
+  (`dlzmod.updateAuto`, on by default); Check for Updates still works then. The result is kept in
   the server's memory only: nothing of a check is written to the card.
 - **On the screen** (the mixer's own only): a small red dot on the cogwheel (a patch on Mackie's
   Settings button, `DLZMOD_dot`) and on Settings' Modded tab while a new
   version is out that this tab has not shown yet (`dlzmod.updateSeen`, a hub key: it survives a
   restart). Opening the Modded tab clears it until the next version. Never a popup by itself.
-- **Modded tab**: the Updates card says what the check found; its large button is Check for Updates..., then
-  Download Update... once a newer version is found, then Install Update... ([mod.md](mod.md), "The next step").
+- **Modded tab**: the Updates card says what the check found; its large button is Check for Updates, then
+  Download Update once a newer version is found, then Install Update ([mod.md](mod.md), "The next step").
   Without a way out
   (no default route in `/proc/net/route`, `DLZMOD_relOnline`; sent as `online` with the state, and
   to the screen within 5 s when it differs from what the screen was last told, `DLZMOD_relNetTick`) Check is greyed out or gives its place to
@@ -918,7 +924,7 @@ Install question on the mixer's screen, then Restart Now or the switch: #65, #20
 For a mixer without a network or a paired computer [static; unit tests, sandbox; not yet on the
 mixer]:
 
-- **Modded tab** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... under
+- **Modded tab** (the mixer's own screen only; a browser has Upload Update): From USB Drive under
   the large button, or as the large one with a drive in and no network; hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
   USB drive…"); the state is "copying", then "done" (the screen gets the Install question, #207) or

@@ -28,6 +28,7 @@ const ctx = vm.createContext({ require, process, Buffer, URL, setTimeout, clearT
 // mods apart
 const MOD_FILE = path.join(MOD_DIR, "dlzmod-server.js");
 vm.runInContext(modText(MOD_DIR), ctx, { filename: MOD_FILE });
+ctx.getDataKey = () => undefined;   // the hub's keys (server.js): none set, a test puts its own
 // the mixer's own paths and uptime, swapped for stand-ins below; kept to test them as they are
 const REAL = { pairDir: ctx.DLZMOD_pairDir, clockFile: ctx.DLZMOD_clockFile, diagSys: ctx.DLZMOD_diagSys,
   run: ctx.DLZMOD_run, relGet: ctx.DLZMOD_relGet };
@@ -41,6 +42,7 @@ pairIn("start");
 // how the clock was set (#208) in a file of its own, never this PC's /run; clockReset() removes it
 const CLOCK_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dlzclock-")), "dlzmod-clock-how");
 ctx.DLZMOD_clockFile = () => CLOCK_FILE;
+ctx.DLZMOD_DEVICES_SAVE_MS = 1e9;   // a save meant for later must not come in the middle of another test
 const NAME = (n) => new RegExp("^REC_" + n + "_[a-z]{2,10}$");
 const files = (o) => (name) => o[name] || "";
 const plain = (o) => o && JSON.parse(JSON.stringify(o));   // objects from the vm context
@@ -107,7 +109,7 @@ const httpReq = (address, p, o = {}) => Object.assign(new (require("events"))(),
   }, destroy() {
     this.destroyed = true;
   } });
-const httpRes = () => ({ status: 0, headers: {}, body: "",
+const httpRes = () => ({ status: 0, headers: {}, body: "", on() {},
   setHeader(name, value) {
     this.headers[name] = value;
   },

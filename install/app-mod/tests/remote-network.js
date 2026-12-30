@@ -2,72 +2,42 @@
 const assert = require("assert");
 const { test, reset, settings, onScreen, pressIn, endQuestion, ctx, enabled, ui, tick, keyboard, plain } = require("./harness");
 
-// PIN and Devices, opened as Pair a Device's button does
-const devices = (pg) => {
-  if (!ctx.DLZMOD_pairUi.popup) ctx.DLZMOD_pairDevices();
-  return ctx.DLZMOD_pairUi.popup;
-};
-test("Remote Control: which controls work in which state; Show PIN says Hide PIN while shown", () => {
+test("Remote Control: which controls work in which state", () => {
   reset();
   settings();
-  const pg = onScreen("network");
-  const card = pg.network.pair, pair = devices(pg);
+  const card = onScreen("network").network.pair;
   try {
-    // [switch, its position, Pair a Device, Forget All Devices, Random PIN, Own PIN, Show PIN]
+    // [switch, its position, Settings, Random PIN, Own PIN, Paired Devices]
     for (const [p, want] of [
-      [undefined, [false, false, false, false, false, false, false]],
-      [{ on: false }, [true, false, false, false, false, false, false]],
-      [{ on: true, own: false }, [true, true, true, true, false, true, true]],
-      [{ on: true, own: true }, [true, true, true, true, true, true, true]],
+      [undefined, [false, false, false, false, false, false]],
+      [{ on: false }, [true, false, false, false, false, false]],
+      [{ on: true, own: false, ips: ["10.0.0.7"] }, [true, true, true, false, true, true]],
+      [{ on: true, own: true, ips: ["10.0.0.7"] }, [true, true, true, true, true, true]],
     ]) {
       ctx.DLZMOD_setNetState({ pair: p });
-      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.pairDevice), enabled(pair.forget),
-        enabled(pair.random), enabled(pair.ownPin), enabled(pair.showPin)], want, JSON.stringify(p));
+      ctx.DLZMOD_pairCodePopup(true);
+      const popup = ctx.DLZMOD_pairCodeUi.popup;
+      const works = (b) => (b.getState(), b.enabled);   // (hidden while there is no PIN to change)
+      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.pairDevice), works(popup.random),
+        works(popup.ownPin), enabled(popup.devices)], want, JSON.stringify(p));
+      popup.close();
     }
-    assert.strictEqual(pair.showPin.text, "Show PIN");
-    pair.showPin.onPress();
-    pair.showPin.getState();
-    assert.deepStrictEqual([pair.shown, pair.showPin.text], [true, "Hide PIN"]);
-    pair.showPin.onPress();
-    assert.strictEqual(pair.shown, false);
-    // the PIN is hidden again each time the popup opens; one at a time
-    pair.showPin.onPress();
-    assert.strictEqual(devices(pg), pair);
-    pressIn(pair, "Close");
-    assert.strictEqual(devices(pg).shown, false);
-    ctx.DLZMOD_pairUi.popup.onDestroy();   // a tap outside the popup
-    assert.strictEqual(ctx.DLZMOD_pairUi.popup, null);
   } finally {
     reset();
   }
 });
-test("Remote Control: with PIN and Devices open its part of the status alone every 3 s", () => {
+test("Remote Control: with Paired Devices or one of them open its part of the status with the list every 3 s", () => {
   reset();
   settings();
   const pg = onScreen("network");
   try {
-    devices(pg);
-    ui.cmds.length = 0;
-    ctx.DLZMOD_pagePoll(pg);
-    assert.deepStrictEqual(ui.cmds[0], ["DLZMOD_NET", { op: "status", only: "pair" }]);
-  } finally {
-    reset();
-  }
-});
-test("Remote Control: Show PIN lets pairing go on after too many wrong PINs, and only then says so to the server", () => {
-  reset();
-  settings();
-  const pair = devices(onScreen("network")), shows = () => ui.cmds.filter((c) => c[1] && c[1].op === "pairShow").length;
-  try {
-    ctx.DLZMOD_setNetState({ pair: { on: true, own: true, pin: "246813", stopped: false } });
-    pair.showPin.onPress();
-    assert.strictEqual(shows(), 0);
-    pair.showPin.onPress();
-    ctx.DLZMOD_setNetState({ pair: { on: true, own: true, pin: "246813", stopped: true } });
-    pair.showPin.onPress();
-    assert.deepStrictEqual([pair.shown, shows()], [true, 1]);
-    pair.showPin.onPress();
-    assert.strictEqual(shows(), 1, "not when hiding it");
+    for (const open of [() => ctx.DLZMOD_devicesPopup(), () => ctx.DLZMOD_devicePopup("a1")]) {
+      open();
+      ui.cmds.length = 0;
+      ctx.DLZMOD_pagePoll(pg);
+      assert.deepStrictEqual(ui.cmds[0], ["DLZMOD_NET", { op: "status", only: "pair", list: true }]);
+      ui.windows.at(-1).onDestroy();
+    }
   } finally {
     reset();
   }
@@ -76,11 +46,11 @@ test("Remote Control: the card says how to open it, how many are paired, or that
   const P = { on: true, devices: 0, ips: ["192.168.1.20", "10.0.0.7"] };
   const text = (p, remote) => plain(ctx.DLZMOD_pairStatusText(p, remote));
   assert.deepStrictEqual(text(undefined, true), ["Only on the\nmixer's own screen", false]);
-  assert.deepStrictEqual(text(undefined), ["", false]);
-  assert.deepStrictEqual(text({ on: false }), ["From a web browser on\na phone or computer", false]);
+  assert.deepStrictEqual(text(undefined), ["…", false]);
+  assert.deepStrictEqual(text({ on: false }), ["Off, for control from\na phone or computer", false]);
   assert.deepStrictEqual(text(P), ["http://192.168.1.20\nNo devices paired yet", false]);
-  assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["Address in Settings, About\n2 devices paired", false]);
-  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen Pair a Device", true]);
+  assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["No network: connect a\ncable or Wi-Fi first", false]);
+  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\ntap Settings", true]);
 });
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
   try {
@@ -241,10 +211,11 @@ test("Network: SSH on, cancelled at the warning, at the keyboard or with a short
     reset();
   }
 });
-test("Remote Control: on asks first, off at once; Forget All asks, in words for a random or your own PIN; Random PIN at once", async () => {
+test("Remote Control: on asks first, off at once; Random PIN at once, Own PIN on the pad", async () => {
   reset();
   settings();
-  const pg = onScreen("network"), card = pg.network.pair;
+  const card = onScreen("network").network.pair, code = ctx.DLZMOD_pairCodeUi;
+  const PIN = { on: true, own: true, pin: "482915", pairings: 0, ips: ["192.168.1.42"] };
   try {
     ctx.DLZMOD_setNetState({ pair: { on: false } });
     card.on.onToggleON();
@@ -263,39 +234,21 @@ test("Remote Control: on asks first, off at once; Forget All asks, in words for 
     card.on.onToggleOFF();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "pair", on: false }]);
     ctx.DLZMOD_netIdle();
-    for (const [own, text] of [[false, /^Paired devices are disconnected and need the new PIN\.$/],
-      [true, /need your PIN again\.\nChange the PIN too if others know it\.$/]]) {
-      ctx.DLZMOD_setNetState({ pair: { on: true, own } });
-      const n = ui.cmds.length, w = devices(pg);
-      pressIn(w, "Forget All Devices...");
-      assert.ok(w.closed, "the question takes its place");
-      await tick(40);
-      assert.match(ui.popups.at(-1).text, text);
-      endQuestion(ui.popups.at(-1), false);
-      await tick(40);
-      assert.strictEqual(ui.cmds.length, n, "nothing before Forget");
-      assert.ok(ctx.DLZMOD_pairUi.popup, "cancelled: PIN and Devices again");
-      pressIn(ctx.DLZMOD_pairUi.popup, "Forget All Devices...");
-      await tick(40);
-      endQuestion(ui.popups.at(-1), true);
-      assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "pairForget" }]);
-      await tick(40);
-      assert.strictEqual(ctx.DLZMOD_pairUi.popup, null, "not under the spinner");
-      ctx.DLZMOD_netResult({ ok: true, text: "All devices are forgotten." });
-      endQuestion(ui.popups.at(-1), true);
-      await tick(40);
-      assert.ok(ctx.DLZMOD_pairUi.popup, "after the outcome: PIN and Devices again");
-      ctx.DLZMOD_pairUi.popup.close();
-    }
-    pressIn(devices(pg), "Random PIN");
+    ctx.DLZMOD_setNetState({ pair: PIN });
+    ctx.DLZMOD_pairCodePopup(true);
+    const w = code.popup;
+    pressIn(w, "Random PIN");
+    assert.ok(w.closed);
     await tick(40);
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "pairPin" }]);
     ctx.DLZMOD_netIdle();
-    pressIn(devices(pg), "Own PIN...");
+    ctx.DLZMOD_pairCodePopup(true);
+    pressIn(code.popup, "Own PIN");
     await tick(40);
+    assert.strictEqual(code.popup, null, "the pad takes its place");
     ui.windows.at(-1).close();
     await tick(40);
-    assert.ok(ctx.DLZMOD_pairUi.popup, "the PIN pad closed: PIN and Devices again");
+    assert.ok(code.popup && code.pin, "the PIN pad closed: the PIN again");
   } finally {
     reset();
   }

@@ -56,7 +56,8 @@ osc("the card's line: off, who asks, why it stopped, how many are allowed", () =
     [["On, no devices yet", false], ["On, 1 device", false], ["On, 2 devices", false]]);
   assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9\nwants to control it", true]);
   assert.deepStrictEqual(line({ stopped: "Port 8000 is in use on the mixer. Pick another port." }),
-    ["Not running:\nopen OSC...", true], "the reason is in the popup");
+    ["Not running:\ntap Settings", true], "the reason is in the popup");
+  assert.deepStrictEqual(line({ ips: [], devices: one }), ["No network: connect a\ncable or Wi-Fi first", false]);
 });
 osc("its switch on the card waits for the server's state; on and off right away, nothing asked", (pg) => {
   const card = pg.network.pair, sw = card.oscOn;
@@ -83,7 +84,7 @@ osc("on the card nothing runs under its switch, into the buttons or past its roo
   assert.ok(y0 > card.pairDevice.anchors[1] + 56 && y1 < card.osc.anchors[1], "between the two buttons");
   for (const lite of [1, 0]) {
     withGlobals({ LITE_MODE: lite }, () => {
-      for (const o of [{ on: false }, {}, { asking: ["192.168.100.200"] },
+      for (const o of [{ on: false }, {}, { ips: [] }, { asking: ["192.168.100.200"] },
         { stopped: "Port 8000 is in use on the mixer. Pick another port." },
         { devices: Array(5).fill({ ip: "10.0.0.7", port: 0 }) }]) {
         send(o);
@@ -120,8 +121,9 @@ osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
   send({ devices: [{ ip: "10.0.0.7", port: 0 }, { ip: "10.0.0.8", port: 9000 }], ips: [], asking: ["10.0.0.9"],
     stopped: "Port 8000 is in use on the mixer. Pick another port." });
   const w = words(popup());
+  assert.strictEqual(popup().port.text, "Change Port");
   for (const s of ["10.0.0.7", "Allowed", "Allowed, port 9000", "10.0.0.9", "Tap to allow",
-    "the address in Settings, About, port 8000", "Port 8000 is in use on the mixer. Pick another port."]) {
+    "No network: connect a cable or Wi-Fi first", "Port 8000 is in use on the mixer. Pick another port."]) {
     assert.ok(w.includes(s), s);
   }
   assert.ok(w.indexOf("10.0.0.9") < w.indexOf("10.0.0.7"), "who asks first");
@@ -184,7 +186,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
     assert.ok(w.closed);
     await tick(40);
   };
-  await press("Answer Port...");
+  await press("Change Answer Port");
   const pad = ui.windows.at(-1);
   assert.deepStrictEqual([pads(), pad.value, popup()], [0, "9000", null]);
   await type("<", "<", "<", "<");
@@ -193,7 +195,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   await type("ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 0 }], "empty: automatic");
   assert.ok(popup());
-  await press("Answer Port...");
+  await press("Change Answer Port");
   await type("9", "0", "0", "1", "ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 9001 }]);
   await press("Remove");
@@ -204,7 +206,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   assert.strictEqual(ui.cmds.length, n);
   assert.ok(popup());
   send({ devices: [{ ip: "10.0.0.7", port: 0 }] });
-  await press("Answer Port...");
+  await press("Change Answer Port");
   assert.ok(words(ui.windows.at(-1)).includes("Automatic"), "none set yet");
 });
 osc("the port: on the number pad, from the present one; OK only from 1024 to 65535, no message", async (pg) => {
@@ -241,6 +243,23 @@ osc("the port: Cancel and a tap outside change nothing and go back to OSC", asyn
     await tick(40);
     assert.ok(!ui.cmds.some((c) => c[1].op === "oscPort"));
     assert.ok(popup());
+    popup().close();
+  }
+});
+osc("why the server did not do it takes the popup's place, and the popup comes back once it is read", async (pg) => {
+  for (const text of ["5 devices at most.\nRemove one first.",
+    "That device is not heard any more.\nSend something from it again.", "The card could not save it.",
+    "Port 8000 is in use on the mixer. Pick another port."]) {
+    send({ asking: ["10.0.0.9"] });
+    const w = open(pg);
+    ui.popups.length = 0;
+    ctx.DLZMOD_netResult({ ok: false, title: "OSC", text });
+    assert.deepStrictEqual([!!w.closed, popup() === null, ui.popups.map((p) => p.text)], [true, true, [text]], text);
+    await tick(40);
+    assert.strictEqual(popup(), null, "not before it is read");
+    endQuestion(ui.popups[0], false);
+    await tick(40);
+    assert.ok(popup() && popup() !== w, "back");
     popup().close();
   }
 });

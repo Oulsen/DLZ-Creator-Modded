@@ -1,4 +1,4 @@
-// Tests for the channel icons (dlzmod-icons.js): the picker's extra rows, More... and the search
+// Tests for the channel icons (dlzmod-icons.js): the picker's extra rows, More and the search
 const assert = require("assert");
 const { ui, test, reset, ctx, plain, tick, keyboard } = require("./harness");
 
@@ -42,17 +42,17 @@ test("channel icons: the chosen icons are plain glyphs of the font, none twice, 
     assert.ok(!STOCK.some((s) => s[1] === glyph), name + " is one of Mackie's own");
   }
 });
-test("channel icons: Mackie's 11 buttons stay first and in order, the chosen icons follow, room is left for More...", () => {
+test("channel icons: Mackie's 11 buttons stay first and in order, the chosen icons follow, room is left for More", () => {
   const list = ctx.DLZMOD_iconFill(STOCK.map((s) => s.slice()));
   assert.deepStrictEqual(plain(list.slice(0, 11)), STOCK);
   assert.deepStrictEqual(plain(list.slice(11)), plain(ctx.DLZMOD_ICON_EXTRAS));
-  assert.ok(list.length <= 32, "More... is the 33rd");
+  assert.ok(list.length <= 32, "More is the 33rd");
   // an icon Mackie's row already has is not added twice
   const stock2 = STOCK.concat([ctx.DLZMOD_ICON_EXTRAS[0].slice()]);
   const l2 = ctx.DLZMOD_iconFill(stock2);
   assert.strictEqual(l2.filter((e) => e[1] === ctx.DLZMOD_ICON_EXTRAS[0][1]).length, 1);
 });
-test("channel icons: a longer list than two rows is cut, More... keeps its place", () => {
+test("channel icons: a longer list than two rows is cut, More keeps its place", () => {
   const saved = ctx.DLZMOD_ICON_EXTRAS.slice();
   try {
     for (let i = 0; i < 20; i++) ctx.DLZMOD_ICON_EXTRAS.push(["x" + i, String.fromCharCode(0xf900 + i)]);
@@ -66,7 +66,7 @@ test("channel icons: the first row sits where Mackie's did, the next rows below,
   const A = (i) => plain(ctx.DLZMOD_iconAnchors(i));
   for (let i = 0; i < 11; i++) assert.deepStrictEqual(A(i).slice(0, 1), [-300 + 60 * i], "row 1, button " + i);
   assert.deepStrictEqual(A(11).slice(0, 1), [-300], "row 2 starts at the left");
-  assert.deepStrictEqual(A(32).slice(0, 1), [300], "More... ends row 3");
+  assert.deepStrictEqual(A(32).slice(0, 1), [300], "More ends row 3");
   assert.deepStrictEqual(A(0).slice(2), [null, null, true, true], "centred on the popup as Mackie's anchors are");
   const H = ctx.DLZMOD_iconPopupH(), mid = H / 2;
   assert.ok(H > 320 && H <= 600, "taller than Mackie's 320, within the 600 px screen: " + H);
@@ -76,13 +76,13 @@ test("channel icons: the first row sits where Mackie's did, the next rows below,
   assert.ok(colour - (tops[2] + 58) >= 40, "room for the \"Color\" label between the last icon row and the colours");
   assert.ok(colour + 56 <= H, "the colour row is inside the popup");
 });
-test("channel icons: the picker's More... button is number n, opens the search and asks the server for the names", async () => {
+test("channel icons: the picker's More button is number n, opens the search and asks the server for the names", async () => {
   rig();
   const popup = { prefix: "i.0.", getDomain: () => "domain", close() {
     this.closed = true;
   } };
   const b = ctx.DLZMOD_iconMore(popup, 32);
-  assert.strictEqual(b.text, "More...");
+  assert.strictEqual(b.text, "More");
   assert.deepStrictEqual(plain(b.anchors), plain(ctx.DLZMOD_iconAnchors(32)));
   b.onPress();
   assert.strictEqual(popup.closed, true, "the picker closes");

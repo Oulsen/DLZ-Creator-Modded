@@ -12,11 +12,13 @@ const FILE = { name: "a.tar", time: "", medium: "usb", dir: "", made: 1 };
 const QUESTIONS = {
   "Install This Update?": () => ctx.DLZMOD_askUpdate({ sum: "a", version: "v0.2.0" }),
   "Load These Settings?": () => ctx.DLZMOD_askSettings({ id: "a", mod: "v0.9.0", made: "" }),
+  "New Device": () => ctx.DLZMOD_deviceNote({ name: "Mac", by: "iPhone" }),
 };
 // every popup of the mod's own: [what opens it, whether the question waits for it]
 const POPUPS = {
-  "Pair a Device": [() => ctx.DLZMOD_pairCodePopup()],
-  "PIN and Devices": [() => ctx.DLZMOD_pairDevices()],
+  "Web Browser": [() => ctx.DLZMOD_pairCodePopup()],
+  "Paired Devices": [() => ctx.DLZMOD_devicesPopup()],
+  "a paired device": [() => ctx.DLZMOD_devicePopup("a1")],
   OSC: [() => ctx.DLZMOD_oscPopup()],
   "an OSC device": [() => ctx.DLZMOD_oscDevice({ ip: "10.0.0.5", port: 0 })],
   "Wi-Fi Networks": [() => ctx.DLZMOD_wifiList()],
@@ -81,6 +83,7 @@ const mixer = (fn) => withSrc("xs", () => {
     ctx.DLZMOD_releaseState.popup = null;
     ctx.DLZMOD_filesUi.list = null;
     ctx.DLZMOD_filesUi.popup = null;
+    ctx.DLZMOD_devicesUi.added = [];
     ctx.DLZMOD_settingsFile.popup = null;
     timers.restore();
     reset();
@@ -119,7 +122,7 @@ test("a question from the server: the list opened from What's New closes too, an
     mixer((m) => {
       onScreen("about");
       const notes = m.add(() => ctx.DLZMOD_releaseNotes({ version: "v0.2.0", notes: "x" }));
-      pressIn(notes, "All Features...");
+      pressIn(notes, "All Features");
       m.open.splice(m.open.indexOf(notes), 1);   // (the stand-in's close leaves it there)
       const list = m.add(() => m.flush());
       assert.ok(list !== notes && ctx.DLZMOD_welcomeState.list === list);
@@ -202,6 +205,40 @@ test("a question from the server: it waits for a question, a message, running wo
   }
 });
 
+test("a question from the server: under the System Lock it waits, and comes once the mixer is unlocked", () => {
+  for (const [title, ask] of Object.entries(QUESTIONS)) {
+    mixer((m) => {
+      ctx.Data.data.lock = "x";
+      const w = m.add(() => ctx.DLZMOD_supportPopup());
+      ask();
+      for (let i = 0; i < 3; i++) m.wait();
+      assert.deepStrictEqual([m.open.length, !!w.destroyed, ui.cmds.some((c) => /APPROVE|LOAD/.test(c[0]))],
+        [1, false, false], title + ": nothing opens or closes");
+      ctx.Data.data.lock = "";
+      m.wait();
+      m.flush();
+      assert.deepStrictEqual(m.titles(), [title]);
+      assert.strictEqual(m.timers.timeouts.filter((x) => x.ms === 1000).length, 0, "no more looks");
+    });
+  }
+});
+
+test("a question from the server: asked while the lock's own popup is open: after the unlock", () => mixer((m) => {
+  const lock = m.popup({ title: "System Lock" });
+  QUESTIONS["Install This Update?"]();
+  QUESTIONS["Load These Settings?"]();
+  ctx.Data.data.lock = "x";
+  lock.close();
+  m.wait();
+  assert.deepStrictEqual(m.titles(), []);
+  ctx.Data.data.lock = "";
+  m.wait();
+  assert.deepStrictEqual(m.titles(), ["Install This Update?"]);
+  m.open[0].close();
+  m.wait();
+  assert.deepStrictEqual(m.titles(), ["Load These Settings?"], "both, one after the other");
+}));
+
 test("a question from the server: two at once come one after the other; the same kind again: only the newest", () => {
   mixer((m) => {
     QUESTIONS["Install This Update?"]();
@@ -221,6 +258,31 @@ test("a question from the server: two at once come one after the other; the same
     m.wait();
     assert.deepStrictEqual(m.titles(), []);
   });
+});
+
+test("work that ends: its message, already tapped away, does not wipe what is open now", () => {
+  const works = {
+    "a network change": [() => ctx.DLZMOD_netBusy("x"), () => ctx.DLZMOD_netIdle(), () => ctx.DLZMOD_netUi],
+    "a download": [() => ctx.DLZMOD_relBusy("download"), () => ctx.DLZMOD_relIdle(), () => ctx.DLZMOD_releaseState],
+    "Save Logs": [() => ctx.DLZMOD_filesSend("x", { op: "a" }), () => ctx.DLZMOD_filesIdle(), () => ctx.DLZMOD_filesUi],
+    "a restart": [() => ctx.DLZMOD_restartNow({ sum: "a", version: "v0.2.0" }), () => ctx.DLZMOD_restartIdle(),
+      () => ctx.DLZMOD_restartUi],
+  };
+  for (const [name, [start, end, state]] of Object.entries(works)) {
+    mixer((m) => {
+      start();
+      m.open[0].destroy();   // a tap next to it, or Home
+      const other = m.popup({ title: "Another" });
+      end();
+      assert.deepStrictEqual([m.open.length, m.open[0] === other, other.drawn, m.scr.app.overlayBgColor],
+        [1, true, true, "dim"], name + ": the other popup as it was");
+      assert.strictEqual(state().popup, null, name + ": over");
+      other.close();
+      start();
+      end();
+      assert.strictEqual(m.open.length, 0, name + ": still open, so closed");
+    });
+  }
 });
 
 test("a question from the server: the open welcome gives way and comes back after the answer", () => {

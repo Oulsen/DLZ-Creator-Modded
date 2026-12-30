@@ -59,7 +59,7 @@ test("pair code: 128 random bits, another each time; only its hash is kept, in m
   assert.ok(!JSON.stringify([s, pairStatus(T)]).includes(keys[2]), "not in the status either");
   assert.ok(!keys.some((k) => k.includes(pairStatus(T).pin)));
   assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8"))).sort(),
-    ["on", "own", "pin", "tokens"], "nothing of it on the card");
+    ["devices", "on", "own", "pin", "tokens"], "nothing of it on the card");
 });
 test("pair code: from the cryptographic random source, compared in constant time", () => {
   on("source");

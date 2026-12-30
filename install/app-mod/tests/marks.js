@@ -43,7 +43,7 @@ test("marks and labels on Mackie's pages: Spectrum, the SD card's note, Hear Sol
     assert.strictEqual(renamed.texts[2][3].color, "#FFD600");
     const noRow = canvasLog();
     ctx.DLZMOD_btNamePaint(noRow, { w: 600 });
-    assert.deepStrictEqual(noRow.texts, [], "no Rename... button: nothing");
+    assert.deepStrictEqual(noRow.texts, [], "no Rename button: nothing");
   } finally {
     ctx.DLZMOD_setBtName(null);
   }

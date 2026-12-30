@@ -182,6 +182,37 @@ test("pairing: socket.io from other devices only paired and from the mixer's own
   pairForget();
   assert.strictEqual(good.dropped, 0, "a connection that ended is not kept");
 });
+test("pairing: a new PIN is on the screen before its popup comes back", async () => {
+  pairIn("newpin");
+  pairSet(true);
+  for (const a of [{ op: "pairPin", pin: "482915" }, { op: "pairPin" }]) {
+    const sent = [], old = pairStatus().pin;
+    await net(a, sendTo(sent), fakeNet());
+    const done = sent.findIndex((m) => m.cmd === "DLZMOD_NET_RESULT"), first = sent.findIndex((m) => m.cmd === "DLZMOD_NET_STATE");
+    assert.ok(first >= 0 && first < done, "before the answer that opens it");
+    const { only, pair } = sent[first].data;
+    assert.deepStrictEqual([only, pair.pin, pair.pin !== old], ["pair", pairStatus().pin, true]);
+  }
+});
+test("pairing: a connection that ended may send nothing more: forgotten, all forgotten, off, gone by itself", () => {
+  const ends = {
+    "one forgotten": () => ctx.DLZMOD_pairCommit({ on: true, pin: "482915", own: false, tokens: [] }, true),
+    "all forgotten": () => pairForget(),
+    off: () => pairSet(false),
+    "gone by itself": (s) => s.emit("disconnect"),
+  };
+  for (const [why, end] of Object.entries(ends)) {
+    pairIn("gone");
+    pairSet(true);
+    const socket = fakeSocket("192.168.1.50", { cookie: cookie(pairOne()) }), send = () => {}, screen = { dlzmodLocal: true };
+    assert.ok(admit(socket, send) && admit(fakeSocket("127.0.0.1", {}), screen), why);
+    const may = (who) => [cmdOk(HANDLERS, "SNAP_SAVE", { name: "x" }, who, ROOTS) === "", keyOk("i.0.mix", 0.5, who)];
+    assert.deepStrictEqual(may(send), [true, true], why);
+    end(socket);
+    assert.deepStrictEqual(may(send), [false, false], why);
+    assert.deepStrictEqual(may(screen), [true, true], why + ": never the mixer's own screen");
+  }
+});
 test("pairing: an own PIN pairs several devices, stays until changed or switched off; obvious ones refused", async () => {
   const dir = pairIn("own");
   const { DLZMOD_pairSetPin: setPin, DLZMOD_pinWeak: weak } = ctx;
@@ -289,7 +320,7 @@ test("pairing: HTTP: the mixer itself as stock; other devices: off page, PIN pag
   assert.strictEqual(form.status, 200);
   assert.match(form.body, /<form method="post" action="\/dlzmod-pair">/);
   assert.deepStrictEqual([...form.body.matchAll(/<span class="n">([^<]*)</g)].map((m) => m[1]),
-    ["Settings", "Network / Time", "Pair a Device", "Use a PIN Instead"], "where the PIN is");
+    ["Settings", "Network / Time", "Web Browser", "Use a PIN Instead"], "where the PIN is");
   assert.ok(!form.body.includes(pairStatus().pin), "the PIN is never on the page");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/app.js")).status, 403, "not paired: not even the UI");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/srv_data.json")).status, 403);
@@ -424,13 +455,13 @@ test("pairing: only by the mixer's IP address, its .local name or localhost (DNS
   assert.strictEqual(allowed(handshake("192.168.1.50", asHost(undefined, "http://" + HOST))), false, "no Host, but an Origin");
   assert.strictEqual(admit(fakeSocket("192.168.1.50", asHost("evil.example", "http://evil.example")), {}), false);
 });
-test("pairing: at most 16 devices, the oldest goes first", () => {
+test("pairing: at most 16 devices, nobody is pushed out", () => {
   pairIn("cap");
   pairSet(true);
   const tokens = [];
-  for (let i = 0; i < 17; i++) tokens.push(pairOne());
-  assert.strictEqual(pairValid(cookie(tokens[0])), false, "the first one paired");
-  for (const t of tokens.slice(1)) assert.strictEqual(pairValid(cookie(t)), true);
+  for (let i = 0; i < 16; i++) tokens.push(pairOne());
+  assert.deepStrictEqual(plain(pairTry(pairStatus().pin)), { ok: false, wait: 0, full: true });
+  for (const t of tokens) assert.strictEqual(pairValid(cookie(t)), true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ctx.DLZMOD_pairDir(), "state.json"), "utf8")).tokens.length, 16);
 });
 // #48: paired devices delete and rename again, recordings only in the recordings folders

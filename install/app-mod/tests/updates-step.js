@@ -39,9 +39,9 @@ const card = (a) => {
   return [s.text, s.sub || "", a.next.text, on ? "green" : "grey", others];
 };
 
-const CHECK = "Check for Updates...", DOWNLOAD = "Download Update...", USB = "From USB Drive...", UPLOAD = "Upload Update...";
-const INSTALL = "Install Update...", AGAIN = "Try Again...", OFFLINE = "The mixer has no internet connection";
-const RESTART = "Restart Now...", SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
+const CHECK = "Check for Updates", DOWNLOAD = "Download Update", USB = "From USB Drive", UPLOAD = "Upload Update";
+const INSTALL = "Install Update", AGAIN = "Try Again", OFFLINE = "The mixer has no internet connection";
+const RESTART = "Restart Now", SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
 const off = (o) => Object.assign({ online: false }, o);
 const SCREEN = [
   ["nothing known yet", {}, ["Not checked yet", "", CHECK, "green", [USB]]],
@@ -76,7 +76,7 @@ const SCREEN = [
   ["failed before, the same one fetched again", { status: failed, rel: rel("done") },
     [FAILED, "v0.5.1 is still on the SD card", AGAIN, "green", [CHECK, USB]]],
   ["failed before, a full install", { status: failed, rel: rel("full") },
-    ["v0.5.1 needs a full install", FAILED, "See its page on GitHub", "text", ["Check...", AGAIN, "From USB..."]]],
+    ["v0.5.1 needs a full install", FAILED, "See its page on GitHub", "text", ["Check", AGAIN, "From USB"]]],
   ["no internet", { rel: off() }, [OFFLINE, "Connect it in Network / Time, or use a USB drive", CHECK, "grey", [USB]]],
   ["no internet, a new version known", { rel: off(NEW) },
     [OFFLINE, "Connect it in Network / Time, or use a USB drive", DOWNLOAD, "grey", [USB]]],
@@ -117,17 +117,17 @@ const HELD = "Recording: updates wait until it has finished";
 const waits = { status: { pending: WAITS } }, asked = { status: { pending: Object.assign({ approved: true }, WAITS) } };
 // [the situation, in a browser, the step, the buttons that go grey, those that stay]
 const RECORDING = [
-  ["Upload Update...", true, {}, ["upload"], ["next"]],
-  ["Upload Update..., the large one", true, { rel: off() }, ["next"], []],
+  ["Upload Update", true, {}, ["upload"], ["next"]],
+  ["Upload Update, the large one", true, { rel: off() }, ["next"], []],
   ["Download, in a browser", true, { rel: NEW }, ["next", "upload"], []],
   ["Install is on the mixer", true, waits, ["upload"], ["check"]],
   ["Download", false, { rel: NEW, usb: 1 }, ["next", "usb"], []],
-  ["From USB Drive...", false, { usb: 1 }, ["usb"], ["next"]],
-  ["From USB Drive..., the large one", false, { rel: off(), usb: 1 }, ["next"], []],
-  ["Restart Now...", false, asked, ["next"], ["check"]],
+  ["From USB Drive", false, { usb: 1 }, ["usb"], ["next"]],
+  ["From USB Drive, the large one", false, { rel: off(), usb: 1 }, ["next"], []],
+  ["Restart Now", false, asked, ["next"], ["check"]],
   ["Install", false, waits, [], ["next", "check"]],
-  ["Try Again...", false, { status: failed, usb: 1 }, ["usb"], ["again", "next"]],
-  ["Go Back...", false, { status: { revert: BACK }, usb: 1 }, ["usb"], ["back", "next"]],
+  ["Try Again", false, { status: failed, usb: 1 }, ["usb"], ["again", "next"]],
+  ["Go Back", false, { status: { revert: BACK }, usb: 1 }, ["usb"], ["back", "next"]],
 ];
 const can = (a, k) => (a[k].getState ? enabled(a[k]) : a[k].visible && a[k].enabled !== false);
 test("next step, while recording: what the server refuses is grey, with the reason, until it has finished", () => {

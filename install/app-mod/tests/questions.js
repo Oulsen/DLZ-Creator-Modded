@@ -1,7 +1,7 @@
 // Tests for the look of the mod's buttons and questions (dlzmod-panels.js): red for what deletes or replaces, as
 // Mackie's Factory Reset, green for the normal next step, white text on all of them.
 const assert = require("assert");
-const { ctx, ui, test, reset, settings, settingsPage, plain } = require("./harness");
+const { ctx, ui, test, reset, settings, settingsPage, plain, modText, APP_DIR } = require("./harness");
 
 const GO = ["confirm", "main"], RED = ["deny", "red"];
 const REL = { state: "newer", installed: "v0.5.0", version: "v0.5.1", size: 1200000 };
@@ -34,6 +34,8 @@ const QUESTIONS = [
   [() => ctx.DLZMOD_askSaveSettings(), "Where to Save the Settings?", "USB Drive", GO],
   [() => ctx.DLZMOD_askSaveLogs(), "Save the Logs on the USB Drive?", "Save", GO],
 ];
+// of the mod's names only what is busy ends in dots: these buttons, grey meanwhile, and the spinners' texts
+const DOTS = /(\.\.\.|…)$/, BUSY = ["Checking...", "Downloading...", "Copying..."];
 test("questions: red for what deletes or replaces, green for the next step, the way out grey; white text", () => {
   for (const [open, title, text, colors] of QUESTIONS) {
     reset();
@@ -45,6 +47,7 @@ test("questions: red for what deletes or replaces, green for the next step, the 
       const { opts } = ui.popups[0], b = opts.buttons;
       assert.deepStrictEqual([opts.title, b[0].text, plain(b[0].colors)], [title, text, colors]);
       assert.match(b.at(-1).text, /^(Cancel|Later)$/, title);
+      for (const x of b) assert.doesNotMatch(x.text, DOTS, title);
       assert.strictEqual(b.at(-1).colors, undefined, title + ": the way out is grey");
       for (const x of b) {
         assert.deepStrictEqual([x.textColor, x.textColors, x.textStyle.font], ["white", undefined, "600 16pt"], title + ": " + x.text);
@@ -62,7 +65,8 @@ test("buttons: on the mod's tabs and popups white, in the size of Mackie's own",
     ctx.EXTERNAL = external;
     try {
       settingsPage();
-      ctx.DLZMOD_pairDevices();
+      ctx.DLZMOD_pairCodePopup();
+      ctx.DLZMOD_devicesPopup();
       ctx.DLZMOD_oscPopup();
       ctx.DLZMOD_sshPopup();
       const named = ui.buttons.filter((b) => b.text);
@@ -72,6 +76,31 @@ test("buttons: on the mod's tabs and popups white, in the size of Mackie's own",
         assert.ok(!(b.textStyle && b.textStyle.font), "no size of its own: " + b.text);
       }
     } finally {
+      reset();
+    }
+  }
+});
+test("buttons: no name ends in dots, but for what is busy", () => {
+  const code = modText(APP_DIR).replace(/^\s*\/\/.*$/gm, "");
+  const dotted = [...code.matchAll(/"([^"\n]*\.\.\.)"/g)].map((m) => m[1]).filter((s) => /^[A-Z]/.test(s));
+  assert.deepStrictEqual(dotted.sort(), BUSY.slice().sort(), "in the mod's own texts");
+  for (const external of [false, true]) {
+    reset();
+    settings();
+    ctx.EXTERNAL = external;
+    try {
+      settingsPage();
+      for (const open of ["pairCodePopup", "devicesPopup", "oscPopup", "sshPopup", "supportPopup"]) ctx["DLZMOD_" + open]();
+      ctx.DLZMOD_oscDevice({ ip: "10.0.0.5", port: 0 });
+      ctx.DLZMOD_releaseNotes({ version: "v0.2.0", notes: "x" });
+      ctx.DLZMOD_devicesUi.list = [{ id: "a1", name: "Mac", kind: "Mac" }];
+      ctx.DLZMOD_devicePopup("a1");
+      const named = ui.buttons.filter((b) => b.text);
+      assert.ok(named.length > 25, "the buttons: " + named.length);
+      for (const b of named) assert.doesNotMatch(b.text, DOTS);
+    } finally {
+      ctx.DLZMOD_releaseState.notes = null;
+      ctx.DLZMOD_devicesUi.list = [];
       reset();
     }
   }

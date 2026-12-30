@@ -1,4 +1,4 @@
-// A QR code of a short text (Pair a Device), made on the mixer: byte mode, error correction M, the smallest
+// A QR code of a short text (to pair a device), made on the mixer: byte mode, error correction M, the smallest
 // size that fits. Only versions 1 to 6 (21 to 41 modules a side, at most 106 characters): from 7 on a code
 // carries a version field, and unequal blocks start at 8. After ISO/IEC 18004.
 

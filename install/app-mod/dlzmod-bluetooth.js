@@ -11,7 +11,7 @@ function DLZMOD_paintSdNote(t, panel) {
 }
 
 // The Bluetooth name, on Mackie's Bluetooth panel (Settings, Bluetooth / Disk; patch.py): the
-// name phones see, between the status and the buttons, and Rename... on the left half of the
+// name phones see, between the status and the buttons, and Rename on the left half of the
 // buttons' row (Unpair... keeps the right half). The state is the server's (dlzmod-server.js,
 // DLZMOD_btState: {name, stock, max, pending, asked, last, remote}), asked when Settings shows on its
 // Bluetooth / Disk tab and when that tab is picked; {} until it answers. A rename goes to Bluetooth
@@ -44,7 +44,7 @@ function DLZMOD_btNameChanged() {
 function DLZMOD_btNameRow(panel, bottom) {
   DLZMOD_btNameUi.panel = panel;
   panel.dlzmodRename = new E1Button(panel, {
-    anchors: [30, null, null, bottom], size: [105, 50], text: "Rename...",
+    anchors: [30, null, null, bottom], size: [105, 50], text: "Rename",
     onPress: () => DLZMOD_askBtName(),
     getState: function () {
       const s = DLZMOD_btNameState();
@@ -80,7 +80,7 @@ function DLZMOD_btNameNote(s) {
   return ["", null];
 }
 
-// Rename...: Mackie's keyboard with the name in it, as long as the stock name at most (the frame
+// Rename: Mackie's keyboard with the name in it, as long as the stock name at most (the frame
 // in faderlink has no room for more); empty = the original name. The server checks it again
 function DLZMOD_askBtName() {
   const s = DLZMOD_btNameState();

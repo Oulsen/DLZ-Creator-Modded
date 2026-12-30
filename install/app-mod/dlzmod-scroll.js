@@ -3,24 +3,29 @@
 // Drawn again only when a drag or the wheel moves it, and it stops with the finger: it has no timer.
 
 // BAR: the scroll bar's width, GAP: between it and the content, THUMB: its shortest thumb, WHEEL: px a notch,
-// LINE: a line of text
-const DLZMOD_SCROLL = { BAR: 6, GAP: 14, THUMB: 24, WHEEL: 40, LINE: 26 };
+// LINE: a line of text, SLOP: a finger that moved more than this scrolls and picks no row
+const DLZMOD_SCROLL = { BAR: 6, GAP: 14, THUMB: 24, WHEEL: 40, LINE: 26, SLOP: 10 };
 
 // The area, a child of parent. p: Widget parameters (anchors, size) and content(t, w): the rows from top to bottom,
 // each { h, paint(t, y, w) } with y its top and w the room beside the bar. Asked for once, at the first paint: only
-// there text can be measured. at: how far it is scrolled, height: of all rows, drag: where the finger went down
+// there text can be measured (rows set to null: again at the next). tap(i): row i was tapped, for rows that open
+// something. at: how far it is scrolled, height: of all rows, drag: where the finger went down
 function DLZMOD_scrollArea(parent, p) {
   return new Widget(parent, Object.assign({
     cropped: true, bgColor: parent.bgColor, rows: null, height: 0, at: 0, drag: null,
     ondown: function (x, y) {
-      this.drag = { y: y, at: this.at };
+      this.drag = { y: y, at: this.at, moved: false };
     },
     // Mackie sends the finger's moves here also after the popup has closed under it
     onmove: function (x, y) {
-      if (this.drag && this.globalVisible()) this.scrollTo(this.drag.at + this.drag.y - y);
+      if (!this.drag || !this.globalVisible()) return;
+      if (Math.abs(this.drag.y - y) > DLZMOD_SCROLL.SLOP) this.drag.moved = true;
+      this.scrollTo(this.drag.at + this.drag.y - y);
     },
     onup: function () {
+      const drag = this.drag;
       this.drag = null;
+      if (drag && !drag.moved && this.tap && this.globalVisible()) DLZMOD_scrollTap(this, drag.at + drag.y);
     },
     onDestroy: function () {
       this.drag = null;
@@ -41,11 +46,19 @@ function DLZMOD_scrollArea(parent, p) {
   }, p));
 }
 
+// the row at y px from the top of them all; below the last one nothing
+function DLZMOD_scrollTap(area, y) {
+  let bottom = 0;
+  const i = (area.rows || []).findIndex((r) => y < (bottom += r.h));
+  if (i >= 0) area.tap(i);
+}
+
 function DLZMOD_scrollPaint(area, t) {
   const S = DLZMOD_SCROLL, w = area.w - S.BAR - S.GAP;
   if (!area.rows) {
     area.rows = area.content(t, w);
     area.height = area.rows.reduce((sum, r) => sum + r.h, 0);
+    area.at = Math.max(0, Math.min(area.at, area.height - area.h));   // fewer rows than before
   }
   t.fRect(area.bgColor, 0, 0, area.w, area.h);
   let y = 0 - area.at;

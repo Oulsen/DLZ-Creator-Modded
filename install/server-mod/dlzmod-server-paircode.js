@@ -1,4 +1,4 @@
-// Pairing by scanning a code: the one-time key in the code (Pair a Device on the mixer's screen), the page a
+// Pairing by scanning a code: the one-time key in the code (Web Browser on the mixer's screen), the page a
 // scanned code opens, and which of the mixer's addresses the code holds.
 // The key: 128 random bits, for one pairing, shown for DLZMOD_PAIR_CODE.LIFE at most and only while the popup
 // says it is still open. Here only its hash is kept, in memory; the key itself goes once to the screen that
@@ -7,8 +7,17 @@
 
 const DLZMOD_PAIR_CODE = { LIFE: 180000, SILENCE: 15000 };
 
-// hash: of the code on the screen, null without one; until: when it ends; seen: when the popup last asked
-var DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0 };
+// hash: of the one code there is, null without one; until: when it ends; seen: when the popup last asked; by: the
+// device whose browser shows it (its token's hash, dlzmod-server-devices.js), "" for the mixer's own screen
+var DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0, by: "" };
+
+// when the popup on the mixer's own screen, with the code or the PIN, last said that it is open (every 2 s)
+var DLZMOD_pairPopup = { seen: -Infinity };
+const DLZMOD_PAIR_POPUP_MS = 5000;
+
+function DLZMOD_pairPopupOpen(now = DLZMOD_monoNow()) {
+  return now - DLZMOD_pairPopup.seen < DLZMOD_PAIR_POPUP_MS;
+}
 
 function DLZMOD_pairCodeHash(key) {
   const crypto = require("crypto");
@@ -16,48 +25,57 @@ function DLZMOD_pairCodeHash(key) {
 }
 
 // a new key, which ends the one before; "" while Remote Control is off
-function DLZMOD_pairCodeNew(now = DLZMOD_monoNow()) {
+function DLZMOD_pairCodeNew(now = DLZMOD_monoNow(), by = "") {
   const crypto = require("crypto");
   if (!DLZMOD_pair().on) return "";
   const key = crypto.randomBytes(16).toString("base64url");
-  DLZMOD_pairCodeState = { hash: DLZMOD_pairCodeHash(key), until: now + DLZMOD_PAIR_CODE.LIFE, seen: now };
+  DLZMOD_pairCodeState = { hash: DLZMOD_pairCodeHash(key), until: now + DLZMOD_PAIR_CODE.LIFE, seen: now, by: by };
   return key;
 }
 
-function DLZMOD_pairCodeEnd() {
-  DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0 };
+// by: only that one's code (as in DLZMOD_pairCodeState)
+function DLZMOD_pairCodeEnd(by = DLZMOD_pairCodeState.by) {
+  if (by === DLZMOD_pairCodeState.by) DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0, by: "" };
 }
 
-// whether a code can pair now. Its time is over, or the popup went without a word (the screen restarted, the
-// mixer sleeps): it ends here
+// whether a code can pair now. Its time is over, the popup went without a word (the screen restarted, the mixer
+// sleeps), or the device that shows it may not pair others any more: it ends here. A pause after wrong PINs only
+// holds it up (DLZMOD_pairGuess), or anybody on the network could end every code
 function DLZMOD_pairCodeOn(now = DLZMOD_monoNow()) {
   const s = DLZMOD_pairCodeState;
-  if (s.hash && now < s.until && now - s.seen < DLZMOD_PAIR_CODE.SILENCE) return true;
+  if (s.hash && now < s.until && now - s.seen < DLZMOD_PAIR_CODE.SILENCE &&
+    (!s.by || DLZMOD_deviceMay(s.by))) return true;
   DLZMOD_pairCodeEnd();
   return false;
 }
 
 // the popup's poll: it is still open
-function DLZMOD_pairCodeSeen(now = DLZMOD_monoNow()) {
-  if (DLZMOD_pairCodeOn(now)) DLZMOD_pairCodeState.seen = now;
+function DLZMOD_pairCodeSeen(now = DLZMOD_monoNow(), by = "") {
+  if (!by) DLZMOD_pairPopup.seen = now;
+  if (DLZMOD_pairCodeOn(now) && DLZMOD_pairCodeState.by === by) DLZMOD_pairCodeState.seen = now;
 }
 
 // a key sent by another device: as DLZMOD_pairTry, but a wrong one does not count. 128 bits cannot be guessed, and
 // a web page elsewhere can make a browser on the network send any number of them, which would stop all pairing
-function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?") {
+function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?", kind = "") {
   const crypto = require("crypto");
-  return DLZMOD_pairGuess(() => DLZMOD_pairCodeOn(now) &&
-    crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from, false);
+  const by = DLZMOD_pairCodeOn(now) ? DLZMOD_pairCodeState.by : "";
+  const r = DLZMOD_pairGuess(() => DLZMOD_pairCodeOn(now) &&
+    crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from, { kind: kind, by: by });
+  if (r.ok && by) DLZMOD_deviceAdded(DLZMOD_pairHash(r.token), by);
+  return r;
 }
 
-// a new code (show), or none any more, only from the mixer's own screen (DLZMOD_net). Somebody is there: with a new
-// one pairing goes on after too many wrong PINs, as with Show PIN
+// a new code (show), or its own ended, from the mixer's own screen (DLZMOD_net; a paired device's:
+// DLZMOD_deviceCode). closed: its popup went. It takes the place of a device's code. Somebody is there: pairing goes
+// on after too many wrong PINs, as with Show PIN
 function DLZMOD_pairCodeCommand(a, reply) {
   const answer = { only: "pair" };
+  DLZMOD_pairPopup.seen = a.closed ? -Infinity : DLZMOD_monoNow();
   if (a.show) {
     DLZMOD_pairResume();
     answer.key = DLZMOD_pairCodeNew();
-  } else DLZMOD_pairCodeEnd();
+  } else DLZMOD_pairCodeEnd("");
   answer.pair = DLZMOD_pairStatus();
   return reply("DLZMOD_NET_STATE", answer);
 }
@@ -85,8 +103,8 @@ function DLZMOD_pairCodePage(req, res) {
     return res.end();
   }
   DLZMOD_remotePage(res, 200, "", true, "<p id=\"wait\" hidden>Pairing...</p>" +
-    "<form id=\"scan\" method=\"post\" action=\"/dlzmod-pair\" hidden><input type=\"hidden\" name=\"key\"></form>" +
-    "<script>(" + DLZMOD_pairCodeSend + ")(document, window)</script>");
+    "<form id=\"scan\" method=\"post\" action=\"/dlzmod-pair\" hidden><input type=\"hidden\" name=\"key\">" +
+    DLZMOD_pairTouchField() + "</form><script>(" + DLZMOD_pairCodeSend + ")(document, window)</script>");
 }
 
 // runs in the browser (its source goes into the page above): takes the key out of the address first, then sends

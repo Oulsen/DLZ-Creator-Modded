@@ -1,12 +1,12 @@
 // Channel icons (#375): Mackie's icon picker (PopupIconColor) offers 10 icons in one row. Here it gets
-// two more rows of icons and a More... button that searches every icon of the font by name. The icons
+// two more rows of icons and a More button that searches every icon of the font by name. The icons
 // are glyphs of Font Awesome 5 Pro, drawn in its Regular style (Font.fa) on the screen and in the browser; a channel
 // stores the glyph character itself (<prefix>icon), so a saved preset or snapshot shows it on a mixer
 // without the mod too. The names for the search come from the server, which reads them from that font
 // (dlzmod-server-icons.js): the mod carries no list of the font's icons, only the few chosen below.
 
 // The icons after Mackie's own 10 in the picker: [name, glyph], at most 21 (two rows of 11, with
-// More... as the 33rd button); the name is for this list only. One line each: to change the choice,
+// More as the 33rd button); the name is for this list only. One line each: to change the choice,
 // change the line. A glyph that Mackie's own row already has is left out.
 var DLZMOD_ICON_EXTRAS = [
   ["microphone", ""],
@@ -45,7 +45,7 @@ const DLZMOD_ICON_HINT = "Browse the icons at fontawesome.com/v5/search (version
 var DLZMOD_iconUi = { names: null, why: "", popup: null };
 
 // Mackie's list ([name, glyph]: the default first, then its 10) with the chosen icons after it, as
-// many as fit above More...
+// many as fit above More
 function DLZMOD_iconFill(list) {
   for (const e of DLZMOD_ICON_EXTRAS) {
     if (list.length >= DLZMOD_ICON_PICKER.SLOTS - 1) break;
@@ -69,16 +69,16 @@ function DLZMOD_iconColorY() {
   return DLZMOD_ICON_PICKER.COLOR_Y;
 }
 
-// the More... button, as button number n of the picker
+// the More button, as button number n of the picker
 function DLZMOD_iconMore(popup, n) {
   return new E1Button(popup, {
-    anchors: DLZMOD_iconAnchors(n), size: [58, 58], text: "More...", round: 5,
+    anchors: DLZMOD_iconAnchors(n), size: [58, 58], text: "More", round: 5,
     textStyle: { font: Font.font(600, "10pt") },
     onPress: () => DLZMOD_iconMoreOpen(popup),
   });
 }
 
-// More...: the picker closes (Mackie's popups take the screen one at a time) and the search opens in
+// More: the picker closes (Mackie's popups take the screen one at a time) and the search opens in
 // the same turn, so no frame is drawn without a popup and its dimmed background between the two
 function DLZMOD_iconMoreOpen(popup) {
   const prefix = popup.prefix, back = DLZMOD_iconReopen(popup);

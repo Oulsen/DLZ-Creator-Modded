@@ -66,6 +66,15 @@ function DLZMOD_restartStoring() {
   return storing.size > 0;
 }
 
+// a download that stalls would refuse the restart for good: whose it is, and the way out.
+// Not Web Browser off, which would end it but forgets every device
+function DLZMOD_restartDownload() {
+  const by = [...DLZMOD_recWatchState.running].map((res) => DLZMOD_pairedRequests.get(res)).find(Boolean);
+  const name = by ? DLZMOD_deviceLabel(DLZMOD_pair().devices[by.hash]) : "";
+  return (name ? name + (name.length > 14 ? "\n" : " ") + "is downloading a recording." : "A recording is being downloaded.") +
+    "\nTry again when it has finished, or use\nthe switch on the back: off, then on.";
+}
+
 // why the mixer must not restart now, or "". last: the look right before the command, when Restart Now
 // holds the one write to the card itself and the media are read-only (DLZMOD_restartMedia)
 function DLZMOD_restartBusy(last) {
@@ -77,7 +86,7 @@ function DLZMOD_restartBusy(last) {
       DLZMOD_bootlogState.running) {
     return "The mixer is busy with another file.\nTry again when it has finished.";
   }
-  if (DLZMOD_recWatchState.running.size) return "A recording is being downloaded.\nTry again when it has finished.";
+  if (DLZMOD_recWatchState.running.size) return DLZMOD_restartDownload();
   // a medium made writable since: a recording that starts, a file renamed or deleted
   const written = last && DLZMOD_monoNow() - DLZMOD_media().lastRw < 10000;
   if (written || DLZMOD_restartStoring() || DLZMOD_netRun.busy || DLZMOD_timeRun.busy) {
@@ -92,7 +101,7 @@ function DLZMOD_restartRefused(args, send, dir, last) {
   const p = DLZMOD_updatePendingFrom(DLZMOD_updateFile(dir));
   if (!p || !p.approved) return "There is no update to install.";
   if (!args || args.sum !== p.sum) return "This update is no longer waiting on the card.";
-  return DLZMOD_restartBusy(last);
+  return DLZMOD_updateLocked() || DLZMOD_restartBusy(last);
 }
 
 // DLZMOD_UPDATE_RESTART {sum}, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): the update

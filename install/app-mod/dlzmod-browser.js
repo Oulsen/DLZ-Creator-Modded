@@ -62,3 +62,48 @@ function DLZMOD_panelShow(p, list) {
   if (p.tour) p.tour.setVisible(IS_DEMO() && !LITE_MODE && app.curPage === E_PAGE.OVERVIEW);
   p.update();
 }
+
+// socket: the connection DLZMOD_pairLost listens on; asking: it waits for the mixer's answer
+var DLZMOD_pairWatchState = { socket: null, asking: false };
+
+// This browser's device was forgotten, or Remote Control went off: the mixer then answers with the PIN page, or
+// the page that says where to turn it on, instead of "Connecting..." for good. Said by the server before it drops
+// the connection, or found out by DLZMOD_pairLost
+function DLZMOD_unpaired() {
+  if (DLZMOD_external()) window.location.replace("/");
+}
+
+// at each connect: a touch screen, for an iPad that was paired before the pairing pages asked for one (its browser
+// calls itself a Mac's). The server takes it from a paired device only
+function DLZMOD_deviceTouch() {
+  if (typeof navigator !== "undefined" && navigator.maxTouchPoints > 1) $NET.cmd("DLZMOD_NET", { op: "deviceTouch" });
+}
+
+// at each connect (DLZMOD_connected): listens for refused ones on this connection, once. Also on the mixer's own
+// screen: at the first connect the page does not know yet whether it is a browser
+function DLZMOD_pairWatch() {
+  const s = DLZMOD_pairWatchState, socket = $NET.wsock;
+  if (!socket || typeof socket.on !== "function" || socket === s.socket) return;
+  s.socket = socket;
+  socket.on("connect_error", DLZMOD_pairLost);
+  // closed by the mixer: socket.io does not connect again by itself then
+  socket.on("disconnect", (why) => why === "io server disconnect" && DLZMOD_pairLost());
+}
+
+// No connection again: a phone that slept when its device was forgotten, or a mixer that is off or starts. Only a
+// mixer that answers that this browser is not paired (DLZMOD_pairMark in the server mod) ends the page, so nothing
+// here can load it again and again
+function DLZMOD_pairLost() {
+  const s = DLZMOD_pairWatchState;
+  if (s.asking || !DLZMOD_external()) return Promise.resolve();
+  s.asking = true;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
+  return fetch("/", { method: "HEAD", cache: "no-store", signal: stop.signal }).then((r) => {
+    if (r.headers.get("X-Dlzmod-Unpaired") === "1") DLZMOD_unpaired();
+  }).catch(() => {
+    // no answer: the mixer is off or starting, "Connecting..." is right
+  }).then(() => {
+    clearTimeout(timer);
+    s.asking = false;
+  });
+}

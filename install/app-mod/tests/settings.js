@@ -1,7 +1,7 @@
 // Tests for the mod's tabs in Settings (dlzmod.js: the tab row; dlzmod-settings.js: what each tab shows).
 const assert = require("assert");
 const { ctx, test, reset, settings, plain, ui, regs, settingsPage, canvasLog, textsOf, enabled, marksOf,
-  withGlobals } = require("./harness");
+  withGlobals, onScreen, fakeTimers } = require("./harness");
 
 // Mackie's three names in each language it offers (app.js, langBase; tests/tab-widths.js holds them against
 // the dump) and in Russian, which it has but does not offer
@@ -193,7 +193,7 @@ const textsIn = (card) => {
   card.paint(t);
   return textsOf(t);
 };
-test("mod's tabs: a browser gets Network and Remote Control in grey, asks for the time alone and shows no value", () => {
+test("mod's tabs: a browser gets Network and Remote Control in grey, and shows no value", () => {
   reset();
   settings();
   ctx.EXTERNAL = true;
@@ -201,7 +201,8 @@ test("mod's tabs: a browser gets Network and Remote Control in grey, asks for th
     const pages = settingsPage("network");
     const { wifi, pair } = pages.network, line = /^Only on the[ \n]mixer's own screen$/;
     for (const k of ["networks", "rename"]) isGrey(wifi[k], k);
-    for (const k of ["on", "oscOn", "pairDevice", "osc"]) isGrey(pair[k], k);
+    for (const k of ["on", "oscOn", "osc"]) isGrey(pair[k], k);
+    assert.deepStrictEqual([enabled(pair.pairDevice), pair.pairDevice.text], [false, "Settings"], "grey, with the mixer's name");
     for (const s of [undefined, { remote: true, unknown: true, ssid: "Studio", name: "mixer" }]) {
       ctx.DLZMOD_setNetState(s);
       const net = textsIn(wifi), remote = textsIn(pair);
@@ -211,13 +212,68 @@ test("mod's tabs: a browser gets Network and Remote Control in grey, asks for th
     }
     for (const w of [pair.on, pair.oscOn]) assert.strictEqual(w.paintKnob(), undefined, "neither on nor off");
     pages.network.show();
-    assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "status" }]]);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "status" }], ["DLZMOD_TIME", { op: "status" }]]);
     pages.network.hide();
     ui.cmds.length = 0;
     pages.about.show();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "status" }]], "Modded: nothing about SSH");
   } finally {
-    ctx.EXTERNAL = false;
+    reset();
+  }
+});
+test("mod's tabs: a browser's Pair a Device works once this device may pair others, and the card's lines stay true", () => {
+  reset();
+  settings();
+  ctx.EXTERNAL = true;
+  try {
+    const { pair } = settingsPage("network").network, own = "Only on the\nmixer's own screen";
+    const grey = ["Remote Control", "Web Browser", own, "Control With OSC"];
+    for (const [s, works, lines] of [[{ remote: true }, false, grey],
+      [{ remote: true, mayPair: true }, true, ["Remote Control", "Web Browser", "This device may\npair others", "Control With OSC", own]],
+      [{ remote: true }, false, grey]]) {
+      ctx.DLZMOD_setNetState(s);
+      assert.deepStrictEqual([enabled(pair.pairDevice), pair.pairDevice.text], [works, works ? "Pair a Device" : "Settings"]);
+      assert.deepStrictEqual(textsIn(pair), lines);
+      for (const k of ["on", "oscOn", "osc"]) isGrey(pair[k], k);
+    }
+    ctx.DLZMOD_setNetState({ remote: true, mayPair: true });
+    pair.pairDevice.onPress();
+    assert.ok(ctx.DLZMOD_pairCodeUi.popup);
+    assert.ok(!ui.buttons.some((b) => /PIN|Paired Devices/.test(b.text)), "the code alone");
+  } finally {
+    reset();
+  }
+});
+test("Network / Time: a short name under each heading, and the popup behind it says what it is", () => {
+  reset();
+  settings();
+  const timers = fakeTimers();
+  try {
+    const { wifi, pair, clock } = onScreen("network").network;
+    ctx.DLZMOD_setNetState({ stick: true, wifi: "connected", ssid: "Studio", ip: "10.0.0.7", pair: { on: true, ips: ["10.0.0.7"] },
+      osc: { on: true, port: 8000, ips: [], devices: [], asking: [], stopped: "" } });
+    ctx.DLZMOD_setTimeState({ zone: "Etc/UTC", offset: "UTC", time: "12:00",
+      local: { y: 2026, mo: 12, d: 30, h: 12, mi: 0, date: "Wed 30 Dec 2026" } });
+    for (const [card, headings, b, name, title] of [
+      [wifi, ["Wi-Fi", "Studio\n10.0.0.7"], wifi.networks, "Networks", "Wi-Fi Networks"],
+      [wifi, ["Mixer Name"], wifi.rename, "Rename"],
+      [pair, ["Web Browser"], pair.pairDevice, "Settings", "Web Browser"],
+      [pair, ["Control With OSC"], pair.osc, "Settings", "OSC"],
+      [clock, ["Wed 30 Dec 2026  12:00"], clock.set, "Change", "Date and Time"],
+      [clock, ["Time Zone"], clock.change, "Change", /^Time Zone/]]) {
+      for (const h of headings) assert.ok(textsIn(card).includes(h), h);
+      assert.strictEqual(b.text, name);
+      if (!title) continue;
+      b.onPress();
+      const w = ui.windows.at(-1), t = canvasLog();
+      w.list = w.list || (() => []);
+      w.paint(t);
+      assert.ok(textsOf(t).some((x) => (title.test ? title.test(x) : x === title)), name + ": " + textsOf(t));
+      w.close();
+    }
+  } finally {
+    timers.restore();
+    reset();
   }
 });
 test("mod's tabs: a browser has the mixer's cards, names and buttons, each in the same place", () => {

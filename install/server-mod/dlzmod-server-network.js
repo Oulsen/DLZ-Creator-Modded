@@ -272,18 +272,17 @@ async function DLZMOD_netState(run = DLZMOD_run, paths = DLZMOD_sshPaths(), diag
   return st;
 }
 
-// the status: another device on the network gets no network name, address or SSH state, and nothing
-// is run for it (its polls would otherwise crowd out the screen's, one status at a time); the
+// the status: another device on the network gets no network name, address or SSH state (DLZMOD_deviceStatus), and
+// nothing is run for it (its polls would otherwise crowd out the screen's, one status at a time); the
 // screen's is dropped while one is still running (a slow NetworkManager, the 3 s poll). only "pair":
-// the Remote Control panel's poll, its own part alone, which starts no program (code: Pair a Device's, which
-// is still open); "osc": the same for OSC
-async function DLZMOD_netStatus(a, local, reply, state) {
-  if (!local) {
-    return reply("DLZMOD_NET_STATE", { stick: false, wifi: "", ssid: "", signal: 0, ip: "", ssh: false, sshKeep: false,
-      unknown: true, remote: true });
-  }
+// the Remote Control panel's poll, its own part alone, which starts no program (code: the Web Browser popup's, which
+// is still open; list: with the paired devices); "osc": the same for OSC
+async function DLZMOD_netStatus(a, send, reply, state) {
+  if (send.dlzmodLocal !== true) return reply("DLZMOD_NET_STATE", DLZMOD_deviceStatus(a, send));
   if (a.only === "pair" && a.code) DLZMOD_pairCodeSeen();
-  if (a.only === "pair") return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
+  if (a.only === "pair") {
+    return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus(undefined, !!a.list) });
+  }
   if (a.only === "osc") return reply("DLZMOD_NET_STATE", { only: "osc", osc: DLZMOD_oscStatus() });
   if (DLZMOD_netRun.status) return;
   DLZMOD_netRun.status = true;
@@ -322,9 +321,11 @@ function DLZMOD_netPair(a, result, reply) {
   }
   const pin = typeof a.pin === "string" ? a.pin.trim() : "";
   const why = DLZMOD_pairSetPin(pin);
-  // done: no popup on the screen (quiet), its PIN and Devices popup shows the new PIN
-  if (why) result(false, why);
-  else reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
+  if (why) return result(false, why);
+  // Done: no message on the screen (quiet), the Web Browser popup shows the new PIN. So that goes first: the whole
+  // status takes a moment, and the popup would show the old one until then
+  reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
+  reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
 }
 
 // one change from the mixer's own screen (DLZMOD_net holds the lock); o: run, dir, paths, diag, host, sshdDir
@@ -348,6 +349,15 @@ function DLZMOD_netOpts(opts) {
     probe: (run) => DLZMOD_netProbeKept(run, opts.links, opts.now) };
 }
 
+// a command from another device, all but the status: nothing, but a code of its own if it may pair others
+function DLZMOD_netFromDevice(a, send, result, reply) {
+  const device = DLZMOD_deviceOf(send);
+  if (a.op === "pairCode" && device) return DLZMOD_deviceCode(a, send, reply);
+  if (a.op === "deviceTouch") return DLZMOD_deviceTouch(device);
+  if (a.op === "scan") return reply("DLZMOD_WIFI_LIST", { networks: [], error: "Only on the mixer's own screen" });
+  return result(false, "Network settings can only be changed\non the mixer's own screen.");
+}
+
 // the command from the screen. One change at a time; status and scans may run alongside
 async function DLZMOD_net(args, send, opts = {}) {
   const o = DLZMOD_netOpts(opts);
@@ -368,11 +378,8 @@ async function DLZMOD_net(args, send, opts = {}) {
   const a = args || {};
   const local = !!(send && send.dlzmodLocal === true);
   try {
-    if (a.op === "status") return await DLZMOD_netStatus(a, local, reply, state);
-    if (!local) {
-      if (a.op === "scan") return reply("DLZMOD_WIFI_LIST", { networks: [], error: "Only on the mixer's own screen" });
-      return result(false, "Network settings can only be changed\non the mixer's own screen.");
-    }
+    if (a.op === "status") return await DLZMOD_netStatus(a, send, reply, state);
+    if (!local) return DLZMOD_netFromDevice(a, send, result, reply);
     if (a.op === "scan") return await DLZMOD_netScan(o.run, o.dir, reply);
     // (no change to the network: not held up by one that runs)
     if (a.op === "pairShow") {
@@ -380,6 +387,8 @@ async function DLZMOD_net(args, send, opts = {}) {
       return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
     }
     if (a.op === "pairCode") return DLZMOD_pairCodeCommand(a, reply);
+    if (a.op === "deviceTouch") return;   // (the mixer's own screen on a PC, in the sandbox)
+    if (/^device/.test(a.op)) return DLZMOD_deviceCommand(a, result, reply);
     if (/^osc/.test(a.op)) return await DLZMOD_oscCommand(a, result, reply);
     if (DLZMOD_netRun.busy) return result(false, "Still busy with the last change, try again in a moment");
     DLZMOD_netRun.busy = true;

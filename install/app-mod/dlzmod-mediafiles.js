@@ -22,7 +22,7 @@ function DLZMOD_filesNone(title, back) {
   return true;
 }
 
-// Save Settings...: where to, only what is in the mixer
+// Save Settings: where to, only what is in the mixer
 function DLZMOD_askSaveSettings() {
   if (DLZMOD_filesNone("Save Settings")) return;
   const media = DLZMOD_filesMedia().map((m) => DLZMOD_popupButton(m.name, "go", function () {
@@ -40,13 +40,13 @@ function DLZMOD_askSaveSettings() {
   });
 }
 
-// Load Settings...: the files on the card and the USB drive (DLZMOD_filesListed)
+// Load Settings: the files on the card and the USB drive (DLZMOD_filesListed)
 function DLZMOD_loadSettingsList() {
   if (DLZMOD_filesNone("Load Settings")) return;
   DLZMOD_filesSend("Looking for settings files.", { op: "list" }, 60);
 }
 
-// Save Logs...: where they go and what is not in them, then the save. back: what opens again afterwards, from
+// Save Logs: where they go and what is not in them, then the save. back: what opens again afterwards, from
 // Logs and Backup; none from the message about a crash
 function DLZMOD_askSaveLogs(back = null) {
   if (DLZMOD_filesNone("Save Logs", back)) return;
@@ -77,7 +77,7 @@ function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
 function DLZMOD_filesIdle() {
   const s = DLZMOD_filesUi;
   clearTimeout(s.timer);
-  if (s.popup) s.popup.close();
+  DLZMOD_closeOwn(s.popup);
   s.popup = null;
   s.back = null;
   s.pick = false;

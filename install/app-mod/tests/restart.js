@@ -84,11 +84,11 @@ test("restart: a mixer that is still there after 100 s, answered or not, asks fo
     }
   }
 });
-test("restart: Later leaves Restart Now... as the Updates card's next step; it asks the same", () => {
+test("restart: Later leaves Restart Now as the Updates card's next step; it asks the same", () => {
   const pg = relPage();
   try {
     ctx.DLZMOD_setUpdateStatus({ local: true, pending: Object.assign({ approved: true }, U) });
-    assert.strictEqual(pg.about.next.text, "Restart Now...");
+    assert.strictEqual(pg.about.next.text, "Restart Now");
     pg.about.next.onPress();
     assert.deepStrictEqual([ui.popups.at(-1).opts.title, ui.cmds.filter((c) => c[0] === "DLZMOD_UPDATE_RESTART")],
       ["Restart the Mixer Now?", []], "asked first");

@@ -21,7 +21,7 @@ test("settings file: the Modded tab's two buttons are for a browser only", () =>
   try {
     const pg = settingsPage("about");
     assert.deepStrictEqual([pg.about.dlSettings.visible, pg.about.dlSettings.text], [true, "Download Settings"]);
-    assert.deepStrictEqual([pg.about.ldSettings.visible, pg.about.ldSettings.text], [true, "Load Settings..."]);
+    assert.deepStrictEqual([pg.about.ldSettings.visible, pg.about.ldSettings.text], [true, "Load Settings"]);
     assert.ok(pg.about.dlSettings.anchors[0] + pg.about.dlSettings.size[0] < pg.about.ldSettings.anchors[0], "side by side");
   } finally {
     ctx.EXTERNAL = false;

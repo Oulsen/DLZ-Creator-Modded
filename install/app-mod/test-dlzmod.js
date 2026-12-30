@@ -4,7 +4,7 @@
 const { tests } = require("./tests/harness");
 
 for (const f of ["download", "meters", "header", "media", "player", "header-messages", "settings", "remote", "scroll", "updates",
-  "updates-step", "restart", "release", "upload", "network", "bluetooth", "remote-network", "qr", "paircode", "osc", "wifi", "mod-page", "time",
+  "updates-step", "restart", "release", "upload", "network", "bluetooth", "remote-network", "qr", "paircode", "devices", "osc", "wifi", "mod-page", "time",
   "network-logs", "support",
   "meters-horizontal", "updates-repaint", "theme", "spectrum", "paint", "knobs", "controls", "link", "audio", "sources",
   "limiter", "sleep", "pad-colours", "browser", "controls-page", "sleep-page", "marks", "audio-labels",

@@ -101,7 +101,7 @@ test("files: a pad's commands from another device only name a pad", () => {
 });
 test("hub: a list in a list is not followed; a track that cannot be renamed ends nothing (patch.py)", async () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
-  const loop = /'(if\(Array\.isArray\(e\)\)for\(let a of e\)Array[^\r\n]*)',\r?\n/.exec(src);
+  const loop = /'(if\(Array\.isArray\(e\)\)for\(let a of e\)[^\r\n]*)',\r?\n/.exec(src);
   const rename = /'(l\.promises\.rename\(t\+"track_"[^\r\n]*\.catch[^\r\n]*)',\r?\n/.exec(src);
   assert.ok(loop && rename, "both patches found in patch.py");
   const refused = [], ran = [], said = [];
@@ -111,6 +111,13 @@ test("hub: a list in a list is not followed; a track that cannot be renamed ends
   await c.la("[".repeat(20000) + "]".repeat(20000), {});
   await c.la([{ n: 1 }, [{ n: 2 }], { n: 3 }], {});
   assert.deepStrictEqual([refused, plain(ran)], [["a list in a list", "a list in a list"], [1, 3]]);
+  // the hub as the list calls it, one command after the other; the device is dropped during the second
+  const gone = { send: { dlzmodPaired: true } };
+  c.after = (e, t) => e.n === 5 && (t.send.dlzmodGone = true);
+  vm.runInContext("var hub=la;la=async(e,t)=>{await hub(e,t);after(e,t)}", c);
+  ran.length = 0;
+  await c.la([{ n: 4 }, { n: 5 }, { n: 6 }, { n: 7 }], gone);
+  assert.deepStrictEqual(plain(ran), [4, 5], "a device that is gone: the rest of its list does not run");
   await vm.runInContext("(t,e,a)=>" + rename[1], c)("/m/", 0, "Mic 1/2");
   assert.deepStrictEqual(said, ["dlzmod: track not renamed: ENOENT"]);
 });

@@ -44,6 +44,8 @@ dlzmod-remote.js
 dlzmod-qr.js
 # Pair a Device: the code to scan, the address and the PIN
 dlzmod-paircode.js
+# Paired Devices: the list, one device, the message about a new one, the button in a browser
+dlzmod-devices.js
 # OSC: its popup from Remote Control's card, the devices that may control the mixer
 dlzmod-osc.js
 # the Wi-Fi network list
@@ -74,5 +76,5 @@ dlzmod-link.js
 dlzmod-limiter.js
 # phone and laptop browsers: touches, fit to the window, the knob panel
 dlzmod-browser.js
-# channel icons: more in Mackie's own picker, and More... to search them all
+# channel icons: more in Mackie's own picker, and More to search them all
 dlzmod-icons.js

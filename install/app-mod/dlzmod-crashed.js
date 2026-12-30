@@ -1,15 +1,18 @@
 // A part of the mixer that crashed and runs again says so, in a popup; while a recording runs first in the
 // header's message line, and the popup after it (notes/mod.md, "After a crash"). Only on the mixer's own
 // screen: its app reads what dlzmod-restart-pace noted in /run, so server.js is not needed and a browser hears
-// nothing. Any failure here: no message.
+// nothing. Any failure here: no message until a later look works.
 
 // Where to look (the tests put their own files here). list: in dir, "<service> <seconds since power-on>" for
 // each start after a crash; told: what was told already, for an app that starts again. Both in RAM: gone with
 // the power, so only this start's crashes count
 var DLZMOD_crashFiles = { dir: "/run", list: "dlzmod-crashes", told: "/run/dlzmod-crash-told", uptime: "/proc/uptime" };
 // watch: on dir (null: not started, false: it cannot be watched); timer: the next look while a message waits;
-// say: the popup still to be answered, {unit: the part's first service, often} (null: none)
-var DLZMOD_crashState = { watch: null, timer: null, say: null };
+// say: the popup still to be answered, {unit: the part's first service, often} (null: none); failed: the last look
+// did not work; errors: those already in the log
+var DLZMOD_crashState = { watch: null, timer: null, say: null, failed: false, errors: [] };
+// the next look after one that did not work
+const DLZMOD_CRASH_RETRY_MS = 30000;
 
 // The parts, the most important first: one cause can stop several, and one message names one. silent: the
 // sound can stay off after it until a power-on (a new faderlink restarts dspserver too)
@@ -43,11 +46,7 @@ function DLZMOD_crashStart() {
     failed(e);
   }
   Data.regWidget("recState", DLZMOD_crashLook);   // a recording's end: the popup that waited for it
-  try {
-    s.say = DLZMOD_crashTold().popup || null;
-  } catch (e) {
-    return console.error("dlzmod: crashes are not told on the screen:", e.message);
-  }
+  s.say = DLZMOD_crashTry(() => DLZMOD_crashTold().popup) || null;
   DLZMOD_crashLook();   // a crash of this app itself, or one its last run did not get to tell
 }
 
@@ -58,12 +57,28 @@ function DLZMOD_crashLook() {
   const s = DLZMOD_crashState;
   clearTimeout(s.timer);
   s.timer = null;
+  s.failed = false;
+  const waits = DLZMOD_crashTry(DLZMOD_crashTell);
+  if (s.say) {
+    DLZMOD_crashTry(() =>
+      DLZMOD_popupKeep("DLZMOD_crashed", () => DLZMOD_crashMayOpen() && DLZMOD_crashPopup(s.say)));
+  }
+  const next = waits ? 2000 : s.say ? 5000 : s.failed ? DLZMOD_CRASH_RETRY_MS : 0;
+  if (next) s.timer = setTimeout(DLZMOD_crashLook, next);
+}
+
+// What step() returns, or null when it throws: in the log once, not at every look
+function DLZMOD_crashTry(step) {
+  const s = DLZMOD_crashState;
   try {
-    const waits = DLZMOD_crashTell();
-    if (s.say) DLZMOD_popupKeep("DLZMOD_crashed", () => DLZMOD_crashMayOpen() && DLZMOD_crashPopup(s.say));
-    if (waits || s.say) s.timer = setTimeout(DLZMOD_crashLook, waits ? 2000 : 5000);
+    return step();
   } catch (e) {
-    console.error("dlzmod: a crash cannot be told on the screen:", e.message);
+    s.failed = true;
+    if (!s.errors.includes(e.message)) {
+      s.errors.push(e.message);
+      console.error("dlzmod: a crash cannot be told on the screen:", e.message);
+    }
+    return null;
   }
 }
 
@@ -124,10 +139,14 @@ function DLZMOD_crashNext(list, told, now) {
     told: { count: list.length, quiet: Object.assign({}, told.quiet, { [part.units[0]]: quiet }) } };
 }
 
-// Whether a message can come up now, popups aside: glesgui draws, no full-screen page (they hide the bars),
-// awake, and no warning about the SD card waits, which goes first
+// Whether a popup can be seen now: glesgui draws, no full-screen page (they hide the bars), awake
+function DLZMOD_screenSeen() {
+  return canvasWebsocketOpen && app.navBar.visible && !Data.get("dlzmod.sleep");
+}
+
+// Whether a message can come up now, popups aside: no warning about the SD card waits, which goes first
 function DLZMOD_crashFree() {
-  return canvasWebsocketOpen && app.navBar.visible && !Data.get("dlzmod.sleep") && !DLZMOD_failState.say;
+  return DLZMOD_screenSeen() && !DLZMOD_failState.say;
 }
 
 // Whether the popup may open: not over a recording, and not on a locked mixer, where its Save Logs would be a
@@ -173,7 +192,7 @@ function DLZMOD_crashPopup(say) {
   showMessage(text.join("\n"), {
     DLZMOD_crashed: true, autoCloseModal: false, title: part.title, icon: $FA.exclamation, w: 640,
     textColor: bad ? Color.red2 : Color.yellow, font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [button("Save Logs...", say.often, DLZMOD_askSaveLogs), button("OK", !say.often, () => {})],
+    buttons: [button("Save Logs", say.often, DLZMOD_askSaveLogs), button("OK", !say.often, () => {})],
   });
 }
 

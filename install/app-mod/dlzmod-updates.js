@@ -125,7 +125,7 @@ function DLZMOD_backupText() {
   return "None on the card: only a new install makes one";
 }
 
-// Delete... in Logs and Backup, which comes back after it: asked first, with the reminder to copy it to a computer
+// Delete in Logs and Backup, which comes back after it: asked first, with the reminder to copy it to a computer
 function DLZMOD_askBackupDelete() {
   const s = DLZMOD_backupState();
   if (!s.local || !(s.present || s.partial)) return;
@@ -197,13 +197,13 @@ function DLZMOD_updateWaits() {
 
 // The Updates card's large button is always the next step: its text and what a tap does
 const DLZMOD_UPDATE_STEPS = {
-  check: ["Check for Updates...", () => DLZMOD_releaseSend("check")],
-  download: ["Download Update...", () => DLZMOD_askRelease(DLZMOD_release())],
-  install: ["Install Update...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
-  now: ["Restart Now...", () => DLZMOD_askRestart(DLZMOD_updatePending())],
-  again: ["Try Again...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
-  usb: ["From USB Drive...", () => DLZMOD_usbPress()],
-  upload: ["Upload Update...", () => DLZMOD_uploadPick()],
+  check: ["Check for Updates", () => DLZMOD_releaseSend("check")],
+  download: ["Download Update", () => DLZMOD_askRelease(DLZMOD_release())],
+  install: ["Install Update", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
+  now: ["Restart Now", () => DLZMOD_askRestart(DLZMOD_updatePending())],
+  again: ["Try Again", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
+  usb: ["From USB Drive", () => DLZMOD_usbPress()],
+  upload: ["Upload Update", () => DLZMOD_uploadPick()],
   // these run: no tap
   checking: ["Checking..."],
   downloading: ["Downloading..."],
@@ -427,7 +427,7 @@ function DLZMOD_relIdle() {
   const p = st.popup;
   clearTimeout(st.timer);
   st.popup = null;
-  if (p) p.close();
+  DLZMOD_closeOwn(p);
 }
 
 // what this page's check or download came to
@@ -458,7 +458,7 @@ function DLZMOD_releaseDone(op, r, title) {
   }
 }
 
-// From USB Drive... (the mixer's own screen): the server copies the update from the drive
+// From USB Drive (the mixer's own screen): the server copies the update from the drive
 // (dlzmod-server.js, DLZMOD_relUsb). Greyed out without one or while something runs (hub key usb: 0 none, 1 FAT, 2 another
 // file system); the line under it says what it needs (DLZMOD_usbHint)
 function DLZMOD_usbReady() {
@@ -469,7 +469,7 @@ function DLZMOD_usbPress() {
   if (DLZMOD_usbReady() && !DLZMOD_relRunning()) DLZMOD_releaseSend("usb");
 }
 
-// the line under From USB Drive...: what a USB drive needs, nothing once a usable one is in
+// the line under From USB Drive: what a USB drive needs, nothing once a usable one is in
 function DLZMOD_usbHint() {
   const usb = Data.get("usb");
   if (usb === 1) return "";
@@ -522,7 +522,7 @@ function DLZMOD_askRelease(r) {
   }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }
 
-// What's New on the Modded tab: the notes of a version ({version, notes}), Close, and All Features...: the list
+// What's New on the Modded tab: the notes of a version ({version, notes}), Close, and All Features: the list
 // What the Mod Adds in its place, which comes back here
 function DLZMOD_releaseNotes(r) {
   if (DLZMOD_releaseState.notes) return;
@@ -535,7 +535,7 @@ function DLZMOD_releaseNotes(r) {
         onPress: () => this.close(),
       });
       DLZMOD_button(this, {
-        anchors: [24, null, null, 22], size: [210, 50], text: "All Features...",
+        anchors: [24, null, null, 22], size: [210, 50], text: "All Features",
         onPress: () => {
           this.close();
           setTimeout(() => DLZMOD_addsList(() => DLZMOD_backTo("about", () => DLZMOD_releaseNotes(r))), 0);
@@ -594,7 +594,7 @@ function DLZMOD_releaseSeen() {
   DLZMOD_syncDots();
 }
 
-// Upload Update... (the Modded tab, in a browser): the browser's file picker for the update's two files.
+// Upload Update (the Modded tab, in a browser): the browser's file picker for the update's two files.
 // In the page while open (a picker outside it can be dropped by some browsers before it answers); the
 // one of an earlier press (cancelled: no answer) goes. Not while one is being sent
 function DLZMOD_uploadPick() {

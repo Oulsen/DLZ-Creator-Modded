@@ -23,11 +23,9 @@ function DLZMOD_settingsPaths(o = {}) {
 }
 
 // state keys a load never takes from the file, whatever it holds: the System Lock PIN and the version
-// are this mixer's own (a file must not unlock or relock it), and sleep (the server's own switch),
-// the EQ page's measured channel and the last version the update dot was cleared for describe the
-// session, not the setup
+// are this mixer's own (a file must not unlock or relock it), and the mod's that say what goes on at the moment
 function DLZMOD_settingsExcluded() {
-  return ["lock", "version", "dlzmod.sleep", "dlzmod.rta", "dlzmod.updateSeen"];
+  return ["lock", "version", ...DLZMOD_momentKeys()];
 }
 
 // keys that say what is going on now (cards, recording, playing, a held button), or follow from another
@@ -339,6 +337,7 @@ async function DLZMOD_settingsStore(req, root, len, mounts, model) {
     await fh.close();
     fh = null;
     const scan = await DLZMOD_settingsScan(part, model);
+    if (req.dlzmodGone) throw cut("The upload was cut off. Nothing was kept.");
     // synced again under its new name: FAT writes a renamed file's size only when the kernel writes
     // its inode back (DLZMOD_uploadPlace)
     // a question still open on the screen was about the file that goes now

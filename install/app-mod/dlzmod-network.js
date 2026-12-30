@@ -25,6 +25,7 @@ function DLZMOD_netState() {
 
 // s.only "pair" or "osc": the Remote Control or OSC part alone (that page's poll), the rest stays as it was
 function DLZMOD_setNetState(s) {
+  if (s && s.pair && s.pair.list) DLZMOD_devicesUi.list = s.pair.list;
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
   DLZMOD_netRepaint();
@@ -37,7 +38,10 @@ function DLZMOD_netRepaint() {
   if (page && page.network) page.network.update();
   const about = DLZMOD_modded();
   if (about && about.globalVisible()) about.right.update();
-  for (const ui of [DLZMOD_pairUi, DLZMOD_oscUi, DLZMOD_sshUi, DLZMOD_supportUi]) if (ui.popup) ui.popup.update();
+  const devices = DLZMOD_devicesUi;
+  for (const popup of [devices.popup, devices.one, DLZMOD_oscUi.popup, DLZMOD_sshUi.popup, DLZMOD_supportUi.popup]) {
+    if (popup) popup.update();
+  }
 }
 
 // what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing.
@@ -77,16 +81,16 @@ function DLZMOD_downloadLogs() {
   }).catch(() => showMessage("The mixer did not answer. Try again.", { title: title }));
 }
 
-// Wi-Fi status on the Wi-Fi card: two short lines and their colour
+// Wi-Fi's status on the Network card, under its name: one or two short lines and their colour
 function DLZMOD_wifiStatusText(s) {
-  if (s.remote) return ["Only on the mixer's own screen", "", Color.text];
-  if (s.unknown) return ["…", "", Color.text];
+  if (s.remote) return ["Only on the mixer's own screen", Color.text];
+  if (s.unknown) return ["…", Color.text];
   // stick = NetworkManager has a Wi-Fi device, i.e. a stick with a driver; one without stays unseen
-  if (!s.stick) return ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick:\nnot all are supported", Color.text];
-  if (s.wifi === "connected") return [s.ssid || "Connected", s.ip, Color.main];
-  if (s.wifi === "connecting") return ["Connecting…", "", DLZMOD_accent()];
-  if (s.wifi === "unavailable") return ["Wi-Fi stick not ready", "", Color.text];
-  return ["Not connected", "", Color.text];
+  if (!s.stick) return ["Needs a USB Wi-Fi stick:\nnot all are supported", Color.text];
+  if (s.wifi === "connected") return [[s.ssid || "Connected", s.ip].filter(Boolean).join("\n"), Color.main];
+  if (s.wifi === "connecting") return ["Connecting…", DLZMOD_accent()];
+  if (s.wifi === "unavailable") return ["Wi-Fi stick not ready", Color.text];
+  return ["Not connected", Color.text];
 }
 
 // The SSH popup's first row: the state, a line below it and that line's colour. Other devices get no SSH state
@@ -121,7 +125,7 @@ function DLZMOD_wifiCard(parent, x, w) {
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       this.networks = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "Wi-Fi Networks...",
+        anchors: [24, TOP], size: [w - 48, 56], text: "Networks",
         onPress: () => DLZMOD_wifiList(),
         getState: function () {
           const s = DLZMOD_netState();
@@ -130,7 +134,7 @@ function DLZMOD_wifiCard(parent, x, w) {
       });
       // the mixer's network name, not Wi-Fi's own but on the same network: asks for a new one
       this.rename = DLZMOD_button(this, {
-        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Rename...",
+        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Rename",
         onPress: () => DLZMOD_askMixerName(),
         getState: function () {
           const s = DLZMOD_netState();
@@ -141,8 +145,8 @@ function DLZMOD_wifiCard(parent, x, w) {
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Network");
       const s = DLZMOD_netState(), max = this.w - 48;
-      const [line1, line2, color] = DLZMOD_wifiStatusText(s);
-      DLZMOD_paintStatus(t, line1, line2, color, max);
+      const [text, color] = DLZMOD_wifiStatusText(s);
+      DLZMOD_paintStatus(t, "Wi-Fi", text, Color.white, max, color);
       const name = s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…";
       DLZMOD_paintRow(t, 24, ROW, "Mixer Name", name, max);
     },
@@ -154,8 +158,8 @@ function DLZMOD_wifiCardBrowser(parent, x, w) {
   const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
-      this.networks = DLZMOD_greyButton(this, TOP, w, "Wi-Fi Networks...");
-      this.rename = DLZMOD_greyButton(this, BOTTOM, w, "Rename...");
+      this.networks = DLZMOD_greyButton(this, TOP, w, "Networks");
+      this.rename = DLZMOD_greyButton(this, BOTTOM, w, "Rename");
     },
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Network");
@@ -196,7 +200,7 @@ function DLZMOD_sshPopup() {
         return [!!s.sshKeep, DLZMOD_sshIdle(s) && (!!s.ssh || !!s.sshKeep)];   // a marker left behind can always go
       }, then(() => DLZMOD_sshKeepSet(true)), then(() => DLZMOD_sshKeepSet(false)), DLZMOD_accent());
       this.password = DLZMOD_button(this, {
-        anchors: [24, 252], size: [W - 48, 56], text: "SSH Password...",
+        anchors: [24, 252], size: [W - 48, 56], text: "SSH Password",
         onPress: then(DLZMOD_askSshPassword),
         getState: function () {
           const s = DLZMOD_netState();
@@ -347,16 +351,18 @@ function DLZMOD_netIdle() {
   DLZMOD_netUi.popup = null;
   DLZMOD_netUi.sshSent = "";
   DLZMOD_netUi.back = null;
-  if (p) p.close();
+  DLZMOD_closeOwn(p);
 }
 
-// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set): no popup, PIN and Devices
-// shows the new PIN instead
+// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set, a paired device changed): no
+// message, the popup it was asked from shows it. OSC's popup is open again before its answer comes (no spinner):
+// the message takes its place, as its next update would be drawn over the message
 function DLZMOD_netResult(r) {
-  const back = DLZMOD_netUi.back;
+  const back = DLZMOD_netUi.back, osc = DLZMOD_oscUi.popup;
   DLZMOD_netIdle();
-  if (r.ok && r.quiet) return DLZMOD_backTo("network", () => DLZMOD_pairDevices(true));
+  if (r.ok && r.quiet) return back && back();
+  if (osc) osc.close();
   showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32 }, back));
+    font: Font.font(500, "17pt"), textDY: 32 }, back || (osc && DLZMOD_oscBack)));
   DLZMOD_netRepaint();
 }

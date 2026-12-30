@@ -12,11 +12,11 @@ const btPanel = () => {
   return panel;
 };
 const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: false };
-test("Bluetooth name: Rename... on the left half of the buttons' row, off for a device that may not", () => {
+test("Bluetooth name: Rename on the left half of the buttons' row, off for a device that may not", () => {
   reset();
   const panel = btPanel(), b = panel.dlzmodRename;
   try {
-    assert.strictEqual(b.text, "Rename...");
+    assert.strictEqual(b.text, "Rename");
     assert.deepStrictEqual([...b.anchors], [30, null, null, 30], "left half, Unpair's bottom");
     assert.deepStrictEqual([...b.size], [105, 50], "Unpair's height, half its width");
     for (const [s, want] of [[undefined, false], [XS_STATE, true], [{ ...XS_STATE, remote: true }, false],
@@ -77,7 +77,7 @@ test("Bluetooth name: renamed elsewhere, it is asked again only while the panel 
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_BT_NAME", {}]]);
     ctx.DLZMOD_setBtName({ ...XS_STATE, name: "Elsewhere" });
     panel.dlzmodRename.onPress();
-    assert.strictEqual(ui.inputs.at(-1).text, "Elsewhere", "Rename... starts with the new name");
+    assert.strictEqual(ui.inputs.at(-1).text, "Elsewhere", "Rename starts with the new name");
     // the keyboard is a page of its own: Settings, and the panel in it, are hidden under it
     panel.visible = false;
     const inputs = ui.inputs.length, max = kbd.maxInput;

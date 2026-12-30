@@ -119,7 +119,13 @@ const ctx = vm.createContext({
   Util: { hex2rgba: (c, a) => c + "@" + a },
   PopupShowProgress: function (parent, p) {
     Object.assign(this, p);
-    this.close = () => (this.closed = true);
+    // as Mackie's: in the UI's list while it is open
+    const open = (parent && parent.mWidgets) || [];
+    this.close = () => {
+      this.closed = true;
+      if (open.includes(this)) open.splice(open.indexOf(this), 1);
+    };
+    open.push(this);
     ui.progress.push(this);
   },
   PopupConfirm: function (parent, p) {
@@ -202,7 +208,7 @@ const reset = () => {
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
   ctx.DLZMOD_pairCodeUi.popup = null;
-  ctx.DLZMOD_pairUi.popup = null;
+  Object.assign(ctx.DLZMOD_devicesUi, { list: [], popup: null, one: null, added: [] });
   ctx.DLZMOD_sshUi.popup = null;
   ctx.DLZMOD_supportUi.popup = null;
   ctx.DLZMOD_setBackupState(null);

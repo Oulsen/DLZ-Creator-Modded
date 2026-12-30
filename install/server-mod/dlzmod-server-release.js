@@ -135,7 +135,7 @@ function DLZMOD_uploadAsk(state, sum, name) {
 // own text): "noscreen", "again" and "" (the question was not saved)
 const DLZMOD_ASK_TEXT = {
   noscreen: "The mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it.",
-  again: "This update did not install before.\nSwitch the mixer off and on, then tap Try Again...\nin Settings, Modded.",
+  again: "This update did not install before.\nSwitch the mixer off and on, then tap Try Again\nin Settings, Modded.",
   "": "Switch the mixer off and on:\nits screen then asks whether to install it.",
 };
 
@@ -803,6 +803,7 @@ async function DLZMOD_uploadRun(req, dir, name, len, mounts) {
     if ((await fh.stat()).size !== len - 64) throw new Error("the package on the card is not the size sent");
     await fh.close();
     fh = null;
+    if (req.dlzmodGone) throw cut("The upload was cut off.\nNothing was kept.");
     // the watch runs on (its "recently writable" mark) until the end: a read-only remount between
     // removing the old update files and the renames would leave none
     await DLZMOD_uploadPlace(dir, name, tar, sig, body.head, placed);

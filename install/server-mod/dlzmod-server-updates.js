@@ -123,6 +123,12 @@ function DLZMOD_updatePendingFrom(f) {
   return m ? { sum: m[1], version: m[2], approved: f("approved") === m[1], failedBefore: f("failed") === m[1] } : null;
 }
 
+// why a locked mixer (System Lock) neither takes an update nor restarts for one, or "". Its screen does not ask then
+// (DLZMOD_askAlone); this is for a request that comes all the same
+function DLZMOD_updateLocked() {
+  return globalThis.getDataKey("lock") ? "The mixer is locked.\nUnlock it first." : "";
+}
+
 // whether the screen asks about it by itself when it loads
 function DLZMOD_updateAsks(p) {
   return !!p && !p.approved && !p.failedBefore;
@@ -138,6 +144,8 @@ function DLZMOD_updateApprove(args, send, dir = "/var/lib/dlzmod-update") {
   const result = (ok, text) => reply("DLZMOD_UPDATE_APPROVED", { ok: ok, text: text });
   const local = !!(send && send.dlzmodLocal === true);
   if (!local) return result(false, "Updates can only be installed\non the mixer's own screen.");
+  const locked = DLZMOD_updateLocked();
+  if (locked) return result(false, locked);
   const f = DLZMOD_updateFile(dir);
   const p = DLZMOD_updatePendingFrom(f);
   const a = args && typeof args === "object" ? args : {};

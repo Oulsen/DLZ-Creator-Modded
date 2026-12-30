@@ -15,7 +15,7 @@ test("update popups: a new status repaints the Modded tab only while it is on sc
     n = pg.about.updates;
     ctx.DLZMOD_setUpdateStatus({ pending: { sum: "abc", version: "v0.2.0" }, local: true });
     assert.strictEqual(pg.about.updates, n, "not on screen: no repaint");
-    assert.strictEqual(pg.about.next.text, "Install Update...", "the button is ready when the page comes back");
+    assert.strictEqual(pg.about.next.text, "Install Update", "the button is ready when the page comes back");
   } finally {
     ctx.app = undefined;
     ctx.DLZMOD_setUpdateStatus(null);

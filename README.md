@@ -110,7 +110,7 @@ Features.
   and mix-minus *(the pads channel, Setup; not in Easy mode)*
 - A mute button for the pads channel, on the screen and on a knob or fader set to the pads *(Overview, tap the
   pads channel)*
-- More icons to choose from for each channel: about twenty more in the icon picker, and **More...** searches
+- More icons to choose from for each channel: about twenty more in the icon picker, and **More** searches
   all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
   https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
   mixer) and type the name on the mixer *(channel, icon)*
@@ -142,14 +142,16 @@ Features.
 - Control the mixer from a web browser on a computer, phone or tablet, paired by scanning a code or with
   a PIN: on a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Settings → Network / Time)*
+- See, name and forget each paired device, and choose which of them may pair another one from its own
+  browser *(Network / Time, Web Browser, Paired Devices)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
   it on; only devices you allow on the mixer's screen *(Network / Time; [how](#control-with-osc))*
 - Your own network name: "Studio A" opens at `http://studio-a.local` and shows by that name in the
   router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
-  tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- SSH, for people who know Linux *(Modded, SSH...)*
+  tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename)*
+- SSH, for people who know Linux *(Modded, SSH)*
 
 ### Updates and safety
 
@@ -164,10 +166,11 @@ Features.
   screen twice after an update, it goes back by itself *(Modded)*
 - Security fixes for SSH come with the mod's updates; updating Ubuntu itself by hand, which
   could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
-  fixes one update later
+  fixes one update later. An OpenSSH you installed yourself is replaced by the mod's at the next
+  update, also when yours is newer
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Logs and Backup...)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Logs and Backup)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
@@ -178,9 +181,9 @@ Features.
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  or Modded, Logs and Backup...: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
+  or Modded, Logs and Backup: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Modded, Logs and Backup...)*
+  of use *(Modded, Logs and Backup)*
 
 ### Fixes for stock bugs
 
@@ -210,10 +213,11 @@ Features.
 
 An example with TouchOSC on a tablet in the same network:
 
-1. On the mixer: Settings → Network / Time, turn on **Control With OSC**. **OSC...** shows the address to send to.
+1. On the mixer: Settings → Network / Time, turn on **Control With OSC**. **Settings** under it shows the
+   address to send to.
 2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
 3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet there under **Devices**: tap it, then **Allow**.
-4. If the app does not follow the mixer: tap the tablet there again, **Answer Port...**, 9000.
+4. If the app does not follow the mixer: tap the tablet there again, **Change Answer Port**, 9000.
 
 | Address | Value |
 |---|---|
@@ -264,9 +268,9 @@ copies of what matters.
 - **Recordings.** An SD card can fail, and a bug can cost a take. Copy recordings you care about to
   a computer soon; don't use the mod as the only recorder for a show you cannot repeat.
 - **The network.** The connection to the mixer is not encrypted. Other devices can only control the
-  mixer once you allow it (Remote, off by default) and pair them with the code or PIN shown there. OSC apps
-  need no PIN, only that you allow their device on the mixer's screen (also off by default). Only do
-  this on networks you trust, not on an open café or venue Wi-Fi.
+  mixer once you allow it (Remote Control, off by default) and pair them with the code or PIN shown there.
+  OSC apps need no PIN, only that you allow their device on the mixer's screen (also off by default). Only
+  do this on networks you trust, not on an open café or venue Wi-Fi.
 - **Warranty.** For problems with the mixer itself, take the card out before you contact Mackie.
 
 > [!IMPORTANT]
