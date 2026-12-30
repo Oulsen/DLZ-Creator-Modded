@@ -32,7 +32,8 @@ out=$(msg "" "$notes" crlf) && "$JQ" -e '.content | contains("\r") | not' "$T" >
   && printf '%s\n' "$out" | grep -qx -- '- Starts sooner' && ok "CRLF notes" || bad "CRLF notes ($out)"
 printf '%s\n' "$out" | head -n 1 | grep -q 'Modded v0.3.0!$' && ok "no name: the tag" || bad "no name: the tag"
 out=$(msg v0.3.0 "**Update from v0.2.0:** copy both update files ..."$'\n\n- A thing') \
-  && printf '%s\n' "$out" | grep -q '^Already on v0.2.0: drop the update files' && ok "the update line names the version" || bad "the update line ($out)"
+  && printf '%s\n' "$out" | grep -q '^Already on v0.2.0: .*Check for Updates.*DLZDATA/dlzmod-update' \
+  && ok "the update line: the version, over the internet and with the card" || bad "the update line ($out)"
 out=$(msg v0.3.0 $'- Only highlights, no heading') && printf '%s\n' "$out" | grep -qx -- '- Only highlights, no heading' \
   && ok "notes without a heading" || bad "notes without a heading ($out)"
 

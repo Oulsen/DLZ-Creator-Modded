@@ -14,8 +14,10 @@
 | ([$body | capture("\\*\\*Update from (?<v>v[0-9]+\\.[0-9]+\\.[0-9]+)")][0].v) as $from
 | ("@everyone DLZ Creator Modded " + (if (.name // "") == "" then env.TAG else .name end) + "!\n\n"
    + ($hl | join("\n")) + "\n\n"
-   + (if $from then "Already on " + $from + ": drop the update files into DLZDATA/dlzmod-update and switch on. New install: write the installer image to a card. Both are explained in the README."
-      else "New install only: copy your recordings off the card, then write the installer image to it. Explained in the README." end)
+   + (if $from then "Already on " + $from + ": with the mixer online, tap Check for Updates in Settings → Modded, then Download, Install and Restart Now. "
+        + "Without internet, copy both update files into DLZDATA/dlzmod-update on the card and switch on. "
+        + "New install: write the installer image to a card. All of it is explained in the install guide."
+      else "New install only: copy your recordings off the card, then write the installer image to it. Explained in the install guide." end)
    + "\n" + .url) as $text
 | if ($text | length) > 2000 then "The message is longer than Discord takes (2000 characters): shorten the highlights" | halt_error else . end
 | {content: $text, allowed_mentions: {parse: ["everyone"]}}
