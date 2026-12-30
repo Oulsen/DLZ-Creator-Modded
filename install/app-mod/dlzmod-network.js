@@ -28,6 +28,7 @@ function DLZMOD_setNetState(s) {
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
   DLZMOD_netRepaint();
+  DLZMOD_pairCodeAnswer(s);
 }
 
 // what shows the network status: the Network / Time tab, SSH's line on the Modded tab and the popups with a part of it

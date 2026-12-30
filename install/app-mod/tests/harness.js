@@ -201,6 +201,7 @@ const reset = () => {
   ctx.DLZMOD_netIdle();
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
+  ctx.DLZMOD_pairCodeUi.popup = null;
   ctx.DLZMOD_pairUi.popup = null;
   ctx.DLZMOD_sshUi.popup = null;
   ctx.DLZMOD_supportUi.popup = null;
@@ -348,7 +349,7 @@ const canvasLog = () => ({ texts: [], rects: [], fillStyle: "#ffffff", drawText(
   this.texts.push([String(s), x, y, o || {}]);
 }, fRect(c, x, y, w, h) {
   this.rects.push([c, x, y, w, h]);
-}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {} });
+}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {}, setParams() {} });
 const textsOf = (t) => t.texts.map((x) => x[0]);
 // a scrolling area (dlzmod-scroll.js) as Mackie's app has it, with its size; view(): what it draws now
 const scrolling = (area) => {

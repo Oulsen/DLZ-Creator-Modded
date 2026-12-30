@@ -2,9 +2,9 @@
 const assert = require("assert");
 const { test, reset, settings, onScreen, pressIn, endQuestion, ctx, enabled, ui, tick, keyboard, plain } = require("./harness");
 
-// PIN and Devices, opened from its button
+// PIN and Devices, opened as Pair a Device's button does
 const devices = (pg) => {
-  pg.network.pair.devices.onPress();
+  if (!ctx.DLZMOD_pairUi.popup) ctx.DLZMOD_pairDevices();
   return ctx.DLZMOD_pairUi.popup;
 };
 test("Remote Control: which controls work in which state; Show PIN says Hide PIN while shown", () => {
@@ -13,7 +13,7 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
   const pg = onScreen("network");
   const card = pg.network.pair, pair = devices(pg);
   try {
-    // [switch, its position, PIN and Devices, Forget All Devices, Random PIN, Own PIN, Show PIN]
+    // [switch, its position, Pair a Device, Forget All Devices, Random PIN, Own PIN, Show PIN]
     for (const [p, want] of [
       [undefined, [false, false, false, false, false, false, false]],
       [{ on: false }, [true, false, false, false, false, false, false]],
@@ -21,7 +21,7 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
       [{ on: true, own: true }, [true, true, true, true, true, true, true]],
     ]) {
       ctx.DLZMOD_setNetState({ pair: p });
-      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.devices), enabled(pair.forget),
+      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.pairDevice), enabled(pair.forget),
         enabled(pair.random), enabled(pair.ownPin), enabled(pair.showPin)], want, JSON.stringify(p));
     }
     assert.strictEqual(pair.showPin.text, "Show PIN");
@@ -80,7 +80,7 @@ test("Remote Control: the card says how to open it, how many are paired, or that
   assert.deepStrictEqual(text({ on: false }), ["From a web browser on\na phone or computer", false]);
   assert.deepStrictEqual(text(P), ["http://192.168.1.20\nNo devices paired yet", false]);
   assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["Address in Settings, About\n2 devices paired", false]);
-  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen PIN and Devices", true]);
+  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen Pair a Device", true]);
 });
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
   try {
