@@ -615,7 +615,10 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   mixer's own screen and from paired devices, `{touch: 1}` from the own screen alone, and nothing from
   anybody else (OSC, a client on port 89) (`DLZMOD_sleepCommand`). In a browser the button's text and
   what it sends follow `dlzmod.sleep` (`DLZMOD_sleepRow`), so also after a sleep pad, Sleep After or a
-  hand on the mixer. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
+  hand on the mixer. Paired devices change it at most once a second (`DLZMOD_sleepPaired`,
+  `DLZMOD_SLEEP_PAIRED_MS`: each change writes the backlight and sends every LED key); a press that
+  comes sooner waits, and the last one asked for happens when the second is up, unless anybody else
+  put the mixer to sleep or woke it meanwhile. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
   [static, tests].
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
   nothing for a mode it does not know. Under the System Lock it does nothing, like every pad.

@@ -484,7 +484,10 @@ test("sleep: Sleep Now, a wake and touches from the mixer's own screen; dlzmod.s
   }
 });
 test("sleep: a paired device sleeps and wakes the mixer, its touch does not count; no stamp and OSC do nothing (#454)", () => {
-  const r = sleepRig();
+  const r = sleepRig(), mono = ctx.DLZMOD_monoNow;
+  let now = 1000;
+  // each command comes well after the one before it (the limit has its own test)
+  ctx.DLZMOD_monoNow = () => (now += 5000);
   try {
     const paired = Object.assign(() => {}, { dlzmodPaired: true });
     const others = { "no stamp": () => {}, OSC: Object.assign(() => {}, { dlzmodOsc: true }), "no send": undefined };
@@ -509,6 +512,61 @@ test("sleep: a paired device sleeps and wakes the mixer, its touch does not coun
     assert.strictEqual(say({ sleep: 1 }, paired), 0, "no control surface connected: stays awake");
     assert.deepStrictEqual(r.bl, [4, 0]);
   } finally {
+    ctx.DLZMOD_monoNow = mono;
+    sleepDone();
+  }
+});
+test("sleep: a paired device changes it at most once a second, the last press still counts; the screen has no limit (#454)", () => {
+  const r = sleepRig(), keep = [ctx.DLZMOD_monoNow, ctx.setTimeout, ctx.clearTimeout];
+  let now = 1000, late = null;
+  ctx.DLZMOD_monoNow = () => now;
+  ctx.setTimeout = (fn, ms) => (late = { fn, at: now + ms });
+  ctx.clearTimeout = (t) => {
+    if (t && t === late) late = null;
+  };
+  const pass = (ms) => {
+    now += ms;
+    if (!late || late.at > now) return;
+    const f = late.fn;
+    late = null;
+    f();
+  };
+  const paired = Object.assign(() => {}, { dlzmodPaired: true }), screen = Object.assign(() => {}, { dlzmodLocal: true });
+  const say = (args, send) => ctx.DLZMOD_sleepCommand(args, send, r.get, r.set);
+  try {
+    say({ sleep: 1 }, paired);
+    assert.deepStrictEqual(r.bl, [4], "the first at once");
+    pass(300);
+    say({ wake: 1 }, paired);
+    assert.deepStrictEqual(r.bl, [4], "too soon: waits");
+    pass(699);
+    assert.deepStrictEqual(r.bl, [4]);
+    pass(1);
+    assert.deepStrictEqual(r.bl, [4, 0], "Wake Up right after Sleep Now wakes it when the second is up");
+    assert.strictEqual(r.state["dlzmod.sleep"], 0);
+    // 100 presses in the next second: one change, the last one asked for
+    for (let i = 0; i < 100; i++) {
+      say(i % 2 ? { sleep: 1 } : { wake: 1 }, paired);
+      pass(9);
+    }
+    assert.deepStrictEqual(r.bl, [4, 0], "a flood changes nothing within the second");
+    pass(100);
+    assert.deepStrictEqual(r.bl, [4, 0, 4]);
+    // the mixer's own screen at once, and it ends what waits
+    pass(100);
+    say({ wake: 1 }, paired);
+    assert.ok(late, "waits");
+    say({ wake: 1 }, screen);
+    say({ sleep: 1 }, screen);
+    assert.deepStrictEqual(r.bl, [4, 0, 4, 0, 4], "the screen: no limit");
+    pass(5000);
+    assert.deepStrictEqual(r.bl, [4, 0, 4, 0, 4], "the waiting change is over");
+    // a pad on the mixer, right after a paired device's change
+    say({ wake: 1 }, paired);
+    r.cmd("PADPRSD", { idx: 2, val: 1 });
+    assert.deepStrictEqual(r.bl, [4, 0, 4, 0, 4, 0, 4], "a sleep pad: no limit");
+  } finally {
+    [ctx.DLZMOD_monoNow, ctx.setTimeout, ctx.clearTimeout] = keep;
     sleepDone();
   }
 });
