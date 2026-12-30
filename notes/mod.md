@@ -876,7 +876,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   given up and told, and the next press goes ahead (a remount or `df` that hangs in the kernel never
   answers). Should its remount answer later, stock's part stops there (`n.gone`, patch.py). `HWREC` runs
   `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
-  The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
+  (`restarting`: Restart Now, [updates.md](updates.md).) The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
   broadcaster, and to the log.
 - **App** (`dlzmod-recrefused.js`): `DLZMOD_showRecRefused` makes the text. A press on the greyed-out
   record button (unsupported format, full card), which stock leaves unanswered, is told on the

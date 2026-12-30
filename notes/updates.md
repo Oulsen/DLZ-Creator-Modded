@@ -299,14 +299,14 @@ rehearsal: `tests/update.sh` case 3a]:
   evolve-node` was asked about]; a connection that ends hands
   it to the newest local one still open, or unsets it). With no screen connected the question is saved and the answer says so ("The mixer's screen
   is not connected right now. Switch the mixer off and on: its screen then asks ...") instead of
-  "Tap Install"; it asks when the screen loads. Install then writes `approved` as above, and one switch off and on installs it (before: a
+  "Tap Install"; it asks when the screen loads. Install then writes `approved` as above, and one restart (Restart Now, or the switch) installs it (before: a
   start to find the files, Install, a second start). The updater's checks (signature, version) only
   come at that start: a refused file gets its red popup then, as a copied one, and an Install on the
   question for files the upload replaced is refused (the record differs). The very files that failed
   before (`failed` holds their record) are asked about too, and the question says so ("Did not install
   before. Try again?", `failedBefore`); at a start they get no question by themselves, only the Mod
   page's Install. A question that cannot be
-  saved: the start after the switch asks, as before. Files copied with a card reader are asked about
+  saved: the next start asks, as before. Files copied with a card reader are asked about
   at the start after it, as before [static; unit tests]. On the dev card [device, 2026-11-02]: the
   upload of a dev build from a paired browser put the question on the mixer's screen at once,
   `pending` held the same record as `cat tar sig | sha256sum` on the PC and the version from the name
@@ -325,8 +325,9 @@ rehearsal: `tests/update.sh` case 3a]:
   - `DLZMOD_UPDATE_RESTART {sum}`: only from the mixer's own screen (`DLZMOD_SCREEN_ONLY` and its own
     check; not paired browsers, not OSC, whose connection has no `dlzmodLocal`; port 89 listens on
     loopback only) and only for the update in `approved`: no general restart button.
-  - Refused with the reason (`DLZMOD_restartBusy`): a recording or pad recording, running, paused or not
-    stored yet, or its file being finished; an upload, download or copy, Save or Load Settings, Save Logs,
+  - Refused with the reason (`DLZMOD_restartBusy`): a recording or pad recording, running, paused, starting
+    (`DLZMOD_recStartRuns`: up to about 3 s before `recState` shows it) or not stored yet, or its file being
+    finished; an upload, download or copy, Save or Load Settings, Save Logs,
     the backup being deleted, the start-up log being copied, a recording being downloaded; a network or
     clock change; and stock's commands that store something while they run (`DLZMOD_STORING_CMDS`: snapshots,
     presets, renaming and deleting recordings, pad sounds, format, factory reset), noted by
@@ -337,6 +338,16 @@ rehearsal: `tests/update.sh` case 3a]:
     power off [static]), `sync` (stock writes snapshots and presets without one), the same checks again,
     `systemctl reboot`, once. No answer within 100 s (systemd gives a program 90 s to end) or a failure:
     the screen asks for the switch.
+  - Refused from those last checks on (`down`), as Mackie's programs run on after the command
+    ([system.md](system.md), "Reboot works"): every start of a recording, that is `REC_START` (the screen, a
+    browser, OSC; in `DLZMOD_recStart`), the record key (`HWREC`), going on with a paused one (`REC_CONT`), the
+    pad recorder (`SAMPLE_REC`) and a client setting dspserver's recording keys itself; and the storing
+    commands above. No pad press starts a recording (`PADPRSD` only plays or controls) [static]. Uploads,
+    downloads, copies and settings are refused from the tap on (`DLZMOD_updateWrite`). A browser reads "The
+    mixer is restarting". Sound, pads and faders go on. A failure or refusal allows all of it again at once, a
+    restart that does not come after 100 s [unit tests].
+  - The question says to turn the speakers down first: nothing mutes the outputs before the reset, so a pop
+    is possible [guess]. The mod does not mute anything.
   - The count of starts without a screen ("Going back") is not touched: the screen that asks has loaded, so
     `confirm` is gone, and the installing start writes a new one, as after the switch [static].
   - Why it is allowed now: before #140 software restarts on the mod card often hung at the next start
