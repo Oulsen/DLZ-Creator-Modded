@@ -84,7 +84,7 @@ test("update upload: both files in place, older update files replaced, other fil
   // the 64-byte signature split over chunks
   const res = await upCall(up, upReq([SIG.subarray(0, 40), Buffer.concat([SIG.subarray(40), PKG.subarray(0, 100)]), PKG.subarray(100)]));
   assert.strictEqual(res.status, 200, res.body);
-  assert.match(res.body, /^dlzmod-v0\.2\.0\.tar is on the mixer's card\.\nTap Install on the mixer's screen, then switch/);
+  assert.match(res.body, /^dlzmod-v0\.2\.0\.tar is on the mixer's card\.\nTap Install on the mixer's screen, then Restart Now\.$/);
   assert.deepStrictEqual(ls(up.dir), ["dlzmod-v0.2.0.tar", "dlzmod-v0.2.0.tar.sig", "previous", "readme.txt"]);
   assert.ok(fs.readFileSync(path.join(up.dir, "dlzmod-v0.2.0.tar")).equals(PKG), "the package");
   assert.ok(fs.readFileSync(path.join(up.dir, "dlzmod-v0.2.0.tar.sig")).equals(SIG), "its signature");
@@ -199,7 +199,7 @@ test("update upload: the mixer's screen asks Install right after it (#207), for 
       { headers: { "x-dlzmod-name": "dlzmod-v0.5.0-dev-fa646fa.tar" } }));
     assert.strictEqual(res.status, 200, res.body);
     assert.strictEqual(res.body, "dlzmod-v0.5.0-dev-fa646fa.tar is on the mixer's card.\n" +
-      "Tap Install on the mixer's screen, then switch the mixer off and on.");
+      "Tap Install on the mixer's screen, then Restart Now.");
     // dlzmod-update: SUM=$(cat "$PKG" "$SIGF" | sha256sum); the version named as the updater names it
     assert.strictEqual(fs.readFileSync(path.join(up.state, "pending"), "utf8"), sum + " v0.5.0 (dev-fa646fa)\n");
     assert.strictEqual(fs.readFileSync(path.join(up.state, "approved"), "utf8"), "b".repeat(64) + "\n", "not approved by the upload");
@@ -296,7 +296,7 @@ test("update upload: after evolve-node restarts alone the screen's connection is
     assert.strictEqual(ctx.DLZMOD_screenConnect(sendTo(screen), sock), true);
     const up2 = upMedia();
     const res = await upCall(up2, upReq([SIG, PKG]));
-    assert.ok(res.body.endsWith("Tap Install on the mixer's screen, then switch the mixer off and on."), res.body);
+    assert.ok(res.body.endsWith("Tap Install on the mixer's screen, then Restart Now."), res.body);
     // the release state on connect (the update dot), then the question
     assert.deepStrictEqual(screen.map((m) => m.cmd), ["DLZMOD_RELEASE_STATE", "DLZMOD_UPDATE_STATUS", "DLZMOD_UPDATE_ASK"]);
     assert.strictEqual(screen[2].data.sum, sum);

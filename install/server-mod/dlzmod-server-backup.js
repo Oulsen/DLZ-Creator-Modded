@@ -66,7 +66,7 @@ async function DLZMOD_backupDelete(args, send, root, mounts = "/proc/mounts") {
   const s = DLZMOD_backupDeleteState;
   if (s.running) return result(false, "The backup is being deleted.\nTry again in a moment.");
   if (DLZMOD_updateWrite.running) {
-    return result(false, "An update is being sent to the mixer.\nTry again when it has finished.");
+    return result(false, DLZMOD_writeBusy("An update is being sent to the mixer.\nTry again when it has finished."));
   }
   if (DLZMOD_recNoRead()) return result(false, "The mixer is busy with a recording.\nDelete the backup when it has finished.");
   const r = root();

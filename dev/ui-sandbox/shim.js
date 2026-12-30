@@ -275,6 +275,9 @@ function fakeExec(file, args) {
     fakeNet.ssh = a.startsWith('enable');
     return [0, '', '', 800];
   }
+  // Restart Now: only said, nothing on this PC restarts (after 100 s the page says that no restart came).
+  // It gets here only with a medium to look at (DLZ_FAKE_MEDIA=sd), else the mod cannot read /proc/mounts
+  if (prog === 'systemctl' && a === 'reboot') return [0, '', '', 800];
   if (['chpasswd', 'ssh-keygen', 'sync'].includes(prog)) return [0, '', '', 200];
   // the mod's remounts (#98, an upload) of a pretend medium (DLZ_FAKE_MEDIA)
   const re = prog === 'mount' && /^-o remount,(r[ow]) \/tmp\/mnt\/(\w+)$/.exec(a);

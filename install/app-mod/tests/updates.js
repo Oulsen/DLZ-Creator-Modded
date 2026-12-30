@@ -120,16 +120,14 @@ test("update popups: an update waiting asks Install or Later with both versions;
     ctx.DLZMOD_setUpdateStatus(null);
   }
 });
-test("update popups: Install's answer and the card check's failure, green or red", () => {
+test("update popups: Install refused, and the card check's failure, in red", () => {
   reset();
   ctx.DLZMOD_updateApproved(null);
   ctx.DLZMOD_showCardNote("");
   assert.deepStrictEqual(ui.popups, []);
-  ctx.DLZMOD_updateApproved({ ok: true, text: "Switch the mixer off and on." });
   ctx.DLZMOD_updateApproved({ ok: false, text: "The file changed." });
   ctx.DLZMOD_showCardNote("The card has errors.");
-  const [yes, no, card] = ui.popups;
-  assert.deepStrictEqual([yes.text, yes.opts.textColor], ["Switch the mixer off and on.", "green"]);
+  const [no, card] = ui.popups;
   assert.deepStrictEqual([no.text, no.opts.textColor], ["The file changed.", "red2"]);
   assert.strictEqual(card.text, "The card has errors.\nThe mixer has no sound now. Take the card out to use it normally.");
   assert.deepStrictEqual([card.opts.title, card.opts.textColor], ["DLZ Creator Modded", "red2"]);

@@ -45,7 +45,7 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
         console.log("dlzmod: update upload: " + name + " in place");
         const asked = DLZMOD_uploadAsk(state, sum, name);
         DLZMOD_uploadAnswer(res, 200, name + " is on the mixer's card.\n" + (asked === "asked"
-          ? "Tap Install on the mixer's screen, then switch the mixer off and on."
+          ? "Tap Install on the mixer's screen, then Restart Now."
           : DLZMOD_ASK_TEXT[asked]));
       },
       (e) => {
@@ -86,7 +86,7 @@ function DLZMOD_uploadLength(h) {
 function DLZMOD_uploadRefusal(state) {
   const fs = require("fs");
   if (DLZMOD_updateWrite.running) {
-    return [409, "Another update is being sent to the mixer. Try again when it has finished."];
+    return [409, DLZMOD_writeBusy("Another update is being sent to the mixer. Try again when it has finished.")];
   }
   if (DLZMOD_recNoRead()) return [503, "The mixer is busy with a recording.\nSend the update when it has finished."];
   let unfinished = "";
@@ -99,8 +99,8 @@ function DLZMOD_uploadRefusal(state) {
   return null;
 }
 
-// the mixer's screen asks Install right after the files are in place, so Install and one switch
-// off and on install it. "pending" gets the updater's record of exactly these two files (sha256 of
+// the mixer's screen asks Install right after the files are in place, so Install and one restart
+// install it. "pending" gets the updater's record of exactly these two files (sha256 of
 // the tar, then its .sig), written durably: the switch may come right after. Returns "asked";
 // "noscreen" (saved, the screen asks when it loads); "" (not saved: the next start asks); "again" for
 // either of these two with files that did not install before: the screen asks nothing by itself then
@@ -405,7 +405,9 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
 // why an update cannot go to the card now: a text for the Modded tab, or "" (verb: what the owner does
 // once the recording has finished)
 function DLZMOD_relRefusal(state, verb) {
-  if (DLZMOD_updateWrite.running) return "An update is being sent to the mixer.\nTry again when it has finished.";
+  if (DLZMOD_updateWrite.running) {
+    return DLZMOD_writeBusy("An update is being sent to the mixer.\nTry again when it has finished.");
+  }
   if (DLZMOD_recNoRead()) return "The mixer is busy with a recording.\n" + verb + " the update when it has finished.";
   if (DLZMOD_updateFile(state)("inprogress")) {
     return "The last update did not finish.\nSwitch the mixer off and on first.";

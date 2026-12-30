@@ -10,6 +10,17 @@ const MOD_DIR = path.join(__dirname, "..");
 const INSTALL = path.join(MOD_DIR, "..");
 const { modText } = require(path.join(INSTALL, "..", "tests", "mod-parts.js"));
 
+// no test ever restarts the PC it runs on, whatever a change does (the mod shares this module)
+const childProcess = require("child_process");
+for (const name of ["execFile", "spawn", "exec"]) {
+  const real = childProcess[name];
+  childProcess[name] = function (file, args, ...rest) {
+    const words = [file].concat(Array.isArray(args) ? args : []).join(" ");
+    if (/\b(reboot|poweroff|halt|shutdown|kexec)\b/.test(words)) throw new Error("tests never restart this PC: " + words);
+    return real.call(this, file, args, ...rest);
+  };
+}
+
 // URL is a global of the hub's node as of every script it runs (DLZMOD_relGet needs it)
 const ctx = vm.createContext({ require, process, Buffer, URL, setTimeout, clearTimeout, setImmediate, setInterval,
   clearInterval, console: { log() {}, error() {} } });
@@ -82,7 +93,7 @@ const result = (sent) => sent.filter((m) => m.cmd === "DLZMOD_NET_RESULT").map((
 const HANDLERS = Object.fromEntries(["MEDIA_DELETE", "MEDIA_RENAME", "MEDIA_SWITCH_TRACK", "MEDIA_DIR", "PRESET_WRITE",
   "PRESET_READ", "PRESET_LIST", "PRESET_DELETE", "PRESET_RENAME", "SNAP_SAVE", "SNAP_LOAD", "SNAP_DELETE", "SNAP_RENAME",
   "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "REC_START", "DLZMOD_NET", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE", "DLZMOD_SETTINGS_LOAD"].map((c) => [c, () => {}]));
+  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_RESTART", "DLZMOD_SETTINGS_LOAD"].map((c) => [c, () => {}]));
 const ROOTS = ["/media/sd", "-"];
 const SCREEN = local(() => {}), PHONE = () => {};
 const cookie = (token) => "io=x; dlzmod_pair=" + token;

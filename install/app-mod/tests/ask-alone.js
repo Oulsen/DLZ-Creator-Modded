@@ -171,6 +171,11 @@ test("a question from the server: it waits for a question, a message, running wo
       ctx.app.mWidgets.length = 0;
     }, () => ctx.DLZMOD_netIdle()),
     "a download": running(() => ctx.DLZMOD_relBusy("download"), () => ctx.DLZMOD_relIdle()),
+    "a restart": running(() => ctx.DLZMOD_restartNow({ sum: "a", version: "v0.2.0" }), () => ctx.DLZMOD_restartIdle()),
+    "a restart, its message closed by Home": running(() => {
+      ctx.DLZMOD_restartNow({ sum: "a", version: "v0.2.0" });
+      ctx.app.mWidgets.length = 0;
+    }, () => ctx.DLZMOD_restartIdle()),
     "Save Logs": running(() => ctx.DLZMOD_filesSend("x", { op: "logs" }),
       () => ctx.DLZMOD_filesResult({ ok: true, text: "x" })),
     "settings being loaded": running(() => ctx.DLZMOD_settingsWait(),

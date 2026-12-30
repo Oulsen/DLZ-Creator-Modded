@@ -205,7 +205,7 @@ test("release: in a browser the download's end says where Install is", () => {
     ctx.DLZMOD_releaseSend("download");
     ctx.DLZMOD_setRelease(relAnswer(Object.assign({}, REL, { state: "done" })));
     assert.deepStrictEqual(ui.popups.map((p) => p.text),
-      ["v0.5.1 is on the mixer's card.\nTap Install on the mixer's screen, then switch the mixer off and on."]);
+      ["v0.5.1 is on the mixer's card.\nTap Install on the mixer's screen, then Restart Now."]);
     ui.popups.length = 0;
     ctx.DLZMOD_releaseSend("download");
     ctx.DLZMOD_setRelease(relAnswer(Object.assign({}, REL, { state: "done", error: "This same update failed on this mixer before" })));

@@ -175,7 +175,12 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
   button helps. (`/tmp/thread_watchdog` is something else, internal to dspserver/glesgui.)
 - **Reboot works** [device, mod card]: `systemctl reboot` over SSH, back on SSH
   after 39 s, from the SD card, eMMC read-only, evolve-node/evolve-app/dspserver/dlzmod-update/
-  dlzmod-emmc-ro active.
+  dlzmod-emmc-ro active. Mackie's units have `DefaultDependencies=no`, so nothing stops them one by one:
+  they run on until systemd ends all processes, just before the unmounts [static, from the units; the order
+  and how many seconds is a guess]. Until then a recording could start and be cut off, so the mod refuses it
+  after its own `systemctl reboot` ([updates.md](updates.md), "Restart Now"), not after one over SSH. No program mutes the outputs at its end, and dspserver drives PI14 and PH0 (USB audio and
+  probably codec reset) low while the board keeps its power [static]; whether that pops in the speakers or
+  headphones, which the switch would cover with the power going, only a mixer can tell (#457).
 - **Load average ~25 is an artifact, not load** [device]: kernel cmdline `isolcpus=3
   rcu_nocbs=3 nohz_full=3` gives core 3 to dspserver's `dspLoopThreadC3`, busy 99% by design
   (`nproc` = 3); cores 0-2 measured 8% busy each (`/proc/stat`, 5 s). Dozens of audio threads
