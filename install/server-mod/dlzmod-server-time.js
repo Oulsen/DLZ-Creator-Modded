@@ -190,7 +190,10 @@ async function DLZMOD_clockSource(run) {
     c.asked = t;
     const r = await run("/usr/bin/chronyc", ["-c", "tracking"], undefined, 5000);
     const leap = r.ok ? r.out.trim().split("\n").pop().split(",").pop() : "";
-    if (leap && leap !== "Not synchronised") c.how = "internet";
+    if (leap && leap !== "Not synchronised") {
+      c.how = "internet";
+      DLZMOD_devicesClock();
+    }
   }
   return c.how;
 }
@@ -211,6 +214,7 @@ async function DLZMOD_clockSet(ms, how, run, result, zone) {
     return;
   }
   DLZMOD_clock().how = how;
+  DLZMOD_devicesClock();
   DLZMOD_clockKeep(how);
   const s = await run("/usr/local/sbin/dlzmod-clock", ["save"]);
   if (!s.ok) console.error("dlzmod: dlzmod-clock save:", (s.err || s.out).trim());

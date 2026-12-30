@@ -215,8 +215,8 @@ function DLZMOD_pairGuess(isRight, now, from, { counts, kind, by }) {
     return { ok: false, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0 };
   }
   const token = require("crypto").randomBytes(32).toString("hex"), hash = DLZMOD_pairHash(token);
-  const device = DLZMOD_deviceFrom({ kind: kind, at: Date.now(), by: by,
-    byName: by ? DLZMOD_deviceLabel(p.devices[by]) : "" });
+  const device = Object.assign(DLZMOD_deviceFrom({ kind: kind, by: by,
+    byName: by ? DLZMOD_deviceLabel(p.devices[by]) : "" }), { since: DLZMOD_monoNow() });
   // a pairing the card did not take is not given out (it would be gone after a restart). Another device's code
   // leaves a random PIN: it may be on the mixer's screen, and nobody used it
   if (!DLZMOD_pairCommit({ on: true, pin: p.own || by ? p.pin : DLZMOD_newPin(), own: p.own,

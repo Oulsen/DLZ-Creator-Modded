@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ctx, HOST, test, pairIn, cookie, plain, sendTo, fakeNet, result, gate, httpReq, httpRes, INSTALL,
-  modText } = require("./harness");
+  modText, clockRun, clockReset } = require("./harness");
 const { DLZMOD_net: net, DLZMOD_pair: pair, DLZMOD_pairSet: pairSet, DLZMOD_pairTry: pairTry, DLZMOD_pairStatus: status,
   DLZMOD_pairForget: forgetAll, DLZMOD_pairSetPin: setPin, DLZMOD_pairValid: valid, DLZMOD_pairHash: hashOf,
   DLZMOD_pairCodeTry: tryCode, DLZMOD_pairCodeNew: newCode, DLZMOD_remoteAdmit: admit, DLZMOD_deviceKind: kindOf } = ctx;
@@ -136,10 +136,48 @@ test("devices: the time in the mixer's zone, with the year when it is another; n
   assert.strictEqual(when(NOW, "Etc/UTC", Date.UTC(2027, 0, 2)), "30 Dec 2026, 13:02");
   assert.strictEqual(when(0, "Etc/UTC", NOW), "");
   on("clock");
-  withDate(Date.UTC(2023, 5, 1), () => pairAs("Mac"));
-  assert.strictEqual(list()[0].when, "");
+  withDate(Date.UTC(2023, 5, 1), () => {
+    pairAs("Mac");
+    assert.strictEqual(list()[0].when, "");
+  });
   restart();
   assert.strictEqual(list()[0].when, "", "nor after a restart");
+});
+test("devices: paired while the clock was behind: the time moves along when it is set, an older pairing's stays", async () => {
+  const back = NOW - 5 * 86400000, { setTimeout: real, getDataKey: get } = ctx, later = [];
+  const saved = () => state().tokens.map((t) => state().devices[t].at);
+  on("jump");
+  try {
+    ctx.setTimeout = (fn) => later.push(fn);
+    ctx.getDataKey = () => undefined;
+    withDate(back - 86400000, () => pairAs("Mac"));
+    restart();
+    withDate(back, () => pairAs("iPhone"));
+    withDate(NOW, () => {
+      const times = list().map((d) => d.when.slice(0, 6));
+      assert.deepStrictEqual(times, ["30 Dec", "24 Dec"]);
+    });
+    assert.ok(Math.abs(saved()[1] - back) < 60000, "the card has the old one");
+    // each way the clock is set: by hand or by a paired browser, and once chrony has the internet's time
+    for (const [way, set] of [["set", () => ctx.DLZMOD_clockSet(NOW, "device", clockRun().run, null, "Etc/UTC")],
+      ["internet", () => ctx.DLZMOD_clockSource(clockRun({ leap: "Normal" }).run)]]) {
+      clockReset();
+      later.length = 0;
+      await set();
+      assert.strictEqual(later.length, 1, way + ": saved a little later");
+      withDate(NOW, () => later[0]());
+      assert.deepStrictEqual([Math.abs(saved()[1] - NOW) < 60000, Math.abs(saved()[0] - back + 86400000) < 60000], [true, true], way);
+    }
+    restart();
+    withDate(NOW, () => assert.strictEqual(list()[0].when.slice(0, 6), "30 Dec"));
+    later.length = 0;
+    clockReset();
+    await ctx.DLZMOD_clockSet(NOW, "hand", clockRun().run, null, "Etc/UTC");
+    assert.strictEqual(later.length, 0, "nothing paired since the start: nothing to save");
+  } finally {
+    Object.assign(ctx, { setTimeout: real, getDataKey: get });
+    clockReset();
+  }
 });
 test("devices: a state file of v0.10.0: all stay paired, nothing known of them, what they are at the next connection, unsaved", () => {
   const token = "a".repeat(64), other = "b".repeat(64);

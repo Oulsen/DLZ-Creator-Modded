@@ -1394,7 +1394,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     connected now, and whether it may pair others. What it is: one of a fixed list, from the `User-Agent`, which is
     itself never kept, shown or logged; both pairing forms say whether there is a touch screen, as an iPad's Safari
     calls itself a Mac; the page tells it too when it connects (`DLZMOD_deviceTouch`), for an iPad paired before. No
-    date from a clock before 2026.
+    date from a clock before 2026. A pairing made since the start moves along when the clock is set (`DLZMOD_deviceAt`,
+    kept by uptime): without internet the phone that was just paired sets it.
   - `state.json` has it in `devices`, by the token's hash, beside `tokens`, which stays the plain list v0.10.0 reads.
     An older version leaves `devices` out at its next save: the devices stay paired, without name or right, as those
     paired before ("Paired earlier"; what they are comes at the next connection, saved with the next change). Every

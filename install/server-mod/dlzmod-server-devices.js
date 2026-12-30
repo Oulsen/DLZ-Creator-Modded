@@ -51,10 +51,42 @@ function DLZMOD_devicesOf(tokens, devices, make = (d) => d || DLZMOD_deviceFrom(
     make(Object.prototype.hasOwnProperty.call(known, t) ? known[t] : null)]));
 }
 
+// When it was paired, by the clock as it is now. A phone is often paired before the clock is right, and its page then
+// sets it: a pairing made since this start (since, DLZMOD_monoNow) moves along with every change of the clock
+function DLZMOD_deviceAt(d) {
+  if (d.since === undefined) return d.at;
+  const at = Math.round(Date.now() - (DLZMOD_monoNow() - d.since));
+  return at >= DLZMOD_DEVICE.SINCE ? at : 0;
+}
+
+// the clock was set
+function DLZMOD_devicesClock() {
+  if (Object.values(DLZMOD_pair().devices).some((d) => d.since !== undefined)) DLZMOD_devicesSoon();
+}
+
+// What the mixer learned of its devices by itself goes to the card a little later: once for all that changes together,
+// and not while it records or restarts. No DLZMOD_pairCommit, which would end a code that is on the screen
+var DLZMOD_devicesTimer = null;
+var DLZMOD_DEVICES_SAVE_MS = 10000;
+function DLZMOD_devicesSoon() {
+  clearTimeout(DLZMOD_devicesTimer);
+  DLZMOD_devicesTimer = setTimeout(DLZMOD_devicesSave, DLZMOD_DEVICES_SAVE_MS);
+}
+
+function DLZMOD_devicesSave() {
+  try {
+    if (DLZMOD_recNoRead() || DLZMOD_restartState.running) return DLZMOD_devicesSoon();
+    const p = DLZMOD_pair();
+    if (p.on) DLZMOD_pairSave(p.dir, p);
+  } catch (e) {
+    console.error("dlzmod: paired devices not saved:", e.message);
+  }
+}
+
 // as they go to the card: without the id
 function DLZMOD_devicesSaved(devices) {
   return Object.fromEntries(Object.entries(devices || {}).map(([hash, d]) => [hash,
-    { name: d.name, kind: d.kind, at: d.at, by: d.by, byName: d.byName, may: d.may }]));
+    { name: d.name, kind: d.kind, at: DLZMOD_deviceAt(d), by: d.by, byName: d.byName, may: d.may }]));
 }
 
 // "30 Dec, 14:02" in the mixer's zone, with the year when it is another one; "" without a time
@@ -75,7 +107,7 @@ function DLZMOD_deviceList(now = Date.now()) {
   const p = DLZMOD_pair(), zone = DLZMOD_tzCurrent();
   return p.tokens.map((hash) => {
     const d = p.devices[hash], by = p.devices[d.by];
-    return { id: d.id, name: DLZMOD_deviceLabel(d), kind: d.kind || "Device", when: DLZMOD_deviceWhen(d.at, zone, now),
+    return { id: d.id, name: DLZMOD_deviceLabel(d), kind: d.kind || "Device", when: DLZMOD_deviceWhen(DLZMOD_deviceAt(d), zone, now),
       by: by ? DLZMOD_deviceLabel(by) : d.byName, may: d.may, connected: DLZMOD_deviceConnected(hash),
       paired: p.tokens.filter((t) => p.devices[t].by === hash).length };
   }).reverse();
