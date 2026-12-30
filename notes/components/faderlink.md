@@ -131,8 +131,9 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
   `lit`, `button`, `k`, `pad`: 0..1 → 60..100 %, below -1.5 → off; `dim`: 0.4 × value (0 = off);
   `strip` (read, never sent by stock): 0..1 → 10..100 %, below -0.11 → off; `hw_rec`, `amix`, `lock`
   become flags (REC and AUTOMIX: another colour when the flag is set, only REC blinks: next point;
-  `lock` turns the side knobs' rings off). The colour-and-brightness step clamps every LED value to 0..1, with no
-  floor of its own [static]. So the stock sliders' 0 still lights lit LEDs at 60 % [device, XS,
+  `lock` reaches no LED, the side knobs' rings neither [static, both models; device, XS]: its flag is read in one place, where two
+  controls held for 10 s make the GD32 send `{"lock":""}`). The colour-and-brightness
+  step clamps every LED value to 0..1, with no floor of its own [static]. So the stock sliders' 0 still lights lit LEDs at 60 % [device, XS,
   #20: Lit 0 dims, does not turn off]. **Every LED off** [device, XS, #20, keys sent through the hub
   over SSH]: `lit`, `button`, `k`, `pad` -2, `dim` 0, black `<ch>.colorhex` (also the colour strips
   under the knobs), `K.N.color` and `B.x.y.colorhex`, `<ch>.mute` 0. Left: a faint red glow in Home,
@@ -151,7 +152,8 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
   So REC's red needs both keys: with `lit` off and `button` on, REC is dark while Home and AUTOMIX
   are white [device, XS, asleep while recording], and REC cannot flash with Home dark. `dim`,
   `strip`, `lock` and `hw_amix` do not reach the three. A side knob's ring (`K.N.color`,
-  `K.N.blink`) has the level `k` alone and blinks in the same rhythm.
+  `K.N.blink`) has the level `k` alone and blinks in the same rhythm: it flashes with the
+  three dark, and at `button` -1.125 with `lit` 1 REC flashes red with all three faint [device, XS].
 - **The glow in Home, REC and AUTOMIX (#332)**: not reachable from the main processor; a hardware
   matter, cause not proven. Trace in `firmware-dlzlite-154.bin` (loads at 0x08000000, GD32F30x,
   hardware float):
