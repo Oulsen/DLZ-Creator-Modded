@@ -19,25 +19,29 @@ const press = (popup, text) => {
   assert.deepStrictEqual(closed, [1], text + " closes the question");
 };
 
-test("Backup and Logs: Save and Load Settings and Save Logs are on the mixer's own screen only, nothing overlaps", () => {
+test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's own screen only, nothing overlaps", () => {
   start();
-  const a = settingsPage().about;
+  const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
-  assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs, a.diag].map((b) => b.visible), [true, true, true, true]);
-  assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs].map((b) => b.text), ["Save Settings...", "Load Settings...", "Save Logs..."]);
-  const boxes = [a.svSettings, a.openSettings, a.saveLogs, a.diag, a.bk].map(box);
+  const four = [a.svSettings, a.openSettings, a.ssh, a.support];
+  assert.deepStrictEqual(four.map((b) => b.visible), [true, true, true, true]);
+  assert.deepStrictEqual(four.map((b) => b.text), ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup..."]);
+  assert.deepStrictEqual([a.ssh.anchors[0], a.support.anchors[0]], [a.svSettings.anchors[0], a.openSettings.anchors[0]],
+    "in line with the two above");
+  const boxes = four.map(box);
   boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) =>
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
   a.svSettings.onPress();
-  a.saveLogs.onPress();
-  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Where to Save the Settings?", "Save the Logs on the USB Drive?"]);
+  assert.deepStrictEqual(ui.popups.map((p) => p.opts.title), ["Where to Save the Settings?"]);
   a.openSettings.onPress();
   assert.deepStrictEqual(filesCmds(), [{ op: "list" }]);
   ctx.DLZMOD_filesIdle();
   ctx.EXTERNAL = true;
   try {
-    const b = settingsPage().about;
-    assert.deepStrictEqual([b.svSettings, b.openSettings, b.saveLogs].map((x) => x.visible), [false, false, false]);
+    const b = settingsPage("about").about;
+    assert.deepStrictEqual([b.svSettings, b.openSettings, b.ssh, b.support].map((x) => x.visible),
+      [false, false, false, true]);
+    assert.ok(box(b.support)[0] === 24 && box(b.support)[2] >= box(b.ldSettings)[2], "alone in its row");
   } finally {
     ctx.EXTERNAL = false;
   }
@@ -93,7 +97,7 @@ test("Save Logs: says where they go, and sends on Save", () => {
   assert.strictEqual(ui.popups[0].opts.title, "Save the Logs on the USB Drive?");
   assert.match(ui.popups[0].text, /it can take a few minutes\.\nPasswords and keys are left out, network names are in it\.$/);
   assert.deepStrictEqual(filesCmds(), []);
-  ui.popups[0].yes();
+  ui.popups[0].opts.func();
   assert.deepStrictEqual(filesCmds(), [{ op: "logs" }]);
   assert.match(ui.progress[0].text, /Leave the USB drive in/);
   start({ usb: 0 });

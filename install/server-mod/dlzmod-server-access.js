@@ -2,7 +2,7 @@
 // checks every client message passes first.
 // server.js's socket.io (ua) and TCP (da) connections stamp their send function with dlzmodLocal
 // (patch.py): the mixer's own screen connects from loopback. A paired device is never local.
-// The Network panel (DLZMOD_net) takes changes only from the mixer itself; other devices, paired too,
+// The network commands (DLZMOD_net) takes changes only from the mixer itself; other devices, paired too,
 // only get the status: a paired phone must not set the root password or pair more devices.
 // Passwords (Wi-Fi, SSH) never go on a command line (visible in ps), into a hub key (sent to every
 // client) or into a log line: the Wi-Fi password goes straight into a root-only NetworkManager
@@ -154,7 +154,7 @@ function DLZMOD_keyRefusal(key, value, local) {
 
 // A refused key is dropped; one line says which and why, never its value. A phone can send many:
 // one line every 12 seconds, the refusals between only counted into the next line. Monotonic: a clock
-// set back (the Time tab, a first sync) must not silence it.
+// set back (the Network / Time tab, a first sync) must not silence it.
 function DLZMOD_keyRefused(key, why, now = DLZMOD_monoNow) {
   const l = DLZMOD_keyRefusedLog || (DLZMOD_keyRefusedLog = { at: 0, held: 0 });
   const t = now();

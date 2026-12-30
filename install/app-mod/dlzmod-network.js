@@ -1,13 +1,17 @@
-// The Network panel: Wi-Fi (a USB stick), SSH, the mixer name and diagnostic logging, run by the
-// server mod (DLZMOD_net in dlzmod-server.js). The status comes from the server (DLZMOD_NET_STATE);
-// the SSH switch shows it and is no hub key, so nothing about it reaches other clients or srv_data.json.
+// Network / Time's first card: Wi-Fi (a USB stick) and the mixer name; and from the Modded tab SSH and Diagnostic
+// Logging, run by the server mod (DLZMOD_net in dlzmod-server.js). The status comes from the server
+// (DLZMOD_NET_STATE); the SSH switch shows it and is no hub key, so nothing about it reaches other clients or
+// srv_data.json.
 // An SSH change sent from here counts as running at once (DLZMOD_sshSend), not only from the server's
 // next status, until its outcome or the popup's time-out (DLZMOD_netIdle). Another network change's
 // spinner drops that mark too; the server's sshBusy brings it back with the next status.
 
-// the server's last network status, the SSH change sent from here ("on", "off" or ""), and the
-// spinner popup with its time-out
-var DLZMOD_netUi = { status: null, sshSent: "", popup: null, timer: null };
+// the server's last network status, the SSH change sent from here ("on", "off" or ""), the spinner popup with its
+// time-out, and what opens again once its outcome is read (back: the popup it was asked from), or null
+var DLZMOD_netUi = { status: null, sshSent: "", popup: null, timer: null, back: null };
+
+// the open SSH popup, or null
+var DLZMOD_sshUi = { popup: null };
 
 // what shows until the server's first status
 function DLZMOD_netUnknown() {
@@ -23,30 +27,23 @@ function DLZMOD_netState() {
 function DLZMOD_setNetState(s) {
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
-  if (DLZMOD_oscUi.popup) DLZMOD_oscUi.popup.update();
+  DLZMOD_netRepaint();
+}
+
+// what shows the network status: the Network / Time tab, SSH's line on the Modded tab and the popups with a part of it
+function DLZMOD_netRepaint() {
   const page = DLZMOD_page();
-  if (page) {
-    page.network.update();
-    page.pair.update();
-    page.osc.update();
-    page.about.syncInstall();   // Diagnostic Logging's button
-    page.about.update();
-  }
+  if (page && page.network) page.network.update();
+  const about = DLZMOD_modded();
+  if (about && about.globalVisible()) about.right.update();
+  for (const ui of [DLZMOD_pairUi, DLZMOD_oscUi, DLZMOD_sshUi, DLZMOD_supportUi]) if (ui.popup) ui.popup.update();
 }
 
-// Diagnostic Logging's label, from the server's network status (DLZMOD_diagFile in
-// dlzmod-server.js); "…" until the first status
-function DLZMOD_diagLabel() {
-  const s = DLZMOD_netState();
-  return s.unknown || s.remote ? "Diagnostic Logging…" : "Diagnostic Logging: " + (s.diag ? "On" : "Off");
-}
-
-// what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing
+// what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing.
+// From Logs and Backup, which comes back after it
 function DLZMOD_askDiag() {
-  const s = DLZMOD_netState();
-  if (s.unknown || s.remote) return $NET.cmd("DLZMOD_NET", { op: "status" });
-  const on = !!s.diag;
-  new PopupConfirm(app, {
+  const on = !!DLZMOD_netState().diag;
+  DLZMOD_askOver({
     title: on ? "Turn Off Diagnostic Logging?" : "Turn On Diagnostic Logging?", w: 640, font: Font.font(500, "17pt"), textDY: 32,
     text: on
       ? "The logs are ready about 2 minutes after a start.\nSave Logs puts them in one file."
@@ -54,10 +51,11 @@ function DLZMOD_askDiag() {
     buttons: [DLZMOD_popupButton(on ? "Turn Off" : "Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => {
-      DLZMOD_netBusy(on ? "Turning diagnostic logging off…" : "Turning diagnostic logging on…", 30, $FA.exclamation);
+      DLZMOD_netBusy(on ? "Turning diagnostic logging off…" : "Turning diagnostic logging on…", 30, $FA.exclamation,
+        DLZMOD_supportBack);
       $NET.cmd("DLZMOD_NET", { op: "diag", on: !on });
     },
-  });
+  }, DLZMOD_supportBack, true);
 }
 
 // Download Logs (a browser): DLZDATA/dlzmod-logs as one .tar (dlzmod-server.js,
@@ -83,22 +81,29 @@ function DLZMOD_wifiStatusText(s) {
   if (s.remote) return ["Only on the mixer's own screen", "", Color.text];
   if (s.unknown) return ["…", "", Color.text];
   // stick = NetworkManager has a Wi-Fi device, i.e. a stick with a driver; one without stays unseen
-  if (!s.stick) return ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick: not all are supported", Color.text];
+  if (!s.stick) return ["No working Wi-Fi stick", "Needs a USB Wi-Fi stick:\nnot all are supported", Color.text];
   if (s.wifi === "connected") return [s.ssid || "Connected", s.ip, Color.main];
   if (s.wifi === "connecting") return ["Connecting…", "", DLZMOD_accent()];
   if (s.wifi === "unavailable") return ["Wi-Fi stick not ready", "", Color.text];
   return ["Not connected", "", Color.text];
 }
 
-// The Remote Login card's first row: the state, a line below it and that line's colour. Other devices get no
-// SSH state (DLZMOD_net), and a change still running (sshBusy) shows as Wi-Fi's "Connecting…" does
+// The SSH popup's first row: the state, a line below it and that line's colour. Other devices get no SSH state
+// (DLZMOD_net), and a change still running (sshBusy) shows as Wi-Fi's "Connecting…" does
 function DLZMOD_sshStatusText(s) {
   if (s.remote) return ["…", "Only on the mixer's own screen", Color.text];
   if (s.unknown) return ["…", "", Color.text];
   if (s.sshBusy === "on") return ["Off", "Turning on…", DLZMOD_accent()];
   if (s.sshBusy === "off") return ["On", "Turning off…", DLZMOD_accent()];
   if (!s.ssh && s.sshKeep) return ["Off", "Back on at the next start", Color.text];
-  return [s.ssh ? "On" : "Off", "Only for people who know Linux", Color.text];
+  return [s.ssh ? "On" : "Off", "For people who know Linux", Color.text];
+}
+
+// the same as one line for the Modded tab, and its colour; what it is for is in the popup
+function DLZMOD_sshLine(s) {
+  const [state, more, color] = DLZMOD_sshStatusText(s);
+  if (s.remote || s.unknown) return ["…", color];
+  return ["SSH is " + state.toLowerCase() + (s.sshBusy || (!s.ssh && s.sshKeep) ? ". " + more : ""), color];
 }
 
 // the SSH controls: not on another device, and not while a change runs
@@ -106,30 +111,16 @@ function DLZMOD_sshIdle(s) {
   return !s.remote && !s.sshBusy;
 }
 
-// Network page: two cards, Wi-Fi and SSH, in a container without paint of its own, so that
-// page.network.update() and globalVisible() cover both
-function DLZMOD_networkPanel(parent, x, y, w) {
-  const cw = (w - 12) / 2 | 0;
-  return new Widget(parent, {
-    anchors: [x, y],
-    size: [w, DLZMOD_panelH()],
-    opaque: false,
-    paint: function () {},
-    _constructor: function () {
-      this.wifi = DLZMOD_wifiCard(this, 0, cw);
-      this.ssh = DLZMOD_sshCard(this, w - cw, cw);
-    },
-  });
-}
+// where the cards of Network / Time have their two buttons, so they stand in line, and the row above the
+// second one
+const DLZMOD_NET_ROWS = { TOP: 176, ROW: 322, BOTTOM: 360 };
 
 function DLZMOD_wifiCard(parent, x, w) {
-  return new Widget(parent, {
-    anchors: [x, 0],
-    size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
+  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       this.networks = DLZMOD_button(this, {
-        anchors: [0, 150, null, null, true], size: [w - 48, 56], text: "Wi-Fi Networks...",
+        anchors: [24, TOP], size: [w - 48, 56], text: "Wi-Fi Networks...",
         onPress: () => DLZMOD_wifiList(),
         getState: function () {
           const s = DLZMOD_netState();
@@ -138,7 +129,7 @@ function DLZMOD_wifiCard(parent, x, w) {
       });
       // the mixer's network name, not Wi-Fi's own but on the same network: asks for a new one
       this.rename = DLZMOD_button(this, {
-        anchors: [w - 24 - 160, 252], size: [160, 56], text: "Rename...",
+        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Rename...",
         onPress: () => DLZMOD_askMixerName(),
         getState: function () {
           const s = DLZMOD_netState();
@@ -147,76 +138,79 @@ function DLZMOD_wifiCard(parent, x, w) {
       });
     },
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Wi-Fi", Color.white, Font.font(500, "20pt"));
-      const s = DLZMOD_netState();
-      DLZMOD_paintRow(t, 24, this.rename.geomCenterY(), "Mixer Name",
-        s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…", this.w - 24 - 160 - 36);
-      const max = this.w - 48;
-      const [line1, line2, color] = DLZMOD_wifiStatusText(DLZMOD_netState());
-      t.drawText(line1, 24, 92, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
-      if (line2) t.drawText(line2, 24, 118, DLZMOD_note({ max: max }));
+      DLZMOD_paintPanel(this, t, "Network");
+      const s = DLZMOD_netState(), max = this.w - 48;
+      const [line1, line2, color] = DLZMOD_wifiStatusText(s);
+      DLZMOD_paintStatus(t, line1, line2, color, max);
+      const name = s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…";
+      DLZMOD_paintRow(t, 24, ROW, "Mixer Name", name, max);
     },
   });
 }
 
-// Remote Login (SSH): on warns (DLZMOD_confirmSsh), then asks for a new password; "Keep On After a Restart"
-// can be turned on while it runs, and off also for a marker left behind (both are the server's state,
-// DLZMOD_sshPaths in dlzmod-server.js: without it SSH is off after a restart).
-function DLZMOD_sshCard(parent, x, w) {
-  return new Widget(parent, {
-    anchors: [x, 0],
-    size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
-    _constructor: function () {
-      // no hub key: shows the server's state (getState); a tap flips it only until the next
-      // status, so ON asks for the password and OFF switches SSH off
-      this.ssh = new Switcher(this, {
-        anchors: [w - 24 - 72, 73], size: [72, 46], margin: 10,
-        bgColors: [Color.buttonBg, DLZMOD_accent()], knobMargin: 0,
-        getState: function () {
-          const s = DLZMOD_netState();
-          this.value = !!s.ssh;
-          this.enabled = DLZMOD_sshIdle(s);
-        },
-        setVal: function (v) {
-          this.value = v;
-        },
-        onToggleON: () => DLZMOD_confirmSsh(),
-        onToggleOFF: () => DLZMOD_sshSend(false),
-      });
-      this.keepOn = new Switcher(this, {
-        anchors: [w - 24 - 72, 206], size: [72, 46], margin: 10,
-        bgColors: [Color.buttonBg, DLZMOD_accent()], knobMargin: 0,
-        getState: function () {
-          const s = DLZMOD_netState();
-          this.value = !!s.sshKeep;
-          this.enabled = DLZMOD_sshIdle(s) && (!!s.ssh || !!s.sshKeep);   // a marker left behind can always go
-        },
-        setVal: function (v) {
-          this.value = v;
-        },
-        onToggleON: () => DLZMOD_sshKeepSet(true),
-        onToggleOFF: () => DLZMOD_sshKeepSet(false),
-      });
+// a card's status under its title: what it is, in its colour, and one or two lines about it
+function DLZMOD_paintStatus(t, line1, line2, color, max, subColor, y = 92) {
+  t.drawText(line1, 24, y, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
+  if (!line2) return;
+  const dy = 20, more = line2.split("\n").length - 1;
+  t.drawText(line2, 24, y + 26 + more * dy / 2, DLZMOD_note({ color: subColor || Color.text, max: max, dy: dy }));
+}
+
+// SSH, a popup from the Modded tab: on warns (DLZMOD_confirmSsh), then asks for a new password;
+// "Keep On After a Restart" can be turned on while it runs, and off also for a marker left behind (both are the
+// server's state, DLZMOD_sshPaths in dlzmod-server.js: without it SSH is off after a restart). Each change
+// takes the popup's place (DLZMOD_backTo).
+function DLZMOD_sshPopup() {
+  if (DLZMOD_sshUi.popup) return;
+  const W = 540, H = 400;
+  DLZMOD_sshUi.popup = new PopupWindow(app, {
+    w: W, h: H, bgColor: Color.bgPopup,
+    initWidgets: function () {
+      const then = (step) => () => {
+        this.close();
+        setTimeout(step, 0);   // once the popup has closed
+      };
+      this.ssh = DLZMOD_stateSwitch(this, W - 24 - 72, 73, () => {
+        const s = DLZMOD_netState();
+        return [!!s.ssh, DLZMOD_sshIdle(s)];
+      }, then(DLZMOD_confirmSsh), then(() => DLZMOD_sshSend(false)), DLZMOD_accent());
+      this.keepOn = DLZMOD_stateSwitch(this, W - 24 - 72, 158, () => {
+        const s = DLZMOD_netState();
+        return [!!s.sshKeep, DLZMOD_sshIdle(s) && (!!s.ssh || !!s.sshKeep)];   // a marker left behind can always go
+      }, then(() => DLZMOD_sshKeepSet(true)), then(() => DLZMOD_sshKeepSet(false)), DLZMOD_accent());
       this.password = DLZMOD_button(this, {
-        anchors: [0, 300, null, null, true], size: [w - 48, 56], text: "SSH Password...",
-        onPress: () => DLZMOD_askSshPassword(),
+        anchors: [24, 252], size: [W - 48, 56], text: "SSH Password...",
+        onPress: then(DLZMOD_askSshPassword),
         getState: function () {
           const s = DLZMOD_netState();
           this.enabled = DLZMOD_sshIdle(s) && !!s.ssh;
         },
       });
+      DLZMOD_button(this, {
+        anchors: [null, null, 24, 18], size: [180, 50], text: "Close", onPress: () => this.close(),
+      });
+    },
+    onDestroy: function () {
+      DLZMOD_sshUi.popup = null;
+      PopupWindow.prototype.onDestroy.call(this);
     },
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Remote Login (SSH)", Color.white, Font.font(500, "20pt"));
-      const s = DLZMOD_netState(), max = this.w - 48;
-      const [state, sub, color] = DLZMOD_sshStatusText(s);
-      DLZMOD_paintRow(t, 24, this.ssh.geomCenterY(), state, sub, this.w - 24 - 120, color);
-      DLZMOD_paintRow(t, 24, this.keepOn.geomCenterY(), "Keep On After a Restart",
-        "Otherwise off at the next start", this.w - 24 - 120);
-      if (s.ssh && s.ip) t.drawText("ssh root@" + s.ip, this.w / 2 | 0, 278, DLZMOD_note({ align: "center", max: max }));
+      PopupWindow.prototype.paint.call(this, t);
+      DLZMOD_sshPaint(this, t);
     },
   });
+  $NET.cmd("DLZMOD_NET", { op: "status" });
+}
+
+function DLZMOD_sshPaint(popup, t) {
+  const s = DLZMOD_netState(), beside = popup.w - 24 - 120;
+  t.drawText("SSH", popup.w / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"),
+    align: "center", valign: "middle" });
+  const [state, sub, color] = DLZMOD_sshStatusText(s);
+  DLZMOD_paintRow(t, 24, popup.ssh.geomCenterY(), state, sub, beside, color);
+  DLZMOD_paintRow(t, 24, popup.keepOn.geomCenterY(), "Keep On After a Restart", "Otherwise off at the next start",
+    beside);
+  if (s.ssh && s.ip) t.drawText("ssh root@" + s.ip, 24, popup.h - 43, DLZMOD_note({ max: popup.w - 24 - 230 }));
 }
 
 // Mixer Name: Mackie's keyboard, then the server turns the text into a hostname label (lower
@@ -232,7 +226,8 @@ function DLZMOD_askMixerName() {
 }
 
 function DLZMOD_sshKeepSet(on) {
-  DLZMOD_netBusy(on ? "Keeping Remote Login on…" : "Remote Login turns off at the next start…", 30, $FA.lock);
+  DLZMOD_netBusy(on ? "Keeping SSH on…" : "SSH turns off at the next start…", 30, $FA.lock,
+    DLZMOD_sshBack);
   $NET.cmd("DLZMOD_NET", { op: "sshKeep", on: on });
 }
 
@@ -283,43 +278,47 @@ function DLZMOD_askPassword(title, onValue, longest = 64, text = "", onCancel = 
   }, cancelled, cancelled);
 }
 
-// Turning SSH on asks first, with the whole warning: the card itself has none. The switch goes back to the
-// server's state meanwhile, so Cancel leaves it off
+function DLZMOD_sshBack() {
+  DLZMOD_backTo("about", DLZMOD_sshPopup);
+}
+
+// Turning SSH on asks first, with the whole warning: the popup itself has none
 function DLZMOD_confirmSsh() {
-  const page = DLZMOD_page();
-  if (page) page.network.update();
-  new PopupConfirm(app, {
-    title: "Turn On Remote Login (SSH)?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
+  DLZMOD_askOver({
+    title: "Turn On SSH?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
     text: "Anyone with the password gets full control of the mixer.\n" +
       "Only on a network you trust; normal use does not need it.\n" +
       "Never update Linux or change its files: the mixer can break.",
     buttons: [DLZMOD_popupButton("Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => setTimeout(() => DLZMOD_askSshPassword(), 0),   // once the popup has closed
-  });
+  }, DLZMOD_sshBack, true);
 }
 
 function DLZMOD_askSshPassword() {
-  DLZMOD_askPassword("New password for Remote Login (8 or more characters)", (pw) => {
-    if (pw.length < 8) return DLZMOD_netResult({ ok: false, text: "The password needs 8 to 64 characters" });
+  DLZMOD_askPassword("New password for SSH (8 or more characters)", (pw) => {
+    if (pw.length < 8) {
+      DLZMOD_netUi.back = DLZMOD_sshBack;
+      return DLZMOD_netResult({ ok: false, title: "SSH", text: "The password needs 8 to 64 characters" });
+    }
     DLZMOD_sshSend(true, pw);
-  });
+  }, 64, "", DLZMOD_sshBack);
 }
 
-// SSH on or off: the spinner, the card's mark (DLZMOD_netState) and the command
+// SSH on or off: the spinner, the mark (DLZMOD_netState) and the command
 function DLZMOD_sshSend(on, password) {
-  if (on) DLZMOD_netBusy("Turning Remote Login on…\nThe first time takes up to a few minutes.", 240, $FA.lock);
-  else DLZMOD_netBusy("Turning Remote Login off…", 60, $FA.lock);
+  const text = on ? "Turning SSH on…\nThe first time takes up to a few minutes." : "Turning SSH off…";
+  DLZMOD_netBusy(text, on ? 240 : 60, $FA.lock, DLZMOD_sshBack);
   DLZMOD_netUi.sshSent = on ? "on" : "off";
   $NET.cmd("DLZMOD_NET", on ? { op: "ssh", on: true, password: password } : { op: "ssh", on: false });
-  const page = DLZMOD_page();
-  if (page) page.network.update();
 }
 
 // Mackie's spinner popup (as showMessageWithSpinner) while a change runs; closed by its outcome,
-// or after seconds without one (the server restarted, the connection dropped): the popup is modal
-function DLZMOD_netBusy(text, seconds = 90, icon = $FA.wifi) {
+// or after seconds without one (the server restarted, the connection dropped): the popup is modal.
+// back: run once the outcome is read (DLZMOD_netUi)
+function DLZMOD_netBusy(text, seconds = 90, icon = $FA.wifi, back = null) {
   DLZMOD_netIdle();
+  DLZMOD_netUi.back = back;
   DLZMOD_netUi.popup = new PopupShowProgress(app, { title: "", text: text, icon: icon });
   DLZMOD_netUi.timer = setTimeout(() => DLZMOD_netResult({ ok: false, text: "No answer from the mixer.\nTry again." }),
     seconds * 1000);
@@ -330,22 +329,17 @@ function DLZMOD_netIdle() {
   clearTimeout(DLZMOD_netUi.timer);
   DLZMOD_netUi.popup = null;
   DLZMOD_netUi.sshSent = "";
+  DLZMOD_netUi.back = null;
   if (p) p.close();
 }
 
-// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set): no popup, the
-// Remote panel shows the new PIN instead
+// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set): no popup, PIN and Devices
+// shows the new PIN instead
 function DLZMOD_netResult(r) {
+  const back = DLZMOD_netUi.back;
   DLZMOD_netIdle();
-  const pg = DLZMOD_page();
-  if (r.ok && r.quiet && pg && pg.pair.globalVisible()) return pg.pair.revealPin(true);   // else the popup
-  showMessage(r.text, { title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32 });
-  const page = DLZMOD_page();
-  if (page) {
-    page.network.update();
-    page.pair.update();
-    page.osc.update();
-  }
+  if (r.ok && r.quiet) return DLZMOD_backTo("network", () => DLZMOD_pairDevices(true));
+  showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
+    font: Font.font(500, "17pt"), textDY: 32 }, back));
+  DLZMOD_netRepaint();
 }
-

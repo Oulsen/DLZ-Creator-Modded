@@ -557,7 +557,7 @@ on both graphs [static, `tests/graph-check.js`]; tried on the XS only, the full-
   curve widget's `midKey` "lim."), the ratio's handle neither drawn nor moved, no knee, gain or
   presets; Ceiling and Release on knobs 1 and 2 through #238's stand-ins (`DLZMOD_knobs`: faderlink's
   table has no `dlzmod.*` keys), the attack shown fixed; its texts English only, like the
-  Mod page's. The keys' 0..1 screen values go
+  mod's own tabs. The keys' 0..1 screen values go
   through Mackie's compressor conversions (`Data.setKeyConv`, `DLZMOD_limConv`). The tab text and
   colour per channel (`DLZMOD_limTab`); a channel picked on that tab gets its De-Esser, the Limiter,
   or Setup when it has neither, as stock does [sandbox].
@@ -717,10 +717,11 @@ their 10 [static].
 - Own images instead of glyphs: dropped (#230): no channel draws pictures today, it would be a new
   upload and write path, and the mixer has little free memory.
 
-## Mod settings (Settings → DLZ Creator Modded)
+## Mod settings (Settings: Display, Network / Time, Modded)
 
-Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / Colors / Time / Mod); layout and how to add a setting:
-[modding-guide.md](modding-guide.md), "Mod settings". Every default on these tabs equals stock.
+Three tabs in Mackie's own row in Settings, besides Knobs / Faders (#433): Display, Network / Time (a browser:
+Time) and Modded, for what is the mod's own. How the row fits every language, the layout and how to add a
+setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on these tabs equals stock.
 
 - **Look and wording** (#427, #428): text sizes as on Mackie's own pages (buttons `E1Button`'s 12 pt semibold,
   explanations 12 pt: larger looked out of place on the mixer), but button text white (`DLZMOD_button`) and
@@ -729,19 +730,19 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   Mackie's Factory Reset, else green (`tests/questions.js` has them all). "USB drive" is what recordings, settings
   and updates go on, as Mackie calls it; "Wi-Fi stick" the adapter.
 
-- **Hide Header** (#31): more room; also hides the red pad indicators and "DEMO MODE". Mackie's
+- **Hide Header** (Display, #31): more room; also hides the red pad indicators and "DEMO MODE". Mackie's
   messages (toasts: "Saved: …", "Loaded: …", "Renamed", …) still show (#58): for their time (3 s) a
   message-only bar in the header's look lies over the tab bar, up to the gear, on the foreground layer,
   so nothing moves [sandbox]. It stays through a page switch (a snapshot load shows "Loaded: …" and
   goes to the Overview at once), a tap on it goes to the tab below, and it is gone on a full-screen
   page or when Hide Header changes [sandbox] (`DLZMOD_messageBar`, wrapping `TopBar.showMessage`). No
   setting of its own: every toast follows something the owner just did.
-- **Meters** (#38), key `dlzmod.meterMode`: 0 Mackie (default), 1 Both, 2 Before Fader. In Both,
+- **Meters** (Display, #38), key `dlzmod.meterMode`: 0 After Fader (Mackie's, default), 1 Both, 2 Before Fader. In Both,
   a dim second bar shows the level after the gain, before the fader (`.gain`), using the second bar
   `VUMeter` has but stock never turns on, and the clip light follows it; `dlzmod.preColor` (green /
   grey) and `dlzmod.preLevel` (strong / soft) set its look. The main L/R meter is before the master
-  fader in stock already (no `.gain`, `.post` in front of the fader), so Mackie and Before Fader leave
-  it as is; in Both its dim bar is that level and the bright bar is computed: the level moved by the
+  fader in stock already (no `.gain`, `.post` in front of the fader), so After Fader and Before Fader leave
+  it as is (the line under Level Meters says so); in Both its dim bar is that level and the bright bar is computed: the level moved by the
   fader's dB (`modVuByDb(level, VtoMix(m.mix))`, as Mackie's own aux meters do), 0 when muted, as
   Mackie until `m.mix` is known (#134). With the fader above 0 dB the bright bar is longer than the
   dim one; the clip light still follows the level before the fader, so a clip caused by the fader
@@ -749,25 +750,46 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
   at the stops of `Color.vuGrad`, dB notches on every strip meter and numbers beside LR (painted by
   wrapping the LR fader's `paint`); off = Mackie's plain meters. The scale is dB-linear over 80 dB with
   0 dBFS at the top [device: test tones at -6 and -30 dBFS].
-- **Colors** (#21): see "Themes and colours" below.
-- **Time** (#9, #13): two cards, the time zone and the clock, below.
-- **Network** (#12, #44): Wi-Fi and SSH, below.
-- **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
-  and tablets: Mackie's web UI does not fit them and misses touches, #52).
-  Its **OSC...** button opens OSC's page ("Control with OSC", below); the Remote tab stays lit.
-- **Mod**: two cards, as on Network. **Updates**: version with What's New, "Automatic Update Check"
-  (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
-  "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
-  own screen, #65), "From USB Drive..." (#220) or "Upload Update..." (a browser), with "Go Back..."
-  next to it on the mixer's own screen while the version before the last update can be put back
-  ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
-  the card's width. **Backup and Logs**: the installer's backup (#57, below), Save Settings
-  and Load Settings, Diagnostic Logging and Save Logs on the mixer's own screen (#390, "Settings and logs on the
-  mixer itself"); in a browser Download Settings and Load Settings (#384) and Download Logs (#302,
-  "Diagnostic Logging" below); the credit.
-- **Backup row on the Mod tab** (#57) [device, XS: the row shows the card's real backup and its size;
-  Delete Backup itself static + unit tests]: "Installer's Backup"
-  on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
+- **Colors** (Display, #21): see "Themes and colours" below.
+- **Network / Time**: three cards on the mixer's screen. **Network** (#12, #44): Wi-Fi and the mixer's name, below.
+  **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
+  and tablets: Mackie's web UI does not fit them and misses touches, #52). Its switch and the address are on the
+  card, the rest in the popup **PIN and Devices...**. **Control With OSC** has its switch there too, the only one.
+  Beside it: on or off, a device that asks, or that it is not
+  running; why, the port and the devices are in OSC's popup, **OSC...** ("Control with OSC", below). **Date and Time** (#9, #13): the clock and the
+  time zone, below; a browser has only these, on two cards.
+- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
+  screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
+  #56, [updates.md](updates.md), "Going back"); the status; one large green button that is always the next step,
+  the other ways grey under it ("The next step" below); "Automatic Update Check" (#55). Go Back is ~70 px
+  above the large button, so a tap meant for Install does not reach it. **Settings and Advanced**: Save Settings
+  and Load Settings on the mixer's own screen (#390, "Settings and logs on the mixer itself"), Download Settings
+  and Load Settings in a browser (#384); under "Advanced" whether SSH is on (`DLZMOD_sshLine`), **SSH...**
+  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only,
+  nothing about SSH.
+- **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
+  Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
+  card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
+  stands in its place (`DLZMOD_UPDATE_ELSEWHERE`): switch the mixer off and on (Install or Go Back chosen),
+  install it on the mixer's own screen (a browser), see the release's page (a full install). Without a network the
+  large button is From USB Drive... with a drive in, Upload Update... in a browser, else Check, greyed. An update
+  that failed before is a grey "Try Again..." (the same question as Install), large only when nothing better is left.
+- **Scrolling text** (#429; `dlzmod-scroll.js`): the release notes scroll in What's New, in Download's question and
+  in the message after an update; a drag, or the wheel in a browser, and a bar at the right only when there is more.
+  `DLZMOD_scrollText` takes plain text, `DLZMOD_scrollArea` drawn rows (`content(t, w)` gives `{ h, paint(t, y, w) }`
+  from top to bottom). By pixels, as Mackie's `List`, which their preset popup shows on the same top sheet: a `cropped`
+  widget is clipped by Mackie's paint loop [static; the scrolling itself: sandbox, not on the mixer yet]. Each move
+  repaints only the area, at most once a frame; no timer, so no gliding on after the finger, and nothing repaints
+  while nobody touches it [sandbox: 28 moves, 28 repaints, 0 at rest or after closing under the finger].
+- **Logs and Backup** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
+  popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), the installer's
+  backup (#57). A browser gets Download Logs and the backup's state only;
+  what the server allows is the same as without the popup. Each question takes the popup's place and it comes
+  back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
+  questions (an update, a settings file) close it first, and SSH's popup (`DLZMOD_supportLeave`). The crash popup's Save
+  Logs does not open it afterwards.
+- **Backup row in Logs and Backup** (#57) [device, XS: the row shows the card's real backup and its size;
+  Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (only a new install makes one), an unfinished `.part`, no DLZDATA seen, or "Shown when the
   recording has finished". "Delete..." sits next to the row, on the mixer's own screen only
@@ -789,7 +811,7 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
 
 ## Themes and colours (#21)
 
-Settings → DLZ Creator Modded → Colors, three rows; Default in each is the contrast's own:
+Settings → Display, the Colors card, three rows; Default in each is the contrast's own:
 - **Contrast**: Normal (Mackie's look) or High.
 - **Color**, for the faders' knobs, the meters and what is selected: White, Yellow, Orange, Red, Teal,
   Blue, Purple. Mackie's own channel colours, so they sit with the strips' colours as one family,
@@ -810,7 +832,7 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   widgets copy their colours when they are made, so changing `Color` later shows nothing. So, once,
   before `startGUI` builds the pages (patch.py), every palette colour any look changes gets a value
   of its own (`DLZMOD_tokens`: Mackie's colour moved one step in blue until it is no other palette
-  colour, no colour a theme swaps in the code and no other such value; also one for the Mod page's
+  colour, no colour a theme swaps in the code and no other such value; also one for the Modded tab's
   accent and one for the Overview's background, where Mackie writes `Color.black`). Where every
   colour is set for drawing (on the mixer in `wrapObject`'s property setters, every drawing call to
   glesgui passes there; in a browser on the canvas) a table turns each such value into the chosen
@@ -832,8 +854,9 @@ that choice and the whole screen shows it at once: the screen is the preview, no
   colour the panel edges and lines between areas are a soft shade of it. Default leaves
   the greys stock. Channel icons and colours, warnings (mute, clip, +48V) and the knob panel's
   parameter colours (they match the knob rings) stay Mackie's [static].
-- **The Mod page** follows the chosen colour everywhere: switches, choices, tabs, the mod's name,
-  the line on its panels and status texts; the mod's yellow only without an own colour.
+- **The mod's tabs** follow the chosen colour everywhere. Display and Network / Time are in Mackie's green
+  (`Color.main`) like his own; Modded and what needs a look (a device that asks) in the mod's yellow, which an own
+  colour takes over (`DLZMOD_accent`). The yellow mark before a tab's name stays yellow, dark on the lit tab.
 - **Knob LEDs stay Mackie's**: the knob rings' colours (`K.N.color`, to the fader board) are
   `Color` values: each goes out as Mackie's colour it stands for (`DLZMOD_ledColor`). Pad colours
   and Mackie's other colour lists (channels, auxes, samples) are never themed.
@@ -1058,17 +1081,20 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   line's ms) took 740 and 480 ms with 92 files on the card (the old floor: 950 ms on the same card),
   1,110 ms with 3,000 more in the recordings folder; after a recording and a switch-off within the
   minute, the floor moved the clock 44 s forward, past the new recording.
-- **The card**: the date and time in the zone, where they came from (yellow without a source), and
+- **The card** (Date and Time; in a browser Clock and Time Zone): the date and time in the zone, where they came from (yellow without a source), and
   in a browser the computer's own; Set Clock... (`DLZMOD_clockPicker`: day, month, year, hour, minute with
   arrows that repeat while held, as Mackie's unused `PageTime`) and, in a browser, Use This
   Computer's Time; both off with internet [sandbox].
 
-## Network panel: Wi-Fi and SSH
+## Network: Wi-Fi and SSH
+
+Wi-Fi and the mixer's name are on Network / Time, SSH and, in Logs and Backup, Diagnostic Logging on Modded.
 
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
-- **The poll** (every 3 s while the tab is open, not on a sleeping mixer's own screen): the Remote tab asks for its
-  own part alone (`only: "pair"`), which starts no program. The Network tab's answer keeps what
+- **The poll** (every 3 s while Network / Time or SSH's popup is open, not on a sleeping mixer's own screen; Logs and
+  Backup asks once, when it opens; the Modded tab too, and every 3 s only while SSH's state is unknown or changing): with PIN and
+  Devices or OSC open only that part (`only: "pair"` or `"osc"`), which starts no program. The whole answer keeps what
   `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
   kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
   change, and every time after a failed `nmcli` and while the Wi-Fi connects or the stick is not ready
@@ -1078,7 +1104,7 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   root password or pair more devices. server.js's socket.io and TCP
   connections stamp their send function with `dlzmodLocal` (peer 127.0.0.1 or ::1); the screen
   (app.js in jsdom) connects to 127.0.0.1. Other devices get an empty status (no network name,
-  address or SSH state; the Mod page there says "on the mixer's own screen") and nothing is run
+  address or SSH state; a browser does not show them) and nothing is run
   for them.
 - Children run at normal priority (`chrt -o 0 nice -n 20`): evolve-node runs nice -20 (and stock's
   SCHED_FIFO 20 on a card the #140 drop-in has not reached yet), which they would inherit.
@@ -1092,13 +1118,13 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   RSA on the A40i) + `systemctl enable --now ssh`; off = `disable --now`. The drop-in also throttles logins
   (`MaxAuthTries=3`, which counts every key an SSH agent offers, `LoginGraceTime=20`,
   `MaxStartups=3:50:10`). The question before it goes on (`DLZMOD_confirmSsh`)
-  warns that the password gives full control, for trusted networks only, and not to change Linux; apt has no sources (#54, [updates.md](updates.md), "Ubuntu's packages"); the
-  card itself ("Remote Login (SSH)") has no warning.
-  While an on/off runs, the card says "Turning on…" or "Turning off…" in yellow and its controls
-  wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
+  warns that the password gives full control, for trusted networks only, and not to change Linux; apt has no
+  sources (#54, [updates.md](updates.md), "Ubuntu's packages"); the popup itself ("SSH") has no warning.
+  While an on/off runs, the popup and the Modded tab's line say "Turning on…" or "Turning off…" in yellow and
+  the popup's controls wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
   `on`/`off`) after a reload. [device: on and off, popup tapped away, at once]
-  Other devices' SSH card says "Only on the mixer's own screen", as Wi-Fi's does.
+  Other devices see nothing of SSH.
   **Off again after every restart** unless "Keep On After a Restart": `ssh.service.d/dlzmod.conf`
   lets sshd start only while `/run/dlzmod-ssh-on` (written when SSH is turned on, gone after a
   restart) or `/var/lib/dlzmod-ssh/keep-on` exists. Neither marker is a hub key; off drops both
@@ -1227,8 +1253,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   faderlink over socket.io on port 80). Nothing changes for them.
 - **Off by default** (a fresh card has no state file): another device gets a page saying where to turn
   it on, socket.io refuses its handshake (`allowRequest`).
-- **On** (Settings → DLZ Creator Modded → Remote, asks first, with the whole warning: the panel has none;
-  only from the screen): the panel
+- **On** (Settings → Network / Time, asks first, with the whole warning: the card has none;
+  only from the screen): the popup PIN and Devices
   shows the address(es) to open and a 6-digit PIN, hidden as dots until "Show PIN" (30 s; the screen
   is often on camera). A browser without a pairing gets the mod's PIN page;
   the right PIN sets a random 32-byte token as cookie `dlzmod_pair` (`HttpOnly`, `SameSite=Strict`,
@@ -1236,7 +1262,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   PIN ("Own PIN...", 6 digits on a PIN pad in the layout of Mackie's System Lock; at most two different digits, straight runs like 123456 or 987654,
   repeated blocks like 123123 and doubled digits like 112233 are refused): it stays, for pairing several devices without the screen, until "Random PIN", a new own
   PIN or switching off. Wrong PINs, counted for all devices together: after 5 a pause of 60 s,
-  doubling up to 15 min, on the panel too; a successful pairing starts the doubling at 60 s again.
+  doubling up to 15 min, in the popup too; a successful pairing starts the doubling at 60 s again.
 - **Paired**: the browser loads only the UI's own files (`/`, `index.html`, `app.js`, `style.css`,
   `favicon.ico`, `libs/`, `fonts/`, `img1x/`), the recordings (`/dlzmod-rec`, #26, below) and the
   update upload (`/dlzmod-update-upload`, #114, below), the settings download and upload (#384, the
@@ -1246,7 +1272,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   Mackie's look with the mod's yellow marker at the bottom, and every device gets the mod's own
   tab icon at `/favicon.ico` (`DLZMOD_tabIcon`, drawn by `dev/brand.py`; Mackie's file stays on the card); socket.io takes it with the cookie and, from a browser, only with the mixer's own page as
   `Origin` (a web page elsewhere cannot drive the mixer). The connection is checked once more when it
-  opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the Network panel's changes
+  opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the network changes
   do not.
 - **The sixth digit sends the PIN** (`DLZMOD_pinAutoSend`, a script in the PIN page) [static, tried in
   Edge]: typed, pasted or filled in by the browser. The same PIN is sent only once: Enter out of
@@ -1270,11 +1296,11 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   file = off at the next start); if even that fails the screen says the devices may come back after
   a restart.
 - **In the browser** (Mackie's `EXTERNAL`, known before the pages are built) the System Lock button,
-  both Factory Reset buttons and the mod's Network and Remote sub-tabs are not shown (patch.py,
+  both Factory Reset buttons and the cards Network and Remote Control are not shown (patch.py,
   `DLZMOD_external`): the server refuses them, and Mackie's web UI would otherwise lock or "reset"
   only itself. A mixer locked on its screen shows the lock in the browser too; tapping it says
   "Only on the mixer's own screen" (`DLZMOD_screenOnly`). Setting an own PIN or a random one
-  shows no popup: the panel shows the new PIN.
+  shows no message: PIN and Devices shows the new PIN.
 - **Port 89** listens on 127.0.0.1 and ::1 only (`DLZMOD_listen89`): its only client is the screen.
   That also ends the unbounded line buffer there as a network problem.
 - **For a computer, not yet for phones and tablets**: Mackie's web UI does not fit a phone and misses
@@ -1300,7 +1326,7 @@ Apps such as TouchOSC, QLab and Companion control the mixer over UDP. Off by def
 timer. Tried with a small OSC client, in the PC sandbox on both models and on an XS [device]; not with a real app, nor on a full-size.
 
 - **Where**: `dlzmod-server-oscnet.js` (packets, socket, devices, limits, state),
-  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the page). Inside server.js:
+  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the popup; its switch is on Remote Control's card). Inside server.js:
   started where stock starts port 89 (`DLZMOD_oscStart`), changes through `la()` with a connection of its own that is
   not local (`dlzmodOsc`: no reset of the sleep timer), what changed from `DLZMOD_ctlLeds`, which sees every
   key the hub sends out, whoever changed it.
@@ -1310,7 +1336,8 @@ timer. Tried with a small OSC client, in the PC sandbox on both models and on an
   Mackie's own `VtoMix` one way, halving over it the other way. Outside 0 to 1 is dropped, not
   clamped (an app counting to 100 would be at +10 dB from its first step). First argument only, types
   `i f d T F`; an address alone asks for its value. No wildcards; bundles one level deep, their time ignored.
-- **Devices**: only addresses allowed on the mixer's own screen (at most 5). An unknown sender does nothing and gets
+- **Devices**: only addresses allowed on the mixer's own screen (at most 5); the question before that has the
+  warning (another device could pretend to be an allowed one), the popup has none. An unknown sender does nothing and gets
   nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
   from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
 - **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
@@ -1423,8 +1450,8 @@ mixer's own screen (#65), which since #207 asks right after the upload. Nothing 
 unit tests on node 18 (the dump's, under qemu) and `tests/upload.sh` (real FAT image, full card, cut-off,
 power cuts); the mixer still to come]:
 
-- **Where**: Upload Update... on the Mod page, in the place of Install Update..., only in a browser
-  (`DLZMOD_external`); the Updates row then says to upload the `.tar` and `.sig`. The browser's file
+- **Where**: Upload Update... on the Modded tab, in the place of From USB Drive..., only in a browser
+  (`DLZMOD_external`); the large button when the mixer has no network. The browser's file
   picker takes both files at once; the page checks the pair first (`DLZMOD_uploadCheck`: one
   `dlzmod-*.tar` with a plain name, its own `.tar.sig` of 64 bytes, at most 64 MiB; a copy the
   browser renamed, `(1)`, is refused by name), asks, then sends.
@@ -1517,7 +1544,7 @@ browser, the same code for both models [static: unit tests, the patched listing 
 
 ## Settings download and load (#384)
 
-Download Settings and Load Settings, in a browser on the Mod page (Backup and Logs card). Both models,
+Download Settings and Load Settings, in a browser on the Modded tab (Settings and Advanced card). Both models,
 the same code; a file only loads on its own model. Code: `dlzmod-server-settingsfile.js`,
 `dlzmod-server-settingstar.js`, `dlzmod-settingsfile.js` (app). Tests: `tests/settingsfile.js` in both mods.
 
@@ -1585,7 +1612,7 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
 
 ## Settings and logs on the mixer itself (#390)
 
-Save Settings, Load Settings and Save Logs on the Mod tab's Backup and Logs card, on the mixer's own
+Save Settings and Load Settings on the Modded tab, Save Logs in its Logs and Backup popup, on the mixer's own
 screen only: a paired browser has the download and the load. Both models, the same code. Code:
 `dlzmod-server-mediafiles.js`, `dlzmod-server-savelogs.js`, `dlzmod-mediafiles.js` (app). Tests:
 `tests/mediafiles.js` in both mods, `tests/savelogs.js`. No file of its own on the card's system.
@@ -1658,7 +1685,7 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
   between its stop and its first pictures left dspserver stopped [static].
 - **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): a popup that names the
-  part that crashed, with **Save Logs...** (the Mod tab's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
+  part that crashed, with **Save Logs...** (Logs and Backup's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
   mixer's own screen: its app reads the files below itself, a browser has no `fs`.
   - From `dlzmod-restart-pace`: `<service> <seconds since power-on>` as one more line in `/run/dlzmod-crashes` for
     each start after a crash, once its pause is over. Only with a `NRestarts` above 0: what starts again along
@@ -1721,7 +1748,7 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 For an owner with a fault (no sound after a start, dropouts) to send us everything one card can
 say. Off by default; both models, the same code (tested on an XS; the full-size: #303).
 
-- **The switch**: Mod tab, "Diagnostic Logging: Off/On" on the mixer's own screen only. A popup says what
+- **The switch**: Modded tab, Logs and Backup, on the mixer's own screen only. A popup says what
   it is for and that it uses some processing power (on: how to get the logs), then Turn On / Turn Off.
   It goes through `DLZMOD_NET` (op `diag`: changes only from the mixer's own screen, one at a time;
   the network status carries `diag`). On writes the marker `/var/lib/dlzmod/diag-on` durably
@@ -1766,7 +1793,7 @@ say. Off by default; both models, the same code (tested on an XS; the full-size:
   only when a start was found (else the last copy stays, as before). `dlzmod-bootlog` takes 8 MB of
   the syslog instead of 4 while it is on (the pin log's lines), its unit 180 s instead of 60
   [static; `tests/bootreport.sh`].
-- **Download Logs** (a browser, Remote Control's Mod tab): `GET /dlzmod-logs.tar`, the SD card's
+- **Download Logs** (a browser, a paired one's Logs and Backup popup): `GET /dlzmod-logs.tar`, the SD card's
   `DLZDATA/dlzmod-logs/` as one tar (`dlzmod-logs-<date>-<time>.tar`), served through
   `DLZMOD_recHttp`'s route, so as for the recordings: only paired devices, nothing read while the
   mixer records (503), only the folder's plain files (no links: `O_NOFOLLOW`, no hidden or

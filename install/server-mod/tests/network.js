@@ -1,10 +1,10 @@
-// Tests for dlzmod-server-network.js and dlzmod-server-wifi.js: the Network panel, Wi-Fi connect and forget, SSH
+// Tests for dlzmod-server-network.js and dlzmod-server-wifi.js: the Network / Time tab, Wi-Fi connect and forget, SSH
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const { ctx, test, plain, SCAN, sendTo, fakeNet, tmpDir, result, local, remoteTo, HOSTS_XS } = require("./harness");
 
-// Network panel. fakeNet: a pretend nmcli/systemctl that records every call (program, args, stdin)
+// The network commands. fakeNet: a pretend nmcli/systemctl that records every call (program, args, stdin)
 const { DLZMOD_nmSplit: nmSplit, DLZMOD_wifiSecurity: wifiSec, DLZMOD_wifiParseList: parseList,
   DLZMOD_wifiPskOk: pskOk, DLZMOD_sshPasswordOk: sshPwOk, DLZMOD_wifiKeyfile: keyfile,
   DLZMOD_wifiFile: wifiFile, DLZMOD_wifiSaved: wifiSaved, DLZMOD_net: net, DLZMOD_netState: netState } = ctx;
@@ -168,7 +168,7 @@ test("net ssh on: password only on chpasswd's stdin, flushed, password login all
   const sent = [];
   await net({ op: "ssh", on: true, password: "root pass 1" }, sendTo(sent), f);
   assert.strictEqual(markedAtEnable, true, "run marker written before enable --now");
-  assert.deepStrictEqual(result(sent), [{ ok: true, text: "Remote Login is on.\nLog in as root with the new password." }]);
+  assert.deepStrictEqual(result(sent), [{ ok: true, text: "SSH is on.\nLog in as root with the new password." }]);
   assert.deepStrictEqual(f.calls.filter((c) => !/nmcli|is-active/.test(c.file + c.args.join(" "))).map((c) => [c.file, c.args.join(" ")]),
     [["/usr/sbin/chpasswd", ""], ["/bin/sync", ""], ["/usr/bin/ssh-keygen", "-A"], ["/bin/systemctl", "enable --now ssh"], ["/bin/sync", ""]]);
   assert.strictEqual(f.calls.find((c) => c.file === "/usr/sbin/chpasswd").input, "root:root pass 1\n");
@@ -181,7 +181,7 @@ test("net ssh on: password only on chpasswd's stdin, flushed, password login all
   const f2 = Object.assign(fakeNet(), marks);
   const s2 = [];
   await net({ op: "ssh", on: false }, sendTo(s2), f2);
-  assert.deepStrictEqual(result(s2), [{ ok: true, text: "Remote Login is off" }]);
+  assert.deepStrictEqual(result(s2), [{ ok: true, text: "SSH is off" }]);
   assert.ok(f2.calls.some((c) => c.args.join(" ") === "disable --now ssh"));
   assert.ok(!fs.existsSync(marks.sshOnFlag) && !fs.existsSync(marks.sshKeepFile), "off drops both markers");
 });
@@ -192,7 +192,7 @@ test("net ssh off: markers dropped even when systemctl fails, so it stays off at
   fs.writeFileSync(marks.sshKeepFile, "");
   const sent = [];
   await net({ op: "ssh", on: false }, sendTo(sent), Object.assign(fakeNet({ fail: "systemctl" }), marks));
-  assert.deepStrictEqual(result(sent), [{ ok: false, text: "Could not turn Remote Login off" }]);
+  assert.deepStrictEqual(result(sent), [{ ok: false, text: "Could not turn SSH off" }]);
   assert.ok(!fs.existsSync(marks.sshOnFlag) && !fs.existsSync(marks.sshKeepFile));
 });
 test("net ssh on: a failed start takes the run marker back", async () => {
@@ -203,7 +203,7 @@ test("net ssh on: a failed start takes the run marker back", async () => {
     ? { ok: false, out: "", err: "failed" } : run0(file, args, input, timeout);
   const sent = [];
   await net({ op: "ssh", on: true, password: "longenough" }, sendTo(sent), f);
-  assert.deepStrictEqual(result(sent), [{ ok: false, text: "Could not turn Remote Login on" }]);
+  assert.deepStrictEqual(result(sent), [{ ok: false, text: "Could not turn SSH on" }]);
   assert.ok(!fs.existsSync(marks.sshOnFlag));
 });
 test("net ssh: a status while SSH is being set up or switched off says so, and not after it is done", async () => {
@@ -237,7 +237,7 @@ test("net ssh keep off: also while SSH is not running (a marker left behind), an
   fs.writeFileSync(marks.sshKeepFile, "");
   const sent = [];
   await net({ op: "sshKeep", on: false }, sendTo(sent), Object.assign(fakeNet({ ssh: false }), marks));
-  assert.deepStrictEqual(result(sent), [{ ok: true, text: "Remote Login turns off at the next start" }]);
+  assert.deepStrictEqual(result(sent), [{ ok: true, text: "SSH turns off at the next start" }]);
   assert.ok(!fs.existsSync(marks.sshKeepFile));
   const s2 = [];
   const errors = [];
@@ -262,7 +262,7 @@ test("net ssh keep off: a marker the card cannot remove is said, not taken for o
   } finally {
     ctx.console.error = err0;
   }
-  assert.deepStrictEqual(result(sent), [{ ok: false, text: "The card could not save it:\nRemote Login is on again at the next start." }]);
+  assert.deepStrictEqual(result(sent), [{ ok: false, text: "The card could not save it:\nSSH is on again at the next start." }]);
   assert.strictEqual(said.length, 1);
   assert.match(said[0], /keep-on marker not removed/);
 });
@@ -270,17 +270,17 @@ test("net ssh keep on: only while SSH runs, a root-only file on the card, shown 
   const marks = sshMarks();
   const s1 = [];
   await net({ op: "sshKeep", on: true }, sendTo(s1), Object.assign(fakeNet({ ssh: false }), marks));
-  assert.deepStrictEqual(result(s1), [{ ok: false, text: "Turn Remote Login on first" }]);
+  assert.deepStrictEqual(result(s1), [{ ok: false, text: "Turn SSH on first" }]);
   assert.ok(!fs.existsSync(marks.sshKeepFile));
   const s2 = [];
   await net({ op: "sshKeep", on: true }, sendTo(s2), Object.assign(fakeNet({ ssh: true }), marks));
-  assert.deepStrictEqual(result(s2), [{ ok: true, text: "Remote Login stays on after a restart" }]);
+  assert.deepStrictEqual(result(s2), [{ ok: true, text: "SSH stays on after a restart" }]);
   assert.ok(fs.existsSync(marks.sshKeepFile));
   if (process.platform !== "win32") assert.strictEqual(fs.statSync(marks.sshKeepFile).mode & 0o777, 0o600);
   assert.strictEqual(s2.filter((m) => m.cmd === "DLZMOD_NET_STATE").pop().data.sshKeep, true);
   const s3 = [];
   await net({ op: "sshKeep", on: false }, sendTo(s3), Object.assign(fakeNet({ ssh: true }), marks));
-  assert.deepStrictEqual(result(s3), [{ ok: true, text: "Remote Login turns off at the next start" }]);
+  assert.deepStrictEqual(result(s3), [{ ok: true, text: "SSH turns off at the next start" }]);
   assert.ok(!fs.existsSync(marks.sshKeepFile));
 });
 test("net ssh on: short password refused, a failing step stops before SSH starts", async () => {

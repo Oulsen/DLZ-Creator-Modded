@@ -1,51 +1,16 @@
 // Tests for Check for Updates and Download Update (dlzmod-updates.js).
 const assert = require("assert");
-const { reset, settings, ctx, settingsPage, test, plain, ui, relPage, relDone } = require("./harness");
+const { reset, settings, ctx, test, plain, ui, relPage, relDone, tick, canvasLog, textsOf, notesIn } = require("./harness");
 
 // #55: Check for Updates / Download Update (dlzmod-server.js, DLZMOD_release)
 const REL = { state: "newer", installed: "v0.5.0", version: "v0.5.1", size: 1200000, summary: "Recordings are merged.",
   notes: "Recordings are merged.\n\n• one", error: "" };
 // a state the server sends as the answer to the request just made (it echoes the request's ref)
 const relAnswer = (s) => Object.assign({}, s, { ref: ctx.DLZMOD_releaseState.ref });
-test("release: the Updates row and the left button follow what the check found", () => {
-  const pg = relPage();
-  try {
-    const NONE = "Not checked yet";
-    for (const [s, text, color, button] of [
-      [{}, NONE, null, "Check for Updates..."],
-      [{ state: "checking" }, "Looking for a new version on GitHub...", null, "Check for Updates..."],
-      [REL, "v0.5.1 is available (1.2 MB)", "#FFD600", "Download Update..."],
-      [Object.assign({}, REL, { state: "downloading" }), "Downloading v0.5.1...", "#FFD600", "Check for Updates..."],
-      [Object.assign({}, REL, { state: "full" }), "v0.5.1 is out and needs a full install", "#FFD600",
-        "Check for Updates..."],
-      [{ state: "current", version: "v0.5.0" }, "Up to date: v0.5.0 is the latest release", null, "Check for Updates..."],
-      [{ state: "error", error: "No answer from GitHub. Is the mixer online?" }, "No answer from GitHub. Is the mixer online?", "red2",
-        "Check for Updates..."],
-    ]) {
-      ctx.DLZMOD_setRelease(s);
-      assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), [text, color], JSON.stringify(s));
-      assert.strictEqual(pg.about.check.text, button, JSON.stringify(s));
-    }
-    // an update already on the card comes first, and Download gives way to it
-    ctx.DLZMOD_setRelease(REL);
-    ctx.DLZMOD_setUpdateStatus({ pending: { sum: "abc", version: "v0.5.1" }, local: true });
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["v0.5.1 is ready to install", "#FFD600"]);
-    assert.strictEqual(pg.about.check.text, "Check for Updates...");
-    // the row under Check for Updates: Install alone takes the Updates card's width (451 - 48)
-    assert.deepStrictEqual([pg.about.install.x, pg.about.install.w, pg.about.usb.visible], [24, 403, false]);
-    ctx.DLZMOD_setUpdateStatus({});
-    // no update waiting: From USB Drive (#220) in its place
-    assert.deepStrictEqual([pg.about.usb.x, pg.about.usb.w, pg.about.install.visible], [24, 403, false]);
-    assert.ok(pg.about.auto, "the switch for the check by itself");
-    assert.strictEqual(pg.about.auto.key, "dlzmod.updateAuto");
-  } finally {
-    relDone();
-  }
-});
 test("release: Check asks the server; its answer: the question, a message or a short note", () => {
   const pg = relPage();
   try {
-    pg.about.check.onPress();
+    pg.about.next.onPress();
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_RELEASE", { op: "check", ref: ctx.DLZMOD_releaseState.ref }]);
     ctx.DLZMOD_setRelease({ state: "checking" });
     assert.strictEqual(ui.popups.length, 0, "nothing while it checks");
@@ -53,7 +18,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     assert.strictEqual(ui.popups.length, 1, "a new version: Download's question");
     const q = ui.popups[0];
     assert.strictEqual(q.opts.title, "Download This Update?");
-    assert.deepStrictEqual(plain(q.opts.buttons.map((b) => b.text)), ["Download", "What's New", "Later"]);
+    assert.deepStrictEqual(plain(q.opts.buttons.map((b) => b.text)), ["Download", "Later"]);
     // Download on the question
     const fake = { parent: { destroy() {
       this.gone = true;
@@ -67,7 +32,7 @@ test("release: Check asks the server; its answer: the question, a message or a s
     // the button on a found version opens the question without a new check
     ctx.DLZMOD_setRelease(REL);
     ui.cmds.length = 0;
-    pg.about.check.onPress();
+    pg.about.next.onPress();
     assert.strictEqual(ui.popups.length, 2);
     assert.deepStrictEqual(ui.cmds, []);
     // other answers to a check
@@ -92,6 +57,28 @@ test("release: Check asks the server; its answer: the question, a message or a s
     ui.popups.length = 0;
     ctx.DLZMOD_setRelease(REL);
     assert.strictEqual(ui.popups.length, 0);
+  } finally {
+    relDone();
+  }
+});
+test("release: Download's question holds the release notes, below both versions and above the buttons", () => {
+  relPage();
+  try {
+    const ask = (more) => {
+      ctx.DLZMOD_askRelease(Object.assign({}, REL, more));
+      return ui.popups.at(-1);
+    };
+    const q = ask({}), area = notesIn(q), t = canvasLog();
+    assert.deepStrictEqual(textsOf(area.view()), ["Recordings are merged.", "• one"]);
+    q.opts.paintCustom.call({ w: q.opts.w, h: q.opts.h }, t);
+    assert.deepStrictEqual(textsOf(t), ["Current version", "v0.5.0", "Update version", "v0.5.1  (1.2 MB)"]);
+    for (const [s, x, y] of t.texts) {
+      assert.ok(y > 50 && y + 14 < area.anchors[1] && x > 0 && x < q.opts.w, s + " is between the title and the notes");
+    }
+    assert.ok(area.anchors[1] + area.h <= q.opts.h - 85, "the notes end above the buttons");
+    assert.ok(area.anchors[0] + area.w <= q.opts.w, "and inside the popup");
+    assert.deepStrictEqual(textsOf(notesIn(ask({ notes: "" })).view()), ["Recordings are merged."], "else the summary");
+    assert.deepStrictEqual(textsOf(notesIn(ask({ notes: "", summary: "" })).view()), ["No release notes."]);
   } finally {
     relDone();
   }
@@ -154,7 +141,7 @@ test("release: only the answer to this page's check ends it, not a state already
     relDone();
   }
 });
-test("usb drive: From USB Drive... copies with a drive in, else says how; not in a browser, not while an update waits", () => {
+test("usb drive: From USB Drive... copies with a drive in, else says how; not in a browser", () => {
   let pg = relPage({ data: { usb: 1 } });
   try {
     assert.ok(pg.about.usb.visible, "on the mixer's own screen");
@@ -166,38 +153,16 @@ test("usb drive: From USB Drive... copies with a drive in, else says how; not in
     assert.strictEqual(ui.progress[0].text, "Copying the update from the USB drive…");
     ctx.DLZMOD_setRelease({ state: "copying", version: "v0.5.1" });
     assert.ok(!ui.progress[0].closed, "still copying: the spinner stays");
-    assert.strictEqual(ctx.DLZMOD_updateRow()[0], "Copying v0.5.1 from the USB drive...");
+    ui.cmds.length = 0;
+    ctx.DLZMOD_usbPress();
+    pg.about.usb.getState();
+    assert.deepStrictEqual([ui.cmds, pg.about.usb.enabled], [[], false], "one copy at a time");
     ctx.DLZMOD_setRelease(relAnswer({ state: "done", version: "v0.5.1", error: "" }));
     assert.ok(ui.progress[0].closed);
     assert.strictEqual(ui.popups.length, 0, "the Install question comes from the server");
     ctx.DLZMOD_usbPress();
     ctx.DLZMOD_setRelease(relAnswer({ state: "error", error: "More than one mod update on the USB drive." }));
     assert.deepStrictEqual(ui.popups.map((p) => p.text), ["More than one mod update on the USB drive."]);
-    // an update waiting for Install: Install in its place
-    ctx.DLZMOD_setUpdateStatus({ local: true, pending: { sum: "a".repeat(64), version: "v0.5.1" } });
-    assert.ok(!pg.about.usb.visible && pg.about.install.visible);
-    // one that did not install before is only offered: another update can still be fetched, and the row
-    // keeps the failure
-    const failed = "The last update was not installed";
-    const again = { sum: "a".repeat(64), version: "v0.5.1", failedBefore: true };
-    const back = { sum: "b".repeat(64), version: "v0.4.0" };
-    ctx.DLZMOD_setRelease({ state: "" });
-    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: again });
-    assert.ok(pg.about.usb.visible && pg.about.install.visible && !pg.about.back.visible);
-    assert.deepStrictEqual([pg.about.install.text, pg.about.usb.text], ["Install Update...", "From USB Drive..."]);
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), [failed, "red2"]);
-    ctx.DLZMOD_setRelease(Object.assign({}, REL, { version: "v0.5.2" }));
-    assert.strictEqual(pg.about.check.text, "Download Update...");
-    // with Go Back three buttons share the row (451 - 48 px): short names
-    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: again, revert: back });
-    assert.deepStrictEqual([pg.about.install, pg.about.usb, pg.about.back].map((b) => [b.text, b.x, b.w]),
-      [["Install...", 24, 126], ["From USB...", 162, 126], ["Go Back...", 300, 126]]);
-    // Install tapped again: it waits like any other
-    ctx.DLZMOD_setUpdateStatus({ local: true, failed: failed, pending: Object.assign({ approved: true }, again), revert: back });
-    assert.ok(!pg.about.usb.visible && !pg.about.install.visible);
-    assert.match(ctx.DLZMOD_updateRow()[0], /^Switch off and on to install v0\.5\.1$/);
-    ctx.DLZMOD_setUpdateStatus({});
-    assert.strictEqual(pg.about.usb.text, "From USB Drive...");
   } finally {
     ctx.DLZMOD_relIdle();
     relDone();
@@ -234,27 +199,6 @@ test("usb drive: From USB Drive... copies with a drive in, else says how; not in
     relDone();
   }
 });
-test("release: without internet Check for Updates is greyed out and the Updates row says why", () => {
-  const pg = relPage();
-  try {
-    ctx.DLZMOD_setRelease({ state: "", online: false });
-    pg.about.check.getState();
-    assert.strictEqual(pg.about.check.enabled, false);
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["No internet: cannot check for updates", null]);
-    assert.ok(pg.about.usb.visible, "From USB Drive... still there");
-    ctx.DLZMOD_setRelease(Object.assign({}, REL, { online: false }));
-    pg.about.check.getState();
-    assert.strictEqual(pg.about.check.enabled, false, "no Download either");
-    ctx.DLZMOD_setRelease({ state: "", online: true });
-    pg.about.check.getState();
-    assert.strictEqual(pg.about.check.enabled, true);
-    ctx.DLZMOD_setRelease({ state: "" });
-    pg.about.check.getState();
-    assert.strictEqual(pg.about.check.enabled, true, "an older server that does not say: not greyed out");
-  } finally {
-    relDone();
-  }
-});
 test("release: in a browser the download's end says where Install is", () => {
   relPage({ external: true });
   try {
@@ -270,19 +214,21 @@ test("release: in a browser the download's end says where Install is", () => {
     relDone();
   }
 });
-test("release: a dot on the Mod tab while a new version is out that the Mod page has not shown yet", () => {
+test("release: a dot on the Modded tab while a new version is out that the tab has not shown yet", async () => {
   const pg = relPage();
+  ctx.DLZMOD_dot({ update() {} });
   try {
     const dots = () => ctx.DLZMOD_releaseState.dots.map((d) => d.visible);
-    assert.ok(ctx.DLZMOD_releaseState.dots.length >= 1, "the Mod sub-tab has one");
+    assert.ok(ctx.DLZMOD_releaseState.dots.length >= 1, "one made");
     assert.ok(dots().every((v) => !v), "none at first");
-    pg.tabs[0].onToggleON();   // on another sub-tab
+    pg.about.hide();   // on another tab
     ctx.DLZMOD_setRelease(REL);
     assert.ok(dots().every((v) => v), "a new version: shown");
-    pg.tabs[5].onToggleON();   // the Mod page shows it
+    pg.about.show();   // the Modded tab shows it
+    await tick(2);
     assert.deepStrictEqual(ui.sets.at(-1), ["dlzmod.updateSeen", "v0.5.1"]);
     assert.ok(dots().every((v) => !v), "seen: gone");
-    pg.tabs[0].onToggleON();
+    pg.about.hide();
     ctx.DLZMOD_setRelease(REL);
     assert.ok(dots().every((v) => !v), "the same version: stays gone");
     ctx.DLZMOD_setRelease(Object.assign({}, REL, { version: "v0.5.2" }));
@@ -294,6 +240,7 @@ test("release: a dot on the Mod tab while a new version is out that the Mod page
   }
   // a browser has no dots
   relPage({ external: true });
+  ctx.DLZMOD_dot({ update() {} });
   try {
     ctx.DLZMOD_setRelease(REL);
     assert.ok(ctx.DLZMOD_releaseState.dots.every((d) => !d.visible));

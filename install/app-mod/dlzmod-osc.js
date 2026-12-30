@@ -1,9 +1,10 @@
 // Control with OSC (apps such as TouchOSC, over the network), run by the server mod (DLZMOD_osc* in
 // dlzmod-server-oscnet.js). Its state comes with the Network status (osc: {on, port, ips, devices,
 // asking, stopped}), which the server sends only to this screen; nothing of it is a hub key.
-// First what the page says and does, then how it is drawn: only the second half knows where it is.
+// Remote Control's card on Network / Time has its switch and opens its popup. First what it
+// says and does, then how it is drawn.
 
-// the open list of devices, or null: one at a time
+// the open OSC popup, or null: one at a time
 var DLZMOD_oscUi = { popup: null };
 
 function DLZMOD_oscInfo() {
@@ -19,12 +20,15 @@ function DLZMOD_oscTarget(o) {
   return (o.ips && o.ips.length ? o.ips.join("  or  ") : "the address in Settings, About") + ", port " + o.port;
 }
 
-// the line under Devices, and whether it needs a look
-function DLZMOD_oscDevicesText(o) {
-  if (o.on && o.asking.length) return [o.asking[0] + " wants to control the mixer", true];
+// OSC's status on Remote Control's card, one or two short lines beside the switch, and whether it needs a look.
+// Why it stopped is in the popup
+function DLZMOD_oscStatusText(o) {
+  if (!o) return ["…", false];
+  if (!o.on) return ["Off", false];
+  if (o.asking.length) return [o.asking[0] + "\nwants to control it", true];
+  if (o.stopped) return ["Not running:\nopen OSC...", true];
   const n = o.devices.length;
-  if (n) return [n === 1 ? "1 device allowed" : n + " devices allowed", false];
-  return [o.on ? "None yet: move something in the app, it shows here" : "None yet", false];
+  return ["On, " + (n === 1 ? "1 device" : n ? n + " devices" : "no devices yet"), false];
 }
 
 // the list's rows: who asks first, then who is allowed
@@ -39,14 +43,20 @@ function DLZMOD_oscPortOf(text) {
   return n >= 1024 && n <= 65535 ? n : null;
 }
 
+function DLZMOD_oscBack() {
+  DLZMOD_backTo("network", DLZMOD_oscPopup);
+}
+
 function DLZMOD_oscAskPort(title, now, onPort) {
   DLZMOD_askPassword(title, (v) => {
     const port = DLZMOD_oscPortOf(v);
     if (port === null && String(v).trim()) {
+      DLZMOD_netUi.back = DLZMOD_oscBack;
       return DLZMOD_netResult({ ok: false, title: "OSC", text: "A port is a number from 1024 to 65535." });
     }
     onPort(port);
-  }, 5, now);
+    DLZMOD_oscBack();
+  }, 5, now, DLZMOD_oscBack);
 }
 
 function DLZMOD_oscChangePort() {
@@ -57,16 +67,17 @@ function DLZMOD_oscChangePort() {
   });
 }
 
-// a tapped row (the list has closed)
+// a tapped row (the popup has closed)
 function DLZMOD_oscPick(d) {
   if (!d.asking) return DLZMOD_oscDevice(d);
-  new PopupConfirm(app, {
+  DLZMOD_askOver({
     title: "Allow " + d.ip + "?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
-    text: "It can move faders, mute, play pads,\nand start and stop recordings.\nOnly allow a device you know.",
+    text: "It can move faders, mute, play pads and record.\n" +
+      "Only allow a device you know, on a network you trust:\nanother device could pretend to be this one.",
     buttons: [DLZMOD_popupButton("Allow", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
     func: () => DLZMOD_oscSend("oscAllow", { ip: d.ip }),
-  });
+  }, DLZMOD_oscBack);
 }
 
 function DLZMOD_oscAskAnswerPort(d) {
@@ -76,75 +87,31 @@ function DLZMOD_oscAskAnswerPort(d) {
 
 // ---- drawing
 
-// opens from Remote's OSC... button; Back returns there
-function DLZMOD_oscPanel(parent, x, y, w, back) {
-  return new Widget(parent, {
-    anchors: [x, y],
-    size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
-    _constructor: function () {
-      this.on = DLZMOD_oscSwitch(this, w);
-      const button = (row, text, onPress) => DLZMOD_button(this, {
-        anchors: [w - 24 - 200, row], size: [200, 56], text: text, onPress: onPress,
+// left the state and the port, LEFT wide; right the devices from LIST on, in ROWS rows of ROW_H
+const DLZMOD_OSC_POPUP = { W: 860, H: 460, LEFT: 380, LIST: 428, TOP: 98, ROWS: 7, ROW_H: 40 };
+
+function DLZMOD_oscPopup() {
+  const L = DLZMOD_OSC_POPUP;
+  if (DLZMOD_oscUi.popup) return;
+  DLZMOD_oscUi.popup = new PopupWindow(app, {
+    w: L.W, h: L.H, bgColor: Color.bgPopup,
+    initWidgets: function () {
+      this.port = DLZMOD_button(this, {
+        anchors: [24, 196], size: [200, 56], text: "Port...",
+        onPress: () => {
+          this.close();
+          setTimeout(DLZMOD_oscChangePort, 0);   // the keyboard needs the screen to itself
+        },
         getState: function () {
           this.enabled = !!DLZMOD_oscInfo();
         },
       });
-      this.port = button(168, "Port...", () => DLZMOD_oscChangePort());
-      this.devices = button(239, "Devices...", () => DLZMOD_oscList());
-      this.back = DLZMOD_button(this, { anchors: [24, 310], size: [200, 56], text: "Back", onPress: back });
-    },
-    paint: function (t) {
-      return DLZMOD_oscPaint(this, t);
-    },
-  });
-}
-
-// the server's state, as the other switches of the Network and Remote tabs
-function DLZMOD_oscSwitch(panel, w) {
-  return new Switcher(panel, {
-    anchors: [w - 24 - 72, 73], size: [72, 46], margin: 10,
-    bgColors: [Color.buttonBg, DLZMOD_accent()], knobMargin: 0,
-    getState: function () {
-      const o = DLZMOD_oscInfo();
-      this.value = !!(o && o.on);
-      this.enabled = !!o;
-    },
-    setVal: function (v) {
-      this.value = v;
-    },
-    onToggleON: () => DLZMOD_oscSend("osc", { on: true }),
-    onToggleOFF: () => DLZMOD_oscSend("osc", { on: false }),
-  });
-}
-
-function DLZMOD_oscPaint(panel, t) {
-  DLZMOD_paintPanel(panel, t, "OSC", Color.white, Font.font(500, "20pt"));
-  const o = DLZMOD_oscInfo(), max = panel.w - 24 - 200 - 48;
-  DLZMOD_paintRow(t, 24, panel.on.geomCenterY(), "Control With OSC", "For apps such as TouchOSC, QLab and Companion",
-    panel.w - 24 - 120);
-  const line = DLZMOD_note({ color: Color.red2, max: panel.w - 48 });
-  t.drawText(o && o.stopped || "Only on a network you trust: another device could pretend to be an allowed one.",
-    24, 140, line);
-  if (!o) return;
-  DLZMOD_paintRow(t, 24, panel.port.geomCenterY(), "In the App, Send To", DLZMOD_oscTarget(o), max);
-  const [text, look] = DLZMOD_oscDevicesText(o);
-  DLZMOD_paintRow(t, 24, panel.devices.geomCenterY(), "Devices", text, max, look ? DLZMOD_accent() : undefined);
-}
-
-const DLZMOD_OSC_LIST = { ROWS: 7, ROW_H: 40, TOP: 62, W: 720 };
-
-function DLZMOD_oscList() {
-  const { ROWS, ROW_H, TOP, W } = DLZMOD_OSC_LIST;
-  if (DLZMOD_oscUi.popup) return;
-  DLZMOD_oscUi.popup = new PopupWindow(app, {
-    w: W, h: 430, bgColor: Color.bgPopup,
-    initWidgets: function () {
-      for (let i = 0; i < ROWS; i++) {
-        DLZMOD_touchRow(this, [24, TOP + i * ROW_H], [W - 48, ROW_H - 4], i, (p, j) => p.list()[j]);
+      for (let i = 0; i < L.ROWS; i++) {
+        DLZMOD_touchRow(this, [L.LIST, L.TOP + i * L.ROW_H], [L.W - 24 - L.LIST, L.ROW_H - 4], i,
+          (p, j) => p.list()[j]);
       }
       DLZMOD_button(this, {
-        anchors: [null, null, 24, 18], size: [210, 50], text: "Close", onPress: () => this.close(),
+        anchors: [null, null, 24, 18], size: [180, 50], text: "Close", onPress: () => this.close(),
       });
     },
     list: () => DLZMOD_oscRows(DLZMOD_oscInfo()),
@@ -155,47 +122,64 @@ function DLZMOD_oscList() {
     },
     pick: function (d) {
       this.close();
-      DLZMOD_oscPick(d);
+      setTimeout(() => DLZMOD_oscPick(d), 0);
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      DLZMOD_oscListPaint(this, t);
+      DLZMOD_oscPaint(this, t);
     },
   });
 }
 
-function DLZMOD_oscListPaint(popup, t) {
-  const { ROW_H, TOP, W } = DLZMOD_OSC_LIST;
-  t.drawText("OSC Devices", popup.w / 2 | 0, 34, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
+function DLZMOD_oscPaint(popup, t) {
+  const L = DLZMOD_OSC_POPUP, o = DLZMOD_oscInfo();
+  t.drawText("OSC", L.W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
     valign: "middle" });
-  const rows = popup.list();
+  DLZMOD_paintRow(t, 24, 96, !o ? "…" : o.on ? "On" : "Off", o && !o.on ? "Its switch is next to Control With OSC"
+    : "For apps such as TouchOSC, QLab, Companion", L.LEFT);
+  if (!o) return;
+  if (o.stopped) t.drawText(o.stopped, 24, 280, DLZMOD_note({ color: Color.red2, max: L.LEFT, dy: 20 }));
+  DLZMOD_paintRow(t, 24, 158, "In the App, Send To", DLZMOD_oscTarget(o), L.LEFT);
+  t.drawText("Devices", L.LIST, 80, { color: Color.white, font: Font.font(500, "16pt"), align: "left",
+    valign: "middle" });
+  DLZMOD_oscListPaint(popup.list(), o.on, t);
+}
+
+function DLZMOD_oscListPaint(rows, on, t) {
+  const { W, LIST, TOP, ROW_H } = DLZMOD_OSC_POPUP, right = W - 24;
   if (!rows.length) {
-    t.drawText("Move something in the app: its device shows here.", popup.w / 2 | 0, TOP + 3 * ROW_H,
-      DLZMOD_note({ align: "center" }));
+    t.drawText(on ? "None yet: move something in the app,\nits device shows here." : "None yet", LIST,
+      TOP + (on ? 24 : 14), DLZMOD_note({ max: right - LIST, dy: 20 }));
   }
   rows.forEach((d, i) => {
     const y = TOP + i * ROW_H, cy = y + (ROW_H - 4) / 2 | 0, color = d.asking ? DLZMOD_accent() : Color.white;
-    t.fRect(Color.buttonBg, 24, y, W - 48, ROW_H - 4);
-    t.drawText(d.ip, 44, cy, { color: color, font: Font.font(500, "15pt"), align: "left", valign: "middle" });
-    t.drawText(d.asking ? "Tap to allow" : d.port ? "Allowed, answers on port " + d.port : "Allowed", W - 44, cy,
+    t.fRect(Color.buttonBg, LIST, y, right - LIST, ROW_H - 4);
+    t.drawText(d.ip, LIST + 16, cy, { color: color, font: Font.font(500, "15pt"), align: "left", valign: "middle" });
+    t.drawText(d.asking ? "Tap to allow" : d.port ? "Allowed, port " + d.port : "Allowed", right - 16, cy,
       DLZMOD_note({ color: d.asking ? color : Color.text, align: "right" }));
   });
 }
 
 // an allowed device: its answer port, or remove it
 function DLZMOD_oscDevice(d) {
+  let next = false;   // the keyboard follows, which opens OSC again itself
   new PopupWindow(app, {
     w: 520, h: 300, bgColor: Color.bgPopup,
+    onDestroy: function () {
+      PopupWindow.prototype.onDestroy.call(this);
+      if (!next) DLZMOD_oscBack();
+    },
     initWidgets: function () {
       // the action once the popup has closed: the keyboard needs the screen to itself
       const button = (x, y, text, then, more) => DLZMOD_button(this, Object.assign({
         anchors: [x, y], size: [230, 56], text: text,
         onPress: () => {
+          next = !!(more && more.keyboard);
           this.close();
           if (then) setTimeout(then, 0);
         },
       }, more));
-      button(24, 150, "Answer Port...", () => DLZMOD_oscAskAnswerPort(d));
+      button(24, 150, "Answer Port...", () => DLZMOD_oscAskAnswerPort(d), { keyboard: true });
       button(266, 150, "Remove", () => DLZMOD_oscSend("oscRemove", { ip: d.ip }), { colors: DLZMOD_buttonColors("delete") });
       button(266, 222, lang.CANCEL);
     },

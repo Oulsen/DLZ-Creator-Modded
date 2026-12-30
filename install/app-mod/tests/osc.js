@@ -1,17 +1,15 @@
-// Tests for OSC's page (dlzmod-osc.js).
+// Tests for OSC: its line on Remote Control's card and its popup (dlzmod-osc.js).
 const assert = require("assert");
-const { ui, test, reset, ctx, settings, settingsPage, enabled, keyboard, tick, plain, rowsOf, canvasLog, textsOf } = require("./harness");
+const { ui, test, reset, ctx, settings, onScreen, enabled, keyboard, tick, plain, rowsOf, canvasLog, textsOf,
+  pressIn, endQuestion, withGlobals } = require("./harness");
 
 const O = { on: true, port: 8000, ips: ["192.168.1.5"], devices: [], asking: [], stopped: "" };
 const send = (o) => ctx.DLZMOD_setNetState({ only: "osc", osc: Object.assign({}, O, o) });
-const osc = (name, fn) => test("OSC page: " + name, async () => {
+const osc = (name, fn) => test("OSC: " + name, async () => {
   reset();
   settings();
   const kbd = keyboard();
-  const pg = settingsPage();
-  ctx.app.pageSettings = { dlzmod: pg };
-  pg.tabs[4].onToggleON();
-  pg.pair.osc.onPress();
+  const pg = onScreen("network");
   try {
     await fn(pg, kbd);
   } finally {
@@ -24,105 +22,200 @@ const words = (w) => {
   return textsOf(t);
 };
 const last = () => ui.cmds.at(-1);
+const popup = () => ctx.DLZMOD_oscUi.popup;
+const open = (pg) => {
+  pg.network.pair.osc.onPress();
+  return popup();
+};
 
-osc("opens from Remote, whose tab stays lit; Back; it asks for its own part alone", (pg) => {
-  assert.ok(pg.osc.globalVisible() && !pg.pair.globalVisible());
-  assert.deepStrictEqual(plain(pg.tabs.map((t) => t.getVal())), [false, false, false, false, true, false]);
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "status", only: "osc" }]);
+osc("opens over Network / Time, which stays on screen; one at a time; its part of the status every 3 s", (pg) => {
+  assert.strictEqual(enabled(pg.network.pair.osc), false, "not before the server's state");
+  send();
+  assert.strictEqual(enabled(pg.network.pair.osc), true);
+  const w = open(pg);
+  open(pg);
+  assert.strictEqual(ui.windows.length, 1);
+  assert.ok(pg.network.globalVisible(), "the tab stays");
   ui.cmds.length = 0;
   ctx.DLZMOD_pagePoll(pg);
-  assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "status", only: "osc" }]]);
-  pg.osc.back.onPress();
-  assert.ok(!pg.osc.globalVisible() && pg.pair.globalVisible());
+  assert.deepStrictEqual(ui.cmds[0], ["DLZMOD_NET", { op: "status", only: "osc" }]);
+  pressIn(w, "Close");
+  assert.ok(w.closed);
+  ui.cmds.length = 0;
+  ctx.DLZMOD_pagePoll(pg);
+  assert.deepStrictEqual(ui.cmds[0], ["DLZMOD_NET", { op: "status" }]);
+  open(pg).onDestroy();   // a tap outside the popup
+  open(pg);
+  assert.strictEqual(ui.windows.length, 3, "a tap outside: opens again");
 });
-osc("the switch and buttons wait for the server's state and show it", (pg) => {
-  assert.deepStrictEqual([enabled(pg.osc.on), enabled(pg.osc.port), enabled(pg.osc.devices)], [false, false, false]);
+osc("the card's line: off, who asks, why it stopped, how many are allowed", () => {
+  const line = (o) => plain(ctx.DLZMOD_oscStatusText(o && Object.assign({}, O, o)));
+  const one = [{ ip: "10.0.0.7", port: 0 }];
+  assert.deepStrictEqual([line(null), line({ on: false, devices: one })], [["…", false], ["Off", false]]);
+  assert.deepStrictEqual([line({}), line({ devices: one }), line({ devices: one.concat(one) })],
+    [["On, no devices yet", false], ["On, 1 device", false], ["On, 2 devices", false]]);
+  assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9\nwants to control it", true]);
+  assert.deepStrictEqual(line({ stopped: "Port 8000 is in use on the mixer. Pick another port." }),
+    ["Not running:\nopen OSC...", true], "the reason is in the popup");
+});
+osc("its switch on the card waits for the server's state; on and off right away, nothing asked", (pg) => {
+  const card = pg.network.pair, sw = card.oscOn;
+  assert.strictEqual(enabled(sw), false);
   send({ on: false });
-  assert.deepStrictEqual([enabled(pg.osc.on), pg.osc.on.value, enabled(pg.osc.port)], [true, false, true]);
-  pg.osc.on.onToggleON();
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "osc", on: true }]);
+  assert.deepStrictEqual([enabled(sw), sw.value], [true, false]);
+  ui.cmds.length = 0;
+  ui.popups.length = 0;
+  sw.onToggleON();
+  assert.deepStrictEqual([ui.cmds, ui.popups.length], [[["DLZMOD_NET", { op: "osc", on: true }]], 0]);
   send();
-  assert.deepStrictEqual([enabled(pg.osc.on), pg.osc.on.value], [true, true]);
-  pg.osc.on.onToggleOFF();
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "osc", on: false }]);
+  assert.deepStrictEqual([enabled(sw), sw.value], [true, true]);
+  sw.onToggleOFF();
+  assert.deepStrictEqual([last(), ui.popups.length], [["DLZMOD_NET", { op: "osc", on: false }], 0]);
   // the Network part keeps what it had
   ctx.DLZMOD_setNetState({ stick: true, osc: O });
   send({ port: 9000 });
   assert.deepStrictEqual([ctx.DLZMOD_netState().stick, ctx.DLZMOD_netState().osc.port], [true, 9000]);
 });
-osc("where the app sends to, who asks, who is allowed, and why it stopped", (pg) => {
+osc("on the card nothing runs under its switch, into the buttons or past its room, on both models", (pg) => {
+  const card = pg.network.pair, sw = card.oscOn, top = card.on;
+  assert.strictEqual(sw.anchors[0], top.anchors[0], "in line with Remote Control's switch");
+  const [y0, y1] = [sw.anchors[1], sw.anchors[1] + sw.size[1]];
+  assert.ok(y0 > card.devices.anchors[1] + 56 && y1 < card.osc.anchors[1], "between the two buttons");
+  for (const lite of [1, 0]) {
+    withGlobals({ LITE_MODE: lite }, () => {
+      for (const o of [{ on: false }, {}, { asking: ["192.168.100.200"] },
+        { stopped: "Port 8000 is in use on the mixer. Pick another port." },
+        { devices: Array(5).fill({ ip: "10.0.0.7", port: 0 }) }]) {
+        send(o);
+        const t = canvasLog();
+        card.paint(t);
+        const [status, dx, y, style] = t.texts.at(-1), lines = status.split("\n"), title = t.texts.at(-2);
+        assert.strictEqual(title[0], "Control With OSC");
+        for (const [x, st] of [[dx, style], [title[1], title[3]]]) assert.ok(x + st.max <= sw.anchors[0] - 4, status);
+        // at most 8 px a character in Mackie's 13pt: whole, not squeezed
+        assert.ok(lines.every((l) => l.length * 8 <= style.max), status);
+        assert.ok(y + (lines.length - 1) * 10 + 10 <= card.osc.anchors[1] - 8, status);
+      }
+    });
+  }
+});
+osc("the popup says on or off and where its switch is; Port waits for the server's state", (pg) => {
+  const w = open(pg);
+  assert.strictEqual(enabled(w.port), false);
+  send({ on: false });
+  assert.strictEqual(enabled(w.port), true);
+  assert.ok(["Off", "Its switch is next to Control With OSC"].every((s) => words(w).includes(s)), words(w).join("|"));
+  assert.ok(!ui.widgets.some((x) => x.parent === w && x.onToggleON), "one switch, on the card");
   send();
-  let w = words(pg.osc);
-  for (const s of ["192.168.1.5, port 8000", "None yet: move something in the app, it shows here"]) assert.ok(w.includes(s), s);
-  assert.ok(w.some((s) => /network you trust/.test(s)));
-  send({ devices: [{ ip: "10.0.0.7", port: 0 }], ips: [] });
-  w = words(pg.osc);
-  for (const s of ["1 device allowed", "the address in Settings, About, port 8000"]) assert.ok(w.includes(s), s);
-  send({ devices: [{ ip: "10.0.0.7", port: 0 }], asking: ["10.0.0.9"], stopped: "Port 8000 is in use on the mixer. Pick another port." });
-  w = words(pg.osc);
-  for (const s of ["10.0.0.9 wants to control the mixer", "Port 8000 is in use on the mixer. Pick another port."]) assert.ok(w.includes(s), s);
+  assert.ok(["On", "For apps such as TouchOSC, QLab, Companion"].every((s) => words(w).includes(s)),
+    words(w).join("|"));
 });
-osc("the list: who asks first; Allow only after a question; opens again after a tap outside", (pg) => {
+osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
+  send();
+  const popupWords = words(open(pg));
+  for (const s of ["192.168.1.5, port 8000", "None yet: move something in the app,\nits device shows here."]) {
+    assert.ok(popupWords.includes(s), s);
+  }
+  assert.ok(!popupWords.some((s) => /trust|pretend/.test(s)), "the warning is in the question");
+  send({ devices: [{ ip: "10.0.0.7", port: 0 }, { ip: "10.0.0.8", port: 9000 }], ips: [], asking: ["10.0.0.9"],
+    stopped: "Port 8000 is in use on the mixer. Pick another port." });
+  const w = words(popup());
+  for (const s of ["10.0.0.7", "Allowed", "Allowed, port 9000", "10.0.0.9", "Tap to allow",
+    "the address in Settings, About, port 8000", "Port 8000 is in use on the mixer. Pick another port."]) {
+    assert.ok(w.includes(s), s);
+  }
+  assert.ok(w.indexOf("10.0.0.9") < w.indexOf("10.0.0.7"), "who asks first");
+});
+osc("Allow only after a question; the popup makes room for it and comes back, whatever the answer", async (pg) => {
   send({ asking: ["10.0.0.9"], devices: [{ ip: "10.0.0.7", port: 9000 }] });
-  pg.osc.devices.onPress();
-  pg.osc.devices.onPress();
-  assert.strictEqual(ui.windows.length, 1);
-  const list = ui.windows[0];
-  const w = words(list);
-  for (const s of ["10.0.0.9", "Tap to allow", "10.0.0.7", "Allowed, answers on port 9000"]) assert.ok(w.includes(s), s);
-  ui.cmds.length = 0;
-  rowsOf(list)[4].onup();
-  assert.strictEqual(list.closed, undefined, "an empty row: nothing");
-  rowsOf(list)[0].onup();
-  assert.ok(list.closed);
-  assert.deepStrictEqual([ui.popups[0].opts.title, ui.cmds.length], ["Allow 10.0.0.9?", 0]);
-  ui.popups[0].opts.func();
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAllow", ip: "10.0.0.9" }]);
-  pg.osc.devices.onPress();
-  const n = ui.windows[1].updates;
-  send({ asking: ["10.0.0.9", "10.0.0.10"] });
-  assert.strictEqual(ui.windows[1].updates, n + 1, "a new sender shows in the open list");
-  ui.windows[1].onDestroy();
-  pg.osc.devices.onPress();
-  assert.strictEqual(ui.windows.length, 3);
+  for (const yes of [true, false]) {
+    const w = open(pg);
+    ui.cmds.length = ui.popups.length = 0;
+    rowsOf(w)[4].onup();
+    assert.strictEqual(w.closed, undefined, "an empty row: nothing");
+    rowsOf(w)[0].onup();
+    assert.ok(w.closed);
+    await tick(40);
+    assert.deepStrictEqual([ui.popups[0].opts.title, popup(), ui.cmds.length], ["Allow 10.0.0.9?", null, 0]);
+    const { text, textColor } = ui.popups[0].opts;
+    assert.ok(/network you trust/.test(text) && /could pretend/.test(text) && text.split("\n").length <= 3, text);
+    assert.strictEqual(textColor, "red2");
+    endQuestion(ui.popups[0], yes);
+    assert.deepStrictEqual(ui.cmds.filter((c) => c[1].op === "oscAllow").length, yes ? 1 : 0);
+    await tick(40);
+    assert.ok(popup() && !popup().closed, "back");
+    popup().close();
+  }
 });
-osc("the list holds every device the server can have", () => {
+osc("a new sender shows in the open popup", (pg) => {
+  send({ asking: ["10.0.0.9"] });
+  const w = open(pg), n = w.updates;
+  send({ asking: ["10.0.0.9", "10.0.0.10"] });
+  assert.strictEqual(w.updates, n + 1);
+});
+osc("the popup holds every device the server can have", (pg) => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "../../server-mod/dlzmod-server-oscnet.js"), "utf8");
   const max = /messages: 64, devices: (\d+), asking: (\d+)/.exec(src);
   assert.strictEqual(ctx.DLZMOD_oscRows({ asking: Array(+max[2]).fill(""), devices: Array(+max[1]).fill({}) }).length, 7);
-  ctx.DLZMOD_oscList();
-  assert.strictEqual(rowsOf(ui.windows.at(-1)).length, 7);
+  const rows = rowsOf(open(pg));
+  assert.strictEqual(rows.length, 7);
+  assert.ok(rows.at(-1).anchors[1] + rows.at(-1).size[1] <= 460 - 18 - 50, "above Close");
 });
-osc("an allowed device: its answer port on the keyboard, or Remove", async (pg, kbd) => {
+osc("an allowed device: its answer port on the keyboard, or Remove; the popup comes back", async (pg, kbd) => {
   send({ devices: [{ ip: "10.0.0.7", port: 9000 }] });
   const press = async (text) => {
-    pg.osc.devices.onPress();
-    rowsOf(ui.windows.at(-1))[0].onup();
+    if (!popup()) open(pg);
+    rowsOf(popup())[0].onup();
+    await tick(40);
     const w = ui.windows.at(-1);
-    ui.buttons.find((b) => b.parent === w && b.text === text).onPress();
+    pressIn(w, text);
     assert.ok(w.closed);
-    await tick(2);
+    await tick(40);
   };
   await press("Answer Port...");
-  assert.deepStrictEqual([ui.inputs.at(-1).text, kbd.maxInput], ["9000", 5]);
+  assert.deepStrictEqual([ui.inputs.at(-1).text, kbd.maxInput, popup()], ["9000", 5, null], "the keyboard has the screen");
   ui.inputs.at(-1).accept("");
-  await tick(2);
+  await tick(40);
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 0 }], "empty: automatic");
+  assert.ok(popup());
   await press("Remove");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscRemove", ip: "10.0.0.7" }]);
+  assert.ok(popup());
   const n = ui.cmds.length;
   await press("Cancel");
   assert.strictEqual(ui.cmds.length, n);
+  assert.ok(popup());
 });
-osc("the port: a number from 1024 to 65535, else a message", async (pg) => {
+osc("the port: a number from 1024 to 65535, else a message; the popup comes back, also after Cancel", async (pg) => {
   send();
   for (const [text, port] of [["9001", 9001], ["", null], ["80", false], ["70000", false], ["8a00", false]]) {
+    const w = open(pg);
     ui.cmds.length = ui.popups.length = 0;
-    pg.osc.port.onPress();
+    w.port.onPress();
+    assert.ok(w.closed);
+    await tick(40);
     assert.strictEqual(ui.inputs.at(-1).text, "8000");
     ui.inputs.at(-1).accept(text);
-    await tick(2);
+    await tick(40);
     assert.deepStrictEqual(plain(ui.cmds), port ? [["DLZMOD_NET", { op: "oscPort", port }]] : [], text);
     assert.strictEqual(ui.popups.length, port === false ? 1 : 0, text);
+    if (port === false) endQuestion(ui.popups[0], true);
+    await tick(40);
+    assert.ok(popup(), "back after '" + text + "'");
+    popup().close();
   }
+  open(pg).port.onPress();
+  await tick(40);
+  ui.inputs.at(-1).cancel();
+  await tick(40);
+  assert.ok(popup(), "back after Cancel");
+});
+osc("the popup does not come back over another page", async (pg) => {
+  send();
+  open(pg).port.onPress();
+  await tick(40);
+  pg.network.hide();
+  ui.inputs.at(-1).cancel();
+  await tick(40);
+  assert.strictEqual(popup(), null);
 });

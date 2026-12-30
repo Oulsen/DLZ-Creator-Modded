@@ -20,7 +20,7 @@ function DLZMOD_mediaDownloadButton(page, style) {
 
 // Date and time in recording names (dlzmod-server.js, DLZMOD_recStamp), a switch on Settings,
 // Recording / Routing, in the form of the panel's own rows: key, label, the reset button's value.
-// Settings builds that panel before the Mod page, so the keys are added here already
+// Settings builds that panel before the mod's tabs, so the keys are added here already
 function DLZMOD_recDateRow() {
   DLZMOD_initKeys();
   return ["dlzmod.recDate", "Date & Time in Name", 0];

@@ -6,7 +6,7 @@
 # The first part keeps its name: every released updater refuses a package without
 # app-mod/dlzmod.js, and install/apply-mod.sh reads DLZMOD_keys from that file alone.
 
-# the header, the mod's colour, the version and its notes, the Mod page's tabs, the hub keys' defaults
+# the header, the mod's colour, the version and its notes, Settings' tabs, the hub keys' defaults
 dlzmod.js
 # themes and the owner's colours, meter colours and marks, the main meter's paint and dB scale
 dlzmod-theme.js
@@ -16,25 +16,29 @@ dlzmod-spectrum.js
 dlzmod-header.js
 # Settings, Bluetooth / Disk: the boot card's note and the Bluetooth name
 dlzmod-bluetooth.js
+# text and rows that scroll inside a popup
+dlzmod-scroll.js
 # the update popups, Go Back, the installer's backup, the card check's note, Check for Updates, Upload Update
 dlzmod-updates.js
 # Download Settings and Load Settings, and the question for an uploaded settings file
 dlzmod-settingsfile.js
 # Save Settings, Load Settings and Save Logs on the mixer's own screen: SD card or USB drive, the list
 dlzmod-mediafiles.js
-# the Mod page: its frame, sub-tabs and popup repaint
+# the mod's tabs in Settings: which cards each shows, the popups over them, the repaint after a popup
 dlzmod-settings.js
 # Knobs / Faders: which level each control moves
 dlzmod-controls.js
-# the Mod page's panels: Screen, Colours, Meters, About
+# the cards of Display and Modded, and what the mod's cards share
 dlzmod-panels.js
-# the Time tab: time zone and clock
+# Network / Time: time zone and clock
 dlzmod-time.js
-# the Network panel: Wi-Fi, SSH, mixer name, diagnostic logging, Download Logs
+# Modded's Logs and Backup popup: the rows for the logs, Diagnostic Logging and the installer's backup
+dlzmod-support.js
+# Network / Time: Wi-Fi, mixer name; Modded's SSH, Diagnostic Logging, Download Logs
 dlzmod-network.js
-# Remote Control: pairing other devices, the PIN
+# Network / Time: Remote Control, pairing other devices, the PIN
 dlzmod-remote.js
-# OSC: its page behind Remote's button, the devices that may control the mixer
+# OSC: its popup from Remote Control's card, the devices that may control the mixer
 dlzmod-osc.js
 # the Wi-Fi network list
 dlzmod-wifi.js

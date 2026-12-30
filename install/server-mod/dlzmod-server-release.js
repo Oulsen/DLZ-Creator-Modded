@@ -6,7 +6,7 @@ const DLZMOD_UPLOAD_MAX = 64 * 1024 * 1024;   // dlzmod-update's MAX_PKG
 // an upload, a download or a copy from a USB stick writing the update files: one at a time, and the
 // boot log copy and Delete Backup wait for it
 var DLZMOD_updateWrite = { running: false };
-// Check for Updates: rel, what the Mod page shows (DLZMOD_rel); told, whether the mixer was online
+// Check for Updates: rel, what the Modded tab shows (DLZMOD_rel); told, whether the mixer was online
 // when a screen was last told; run, this server's mark; routeFile, the routing table read (tests set
 // it); root and usb, the media for Download and From USB Drive; the check by itself: its timers, and
 // when the clock first came from the internet this start (onlineAt)
@@ -104,7 +104,7 @@ function DLZMOD_uploadRefusal(state) {
 // the tar, then its .sig), written durably: the switch may come right after. Returns "asked";
 // "noscreen" (saved, the screen asks when it loads); "" (not saved: the next start asks); "again" for
 // either of these two with files that did not install before: the screen asks nothing by itself then
-// (DLZMOD_updateAsks), the Mod page has the Install
+// (DLZMOD_updateAsks), the Modded tab has the Install
 function DLZMOD_uploadAsk(state, sum, name) {
   const fs = require("fs");
   const again = DLZMOD_updateFile(state)("failed") === sum;
@@ -135,7 +135,7 @@ function DLZMOD_uploadAsk(state, sum, name) {
 // own text): "noscreen", "again" and "" (the question was not saved)
 const DLZMOD_ASK_TEXT = {
   noscreen: "The mixer's screen is not connected right now.\nSwitch the mixer off and on: its screen then asks whether to install it.",
-  again: "This update did not install before.\nSwitch the mixer off and on, then tap Install Update...\non its Mod page (Settings, DLZ Creator Modded).",
+  again: "This update did not install before.\nSwitch the mixer off and on, then tap Try Again...\nin Settings, Modded.",
   "": "Switch the mixer off and on:\nits screen then asks whether to install it.",
 };
 
@@ -158,7 +158,7 @@ function DLZMOD_relHosts() {
   return ["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 }
 
-// what the Mod page shows: state "" (not checked), "checking", "error", "none" (no release yet),
+// what the Modded tab shows: state "" (not checked), "checking", "error", "none" (no release yet),
 // "current", "newer", "full" (newer, but only an installer image: a full install), "downloading",
 // "copying" (from a USB stick), "done" (on the card, the screen asks Install); installed,
 // version, size, summary, notes, error
@@ -172,7 +172,7 @@ function DLZMOD_relRunning(r) {
   return r.state === "checking" || r.state === "downloading" || r.state === "copying";
 }
 
-// online: whether the mixer has a way out (a default route), so the Mod page can grey out Check for
+// online: whether the mixer has a way out (a default route), so the Modded tab can grey out Check for
 // Updates without one; true when it cannot tell. run: this server's own mark, the same in every state
 // it sends: a page whose request is still open sees from a new mark that the server restarted and
 // that request is gone
@@ -326,7 +326,7 @@ async function DLZMOD_relLatest(res) {
 }
 
 // what the release j (version tag) offers a card on installed: "current", "full" (no package this
-// mixer can take) or "newer" with the files' addresses, and what the Mod page shows of it
+// mixer can take) or "newer" with the files' addresses, and what the Modded tab shows of it
 function DLZMOD_relOffer(j, tag, installed) {
   const asset = (name) => (Array.isArray(j.assets) ? j.assets : []).find((x) => x && x.name === name &&
     x.browser_download_url === DLZMOD_REL_DOWNLOAD + tag + "/" + name);
@@ -402,7 +402,7 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
   }
 }
 
-// why an update cannot go to the card now: a text for the Mod page, or "" (verb: what the owner does
+// why an update cannot go to the card now: a text for the Modded tab, or "" (verb: what the owner does
 // once the recording has finished)
 function DLZMOD_relRefusal(state, verb) {
   if (DLZMOD_updateWrite.running) return "An update is being sent to the mixer.\nTry again when it has finished.";
@@ -428,7 +428,7 @@ async function DLZMOD_relStreams(got, open) {
 }
 
 // the update's two files (body: the signature, then size bytes of package) to the card under name,
-// then the screen asks Install; r gets "done" and the text for the Mod page. to: {sd, state, mounts};
+// then the screen asks Install; r gets "done" and the text for the Modded tab. to: {sd, state, mounts};
 // what: the log's name for it
 async function DLZMOD_relPlace(r, body, name, size, to, what) {
   const sum = await DLZMOD_uploadRun(body, to.sd + "/dlzmod-update", name, 64 + size, to.mounts);
@@ -500,7 +500,7 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
   }
 }
 
-// the one update on the stick to copy ({dir, name, size}), or why there is none: a text for the Mod page
+// the one update on the stick to copy ({dir, name, size}), or why there is none: a text for the Modded tab
 async function DLZMOD_relUsbPick(stick, mounts) {
   if (!DLZMOD_mountedNow(mounts, stick, true)) {
     return "The mixer cannot read this USB drive.\nUse FAT32 or exFAT.";
@@ -514,7 +514,7 @@ async function DLZMOD_relUsbPick(stick, mounts) {
   return found[0];
 }
 
-// the Mod page's text for a copy from the stick that failed
+// the Modded tab's text for a copy from the stick that failed
 function DLZMOD_relUsbError(e) {
   if (e.code === "ENOSPC") return "The SD card is full.\nNothing was kept.";
   return e.cut ? e.message.replace("upload", "copy") : "The copy from the USB drive did not finish.\nNothing was kept.";
@@ -548,7 +548,7 @@ async function DLZMOD_relUsbFind(stick) {
   return found;
 }
 
-// the command from the Mod page: status, check, download; from the mixer's own screen and paired
+// the command from the Modded tab: status, check, download; from the mixer's own screen and paired
 // devices; the state to the sender and to the mixer's screen (its dot on the cogwheel)
 async function DLZMOD_release(args, send, opts = {}) {
   const state = opts.state || "/var/lib/dlzmod-update";
@@ -605,7 +605,7 @@ function DLZMOD_relTell(send, msg) {
   }
 }
 
-// an error to the sender alone; what the Mod page shows stays as it is for everyone else
+// an error to the sender alone; what the Modded tab shows stays as it is for everyone else
 function DLZMOD_relRefuse(send, msg, error) {
   try {
     send(msg(Object.assign(DLZMOD_relPublic(), { state: "error", error: error })));

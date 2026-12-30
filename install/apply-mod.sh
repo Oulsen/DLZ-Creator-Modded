@@ -159,7 +159,7 @@ install_ubuntu_files() {
 # - Mackie's root login keys: the whole stock file, or on a card where sd.env added a key, the
 #   stock lines (kept in authorized_keys.orig by card-core.sh's install_ssh)
 # - the SSH host keys every mixer shares (new ones per card when SSH starts, ssh.service.d/dlzmod.conf)
-# - SSH itself: off until the owner turns it on with their own password (Mod page)
+# - SSH itself: off until the owner turns it on with their own password (Settings, Modded)
 # A power cut part-way leaves no marker, so the next run does it again (each step can be repeated).
 remove_factory_access() {
   local mark=$MNT/var/lib/dlzmod-update/factory-access-removed keys=$MNT/root/.ssh/authorized_keys tmp dev=0
@@ -223,7 +223,7 @@ patch_glesgui() {
   python3 "$TOOLS/sd-system/dlzmod-glesgui" "$MNT" || echo "glesgui: left as it is (touch after a clock step back as stock)"
 }
 
-# The Mod page's settings with their defaults in the hub state from the first boot. Without them the
+# The mod's settings with their defaults in the hub state from the first boot. Without them the
 # hub learns a key only when the UI first sends it, and in the PC sandbox that can be a 0 at startup
 # (meter mode "Mackie" instead of the default "Both"). Defaults come from DLZMOD_keys() in
 # app-mod/dlzmod.js (one source); only missing keys are added, the rest of the file stays as it is.

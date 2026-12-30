@@ -120,14 +120,8 @@ test("controls picker: a free channel set at once, a taken one asks to swap the 
 }));
 test("controls: the Overview gets a phones strip per phones mix with its level and number; a failed paint logs",
   () => withRegKey(() => {
-  const errs = [], err = ctx.console.error, W = ctx.Widget;
+  const errs = [], err = ctx.console.error;
   ctx.console.error = (...a) => errs.push(String(a[0]));
-  // Mackie's Widget joins its parent's widgets
-  ctx.Widget = function (parent, p) {
-    W.call(this, parent, p);
-    if (parent && parent.widgets) parent.widgets.push(this);
-  };
-  ctx.Widget.prototype = W.prototype;
   try {
     for (const lite of [true, false]) {
       const down = [], mic = { prefix: "i.0.", w: 90, ondown: () => down.push("mic"), isSelected: () => true };
@@ -175,7 +169,6 @@ test("controls: the Overview gets a phones strip per phones mix with its level a
       }));
     }
   } finally {
-    ctx.Widget = W;
     ctx.console.error = err;
     ctx.DLZMOD_ctlSel = { a: -1, was: null, m: null };
   }

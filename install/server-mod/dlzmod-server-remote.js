@@ -21,7 +21,7 @@ function DLZMOD_noOrig(req, res, next) {
 
 // Remote Control. Stock lets anyone on the network control the mixer (both ports,
 // no login). Here the mixer itself (the screen, dspserver, faderlink: all on localhost) keeps
-// everything; other devices only while "Remote Control" is on (Mod page, Remote Control)
+// everything; other devices only while "Remote Control" is on (Settings, Network / Time)
 // and once paired with the PIN shown there. A pairing gives the browser a random token (cookie,
 // HttpOnly); the card keeps only its sha256. A random PIN pairs one device: a new one after each
 // pairing. Or the owner's own PIN (6 digits, not an obvious one): it stays until changed, for pairing
@@ -363,7 +363,7 @@ function DLZMOD_remotePaired(req, res, next, path) {
 }
 
 function DLZMOD_remoteTab() {
-  return "Settings → DLZ Creator Modded → Remote";
+  return "Settings → Network / Time";
 }
 
 // the PIN form posted: a cookie and on to the mixer, or the form again with what went wrong
@@ -457,7 +457,8 @@ function DLZMOD_remotePage(res, status, text, form) {
     "<img class=\"l\" src=\"/img1x/" + logo + ".png\" alt=\"DLZ Creator\"><h1>Remote Control</h1>" +
     (text ? "<p class=\"m\">" + esc(text) + "</p>" : "") +
     (form ? "<p>Enter the PIN from the mixer:<br><b>" +
-      DLZMOD_remoteTab().split(" → ").map((s) => "<span class=\"n\">" + esc(s) + "</span>").join(" → ") +
+      (DLZMOD_remoteTab() + " → PIN and Devices").split(" → ")
+        .map((s) => "<span class=\"n\">" + esc(s) + "</span>").join(" → ") +
       "</b><br>then tap Show PIN.</p>" +
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
