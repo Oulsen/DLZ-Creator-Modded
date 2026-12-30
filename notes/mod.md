@@ -648,7 +648,7 @@ Home, REC and AUTOMIX shine white at `settings.brightness.button`, which stock n
 
 - **Screen**: a fourth slider, "Home, REC, AUTOMIX Brightness" (`dlzmod.button`, 0..1, default
   0.88 = stock's look), under Mackie's three on Settings → System's brightness panel, with the mod's
-  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 66 apart, then Sleep After).
+  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 62 apart, then Sleep After with a line on the red ring).
   Settings' fourth side knob, unused by stock there, moves it too ("Brightness / Home, REC",
   `DLZMOD_brightKnobs`, through the stand-in `f.1.pan`: faderlink's table has no `dlzmod.button`).
 - **Server** (`DLZMOD_buttonLevel`, `DLZMOD_buttonOut` from `DLZMOD_ctlLeds`): the GD32 makes

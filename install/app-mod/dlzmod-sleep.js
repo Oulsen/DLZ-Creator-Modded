@@ -76,11 +76,11 @@ function DLZMOD_sleepPadText() {
     "This pad glows dimly while it sleeps. Any button, pad, knob, fader or a tap on the screen wakes it.";
 }
 
-// the brightness panel's rows (stock: three sliders from 65, 125 apart, in a panel ~370 high): the
-// three stock sliders and Button Brightness (n = 3) 66 apart from 52, then the Sleep After row (n = 4:
-// its control's top)
+// the brightness panel's rows (stock: three sliders from 65, 125 apart, in a panel 390 high): the
+// three stock sliders and Button Brightness (n = 3) 62 apart from 52, then the Sleep After row (n = 4:
+// its control's top), with room for a line under it (DLZMOD_sleepMark)
 function DLZMOD_brightRow(n) {
-  return n < 4 ? 52 + 66 * n : 52 + 66 * 3 + 70;
+  return n < 4 ? 52 + 62 * n : 52 + 62 * 3 + 68;
 }
 
 // Button Brightness (dlzmod.button, 0..1: the LEDs' own level, 0 off; the server sends it,
@@ -131,8 +131,11 @@ function DLZMOD_sleepAfterItems() {
   return [["Off", 0], ["10", 10], ["15", 15], ["30", 30], ["60", 60]];
 }
 
-// the mod's mark at the labels of Button Brightness and Sleep After
+// the mod's mark at the labels of Button Brightness and Sleep After, and what shows a recording while asleep
 function DLZMOD_sleepMark(t, page) {
+  if (page.dlzmodSleep) {
+    t.drawText("Asleep while recording: the top knob flashes red", 27, page.dlzmodSleep.y + 46 + 18, DLZMOD_note());
+  }
   for (const w of [page.dlzmodButton, page.dlzmodSleep]) if (w) DLZMOD_stockMark(t, { geomCenterY: () => w.y - 12 });
 }
 
