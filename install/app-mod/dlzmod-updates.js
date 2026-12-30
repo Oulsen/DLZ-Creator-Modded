@@ -165,12 +165,17 @@ function DLZMOD_setUpdateStatus(s) {
   DLZMOD_moddedSync();
 }
 
-// the Modded tab after a new status: the next step's buttons, and drawn again while on screen
+// the Modded tab after a new status: the next step's buttons, and drawn again while on screen. Also a
+// listener on Mackie's recording keys, whose loop has no try: an error would stop Mackie's own after it
 function DLZMOD_moddedSync() {
-  const about = DLZMOD_modded();
-  if (!about) return;
-  about.syncUpdates();
-  if (about.globalVisible()) about.update();
+  try {
+    const about = DLZMOD_modded();
+    if (!about) return;
+    about.syncUpdates();
+    if (about.globalVisible()) about.update();
+  } catch (e) {
+    console.error("dlzmod: the Modded tab does not follow:", e.message);
+  }
 }
 
 function DLZMOD_updateFailed() {

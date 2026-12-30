@@ -163,6 +163,27 @@ test("next step, while recording: paused, being saved and the pad recorder count
     });
   }
 });
+test("next step: an error in it is logged and never stops Mackie's listeners on the same key", () => {
+  const { error } = ctx.console, keys = ["usb"].concat(plain(vm.runInContext("DLZMOD_REC_KEYS", ctx)));
+  page({}, (a) => {
+    a.syncUpdates = () => { throw new Error("broken"); };
+    for (const k of keys) {
+      const said = [], before = regs[k].slice();
+      let stock = 0;
+      regs[k].push(() => stock++);
+      ctx.console.error = (...m) => said.push(m.join(" "));
+      try {
+        at(k, 1);
+      } finally {
+        ctx.console.error = error;
+        regs[k].splice(0, regs[k].length, ...before);
+        ctx.Data.data[k] = 0;
+      }
+      assert.strictEqual(stock, 1, k);
+      assert.ok(said.some((m) => m.startsWith("dlzmod: ") && m.endsWith("broken")), k + ": " + said);
+    }
+  });
+});
 test("next step, while recording: a download or copy under way keeps its own line", () => {
   page({ rel: rel("copying"), usb: 1 }, (a) => {
     at("recState", 1);
