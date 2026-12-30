@@ -77,6 +77,11 @@ function DLZMOD_inMedia(p, roots, subs) {
   });
 }
 
+// why nothing is taken any more from a device whose connection has ended (DLZMOD_remoteAdmit), or ""
+function DLZMOD_goneRefusal(send) {
+  return send && send.dlzmodGone === true ? "from a device that is gone" : "";
+}
+
 // "" = allowed, else the reason it is refused (logged; the client gets false)
 function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   // text only: a list with one name in it finds the same handler (JavaScript turns it into its text),
@@ -88,7 +93,7 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   if (cmd.startsWith("DLZMOD_") && a.op !== undefined && typeof a.op !== "string") return "not an action";
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
-  return DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots) ||
+  return DLZMOD_goneRefusal(send) || DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots) ||
     DLZMOD_downRefusal(cmd, send);
 }
 
@@ -132,7 +137,7 @@ function DLZMOD_padKeyOk(cmd, bankKey) {
 // plain
 function DLZMOD_keyAllowed(key, value, send) {
   const local = !!(send && send.dlzmodLocal === true);
-  const why = DLZMOD_keyRefusal(key, value, local) ||
+  const why = DLZMOD_goneRefusal(send) || DLZMOD_keyRefusal(key, value, local) ||
     (local ? "" : DLZMOD_lookRefusal(key, value, !!(send && send.dlzmodPaired === true)));
   return why ? DLZMOD_keyRefused(key, why) : true;
 }

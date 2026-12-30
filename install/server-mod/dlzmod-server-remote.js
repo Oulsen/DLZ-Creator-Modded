@@ -310,6 +310,7 @@ function DLZMOD_pairDrop() {
     } catch (e) {
       // best effort: without it the page asks by itself
     }
+    c.send.dlzmodGone = true;
     try {
       socket.disconnect(true);
     } catch (e) {
@@ -345,7 +346,8 @@ function DLZMOD_allowRequest(req, cb) {
 
 // server.js's socket.io connection (ua, patch.py), after the dlzmodLocal stamp: the same check once
 // more on the connection itself; a paired one is stamped dlzmodPaired (DLZMOD_cmdAllowed), with the device it is
-// (DLZMOD_deviceOf) and the address for a code of its own, and kept for DLZMOD_pairDrop. false: dropped, nothing
+// (DLZMOD_deviceOf) and the address for a code of its own, and kept for DLZMOD_pairDrop. Once it has ended, whoever
+// ended it, it is stamped dlzmodGone: what is left of a long list it sent does not run. false: dropped, nothing
 // of it runs
 function DLZMOD_remoteAdmit(socket, send) {
   if (send && send.dlzmodLocal === true) return true;
@@ -364,7 +366,10 @@ function DLZMOD_remoteAdmit(socket, send) {
   if (!device.kind) device.kind = DLZMOD_deviceKind(h["user-agent"]);
   const live = DLZMOD_pairedSockets || (DLZMOD_pairedSockets = new Map());
   live.set(socket, { hash: hash, send: send });
-  socket.on("disconnect", () => live.delete(socket));
+  socket.on("disconnect", () => {
+    send.dlzmodGone = true;
+    live.delete(socket);
+  });
   return true;
 }
 

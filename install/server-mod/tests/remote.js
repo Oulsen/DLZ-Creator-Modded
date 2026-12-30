@@ -182,6 +182,25 @@ test("pairing: socket.io from other devices only paired and from the mixer's own
   pairForget();
   assert.strictEqual(good.dropped, 0, "a connection that ended is not kept");
 });
+test("pairing: a connection that ended may send nothing more: forgotten, all forgotten, off, gone by itself", () => {
+  const ends = {
+    "one forgotten": () => ctx.DLZMOD_pairCommit({ on: true, pin: "482915", own: false, tokens: [] }, true),
+    "all forgotten": () => pairForget(),
+    off: () => pairSet(false),
+    "gone by itself": (s) => s.emit("disconnect"),
+  };
+  for (const [why, end] of Object.entries(ends)) {
+    pairIn("gone");
+    pairSet(true);
+    const socket = fakeSocket("192.168.1.50", { cookie: cookie(pairOne()) }), send = () => {}, screen = { dlzmodLocal: true };
+    assert.ok(admit(socket, send) && admit(fakeSocket("127.0.0.1", {}), screen), why);
+    const may = (who) => [cmdOk(HANDLERS, "SNAP_SAVE", { name: "x" }, who, ROOTS) === "", keyOk("i.0.mix", 0.5, who)];
+    assert.deepStrictEqual(may(send), [true, true], why);
+    end(socket);
+    assert.deepStrictEqual(may(send), [false, false], why);
+    assert.deepStrictEqual(may(screen), [true, true], why + ": never the mixer's own screen");
+  }
+});
 test("pairing: an own PIN pairs several devices, stays until changed or switched off; obvious ones refused", async () => {
   const dir = pairIn("own");
   const { DLZMOD_pairSetPin: setPin, DLZMOD_pinWeak: weak } = ctx;

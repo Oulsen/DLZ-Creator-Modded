@@ -1348,10 +1348,11 @@ SERVER_PATCHES = [
     (
         # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
         # deep enough, overflow the stack, and node 18 ends on the rejection nobody catches. One level
-        # is all Mackie's clients send
+        # is all Mackie's clients send. The rest of a list does not run once its device is gone (forgotten,
+        # Remote Control off): each command is waited for, so a long list would go on
         "hub: a list of messages, no lists in it",
         "if(Array.isArray(e))for(let a of e)await la(a,t);",
-        'if(Array.isArray(e))for(let a of e)Array.isArray(a)?DLZMOD_keyRefused("[]","a list in a list"):await la(a,t);',
+        'if(Array.isArray(e))for(let a of e){if(t.send&&t.send.dlzmodGone)break;Array.isArray(a)?DLZMOD_keyRefused("[]","a list in a list"):await la(a,t)}',
     ),
     (
         # separate track files named after their channels, once a multitrack recording ends. A rename
