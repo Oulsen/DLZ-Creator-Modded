@@ -108,7 +108,7 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
 - Not for state the server owns (Wi-Fi, SSH, Remote Control, OSC): those come from the server mod
   as messages (`DLZMOD_NET_STATE`), so nothing is broadcast or saved in `srv_data.json`.
 - Tabs (#433): Mackie's own row, his indices kept (0-3) and the mod's behind them (`DLZMOD_TAB`: 4 Modded,
-  5 Knobs / Faders, 6 Display, 7 Network / Time), shown in another order (`DLZMOD_tabOrder`). Each is as wide as its
+  5 Knobs / Faders, 6 Display, 7 Network / Time), shown in another order (`DLZMOD_tabOrder`: About, the (i), last). Each is as wide as its
   text; app.js cannot measure text on the mixer, so the widths are a list (`DLZMOD_tabTextWidths`, measured
   with the fonts in glesgui: Proxima Nova Semibold, Noto Sans SC / KR Medium, 18 px;
   `tests/tab-widths.js` holds Mackie's names in it against the dump). Of the 938 px, both models, the row needs
