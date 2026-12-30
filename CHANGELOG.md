@@ -9,6 +9,7 @@
 - (MOD FEATURE) Restart the mixer from the screen to finish an update
 - (MOD FEATURE) Pair a phone or computer by scanning a code, and see and forget each paired device
 - (MOD FEATURE) A short welcome after the install, with the time zone and what the mod adds
+- (MOD FEATURE) A browser shows all settings pages, with what only the mixer can do greyed out
 - (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
 - (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
 - (MOD BUG) A sleep error in the log at the start

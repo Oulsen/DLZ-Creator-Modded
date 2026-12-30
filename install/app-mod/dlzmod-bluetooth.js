@@ -33,6 +33,13 @@ function DLZMOD_btNameAsk() {
   $NET.cmd("DLZMOD_BT_NAME", {});
 }
 
+// renamed on another screen or browser: asked again where the panel shows it. Elsewhere, under the open keyboard too,
+// it is asked when the panel shows again
+function DLZMOD_btNameChanged() {
+  const p = DLZMOD_btNameUi.panel;
+  if (p && p.globalVisible()) DLZMOD_btNameAsk();
+}
+
 // in the panel's constructor; bottom: the buttons' distance from the panel's bottom (Unpair's)
 function DLZMOD_btNameRow(panel, bottom) {
   DLZMOD_btNameUi.panel = panel;

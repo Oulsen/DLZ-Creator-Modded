@@ -256,7 +256,6 @@ function DLZMOD_addsPaint(w, t) {
   const { X, WHERE } = DLZMOD_ADDS;
   t.drawText("What the Mod Adds", w.w / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
     valign: "middle" });
-  t.drawText(DLZMOD_external() ? "Where to find it on the mixer's screen" : "Where to find it", X + WHERE, 78,
-    DLZMOD_note());
+  t.drawText("Where to find it", X + WHERE, 78, DLZMOD_note());
   DLZMOD_yellowMarkLine(t, X, w.h - 47, DLZMOD_note({ max: 500 }));
 }

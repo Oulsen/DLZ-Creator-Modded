@@ -202,7 +202,7 @@ const reset = () => {
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
   ctx.DLZMOD_pairCodeUi.popup = null;
-  Object.assign(ctx.DLZMOD_devicesUi, { list: [], popup: null, one: null, added: [], here: null });
+  Object.assign(ctx.DLZMOD_devicesUi, { list: [], popup: null, one: null, added: [] });
   ctx.DLZMOD_sshUi.popup = null;
   ctx.DLZMOD_supportUi.popup = null;
   ctx.DLZMOD_setBackupState(null);
@@ -288,6 +288,7 @@ const GREY = "text", YELLOW = "#FFD600";
 // getState that hides its own widget
 const enabled = (b) => {
   assert.ok(b.globalVisible(), (b.text || "a control") + " is on screen");
+  if (!b.getState) return b.enabled !== false;
   b.getState();
   return b.enabled;
 };

@@ -19,7 +19,7 @@ const press = (popup, text) => {
   assert.deepStrictEqual(closed, [1], text + " closes the question");
 };
 
-test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's own screen only, nothing overlaps", () => {
+test("Settings and Advanced: Save and Load Settings are on the mixer's own screen only, nothing overlaps", () => {
   start();
   const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
@@ -43,8 +43,8 @@ test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's o
   try {
     const b = settingsPage("about").about;
     assert.deepStrictEqual([b.svSettings, b.openSettings, b.ssh, b.support].map((x) => x.visible),
-      [false, false, false, true]);
-    assert.ok(box(b.support)[0] === 24 && box(b.support)[2] >= box(b.ldSettings)[2], "alone in its row");
+      [false, false, true, true]);
+    assert.deepStrictEqual([b.dlSettings, b.ldSettings, b.ssh, b.support].map(box), boxes, "each where the mixer has its own");
   } finally {
     ctx.EXTERNAL = false;
   }

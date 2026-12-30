@@ -1,4 +1,4 @@
-// The clock on Network / Time (Time in a browser): the time zone recordings get their times in, and the
+// The clock on Network / Time: the time zone recordings get their times in, and the
 // mixer's clock. A computer shows a FAT card's file times as its own local time, so a mixer on UTC (stock)
 // puts them 1-2 h early in the Netherlands. The server mod keeps the zone (DLZMOD_time in dlzmod-server.js)
 // and sends it with its offset and the time there now; nothing of it is a hub key. It takes a change from
@@ -15,6 +15,8 @@ function DLZMOD_setTimeState(s) {
   DLZMOD_timeUi.status = s;
   const page = DLZMOD_page();
   if (page && page.network) page.network.update();
+  // the computer's own time in an open picker goes on, and its zone's button follows
+  for (const w of [DLZMOD_timeUi.clockPopup, DLZMOD_timeUi.zonePopup]) if (w && w.own) w.update();
   DLZMOD_welcomeTime();
 }
 
@@ -41,11 +43,23 @@ function DLZMOD_ownZone() {
   }
 }
 
+// this computer's date and time as the mixer would have them, in the mixer's zone; "" when the browser cannot say
+function DLZMOD_ownTime(zone, now = Date.now()) {
+  try {
+    const at = {};
+    for (const { type, value } of new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "numeric",
+      day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now)) at[type] = value;
+    return DLZMOD_dateText(+at.year, +at.month, +at.day) + "  " + at.hour + ":" + at.minute;
+  } catch (e) {
+    return "";
+  }
+}
+
 function DLZMOD_setZone(zone) {
   if (zone) $NET.cmd("DLZMOD_TIME", { op: "set", zone: zone });
 }
 
-// The mixer's own screen: date, time and time zone on one card
+// Date, time and time zone on one card; in a browser the two pickers also offer the computer's own
 function DLZMOD_timeCard(parent, x, w) {
   const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
   return DLZMOD_card(parent, x, w, {
@@ -71,71 +85,11 @@ function DLZMOD_timeCard(parent, x, w) {
   });
 }
 
-// A browser: the zone and the clock on a card each, with the computer's own to take over
-function DLZMOD_zoneCard(parent, x, w) {
-  return DLZMOD_card(parent, x, w, {
-    _constructor: function () {
-      this.own = DLZMOD_button(this, {
-        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Zone",
-        onPress: () => DLZMOD_setZone(DLZMOD_ownZone()),
-        getState: function () {
-          const z = DLZMOD_ownZone();
-          this.enabled = !!z && z !== DLZMOD_timeState().zone;
-        },
-      });
-      this.change = DLZMOD_button(this, {
-        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Time Zone...", onPress: () => DLZMOD_zonePicker(),
-      });
-    },
-    paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Time Zone");
-      const s = DLZMOD_timeState(), max = this.w - 48;
-      t.drawText(s.zone ? DLZMOD_zoneName(s.zone) : "…", 24, 92, { color: Color.white, font: Font.font(500, "16pt"),
-        align: "left", valign: "middle", max: max });
-      if (s.offset && s.offset !== DLZMOD_zoneName(s.zone)) t.drawText(s.offset, 24, 118, DLZMOD_note({ max: max }));
-      DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_zoneName(DLZMOD_ownZone()) || "Unknown", max);
-      t.drawText("Recording times follow it, summer time too", this.w / 2 | 0, this.h - 26,
-        DLZMOD_note({ align: "center", max: max }));
-    },
-  });
-}
-
 // Whether the clock can be set here: by hand (DLZMOD_clockPicker), or in a browser to the computer's own time;
 // a browser also gives its time when it connects (DLZMOD_connected, forward only). With internet the server
 // refuses both, so the buttons are off.
 function DLZMOD_clockFree() {
   return DLZMOD_timeState().clock !== "internet" && !!DLZMOD_timeState().local;
-}
-
-function DLZMOD_clockCard(parent, x, w) {
-  return DLZMOD_card(parent, x, w, {
-    _constructor: function () {
-      this.own = DLZMOD_button(this, {
-        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Time",
-        onPress: () => $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() }),
-        getState: function () {
-          this.enabled = DLZMOD_clockFree();
-        },
-      });
-      this.set = DLZMOD_button(this, {
-        anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Set Clock...", onPress: () => DLZMOD_clockPicker(),
-        getState: function () {
-          this.enabled = DLZMOD_clockFree();
-        },
-      });
-    },
-    paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Clock");
-      const s = DLZMOD_timeState(), max = this.w - 48;
-      t.drawText(s.local ? s.local.date + "  " + s.time : "…", 24, 92, { color: Color.white,
-        font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
-      const [text, color] = DLZMOD_clockSourceText(s);
-      if (text) t.drawText(text.replace("\n", " "), 24, 118, DLZMOD_note({ color: color, max: max }));
-      DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_ownTime(), max);
-      t.drawText("With internet the mixer sets its clock itself", this.w / 2 | 0, this.h - 26,
-        DLZMOD_note({ align: "center", max: max }));
-    },
-  });
 }
 
 // where the clock's time came from this start (the server's DLZMOD_clockSource), and its colour
@@ -146,12 +100,6 @@ function DLZMOD_clockSourceText(s) {
     hand: ["Set by hand", Color.text],
     device: ["From a phone or computer", Color.text],
   }[s.clock] || ["Not checked since the start\n(no internet)", DLZMOD_yellow()];
-}
-
-// the browser's own date and time, as the card shows the mixer's
-function DLZMOD_ownTime(d = new Date()) {
-  return DLZMOD_dateText(d.getFullYear(), d.getMonth() + 1, d.getDate()) + "  " +
-    String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
 // "Tue 28 Oct 2026", as the server writes it (DLZMOD_tzLocal)
@@ -191,7 +139,8 @@ function DLZMOD_clockStep(f, k, d) {
 
 // The date and time in a Mackie popup (modal): five columns (day, month, year, hour, minute) with
 // arrows above and below that repeat while held, as Mackie's PageTime; opened at the mixer's time in
-// its time zone. Set sends it to the server, which may also go back (a clock set too far ahead).
+// its time zone. Set sends it to the server, which may also go back (a clock set too far ahead). In a browser also
+// the computer's own time, in one tap.
 function DLZMOD_clockPicker() {
   const W = 900, H = 500, COL = 150, MID = 200;
   const s = DLZMOD_timeState();
@@ -218,6 +167,7 @@ function DLZMOD_clockPicker() {
           $NET.cmd("DLZMOD_TIME", { op: "clock", time: f });
         },
       });
+      if (DLZMOD_external()) this.own = DLZMOD_ownTimeButton(this);
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
         onPress: () => this.close(),
@@ -245,8 +195,25 @@ function DLZMOD_clockPicker() {
       t.drawText(":", (cx(3) + cx(4)) / 2 | 0, MID, big);
       t.drawText(DLZMOD_dateText(f.y, f.mo, f.d) + "  " + two(f.h) + ":" + two(f.mi) + "  (" +
         DLZMOD_zoneName(DLZMOD_timeState().zone) + ")", this.w / 2 | 0, 368, DLZMOD_note({ align: "center", max: W - 48 }));
+      if (this.own) DLZMOD_ownLine(t, 490, DLZMOD_ownTime(DLZMOD_timeState().zone));
     },
   });
+}
+
+// between Set Clock and Cancel, in a browser
+function DLZMOD_ownTimeButton(popup) {
+  return DLZMOD_button(popup, {
+    anchors: [350, null, null, 22], size: [280, 50], text: "Use This Computer's Time",
+    onPress: () => {
+      popup.close();
+      $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() });
+    },
+  });
+}
+
+// above a picker's Use This Computer's ... button (cx its middle): what it sets
+function DLZMOD_ownLine(t, cx, text) {
+  if (text) t.drawText(text, cx, 414, DLZMOD_note({ align: "center", max: 440 }));
 }
 
 // An arrow above (dir 1) or below (dir -1) a picker column: one step of field key, repeated while
@@ -340,7 +307,8 @@ function DLZMOD_zoneList() {
   ].map(([offset, cities, zone]) => ({ offset: offset, cities: cities, zone: zone }));
 }
 
-// < and > through the zone picker's pages, and Cancel
+// < and > through the zone picker's pages, in a browser the computer's own zone (also one that is not in the list),
+// and Cancel
 function DLZMOD_zonePageButtons(popup, pages) {
   DLZMOD_button(popup, {
     anchors: [24, null, null, 22], size: [180, 50], text: "<",
@@ -356,6 +324,16 @@ function DLZMOD_zonePageButtons(popup, pages) {
       this.enabled = this.parent.page < pages - 1;
     },
   });
+  if (DLZMOD_external()) {
+    popup.own = DLZMOD_button(popup, {
+      anchors: [426, null, null, 22], size: [252, 50], text: "Use This Computer's Zone",
+      onPress: () => popup.pick({ zone: DLZMOD_ownZone() }),
+      getState: function () {
+        const z = DLZMOD_ownZone();
+        this.enabled = !!z && z !== DLZMOD_timeState().zone;
+      },
+    });
+  }
   DLZMOD_button(popup, {
     anchors: [null, null, 24, 22], size: [180, 50], text: lang.CANCEL,
     onPress: () => popup.close(),
@@ -403,9 +381,12 @@ function DLZMOD_zonePicker(back) {
       PopupWindow.prototype.paint.call(this, t);
       t.drawText("Time Zone  " + (this.page + 1) + "/" + pages, this.w / 2 | 0, 36, { color: Color.white,
         font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-      // between the page buttons and Cancel
-      t.drawText("Recording times follow it,\nsummer time too", 432, H - 47,
-        DLZMOD_note({ dy: 20, max: W - 24 - 180 - 456 }));
+      // between the page buttons and Cancel, where a browser has a button
+      if (this.own) DLZMOD_ownLine(t, 552, DLZMOD_zoneName(DLZMOD_ownZone()) || "Not known here");
+      else {
+        t.drawText("Recording times follow it,\nsummer time too", 432, H - 47,
+          DLZMOD_note({ dy: 20, max: W - 24 - 180 - 456 }));
+      }
       const cur = DLZMOD_timeState().zone;
       this.items().forEach((z, i) => {
         const x = 24 + (i / ROWS | 0) * colW, y = TOP + (i % ROWS) * ROW_H, cy = y + (ROW_H - 6) / 2 | 0;

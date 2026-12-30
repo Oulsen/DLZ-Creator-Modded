@@ -42,7 +42,6 @@ function DLZMOD_netRepaint() {
   for (const popup of [devices.popup, devices.one, DLZMOD_oscUi.popup, DLZMOD_sshUi.popup, DLZMOD_supportUi.popup]) {
     if (popup) popup.update();
   }
-  DLZMOD_pairHereShow();
 }
 
 // what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing.
@@ -150,6 +149,22 @@ function DLZMOD_wifiCard(parent, x, w) {
       DLZMOD_paintStatus(t, line1, line2, color, max);
       const name = s.name ? s.name + ".local" : s.remote ? "Only on the mixer's own screen" : "…";
       DLZMOD_paintRow(t, 24, ROW, "Mixer Name", name, max);
+    },
+  });
+}
+
+// the Network card in a browser: what it holds, in grey, and no status that would look like the mixer's
+function DLZMOD_wifiCardBrowser(parent, x, w) {
+  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  return DLZMOD_card(parent, x, w, {
+    _constructor: function () {
+      this.networks = DLZMOD_greyButton(this, TOP, w, "Wi-Fi Networks...");
+      this.rename = DLZMOD_greyButton(this, BOTTOM, w, "Rename...");
+    },
+    paint: function (t) {
+      DLZMOD_paintPanel(this, t, "Network");
+      DLZMOD_paintStatus(t, "Wi-Fi", DLZMOD_screenText(), Color.white, w - 48);
+      DLZMOD_paintRow(t, 24, ROW, "Mixer Name", "", w - 48);
     },
   });
 }

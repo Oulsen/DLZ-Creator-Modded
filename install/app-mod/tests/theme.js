@@ -211,7 +211,7 @@ test("theme: a theme that fails leaves Mackie's look, untouched", () => {
     }
   });
 });
-test("Colors card: a tap saves that choice at once; the marks follow any change; a browser cannot pick", () => {
+test("Colors card: a tap saves that choice at once; the marks follow any change; the same in a browser", () => {
   reset();
   settings();
   const pg = settingsPage("display").display.colours;
@@ -236,8 +236,7 @@ test("Colors card: a tap saves that choice at once; the marks follow any change;
     return textsOf(t);
   };
   for (const s of ["Colors", "Contrast", "Background", "Default", "White", "Purple"]) assert.ok(words(pg).includes(s), s);
-  const WEB = "Set on the mixer's screen";
-  assert.ok(!words(pg).includes(WEB));
+  const mixers = words(pg);
   ctx.EXTERNAL = true;
   try {
     settings();
@@ -246,8 +245,8 @@ test("Colors card: a tap saves that choice at once; the marks follow any change;
     web.faderBtns[3].onPress();
     web.themeBtns[1].onPress();
     web.bgBtns[1].onPress();
-    assert.deepStrictEqual(ui.sets, [], "a browser cannot pick");
-    assert.ok(words(web).includes(WEB));
+    assert.deepStrictEqual(plain(ui.sets), [["dlzmod.faderColor", 3], ["dlzmod.theme", 1], ["dlzmod.bgColor", 1]]);
+    assert.deepStrictEqual(words(web), mixers);
   } finally {
     ctx.EXTERNAL = false;
   }

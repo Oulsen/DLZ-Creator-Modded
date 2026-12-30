@@ -1,12 +1,10 @@
 // Paired Devices: which phones and computers may control the mixer, from Pair a Device. Each opens with its name,
 // whether it may pair others, and Forget This Device. The server mod keeps them (dlzmod-server-devices.js) and
-// sends the list only to the mixer's own screen. Also here: the message about a device that another one paired, and
-// the button in the browser of a device that may do so.
+// sends the list only to the mixer's own screen. Also here: the message about a device that another one paired.
 
 // list: the server's last ({id, name, kind, when, by, may, connected, paired}, the newest first); popup: the open
-// list, one: the open device, or null; added: what the message says that nobody has closed yet; here: the
-// browser's button
-var DLZMOD_devicesUi = { list: [], popup: null, one: null, added: [], here: null };
+// list, one: the open device, or null; added: what the message says that nobody has closed yet
+var DLZMOD_devicesUi = { list: [], popup: null, one: null, added: [] };
 
 const DLZMOD_DEVICES_POPUP = { W: 760, H: 460, TOP: 66, AREA: 304, ROW: 64, GAP: 6 };
 
@@ -204,21 +202,4 @@ function DLZMOD_deviceNote(n) {
       DLZMOD_deviceAdded: true,
     }, () => (ui.added = [])));
   });
-}
-
-// ---- in the browser of a device that may pair others
-
-// its button, wherever the page puts it (place: anchors and size); hidden until the server says that it may. The
-// popup is the screen's own, with the code alone (DLZMOD_pairCodePopup)
-function DLZMOD_pairHere(parent, place) {
-  const b = DLZMOD_button(parent, Object.assign({ text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup() }, place));
-  b.setVisible(false);
-  DLZMOD_devicesUi.here = b;
-  return b;
-}
-
-// with each status (DLZMOD_netRepaint): from outside the button, as Mackie's widgets ask getState only while visible
-function DLZMOD_pairHereShow() {
-  const b = DLZMOD_devicesUi.here, may = !!DLZMOD_netState().mayPair;
-  if (b && b.visible !== may) b.setVisible(may);
 }

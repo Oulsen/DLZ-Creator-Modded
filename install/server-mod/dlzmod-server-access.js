@@ -27,9 +27,10 @@ function DLZMOD_isLocal(address) {
 // - loading samples from a path, formatting the USB stick, a factory reset and restarting the screen
 //   (RESTART_GUI: a few in a row run evolve-app into systemd's start limit, the screen stays dark
 //   until a power cycle): only from the mixer's own screen
-// - installing a mod update, restarting for it, going back, deleting the installer's backup, a new Bluetooth name,
-//   loading uploaded settings, or settings and logs to and from the card or a USB stick:
-//   only from the mixer's own screen, always (also not paired devices)
+// - a new Bluetooth name: from the mixer's own screen and from paired devices
+// - installing a mod update, restarting for it, going back, deleting the installer's backup, loading uploaded
+//   settings, or settings and logs to and from the card or a USB stick: only from the mixer's own screen, always
+//   (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
@@ -37,6 +38,10 @@ const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PR
   "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_RESTART", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET",
   "DLZMOD_SETTINGS_LOAD", "DLZMOD_FILES", "DLZMOD_WELCOME_SEEN"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
+// of the screen's commands, what a paired device may send too
+const DLZMOD_PAIRED_TOO = [...DLZMOD_PAIRED_FILES, "DLZMOD_BT_NAME_SET"];
+// the theme and its colours, a number each: the highest one its list in app.js has (dlzmod-theme.js)
+const DLZMOD_LOOK_KEYS = { "dlzmod.theme": 1, "dlzmod.bgColor": 1, "dlzmod.faderColor": 7 };
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];
 const DLZMOD_PRESET_TYPES = ["ch", "comp", "del", "ds", "eq", "gate", "rev", "snaps"];
@@ -87,9 +92,9 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
     DLZMOD_downRefusal(cmd, send);
 }
 
-// by who sends it: the mixer's own screen's commands, and what a paired device may delete or rename
+// by who sends it: the mixer's own screen's commands, and which of them a paired device may send
 function DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) {
-  if (!local && DLZMOD_SCREEN_ONLY.includes(cmd) && !(paired && DLZMOD_PAIRED_FILES.includes(cmd))) {
+  if (!local && DLZMOD_SCREEN_ONLY.includes(cmd) && !(paired && DLZMOD_PAIRED_TOO.includes(cmd))) {
     return "only on the mixer's own screen";
   }
   if (paired && /^MEDIA_(DELETE|RENAME)$/.test(cmd) && !DLZMOD_inMedia(a.path, roots, DLZMOD_REC_DIRS)) {
@@ -121,13 +126,14 @@ function DLZMOD_padKeyOk(cmd, bankKey) {
 // plain key/value messages (stock stores and relays every key): no prototype keys; keys with a file
 // path dspserver opens or records to only from the screen; the System Lock PIN (`lock`: setting,
 // changing or removing it) only from the screen (other devices still receive it: Mackie's web UI
-// needs it for its own lock screen); the theme and its colours only from the screen (the mixer's own
-// look; a browser shows it and follows a change); the channel the EQ spectrum measures (dlzmod.rta:
-// the screen's EQ page) only from the screen; track names (multitrack file names) from other devices
+// needs it for its own lock screen); the theme and its colours from the screen and from paired devices, from
+// those only as a number the lists have (every screen draws with it); the channel the EQ spectrum
+// measures (dlzmod.rta: the screen's EQ page) only from the screen; track names (multitrack file names) from other devices
 // plain
 function DLZMOD_keyAllowed(key, value, send) {
   const local = !!(send && send.dlzmodLocal === true);
-  const why = DLZMOD_keyRefusal(key, value, local);
+  const why = DLZMOD_keyRefusal(key, value, local) ||
+    (local ? "" : DLZMOD_lookRefusal(key, value, !!(send && send.dlzmodPaired === true)));
   return why ? DLZMOD_keyRefused(key, why) : true;
 }
 
@@ -144,7 +150,7 @@ function DLZMOD_keyRefusal(key, value, local) {
   if (key === "dlzmod.sleep") return "the server's own";
   if (DLZMOD_downKey(key, value)) return "the mixer is restarting";
   if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return "a file name from another device";
-  if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
+  if (!local && (key === "lock" || key === "dlzmod.rta")) {
     return "only from the mixer's own screen";
   }
   // from other devices only: the screen keeps stock's names ("Mic 1/2" typed on the mixer stays as is)
@@ -152,6 +158,13 @@ function DLZMOD_keyRefusal(key, value, local) {
     return "a name that is not a plain file name";
   }
   return "";
+}
+
+// the theme and its colours from another device: "" = allowed (or another key), else why not
+function DLZMOD_lookRefusal(key, value, paired) {
+  if (!Object.prototype.hasOwnProperty.call(DLZMOD_LOOK_KEYS, key)) return "";
+  if (!paired) return "only from the mixer's own screen or a paired device";
+  return Number.isInteger(value) && value >= 0 && value <= DLZMOD_LOOK_KEYS[key] ? "" : "not a theme or colour";
 }
 
 // A refused key is dropped; one line says which and why, never its value. A phone can send many:
