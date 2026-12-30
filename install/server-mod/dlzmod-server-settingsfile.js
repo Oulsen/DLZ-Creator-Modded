@@ -629,7 +629,8 @@ async function DLZMOD_settingsNames(system, run, o = {}) {
       () => DLZMOD_hostSet(sys.mixerName, run, said("mixer name"), o.host)],
     // the name it has already is not sent to the Bluetooth module again
     ["Bluetooth name", typeof sys.btName === "string" && sys.btName !== DLZMOD_btSaved(o.bt),
-      () => DLZMOD_btNameSet({ name: sys.btName }, Object.assign((m) => said("Bluetooth name")(m.data.ok), { dlzmodLocal: true }), o.bt)],
+      () => DLZMOD_btNameSet({ name: sys.btName },
+        Object.assign((m) => said("Bluetooth name")(m.data.ok), { dlzmodLocal: true }), o.bt, o.bus)],
     ["time zone", typeof sys.timezone === "string", () => DLZMOD_tzSet(sys.timezone, run, said("time zone"), o.tz)],
   ];
   const set = [];
@@ -790,7 +791,7 @@ async function DLZMOD_settingsLoadRun(root, o) {
   const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set);
   console.log("dlzmod: settings: loaded: " + n + " values changed, " + presets + " presets, " + pads.paths.size + " pad sounds (" +
     pads.made.length + " new); " + merged.left.length + " keys left out" + (merged.left.length ? ": " + merged.left.slice(0, 20).join(", ") : ""));
-  const names = await DLZMOD_settingsNames(scan.system, o.run || DLZMOD_run, o.names);
+  const names = await DLZMOD_settingsNames(scan.system, o.run || DLZMOD_run, Object.assign({ bus: o.bus }, o.names));
   return "The settings are loaded." + (names.includes("Bluetooth name") ? "\nThe Bluetooth name changes at the next start." : "");
 }
 

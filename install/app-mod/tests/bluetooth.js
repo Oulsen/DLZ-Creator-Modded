@@ -12,7 +12,7 @@ const btPanel = () => {
   return panel;
 };
 const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: false };
-test("Bluetooth name: Rename... on the left half of the buttons' row, only on the mixer's own screen", () => {
+test("Bluetooth name: Rename... on the left half of the buttons' row, off for a device that may not", () => {
   reset();
   const panel = btPanel(), b = panel.dlzmodRename;
   try {
@@ -67,6 +67,28 @@ test("Bluetooth name: the keyboard starts with the name, takes at most the model
   } finally {
     ctx.DLZMOD_setBtName(undefined);
   }
+});
+test("Bluetooth name: renamed elsewhere, it is asked again only while the panel shows; an open keyboard stays", () => {
+  reset();
+  const panel = btPanel(), kbd = keyboard();
+  try {
+    ctx.DLZMOD_setBtName(XS_STATE);
+    ctx.DLZMOD_btNameChanged();
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_BT_NAME", {}]]);
+    ctx.DLZMOD_setBtName({ ...XS_STATE, name: "Elsewhere" });
+    panel.dlzmodRename.onPress();
+    assert.strictEqual(ui.inputs.at(-1).text, "Elsewhere", "Rename... starts with the new name");
+    // the keyboard is a page of its own: Settings, and the panel in it, are hidden under it
+    panel.visible = false;
+    const inputs = ui.inputs.length, max = kbd.maxInput;
+    ui.cmds.length = 0;
+    ctx.DLZMOD_btNameChanged();
+    assert.deepStrictEqual([ui.cmds, ui.inputs.length, kbd.maxInput], [[], inputs, max]);
+  } finally {
+    ctx.DLZMOD_setBtName(undefined);
+    ctx.DLZMOD_btNameUi.panel = null;
+  }
+  ctx.DLZMOD_btNameChanged();   // before Settings is built
 });
 test("Bluetooth name: the note under the name, the answer's popup, the state asked again", () => {
   reset();

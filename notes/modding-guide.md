@@ -118,6 +118,8 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   cannot be built hides only its own tab (`DLZMOD_settingsPages`).
 - Colour: Mackie's green (`Color.main`), the mod's mark before the tab's name; yellow (`DLZMOD_accent()`) only
   on Modded.
+- In a browser every card stands where it is on the mixer; what only the mixer's own screen may do is grey, without a
+  value, with one line: `DLZMOD_greyButton`, `DLZMOD_greySwitch`, `DLZMOD_screenText` ([mod.md](mod.md), "Mod settings").
 - Layout: unlike Mackie's pages (829 x 392) a tab of the mod's fills Settings with 12 px margins
   (`DLZMOD_tabPage`): cards 440 high in 914 px, laid out for the header shown (464 px under the tab bar, measured
   in the sandbox); with it hidden, Mackie's centring splits the extra 30 px. The page is a paint-less

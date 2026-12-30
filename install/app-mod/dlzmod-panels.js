@@ -86,6 +86,22 @@ function DLZMOD_stateSwitch(parent, x, y, get, on, off, color) {
   });
 }
 
+// In a browser, what only the mixer's own screen may do is there in grey, does nothing when tapped and shows no value:
+// a button on a card w wide
+function DLZMOD_greyButton(parent, y, w, text) {
+  return DLZMOD_button(parent, { anchors: [24, y], size: [w - 48, 56], text: text, enabled: false });
+}
+
+// and a switch without its knob, neither on nor off
+function DLZMOD_greySwitch(parent, x, y) {
+  return new Switcher(parent, {
+    anchors: [x, y], size: [72, 46], margin: 10, bgColors: [Color.buttonBg, Color.buttonBg], enabled: false,
+    disabledAlpha: 0.7,   // Mackie's 0.25 leaves nothing to see without the knob
+    getState: function () {},
+    paintKnob: function () {},
+  });
+}
+
 // Mackie's segmented control, in Mackie's green. applyParams takes an array parameter's first element
 // (Mackie writes items:[["",""]]), and only setItems derives w from the items: both given here
 function DLZMOD_switchBox(parent, x, y, h, key, items, itemWidth, size) {
@@ -99,13 +115,11 @@ function DLZMOD_switchBox(parent, x, y, h, key, items, itemWidth, size) {
 
 // Colors: the theme, the accent colour and the background, chosen with big buttons in their own colours. A tap
 // saves it, and the whole screen is in the new colours at once (DLZMOD_themeChanged): the screen is
-// the preview. Only on the mixer's own screen: a browser sees what is set and follows a change (the
-// server refuses these keys from other devices)
+// the preview, in a browser too (the server takes these keys from the mixer's own screen and from paired devices)
 function DLZMOD_coloursCard(parent, x, w) {
-  const local = !DLZMOD_external();
   const keys = { theme: "dlzmod.theme", bg: "dlzmod.bgColor", fader: "dlzmod.faderColor" };
   const pick = (k, v) => () => {
-    if (local && DLZMOD_lookSel()[k] !== v) Data.set(keys[k], v);
+    if (DLZMOD_lookSel()[k] !== v) Data.set(keys[k], v);
   };
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
@@ -120,7 +134,7 @@ function DLZMOD_coloursCard(parent, x, w) {
       this.themeBtns = named(DLZMOD_themes().map((th) => th.name), "theme", L.CONTRAST, (i) => DLZMOD_themes()[i].id);
       this.bgBtns = named(DLZMOD_bgColors().map((c) => c ? c[0] : "Default"), "bg", L.BACKGROUND, (i) => i);
       this.faderBtns = DLZMOD_faderColors().map((c, i) => DLZMOD_swatch(this, i, pick("fader", i)));
-      // also a change from the other side (the mixer's, in a browser)
+      // also a change from another screen
       for (const k of Object.values(keys)) Data.regWidget(k, () => this.sync());
       this.sync();
     },
@@ -128,7 +142,7 @@ function DLZMOD_coloursCard(parent, x, w) {
       DLZMOD_coloursSync(this);
     },
     paint: function (t) {
-      DLZMOD_coloursPaint(this, t, local);
+      DLZMOD_coloursPaint(this, t);
     },
   });
 }
@@ -179,7 +193,7 @@ function DLZMOD_coloursSync(card) {
   card.update();
 }
 
-function DLZMOD_coloursPaint(card, t, local) {
+function DLZMOD_coloursPaint(card, t) {
   const L = DLZMOD_COLOURS;
   DLZMOD_paintPanel(card, t, "Colors");
   const label = { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" };
@@ -192,7 +206,6 @@ function DLZMOD_coloursPaint(card, t, local) {
     t.drawText(c ? c[0] : "Default", x + L.W / 2, y + L.H + 14,
       { color: "#bdbdbd", font: Font.font(500, "11pt"), align: "center", valign: "middle" });
   });
-  if (!local) t.drawText("Set on the mixer's screen", card.w / 2 | 0, card.h - 25, DLZMOD_note({ align: "center" }));
 }
 
 // whether a #rrggbb is light (dark text on it)
@@ -304,7 +317,9 @@ function DLZMOD_updatesCard(about, cw) {
         t.drawText(elsewhere, this.w / 2 | 0, L.NEXT + L.NEXT_H / 2, { color: Color.white, font: title, align: "center",
           valign: "middle", max: max });
       }
-      if (about.usb.visible) t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, L.HINT, DLZMOD_note({ align: "center", max: max }));
+      const hint = about.usb.visible ? DLZMOD_usbHint()
+        : about.back.visible && !DLZMOD_updateLocal() ? DLZMOD_screenText("Go Back") : "";
+      if (hint) t.drawText(hint, this.w / 2 | 0, L.HINT, DLZMOD_note({ align: "center", max: max }));
       t.drawText("Automatic Update Check", 24, about.auto.geomCenterY(),
         { color: Color.white, font: title, align: "left", valign: "middle" });
     },
@@ -343,7 +358,7 @@ function DLZMOD_updateButtons(about, cw) {
   about.auto = DLZMOD_switch(about.left, cw, L.AUTO, "dlzmod.updateAuto", () => about.update(), DLZMOD_accent());
 }
 
-// beside the version: back to the one before the last update (the mixer's own screen), and the installed one's
+// beside the version: back to the one before the last update (grey in a browser), and the installed one's
 // notes again, as after its update, with the way to the list of all features
 function DLZMOD_versionButtons(about, cw) {
   const y = DLZMOD_UPDATES.VERSION - 23, w = DLZMOD_UPDATES.VERSION_W;
@@ -354,6 +369,9 @@ function DLZMOD_versionButtons(about, cw) {
   about.back = DLZMOD_button(about.left, {
     anchors: [cw - 24 - w - (w + 14), y], size: [w, 46], text: "Go Back...",
     onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
+    getState: function () {
+      this.enabled = DLZMOD_updateLocal();
+    },
   });
 }
 
@@ -374,7 +392,7 @@ function DLZMOD_updateSync(about) {
     about[k].setAnchors(24 + i * (w + gap), DLZMOD_UPDATES.OTHERS);
   });
   const back = DLZMOD_updateRevertable(), p = DLZMOD_updatePending();
-  about.back.setVisible(!!back && DLZMOD_updateLocal() && !(p && p.approved));
+  about.back.setVisible(!!back && (DLZMOD_updateLocal() || DLZMOD_external()) && !(p && p.approved));
   about.back.text = back && back.asked ? "Don't Go Back" : "Go Back...";
 }
 
@@ -382,13 +400,13 @@ function DLZMOD_updateSync(about) {
 // with Version, the second's buttons with the grey ones beside them
 const DLZMOD_SETTINGS = { MIXER: 96, ADVANCED: DLZMOD_UPDATES.OTHERS - 34, BUTTONS: 34 };
 
-// the Settings and Advanced card (right). A browser gets nothing about SSH
+// the Settings and Advanced card (right). A browser gets nothing about SSH: grey, not on or off
 function DLZMOD_settingsCard(about, x, cw) {
   return DLZMOD_card(about, x, cw, {
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Settings and Advanced");
       const max = this.w - 48, L = DLZMOD_SETTINGS;
-      const [line, color] = DLZMOD_external() ? ["Logs for a bug report"] : DLZMOD_sshLine(DLZMOD_netState());
+      const [line, color] = DLZMOD_external() ? [DLZMOD_screenText("SSH")] : DLZMOD_sshLine(DLZMOD_netState());
       DLZMOD_paintRow(t, 24, L.MIXER, "The Mixer's Settings", "With all presets and pad sounds, as one file", max);
       DLZMOD_paintRow(t, 24, L.ADVANCED, "Advanced", line, max, color);
       // the credit, no explanation: smaller, as it would not fit otherwise
@@ -398,8 +416,8 @@ function DLZMOD_settingsCard(about, x, cw) {
   });
 }
 
-// the Settings and Advanced card's buttons, set on the page (about.ssh; about.support: Logs and Backup, in a browser
-// alone in its row; the settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
+// the Settings and Advanced card's buttons, set on the page (about.ssh; about.support: Logs and Backup;
+// the settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
 function DLZMOD_settingsButtons(about, cw) {
   const R = about.right, half = (cw - 48 - 12) / 2 | 0, external = DLZMOD_external(), L = DLZMOD_SETTINGS;
   const top = L.MIXER + L.BUTTONS, low = L.ADVANCED + L.BUTTONS;
@@ -413,10 +431,10 @@ function DLZMOD_settingsButtons(about, cw) {
   about.dlSettings = button(true, "Download Settings", external, () => DLZMOD_downloadSettings());
   about.ldSettings = button(false, "Load Settings...", external, () => DLZMOD_settingsPick());
   about.ssh = DLZMOD_button(R, {
-    anchors: [24, low], size: [half, 56], text: "SSH...", visible: !external, onPress: () => DLZMOD_sshPopup(),
+    anchors: [24, low], size: [half, 56], text: "SSH...", enabled: !external, onPress: () => DLZMOD_sshPopup(),
   });
   about.support = DLZMOD_button(R, {
-    anchors: [external ? 24 : 24 + half + 12, low], size: [external ? cw - 48 : half, 56], text: "Logs and Backup...",
+    anchors: [24 + half + 12, low], size: [half, 56], text: "Logs and Backup...",
     onPress: () => DLZMOD_supportPopup(),
   });
 }

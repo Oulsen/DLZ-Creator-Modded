@@ -632,11 +632,28 @@ APP_PATCHES = [
     ),
     (
         # the server refuses the System Lock PIN and a factory reset from other devices; in a
-        # browser Mackie's UI would lock or "reset" only itself, so there the buttons are not shown
-        # (DLZMOD_external is known before the pages are built)
-        "remote: no System Lock button in a browser",
+        # browser Mackie's UI would lock or "reset" only itself, so there the buttons are grey, with a
+        # line under them (DLZMOD_external is known before the pages are built)
+        "remote: System Lock grey in a browser",
         "text:lang.SYSTEM_LOCK,",
-        "text:lang.SYSTEM_LOCK,visible:!DLZMOD_external(),",
+        "text:lang.SYSTEM_LOCK,enabled:!DLZMOD_external(),",
+    ),
+    (
+        "remote: the line under System Lock in a browser",
+        "this.langs&&t.drawText(lang.LANGUAGE,this.w/2|0,this.langs.geomTop()-21)",
+        "this.langs&&t.drawText(lang.LANGUAGE,this.w/2|0,this.langs.geomTop()-21),DLZMOD_screenLine(t,this.lock)",
+    ),
+    (
+        # the server refuses it from other devices, and stock's question would do nothing there
+        "remote: Format USB Drive grey in a browser",
+        'getState:function(){this.enabled=Data.get("usb")!==E_USB_STATUS.REMOVED},',
+        'getState:function(){this.enabled=!DLZMOD_external()&&Data.get("usb")!==E_USB_STATUS.REMOVED},',
+    ),
+    (
+        "remote: the line under Format USB Drive in a browser",
+        't.drawText(lang.USB_DRIVE,this.w/2|0,e,{color:Color.white,font:s,align:"center",valign:"middle"});',
+        't.drawText(lang.USB_DRIVE,this.w/2|0,e,{color:Color.white,font:s,align:"center",valign:"middle"}),'
+        'DLZMOD_screenLine(t,this.format);',
     ),
     (
         # a red dot on the cogwheel while a new version is out that the Modded tab has not shown
@@ -654,16 +671,16 @@ APP_PATCHES = [
         'ondown(){Data.get("lock")&&(DLZMOD_screenOnly()||new PopupLock(app))}',
     ),
     (
-        "remote: no Factory Reset (setup page) in a browser",
-        "this.reset=new E1Button(this,{anchors:[30,null,30,i],w:e,text:wrapText(lang.FACTORY_RESET,30,15),",
-        "this.reset=new E1Button(this,{anchors:[30,null,30,i],w:e,visible:!DLZMOD_external(),"
-        "text:wrapText(lang.FACTORY_RESET,30,15),",
+        # (the other Factory Reset, on the System tab's brightness card, Mackie hides itself, everywhere)
+        "remote: Factory Reset (About) grey in a browser",
+        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],text:lang.FACTORY_RESET,",
+        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],enabled:!DLZMOD_external(),"
+        "text:lang.FACTORY_RESET,",
     ),
     (
-        "remote: no Factory Reset (About) in a browser",
-        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],text:lang.FACTORY_RESET,",
-        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],visible:!DLZMOD_external(),"
-        "text:lang.FACTORY_RESET,",
+        "remote: the line under Factory Reset (About) in a browser",
+        "t.drawText(lang.DEMO_MODE,e-120,this.demo.geomCenterY(),",
+        "DLZMOD_screenLine(t,this.factoryReset),t.drawText(lang.DEMO_MODE,e-120,this.demo.geomCenterY(),",
     ),
     (
         # a download button on the Media page, left of Sort, in a browser and in a recordings
@@ -769,6 +786,7 @@ APP_PATCHES = [
         # the Bluetooth name's state, and a rename's answer
         '$NET.addCallback("DLZMOD_BT_NAME_STATE",(t=>DLZMOD_setBtName(t))),'
         '$NET.addCallback("DLZMOD_BT_NAME_RESULT",(t=>DLZMOD_btNameResult(t))),'
+        '$NET.addCallback("DLZMOD_BT_NAME_CHANGED",(()=>DLZMOD_btNameChanged())),'
         # the card is not in the mixer it was made for (sd-system/dlzmod-cardcheck): every start
         '$NET.addCallback("DLZMOD_CARD_NOTE",(t=>DLZMOD_showCardNote(t))),'
         # Network / Time and Modded: status, Wi-Fi scan list, outcome of a change
@@ -1536,7 +1554,7 @@ SERVER_PATCHES = [
         # Load on the settings question, from the mixer's own screen only (i = its send)
         # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
         # Et: the state save)
-        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
+        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{bus:ee,live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
         # Save Settings, Load Settings (the list, the picked file) and Save Logs, from the mixer's own
         # screen only (DLZMOD_SCREEN_ONLY); not awaited, a large file takes a while
         'DLZMOD_FILES(e,t,a,i){DLZMOD_files(e,i,(()=>[ce("sd"),ce("usb")]))},'
@@ -1548,9 +1566,10 @@ SERVER_PATCHES = [
         # so a 45 s Wi-Fi connect does not hold up the screen's other commands
         "DLZMOD_NET(e,t,a,i){DLZMOD_net(e,i)},"
         # the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
-        # mixer's own screen only, DLZMOD_SCREEN_ONLY); answers to the sender only (i)
+        # mixer's own screen and paired devices, DLZMOD_PAIRED_TOO); answers to the sender only (i), and
+        # every client hears that there is a new one (ee = stock's broadcaster)
         "DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)},"
-        "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)},"
+        "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i,void 0,ee)},"
         # Network / Time: the time zone; answers to the sender only (i), changes from the screen and
         # paired devices (DLZMOD_time)
         "DLZMOD_TIME(e,t,a,i){DLZMOD_time(e,i)},"

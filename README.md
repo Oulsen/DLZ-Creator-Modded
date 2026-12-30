@@ -53,6 +53,7 @@ The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mar
 **Network / Time**, **Knobs** or **Faders**, and **Modded** with the updates, the settings file, SSH, the logs
 and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
 few that are on from the start say so.
+A paired browser shows the same pages; what only the mixer's own screen can do is grey there.
 After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
 what is new and where to find it; the list stays available: **Modded**, What's New, All
 Features.

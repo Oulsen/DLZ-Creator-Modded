@@ -59,6 +59,25 @@ function DLZMOD_pairCard(parent, x, w) {
   });
 }
 
+// The Remote Control card in a browser: what it holds, in grey, and no switch that would look on or off
+function DLZMOD_pairCardBrowser(parent, x, w) {
+  const { TOP, BOTTOM } = DLZMOD_NET_ROWS;
+  return DLZMOD_card(parent, x, w, {
+    _constructor: function () {
+      this.on = DLZMOD_greySwitch(this, w - 24 - 72, 73);
+      this.oscOn = DLZMOD_greySwitch(this, w - 24 - 72, DLZMOD_PAIR_OSC - 19);
+      this.pairDevice = DLZMOD_greyButton(this, TOP, w, "Pair a Device...");
+      this.osc = DLZMOD_greyButton(this, BOTTOM, w, "OSC...");
+    },
+    paint: function (t) {
+      const beside = w - 48 - 72 - 8;   // the switches
+      DLZMOD_paintPanel(this, t, "Remote Control");
+      DLZMOD_paintStatus(t, "Web Browser", "Only on the\nmixer's own screen", Color.white, beside);
+      DLZMOD_paintStatus(t, "Control With OSC", "", Color.white, beside, null, DLZMOD_PAIR_OSC);
+    },
+  });
+}
+
 // the two lines under On or Off, and whether they need a look
 function DLZMOD_pairStatusText(p, remote) {
   if (remote) return ["Only on the\nmixer's own screen", false];
@@ -292,12 +311,24 @@ function DLZMOD_external() {
   return typeof EXTERNAL !== "undefined" && !!EXTERNAL;
 }
 
-// what the server only takes from the screen and the browser still offers (unlocking a locked
-// mixer, patch.py) says so instead of acting as if it worked; true: stop there. System Lock, Factory
-// Reset, Wi-Fi and Remote Control are not shown in a browser at all
+// the line beside what a browser shows in grey, because the server only takes it from the mixer's own screen; what:
+// the name of the grey one, where others next to it work
+function DLZMOD_screenText(what) {
+  return what ? what + ": only on the mixer's own screen" : "Only on the mixer's own screen";
+}
+
+// the same under a grey button on a card of Mackie's (System Lock, Factory Reset, Format USB Drive: patch.py)
+function DLZMOD_screenLine(t, button) {
+  if (!DLZMOD_external()) return;
+  t.drawText(DLZMOD_screenText(), button.geomCenterX(), button.geomTop() + button.h + 14,
+    DLZMOD_note({ font: Font.font(500, "11pt"), align: "center" }));
+}
+
+// what the server only takes from the screen and is not grey in a browser (unlocking a locked mixer, patch.py) says
+// so instead of acting as if it worked; true: stop there
 function DLZMOD_screenOnly() {
   if (!DLZMOD_external()) return false;
-  showMessage("Only on the mixer's own screen", { title: DLZMOD_tabLabel(), font: Font.font(500, "17pt"), textDY: 32 });
+  showMessage(DLZMOD_screenText(), { title: DLZMOD_tabLabel(), font: Font.font(500, "17pt"), textDY: 32 });
   return true;
 }
 
