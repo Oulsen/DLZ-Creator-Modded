@@ -1309,14 +1309,17 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     pairs nothing. The page's script takes it out of the address, then posts it as the PIN form does, only
     while the page is visible, not prerendered and not in a frame (`X-Frame-Options: DENY`). Without scripts the
     PIN form is there.
-  - Wrong and old keys count with the wrong PINs (`DLZMOD_pairGuess`); a new code also lets pairing go on after too
-    many, as Show PIN does. A device that is paired already goes on to the mixer and leaves the code unused.
+  - Wrong and old keys do not count with the wrong PINs: nobody guesses 128 bits, but a web page elsewhere can make
+    a browser on the network send them, and would stop all pairing. A pause after wrong PINs holds up a code too;
+    of the codes sent only one that pairs clears the count. A new code lets pairing go on after too many, as Show
+    PIN does. A device that is paired already goes on to the mixer and leaves the code unused.
   - The address: IP, not `.local` (not every Android phone finds that one [guess]). Wi-Fi before the cable, as
     phones are on Wi-Fi; 169.254 and `usb*` last (`DLZMOD_pairAddresses`).
   - The QR code: versions 1 to 6, byte mode, M; the same modules as another encoder's (qrcode-terminal) in all
     sizes and masks. 33 modules of 7 px on the screen, about 35 mm on the XS [guess].
-  - Accepted: a web page elsewhere can send somebody's browser to the address with a wrong key, one count each
-    time; the key is in the phone's own browsing history at most as one that is used up [guess].
+  - A scan in a tab that still shows one of the mod's pages changes only the part after the `#`:
+    `DLZMOD_pairScanAgain` then loads the code's page in its place [tried in Edge].
+  - Accepted: the key is in the phone's own browsing history at most as one that is used up [guess].
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`

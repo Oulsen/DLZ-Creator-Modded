@@ -9,6 +9,12 @@ function DLZMOD_page() {
   return typeof app !== "undefined" && app.pageSettings && app.pageSettings.dlzmod;
 }
 
+// the Modded tab, or null: not built yet, or it could not be (DLZMOD_settingsPages)
+function DLZMOD_modded() {
+  const page = DLZMOD_page();
+  return (page && page.about) || null;
+}
+
 // On the device a closed popup stays on screen until the page below it draws again: on the mod's tabs,
 // which draw nothing until their next status, up to 3 s [device] (notes/modding-guide.md). A repaint
 // of the tab right after it closes, only while it is on screen; and of the message bar, which

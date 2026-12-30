@@ -146,22 +146,40 @@ test("pair code: off that the card cannot take ends it too; a pairing the card c
   assert.strictEqual(pairStatus(T).code, false);
   fs.rmdirSync(block);
 });
-test("pair code: wrong and old keys count with the wrong PINs; the right one waits out the pause too", () => {
+test("pair code: wrong and old keys never count and never clear the count of wrong PINs; the pause holds up a code too", () => {
   on("limit");
   const pin = pairStatus(T).pin, bad = pin === "000000" ? "111111" : "000000";
-  const old = newCode(T), key = newCode(T);
-  tryCode(WRONG, T);
-  tryCode(old, T);
-  pairTry(bad, T);
-  pairTry(bad, T);
-  assert.deepStrictEqual(plain(tryCode(old, T)), { ok: false, wait: 60 }, "the fifth of both kinds");
+  const old = newCode(T), key = newCode(T), p = ctx.DLZMOD_pair();
+  for (let i = 0; i < 100; i++) {
+    assert.deepStrictEqual(plain(tryCode(i % 2 ? old : WRONG, T)), { ok: false, wait: 0 });
+  }
+  assert.deepStrictEqual([p.fails, p.pauses, p.until], [0, 0, 0]);
+  for (let i = 0; i < 4; i++) {
+    assert.strictEqual(pairTry(bad, T).wait, 0);
+    tryCode(WRONG, T);
+  }
+  assert.deepStrictEqual(plain(pairTry(bad, T)), { ok: false, wait: 60 }, "the fifth wrong PIN, whatever came between");
+  assert.strictEqual(tryCode(WRONG, T + 1000).ok, false);
   assert.strictEqual(tryCode(key, T + 1000).ok, false, "the right key during the pause");
   assert.strictEqual(pairTry(pin, T + 1000).ok, false, "the right PIN as well");
+  assert.strictEqual(p.pauses, 1);
   open(T, T + 60000);
   assert.strictEqual(tryCode(key, T + 60000).ok, true);
-  let t = T + 100000;
-  for (let i = 0; i < 50; i++) tryCode(WRONG, t += 900000);
-  assert.strictEqual(pairStatus(t).stopped, true, "without a code on screen too");
+  assert.strictEqual(p.pauses, 0, "a real pairing clears it");
+});
+test("pair code: a wrong key is not logged, saves nothing, and without a code on screen is not even compared", async () => {
+  const dir = on("cheap"), state = path.join(dir, "state.json"), before = fs.statSync(state).mtimeMs;
+  const { createHash } = crypto;
+  let hashed = 0;
+  crypto.createHash = (...a) => (hashed++, createHash(...a));
+  try {
+    assert.strictEqual(await logged(async () => {
+      for (let i = 0; i < 20; i++) await post("key=" + WRONG, { origin: "http://" + HOST });
+    }), "");
+  } finally {
+    crypto.createHash = createHash;
+  }
+  assert.deepStrictEqual([hashed, fs.statSync(state).mtimeMs, pairStatus().wait], [0, before, 0]);
 });
 test("pair code: made and ended only from the mixer's own screen, the key only in that one answer", async () => {
   on("screen");
@@ -276,6 +294,26 @@ test("pair code: the page takes the key out of the address first, sends it once,
   assert.deepStrictEqual(visit({ hash: "#" + WRONG, framed: true }).log, [], "inside somebody else's page");
   const bare = visit({ hash: "" });
   assert.deepStrictEqual([bare.log, bare.els.pin.hidden], [[], false], "no key: the PIN form");
+});
+test("pair code: a second scan in the same tab loads the code's page, from every page a try can end on", async () => {
+  on("again");
+  const listens = (r) => r.body.includes("(" + ctx.DLZMOD_pairScanAgain + ")(window)");
+  const p = ctx.DLZMOD_pair();
+  assert.ok(listens(await post("key=" + WRONG, { origin: "http://" + HOST })), "an old code");
+  assert.ok(listens(gate(httpReq("192.168.1.50", "/dlzmod-pair"))), "opened without a code");
+  p.until = Infinity;
+  assert.ok(listens(await post("key=" + WRONG, { origin: "http://" + HOST })), "a pause");
+  p.until = 0;
+  pairSet(false);
+  assert.ok(listens(gate(httpReq("192.168.1.50", "/dlzmod-pair"))), "off");
+  const on2 = {}, went = [];
+  const win = { location: { hash: "", replace: (u) => went.push(u) }, addEventListener: (n, f) => (on2[n] = f) };
+  ctx.DLZMOD_pairScanAgain(win);
+  on2.hashchange();
+  assert.deepStrictEqual(went, [], "no code, nothing to load");
+  win.location.hash = "#" + WRONG;
+  on2.hashchange();
+  assert.deepStrictEqual(went, ["/dlzmod-pair?again#" + WRONG], "in place of the entry that has the key");
 });
 test("pair code: the address for the code: Wi-Fi, then the cable, last what only a computer on a cable reaches", () => {
   const v4 = (address, internal = false) => ({ family: "IPv4", address, internal });

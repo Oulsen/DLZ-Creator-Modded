@@ -227,6 +227,36 @@ test("mod's tabs: a page that cannot be built takes only its own tab away", () =
     reset();
   }
 });
+test("mod's tabs: without the Modded tab an update status, a release state and a USB drive pass quietly", () => {
+  // built up to its version buttons: the USB drive's callback is registered by then
+  for (const part of ["DLZMOD_moddedPage", "DLZMOD_versionButtons"]) {
+    reset();
+    settings({ usb: 0 });
+    const build = ctx[part], errs = [], err = ctx.console.error;
+    ctx.console.error = (...a) => errs.push(a.join(" "));
+    ctx[part] = () => {
+      throw new Error("broken");
+    };
+    try {
+      const pages = ctx.DLZMOD_settingsPages({ widgets: [] }, 0);
+      ctx.app = { pageSettings: { dlzmod: pages } };
+      ctx.DLZMOD_releaseState.dots = [];   // of the tests before
+      assert.match(errs[0], /settings, about: broken/);
+      assert.strictEqual(pages.about, undefined);
+      ctx.DLZMOD_setUpdateStatus({ installed: "v0.10.0", local: true });
+      assert.strictEqual(ctx.DLZMOD_installed(), "v0.10.0", "the status is kept");
+      ctx.DLZMOD_setRelease({ state: "newer", version: "v0.11.0" });
+      ctx.DLZMOD_releaseSeen();
+      assert.ok(!ui.sets.some(([k]) => k === "dlzmod.updateSeen"), "nobody has seen the new version");
+      (regs.usb || []).forEach((f) => f());
+    } finally {
+      ctx[part] = build;
+      ctx.console.error = err;
+      ctx.DLZMOD_releaseState.last = null;
+      reset();
+    }
+  }
+});
 test("Display: header and meter marks follow a change from any screen; the before-fader rows only with Both", () => {
   reset();
   settings();
