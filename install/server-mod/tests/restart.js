@@ -130,8 +130,8 @@ const BUSY = [
         ctx.DLZMOD_recStart(() => new Promise((resolve) => (end = resolve)), "/m", null);
         return new Promise((resolve) => setImmediate(resolve));
       }, async () => {
-        while (!end) await new Promise((resolve) => setImmediate(resolve));
-        end();
+        while (!end && ctx.DLZMOD_recStartRuns()) await new Promise((resolve) => setImmediate(resolve));
+        if (end) end();
         while (ctx.DLZMOD_recStartRuns()) await new Promise((resolve) => setImmediate(resolve));
       }];
     })(), REC],
