@@ -49,6 +49,9 @@ card, put it in the mixer and follow the screen.
 
 ## What the mod does
 
+> [!TIP]
+> How each part works, with pictures of the screen: **[the manual](docs/manual/README.md)**.
+
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
 **Network / Time**, **Knobs** or **Faders**, and **Modded** with the updates, the settings file, SSH, the logs
 and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
@@ -341,7 +344,9 @@ How it works, the tools, building a card from source and the knowledge base:
 ## Legal
 
 The mod's own code, notes and artwork are licensed under the [GPL-3.0](LICENSE). Mackie's software is not
-covered: it is not in this repo and not in the downloads.
+covered: it is not in this repo and not in the downloads. The pictures in the [manual](docs/manual/README.md) show
+parts of the mixer's screen with the mod on it, only to explain the mod: what they show of Mackie's interface belongs to
+its owner and is not covered by that license either.
 
 The installer image carries two GPL-2.0 programs from Debian: U-Boot (`u-boot-sunxi`
 2025.01-3+deb13u1, with its built-in defaults and device tree changed by
