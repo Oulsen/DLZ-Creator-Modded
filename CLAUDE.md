@@ -24,9 +24,9 @@ not sure, ignore it. A new rule for everyone goes into `AGENTS.md`, not here.
 - That drop-in: ask one question that names the build and both things, copying it to the card and
   restarting the mixer. It also says that nothing may record until the mixer is back, and that the
   speakers go down first: the script restarts the mixer right after the copy, without a pause.
-  `push.sh` stops by itself when a recording goes to the SD card, but does not see one that goes to a
-  USB drive. After the user's yes in chat, which counts for that build and one restart, run
-  `dev/push.sh --restart` yourself: the mixer restarts from software and installs the build, nobody
+  `push.sh` refuses while the mixer records, to the SD card or a USB drive, but a recording can still
+  start after its last look. After the user's yes in chat, which counts for that build and one restart,
+  run `dev/push.sh --restart` yourself: the mixer restarts from software and installs the build, nobody
   uses the switch. Say so when you start it.
 - A milestone's issues of one area share one branch and PR: coded side by side by agents in their own
   worktrees, one commit per issue, then one `/code-review`, one device review at their highest tier

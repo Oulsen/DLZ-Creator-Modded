@@ -351,7 +351,11 @@ one built with another dev key, stops here), `CHANNEL=dev`, no full install need
 or `REINSTALL_BELOW` and a card at that version with an updater that knows it), not older than the
 card's version (unless its updater takes an older dev build, below), and not a file the card refused before. The mixer software keeps DLZDATA mounted
 read-only and writable only while it records: `push.sh` stops when it finds it writable, else makes
-it writable for the copy and read-only again after it. Earlier packages in `dlzmod-update/` are
+it writable for the copy and read-only again after it. A USB drive works the same way, so before the
+copy, and again right before the restart or the message to switch off, `push.sh` looks at all of them:
+one that is writable means that the mixer records, is paused, has a sample not kept yet or finished less
+than a minute ago. Then, and when the mixer gives no answer, it stops: nothing is copied, or the package
+stays in place for the next start and nothing restarts. Earlier packages in `dlzmod-update/` are
 removed (more than one is never installed). It logs in to the new start only once it has settled
 (with the network log: 30 s after the screen is up; without: 90 s after the mixer has gone away; see
 below), then waits for the updater's report, prints it and says from the report whether the package was installed. Packages

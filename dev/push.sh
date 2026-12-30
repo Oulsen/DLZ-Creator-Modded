@@ -12,7 +12,7 @@
 #                                                     it), e.g. an older build of the same version while bisecting
 # The mixer is switched off and on by hand (the switch on the back), or with --restart restarted from
 # software (systemctl reboot): before #140 that often hung on the loading screen, 10 of 10 went through
-# since (#81).
+# since (#81). While the mixer records, to the card or a USB drive, nothing is copied or restarted.
 #
 # Needs a dev card (docs/DEVELOPMENT.md, "Dev card"): it trusts your dev key, Wi-Fi on, SSH kept on
 # after a restart, your SSH key in its authorized_keys. Settings in dev/push.env (git-ignored, see
@@ -129,6 +129,34 @@ MSYS_NO_PATHCONV=1 wsl -d Ubuntu -e openssl pkeyutl -verify -pubin -inkey "$(wsl
   || die "the signature does not match the card's dev key: card built with another dev key (KEYS_DIR?)"
 echo "   signature matches the card's dev key"
 
+# Does the mixer record? Read from the mounts alone: server.js mounts the card's DLZDATA and USB drives
+# read-only, makes one read-write before it writes there, and the mod makes it read-only again once
+# nothing records, is paused, waits as a sample to keep or is being finished (notes/mod.md, "Media back
+# to read-only"). On a read-only medium no file can be open for writing, so all read-only = no
+# recording. Runs on the mixer and prints "busy <medium>" or "free"; anything else, also no "/" in the
+# list (not read), is no answer. No single quotes in it: it is sent as it is
+RECCHECK='root=
+while read -r _ dir type opts _; do
+  [ "$dir" != / ] || root=1
+  case $dir:$type in /tmp/mnt/*|*:vfat|*:exfat) ;; *) continue ;; esac
+  case $opts in ro|ro,*) ;; rw|rw,*) echo "busy $dir"; exit ;; *) exit ;; esac
+done < /proc/mounts
+[ -n "$root" ] || exit
+echo free'
+# if_free <what the message ends with> [remote command]: goes on only when nothing records. The command
+# runs in the same call, right after the answer; how it ends is not looked at (a restart cuts the login)
+if_free() {
+  local a
+  a=$(mixer "$RECCHECK${2:+
+$2}" | tr -d '\r') || true
+  a=${a%%$'\n'*}
+  case $a in
+    free) ;;
+    "busy "*) die "the mixer records (or is paused, has a sample not kept yet, or finished less than a minute ago): ${a#busy } is writable; $1" ;;
+    *) die "no answer from the mixer whether it records; $1" ;;
+  esac
+}
+
 # 3. copy: earlier packages out (the updater takes every dlzmod-*.tar, more than one is never
 # installed), under a temporary name first and renamed only when complete (a cut connection ends
 # the remote cat normally), the .sig last (without it the card does not try the tar), checked, flushed.
@@ -136,6 +164,7 @@ echo "   signature matches the card's dev key"
 # recording (notes/mod.md, "Media back to read-only"): read-write now means it is busy, so stop (checked and
 # remounted in one command, no recording can start in between); otherwise read-write for the copy
 # and read-only again after it, however the script ends (the trap: an error, Ctrl-C, a closed window)
+if_free "nothing was copied"
 echo "== copy to $U/"
 RW=0
 rodata() {
@@ -185,8 +214,9 @@ rodata || die "do not switch the mixer off now; the package is in place and goes
 # 4. the next start (switched off and on by hand, or --restart), then the updater's report
 if [ "$RESTART" = yes ]; then
   echo "== restart"
-  mixer 'systemctl reboot' || true
+  if_free "not restarted; the package is in place and goes in at the next start" 'systemctl reboot'
 else
+  if_free "do not switch the mixer off now; the package is in place and goes in at the next start"
   echo "== switch the mixer off and on now (the switch on the back); waiting for its next start"
 fi
 START=$(date +%s)
