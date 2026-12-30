@@ -166,7 +166,8 @@ Features.
   screen twice after an update, it goes back by itself *(Modded)*
 - Security fixes for SSH come with the mod's updates; updating Ubuntu itself by hand, which
   could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
-  fixes one update later
+  fixes one update later. An OpenSSH you installed yourself is replaced by the mod's at the next
+  update, also when yours is newer
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Logs and Backup)*

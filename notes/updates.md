@@ -115,7 +115,9 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    that verified; then the keys the package withdraws (`WITHDRAWN`) onto the card's list; only plain files and folders in the
    tar and in the initramfs inside it (no links, no `..`; the initramfs may hold `dev/console`); both manifests, and the manifest = the file
    list; the card's model in `MODELS`, `EVOLVE_NODE`; not older than the card's version
-   (`/var/lib/dlzmod-update/version`; from v0.6.1 a dev-signed package may be, to try a patch on a dev card); no full install needed (`REINSTALL_BELOW` not above the card's
+   (`/var/lib/dlzmod-update/version`; from v0.6.1 a dev-signed package may be, to try a patch on a dev card,
+   but a card on v0.11.0 or later takes no build from before the SSH files, "incomplete": `push.sh` says so
+   before it copies); no full install needed (`REINSTALL_BELOW` not above the card's
    version; without it `REINSTALL=no`); and the package's **guards** byte for byte
    as the installed updater knows them (sha256 list `GUARDS` in `dlzmod-update`, checked against the
    files by `mkpackage.sh`). A package that changes a guard needs a full install. Then the one
@@ -551,7 +553,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     `install_ubuntu_files`) replaces such a file only when it is in the stage, and never `ssh-agent` or
     `ssh-keysign`. The update then installs without them and they come with the next one. The same for
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
-    install has them all.
+    install has them all. The report says which it is: files this updater does not place yet, or, by
+    name, those the card does not have as plain files.
   - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
     `tests/update.sh` cases 90-99 on an XS card image, 90, 96, 97 and 99 on a full-size one, all as meant:
     in 90-97 the card's own OpenSSL files, changed at their end, are added to the package, 99 takes the
@@ -573,6 +576,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     then from Launchpad) and only unpacks them: no setup script of theirs runs. In the package:
     `mod/ubuntu/`, with `files.txt` and their licences. `build-sd.sh` and the installer put the same ones
     on a new card. They ask for libssl3 3.0.2 or newer and for no newer library than the card has [static].
+    An OpenSSH the owner installed is replaced by the mod's at the next update, also when it is newer: the
+    versions are not compared, and `dpkg -l` goes on naming the owner's [static].
   - **OpenSSL stays the card's own** (3.0.2-0ubuntu1.12; decided by the maintainer): systemd, udev and
     wpa_supplicant load `libcrypto`, so a bad one is a card that does not start and cannot put itself back,
     while the holes the newer ones fix are in parts the mixer does not use [guess]. In
