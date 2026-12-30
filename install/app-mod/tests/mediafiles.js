@@ -23,12 +23,15 @@ test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's o
   start();
   const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
-  const four = [a.svSettings, a.openSettings, a.ssh, a.support];
-  assert.deepStrictEqual(four.map((b) => b.visible), [true, true, true, true]);
-  assert.deepStrictEqual(four.map((b) => b.text), ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup..."]);
+  const all = [a.svSettings, a.openSettings, a.ssh, a.support];
+  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true]);
+  assert.deepStrictEqual(all.map((b) => b.text),
+    ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup..."]);
+  assert.strictEqual(ui.buttons.filter((b) => b.parent === a.right && b.visible).length, 4, "nothing else on the card");
+  assert.strictEqual(a.ssh.anchors[1], a.check.anchors[1], "level with the Updates card's grey buttons");
   assert.deepStrictEqual([a.ssh.anchors[0], a.support.anchors[0]], [a.svSettings.anchors[0], a.openSettings.anchors[0]],
     "in line with the two above");
-  const boxes = four.map(box);
+  const boxes = all.map(box);
   boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) =>
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
   a.svSettings.onPress();
@@ -107,21 +110,6 @@ test("Save Logs: says where they go, and sends on Save", () => {
   assert.match(ui.popups[0].text, /With a USB drive in, it goes there\.$/);
   ctx.DLZMOD_filesIdle();
 });
-test("Save Settings and Save Logs: a settings file's question closes theirs, so one tap does not answer both", () => {
-  const old = ctx.app;
-  try {
-    for (const ask of [ctx.DLZMOD_askSaveSettings, ctx.DLZMOD_askSaveLogs]) {
-      start();
-      ask();
-      const gone = [];
-      ctx.app = { mWidgets: [Object.assign({ destroy: () => gone.push("ours") }, ui.popups[0].opts), { destroy: () => gone.push("other") }] };
-      ctx.DLZMOD_askSettings({ id: "a", mod: "v1", made: "" });
-      assert.deepStrictEqual(gone, ["ours"]);
-    }
-  } finally {
-    ctx.app = old;
-  }
-});
 test("Load Settings: the list in pages, a tap sends that file; an empty list, an error, an answer too late", () => {
   start();
   ctx.$F = { shortenMid: (n, max) => (n.length <= max ? n : n.slice(0, max)) };   // Mackie's, near enough
@@ -174,12 +162,9 @@ test("Load Settings: the list in pages, a tap sends that file; an empty list, an
   ctx.DLZMOD_filesIdle();
   assert.ok(ui.windows[0].closed);
 });
-test("Load Settings: the mixer's question closes the message and an open list first", () => {
+test("Load Settings: the mixer's question about a picked file closes the message about it", () => {
   start();
   ctx.app = { mWidgets: [] };
-  ctx.DLZMOD_filesPopup(FILES);
-  ctx.DLZMOD_askSettings({ id: "x" });
-  assert.ok(ui.windows[0].closed, "a browser's upload while the list is open: one popup to tap");
   ctx.DLZMOD_filesSend("Reading the settings file.", { op: "pick" });
   ctx.DLZMOD_askSettings({ id: "y" });
   assert.ok(ui.progress[0].closed);

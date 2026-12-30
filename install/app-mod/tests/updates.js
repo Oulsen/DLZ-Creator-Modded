@@ -49,21 +49,23 @@ test("update popups: after an update, the message holds the notes the app was st
     ctx.DLZMOD_versionNotes = notes;
   }
 });
-test("Modded: What's New next to the version opens the installed version's notes; none stamped in: no button", () => {
+test("Modded: What's New next to the version opens the installed version's notes; none stamped in: it says so", () => {
   const notes = ctx.DLZMOD_versionNotes;
   try {
     let pg = relPage();
-    assert.strictEqual(pg.about.notes.visible, false, "an unpatched copy has no notes");
+    pg.about.notes.onPress();   // an unpatched copy has no notes
+    assert.deepStrictEqual(textsOf(scrolling(ui.windows.at(-1).notes).view()), ["No release notes."]);
+    ui.windows.at(-1).close();
     relDone();
     ctx.DLZMOD_versionNotes = () => "Mod features\n• See what changed after an update";
     pg = relPage();
-    assert.notStrictEqual(pg.about.notes.visible, false);
     pg.about.notes.onPress();
     const w = ui.windows.at(-1), t = canvasLog();
     assert.deepStrictEqual(textsOf(scrolling(w.notes).view()), ["Mod features", "• See what changed after an update"]);
     w.paint(t);
     assert.deepStrictEqual(textsOf(t), ["What's New in " + ctx.DLZMOD_version()], "no page numbers");
-    assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close"], "no < and >");
+    assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close", "All Features..."],
+      "no < and >");
     pg.about.notes.onPress();
     assert.strictEqual(ui.windows.at(-1), w, "one at a time");
     w.close();

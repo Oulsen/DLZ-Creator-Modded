@@ -4,8 +4,8 @@
 // (DLZMOD_askSettings).
 
 // the message while the mixer works, with its time-out, and what opens again after the outcome (back: Logs and Backup's,
-// or null); the open list
-var DLZMOD_filesUi = { popup: null, timer: null, back: null, list: null };
+// or null); pick: it reads a picked file, which ends in the question; the open list
+var DLZMOD_filesUi = { popup: null, timer: null, back: null, pick: false, list: null };
 
 const DLZMOD_FILES_LAYOUT = { ROWS: 6, ROW_H: 48, TOP: 66, W: 860, H: 440 };
 
@@ -22,8 +22,7 @@ function DLZMOD_filesNone(title, back) {
   return true;
 }
 
-// Save Settings...: where to, only what is in the mixer. DLZMOD_filesAsk, here and at Save Logs: the
-// question about a settings file closes this one (DLZMOD_askSettings)
+// Save Settings...: where to, only what is in the mixer
 function DLZMOD_askSaveSettings() {
   if (DLZMOD_filesNone("Save Settings")) return;
   const media = DLZMOD_filesMedia().map((m) => DLZMOD_popupButton(m.name, "go", function () {
@@ -34,7 +33,7 @@ function DLZMOD_askSaveSettings() {
   askConfirm("All settings, presets and pad sounds, as one file.\n" +
     "A file on the SD card is lost when the card is written again.\n" +
     "Not in it: Wi-Fi, the lock PIN, paired devices, OSC.", {
-    DLZMOD_filesAsk: true, title: "Where to Save the Settings?", w: 760, font: Font.font(500, "17pt"), textDY: 32,
+    title: "Where to Save the Settings?", w: 760, font: Font.font(500, "17pt"), textDY: 32,
     buttons: media.concat(DLZMOD_popupButton("Cancel", "", function () {
       this.parent.destroy();
     })),
@@ -53,7 +52,7 @@ function DLZMOD_askSaveLogs(back = null) {
   if (DLZMOD_filesNone("Save Logs", back)) return;
   const usb = DLZMOD_filesMedia()[0].id === "usb";
   DLZMOD_askOver({
-    DLZMOD_filesAsk: true, title: "Save the Logs on the " + (usb ? "USB Drive?" : "SD Card?"), w: 640,
+    title: "Save the Logs on the " + (usb ? "USB Drive?" : "SD Card?"), w: 640,
     text: "One file for a bug report; it can take a few minutes.\n" +
       "Passwords and keys are left out, network names are in it." + (usb ? "" : "\nWith a USB drive in, it goes there."),
     font: Font.font(500, "17pt"), textDY: 32, buttons: [DLZMOD_popupButton("Save", "go"), DLZMOD_popupButton("Cancel")],
@@ -68,18 +67,20 @@ function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
   DLZMOD_filesIdle();
   const s = DLZMOD_filesUi;
   s.back = back;
+  s.pick = args.op === "pick";
   s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.save, text: text });
   s.timer = setTimeout(() => DLZMOD_filesResult({ ok: false, text: "No answer from the mixer.\nTry again." }), seconds * 1000);
   $NET.cmd("DLZMOD_FILES", args);
 }
 
-// the message and the list closed: an answer, or a question that needs the screen to itself
+// the message and the list closed: the answer is there, or a new request starts
 function DLZMOD_filesIdle() {
   const s = DLZMOD_filesUi;
   clearTimeout(s.timer);
   if (s.popup) s.popup.close();
   s.popup = null;
   s.back = null;
+  s.pick = false;
   if (s.list) s.list.close();
 }
 

@@ -42,9 +42,12 @@ function DLZMOD_showUpdateNote(n) {
 // closes it: the question comes back at the next start and the Modded tab keeps an Install button.
 function DLZMOD_askUpdate(p) {
   if (!p || !p.sum) return;
-  DLZMOD_supportLeave();
+  DLZMOD_askAlone("DLZMOD_updateAsk", () => DLZMOD_updateQuestion(p));
+}
+
+function DLZMOD_updateQuestion(p) {
   askConfirm("", {
-    title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
+    DLZMOD_updateAsk: true, title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
     paintCustom: function (t) {
       const x = this.w / 2 | 0, y = (this.h / 2 + 35 | 0) - 26;
       t.drawText(lang.CURRENT_VERSION, x, y - 60, { color: Color.white, font: Font.font(500, "18pt"), align: "center", valign: "middle" });
@@ -496,7 +499,8 @@ function DLZMOD_askRelease(r) {
   }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }
 
-// What's New on the Modded tab: the notes of a version ({version, notes}) and Close
+// What's New on the Modded tab: the notes of a version ({version, notes}), Close, and All Features...: the list
+// What the Mod Adds in its place, which comes back here
 function DLZMOD_releaseNotes(r) {
   if (DLZMOD_releaseState.notes) return;
   DLZMOD_releaseState.notes = new PopupWindow(app, {
@@ -506,6 +510,13 @@ function DLZMOD_releaseNotes(r) {
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CLOSE || "Close",
         onPress: () => this.close(),
+      });
+      DLZMOD_button(this, {
+        anchors: [24, null, null, 22], size: [210, 50], text: "All Features...",
+        onPress: () => {
+          this.close();
+          setTimeout(() => DLZMOD_addsList(() => DLZMOD_backTo("about", () => DLZMOD_releaseNotes(r))), 0);
+        },
       });
     },
     onDestroy: function () {

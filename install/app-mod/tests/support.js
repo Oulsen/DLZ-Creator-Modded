@@ -152,22 +152,6 @@ test("SSH...: its popup opens from the tab, and Close goes back to the tab", () 
   await tick(5);
   assert.deepStrictEqual([ctx.DLZMOD_supportUi.popup, ctx.DLZMOD_sshUi.popup], [null, null]);
 }));
-test("Logs and Backup: a question from the server takes the screen, from the popup and from SSH", async () => {
-  for (const ask of [() => ctx.DLZMOD_askUpdate({ sum: "a", version: "v0.2.0" }),
-    () => ctx.DLZMOD_askSettings({ id: "a", mod: "v0.9.0", made: "" })]) {
-    for (const open of [() => {}, (popup) => (popup.close(), ctx.DLZMOD_sshPopup())]) {
-      await support({}, async (popup) => {
-        open(popup);
-        const top = ui.windows.at(-1);
-        ask();
-        assert.ok(top.closed);
-        ctx.app.mWidgets.push({});   // the question
-        await tick(5);
-        assert.deepStrictEqual([ctx.DLZMOD_supportUi.popup, ctx.DLZMOD_sshUi.popup], [null, null], "nothing under or over it");
-      });
-    }
-  }
-});
 test("Logs and Backup: the backup's row and Delete..., asked first with the reminder to copy it; it comes back (#57)", () =>
   support({}, async (popup) => {
     const row = () => ctx.DLZMOD_backupText();

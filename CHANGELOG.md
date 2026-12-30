@@ -7,6 +7,7 @@
 - (MOD FEATURE) The Updates page has one large button for the next step
 - (MOD FEATURE) SSH has its own button, and the logs and the installer's backup are behind another
 - (MOD FEATURE) Pair a phone or computer by scanning a code
+- (MOD FEATURE) A short welcome after the install, with the time zone and what the mod adds
 - (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
 - (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
 - (MOD BUG) A sleep error in the log at the start

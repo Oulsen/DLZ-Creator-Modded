@@ -53,16 +53,19 @@ The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mar
 **Network / Time**, **Knobs** or **Faders**, and **Modded** with the updates, the settings file, SSH, the logs
 and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
 few that are on from the start say so.
+After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
+what is new and where to find it; the list stays available: **Modded**, What's New, All
+Features.
 
 ### Sound
 
 - A limiter on the main out, a safety net against sudden loud peaks; off until switched on, ceiling
-  (-1 dB to start) and release on the master's Limiter tab *(Channel, LR, Limiter)*
+  (-1 dB to start) and release on the master's Limiter tab *(Channel, LR, Limiter; in Pro mode)*
 - A noise gate on the main out, quiet between takes: Mackie's own gate, now also for the master
-  *(Channel, LR, Gate)*
+  *(Channel, LR, Gate; in Enhanced mode under Advanced Controls, not in Easy mode)*
 - A robot voice for the smart pad effects: Robot (Small, Medium, Large) only shifted the pitch; now
   the voice also rings, metallic and still easy to understand, Small ringing highest
-  *(Pads, Smart pad effect, Voice FX, Robot)*
+  *(Pads, a pad in FX mode, Voice FX, Robot)*
 
 ### Recording
 
@@ -82,7 +85,7 @@ few that are on from the start say so.
 - Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Settings → Display)*
 - Hide the header bar for more room; messages still show for a moment *(Settings → Display)*
 - The sound of the channel behind its EQ curve (the Spectrum switch), and a fourth EQ band on every
-  channel *(Channel, EQ)*
+  channel *(Channel, EQ; in Pro mode)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Settings → Display, Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad, a paired
@@ -98,13 +101,14 @@ few that are on from the start say so.
 - Link two mics for a stereo recording, Mic 1+2 and on the full-size also Mic 3+4: the first mic's knob
   or fader sets the volume of both, mute and solo work on both; the panning stays yours to set. On
   the Overview a chain joins the two strips, and the second mic's level marks turn grey *(Channel,
-  Setup, Link Mic; in the Pro and Standard layouts)*
+  Setup, Link Mic; not in Easy mode)*
 - Every stereo channel can play any of the 7 stereo sources: both line inputs, USB 1/2 and 3/4, the
   SD card / USB player, Bluetooth and NDI; mix-minus and the intercom follow the source *(Channel,
-  Setup, Channel Source)*
+  Setup, Channel Source; not in Easy mode)*
 - The pads channel can take one of those sources too, with or without the pads, with its own trim
-  and mix-minus *(the pads channel, Setup)*
-- A mute button for the pads channel, on the screen and on a knob or fader set to the pads
+  and mix-minus *(the pads channel, Setup; not in Easy mode)*
+- A mute button for the pads channel, on the screen and on a knob or fader set to the pads *(Overview, tap the
+  pads channel)*
 - More icons to choose from for each channel: about twenty more in the icon picker, and **More...** searches
   all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
   https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
@@ -118,10 +122,11 @@ few that are on from the start say so.
 
 ### Headphones
 
-- Choose per headphone whether it hears solo *(headphone page, Hear Solo)*
+- Choose per headphone whether it hears solo *(headphone page, Hear Solo; in Pro
+  mode)*
 - Every headphone mix to the computer at the same time, each on USB channels you choose: 3-4, 5-6, 7-8
   or 9-10. Without a choice headphone 1 is on 3-4 as stock, 2 on 5-6 (3-4 before), on the full-size 3 on
-  7-8 and 4 on 9-10 *(headphone page, Send to USB)*
+  7-8 and 4 on 9-10 *(headphone page, Send to USB; in Pro mode)*
 
 ### Pads
 

@@ -401,14 +401,15 @@ then is it marked shown. State in `/var/lib/dlzmod-update/`: `installed` (versio
 (written by the OK, fsynced with its folder: without that, a quick power-off after OK brought the
 popup back [device]; a fresh install writes it too), `failed` (sha256 of the refused file and its signature together: the same file with another
 `.sig` counts as a new try),
-`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above). Not
+`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above); `welcome` is a fresh
+install's alone ([mod.md](mod.md), "Welcome after a fresh install"). Not
 shown: `later` and "more than one update file".
 Accepted: any hub client can send the OK (a few small writes in fixed files); the fsync pauses the
 hub for one card flush per tap (audio is dspserver).
 
 **What's New after an update (#224)** [device: the popup on the dev card; the notes inside it (#429): sandbox]: the
 green popup holds what changed in the version, scrolled there, and the Modded tab has a What's New button next to the
-Version row (shown only when there are notes) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
+Version row (also without notes: it has the way to the list of all features) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
 notes (`release-notes.sh`: DLZ features, DLZ bugs fixed, Mod features, Mod bugs fixed; no issue
 numbers). The notes are in the app itself: `mkpackage.sh` puts the repo's
 `CHANGELOG.md` (CR dropped) next to `VERSION` in the package (`/pkg/CHANGELOG.md`, in the manifest

@@ -364,14 +364,14 @@ Bluetooth, 9/10 and 11/12 USB 1/2, USB 3/4 or NDI; full-size: 5/6 and 7/8 their 
 src values strip by strip ([components/mixergraph.md](components/mixergraph.md), "Source
 selection"). Both models have the same 7 stereo sources, and the mod gives every stereo strip all of
 them. Both models; graph checked by `tests/graph-check.js`, the page in the sandbox (XS, full-size;
-Pro and Standard layouts) [static]; on the XS mixer the list, the marker, Mix-Minus and sound from
+Pro and Enhanced modes) [static]; on the XS mixer the list, the marker, Mix-Minus and sound from
 USB, Bluetooth and NDI as expected [device, XS]. One source on several strips plays on each (both
 up: that source twice in the mix).
 
 - **Where**: the Setup page's Channel Source is one button, in the look of Preset above it (the
   source's icon, its name, the arrow), opening a list of the 7 (Network only where Mackie offers NDI,
   `HAVE_NDI`) with the strip's own lit; a tap sets it and closes (the maintainer's choice over a grid
-  of buttons). Pro and Standard layouts (`player` and `input2` widgets); EZ shows no sources, its
+  of buttons). Pro and Enhanced modes (`player` and `input2` widgets); EZ shows no sources, its
   Channel Setup is Mackie's assistant. The Mix-Minus switch shows on every stereo strip (stock: not
   on the XS's 3/4) and is greyed out on a local source (a line input, Disk), as stock for its own.
   A virtual channel's default icon follows its source.
@@ -414,7 +414,7 @@ up: that source twice in the mix).
 
 Stock's pads channel (samples, `s.`: XS 7/8, full-size 11/12) has no source, trim or mix-minus: its
 sound is the 48 pad players, the preview and the censor tone. The mod lets it take one of the 7 too.
-Built with #24; graph checked, the page in the sandbox (XS; Pro and Standard) [static]; on the XS
+Built with #24; graph checked, the page in the sandbox (XS; Pro and Enhanced) [static]; on the XS
 mixer a source with the pads and alone (Disk and NDI too), the Trim meter, knob 1 on Trim and
 Mix-Minus as expected [device, XS].
 
@@ -535,7 +535,7 @@ on both graphs [static, `tests/graph-check.js`]; tried on the XS only, the full-
   stereo. Its keys `m.gate.*` are in every state already (Mackie's defaults: off, so nothing changes
   until it is switched on), its VU group `m.gate` is in `configureVU`, so the page's meters work
   without more code. App side: `Strip.haveGate` true for the master, the tab enabled by it, and the Gate switch on
-  Advanced Controls (Easy and Enhanced layouts, `PageEZControls`) shown for it too (Mackie hid it by
+  Advanced Controls (Enhanced, `PageEZControls`; Easy shows no way to it) shown for it too (Mackie hid it by
   type), so a gate switched on in Pro can be seen and switched off there [device, XS]. The Pro
   layout's master Setup page has no switches (stock). "Bypass all processing" stays greyed out for
   the master, as stock: the graph has no `m.procBypass`. The block's threshold goes from -40 to 0 dB, like the channels' `EconomyGateCompressor`
@@ -766,15 +766,15 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   Beside it: on or off, a device that asks, or that it is not running; why, the port and the devices are in OSC's
   popup, **OSC...** ("Control with OSC", below). **Date and Time** (#9, #13): the clock and the time zone, below;
   a browser has only these, on two cards.
-- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
+- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New (its All Features... opens the list What
+  the Mod Adds, "Welcome after a fresh install" below) and, on the mixer's own
   screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
   #56, [updates.md](updates.md), "Going back"); the status; one large green button that is always the next step,
   the other ways grey under it ("The next step" below); "Automatic Update Check" (#55). Go Back is ~70 px
   above the large button, so a tap meant for Install does not reach it. **Settings and Advanced**: Save Settings
   and Load Settings on the mixer's own screen (#390, "Settings and logs on the mixer itself"), Download Settings
   and Load Settings in a browser (#384); under "Advanced" whether SSH is on (`DLZMOD_sshLine`), **SSH...**
-  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only,
-  nothing about SSH.
+  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only, nothing about SSH.
 - **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
   Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
   card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
@@ -794,8 +794,8 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   backup (#57). A browser gets Download Logs and the backup's state only;
   what the server allows is the same as without the popup. Each question takes the popup's place and it comes
   back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
-  questions (an update, a settings file) close it first, and SSH's popup (`DLZMOD_supportLeave`). The crash popup's Save
-  Logs does not open it afterwards.
+  questions (an update, a settings file) close it first, as every popup of the mod's (`DLZMOD_askAlone`,
+  [modding-guide.md](modding-guide.md)). The crash popup's Save Logs does not open it afterwards.
 - **Backup row in Logs and Backup** (#57) [device, XS: the row shows the card's real backup and its size;
   Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
@@ -953,6 +953,42 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
   made to fail for real, with the real `dlzmod-clock` and e2fsck, what the kernel then left read by this
   code: told are errors on every write, writes that hang (after 2 min), a damaged folder and the start
   after it; not told a good disk, a power cut and a hang that passed. On the mixer: not yet.
+
+## Welcome after a fresh install (#434)
+
+One popup on the mixer's own screen: the time zone (stock is UTC, so recordings are off by it), what the yellow mark
+means, and the list What the Mod Adds. The same for both models; the list names Knobs or Faders by model.
+
+- **A fresh install or an update**: only the install writes `/var/lib/dlzmod-update/welcome`, holding the label it put
+  in `installed` (`mark_fresh_install` in `apply-mod.sh`, called by `card-core.sh` alone; `dlzmod-update` runs its own
+  list of steps). A card without the file gets no welcome, whatever version it was installed with. With the file it is
+  due only while its label is still the installed one and no update left a `previous.tar` (`DLZMOD_welcomeDue`);
+  otherwise the file goes, so Go Back does not bring it either. A new install on an old card counts as fresh.
+- **Round trip**: the server sends `DLZMOD_WELCOME` last when the mixer's own screen has loaded
+  (`DLZMOD_updateNoteSend`); closing it sends `DLZMOD_WELCOME_SEEN` (in `DLZMOD_SCREEN_ONLY`), which removes the file,
+  flushed. Switched off before that: it comes again at the next start.
+- **When** (`dlzmod-welcome.js`): 2 s after the screen loaded, then a look every 2 s until it was closed. It opens only
+  when the crash message may (`DLZMOD_crashMayOpen`: no recording running, paused or being saved, no lock, awake, no
+  full-screen page such as Mackie's layout choice), no crash or failing card waits to be told, and no other popup is
+  open (Mackie's tour, an update's question). A recording or the lock takes an open one away at once, the others within
+  2 s, and it comes back afterwards. A page switch leaves it.
+- **Closing** it in any way counts, Home included. Time Zone... (`DLZMOD_zonePicker`) and the list take its place and
+  count too; it opens again after them, unless something is in the way by then. The answer to a new zone is the zone in
+  the welcome, not a message. The green button is the first one not used yet.
+- **The list** (`DLZMOD_addsSubjects`, drawn by `DLZMOD_addsList`): one list that scrolls ("Scrolling text", above), a
+  heading per subject and a row per entry, what and where; the yellow mark's meaning and Close stay in place under it.
+  Also from What's New on the Modded tab (**All Features...**; closing it goes back there), in a browser too. The other
+  two popups with release notes, Download's question and the message after an update, have no such button. A setting that moves, or a new feature, changes it there
+  and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists. What needs
+  no finding (safer updates, the recording fixes, the messages) is not in it.
+- **Control Modes** in the list: what is not in every one says "(Pro mode)" or "(not in Easy)" [sandbox, both models].
+  Only Pro has the Limiter, the EQ page and a headphone's page; Enhanced has the main out's gate as Noise Gate on
+  Advanced Controls; Easy has no Channel tabs, sources or Link Mic. The rest is in all three.
+- **A question from the server** (an update, a settings file) closes the list and the zones first (`DLZMOD_askAlone`);
+  the welcome does not come back over it, as its button was already pressed. An open welcome gives way and comes back
+  after the answer, as for a recording [sandbox].
+- Tested: unit tests; the file with the real `apply-mod.sh` in WSL [PC]; the popups on both models [sandbox]. Not yet: a
+  real install on the mixer. `tests/cardbind.sh` checks the file on a rehearsed card.
 
 ## Time zone (#9)
 
