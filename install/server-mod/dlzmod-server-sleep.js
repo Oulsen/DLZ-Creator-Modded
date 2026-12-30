@@ -19,6 +19,7 @@ var DLZMOD_SLEEP_GLOW = 1;    // the sleep pad keeps its idle colour (stock's al
 var DLZMOD_SLEEP_CMDS = ["PADPRSD", "HWREC", "ALT", "BMSG"];
 var DLZMOD_SLEEP_TOUCH_MS = 10000;   // the screen reports touches at most this often (dlzmod.js)
 var DLZMOD_SLEEP_PAIRED_MS = 1000;   // paired devices put the mixer to sleep or wake it at most this often
+var DLZMOD_SLEEP_HAND_MS = 60000;    // and not to sleep so soon after somebody woke it on the mixer itself
 
 // While it records (hw_rec: stock clears it for a pause too) the ring of the first knob next to the screen
 // flashes red, its level k at 40 %. Not REC itself: its red needs the level that also lights Home and
@@ -28,13 +29,14 @@ var DLZMOD_SLEEP_REC = { "settings.brightness.k": -0.5, "K.0.color": "#ff0000", 
 // on: asleep; last: the last hand on the mixer (monotonic ms); eat: presses whose release is dropped
 // too; banks: the pad banks sent dark (a bank changed while asleep: each gets its colours back); timer:
 // the idle timer; rec: whether the set last sent dark had a recording's light; paired: when a paired
-// device last changed it (monotonic ms), late: the timer of its change that waits (DLZMOD_sleepPaired).
+// device last changed it (monotonic ms), late: the timer of its change that waits (DLZMOD_sleepPaired);
+// woken: when somebody last woke it on the mixer itself (monotonic ms).
 // Made on first use: DLZMOD_ctlLeds may ask before this part's lines run
 var DLZMOD_sleepStore;
 function DLZMOD_sleepState() {
   if (!DLZMOD_sleepStore) {
     DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null, rec: false,
-      paired: -Infinity, late: null };
+      paired: -Infinity, late: null, woken: -Infinity };
   }
   return DLZMOD_sleepStore;
 }
@@ -142,6 +144,13 @@ function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDa
   set("dlzmod.sleep", s.on ? 1 : 0);
 }
 
+// a hand on the mixer wakes it. A paired device cannot put it back to sleep right away (DLZMOD_sleepCommand): one that
+// keeps sending that would never leave the owner the time to forget it
+function DLZMOD_sleepWokenByHand(get, set, lite) {
+  DLZMOD_sleepState().woken = DLZMOD_monoNow();
+  DLZMOD_sleepSet(false, get, set, lite);
+}
+
 // Asleep, whatever stock sends faderlink that would light an LED is sent dark again after it (called
 // at the end of DLZMOD_ctlLeds, which sees every message stock sends out); faderlink (re)connected,
 // another bank, or a recording that starts, pauses or stops: all of it. Not for every hw_rec: a client
@@ -191,7 +200,7 @@ function DLZMOD_sleepCmd(m, conn, get = globalThis.getDataKey, set = globalThis.
 function DLZMOD_sleepPress(s, cmd, a, id, get, set, lite) {
   if (s.on) {
     if (a.val === 1) s.eat[id] = true;
-    DLZMOD_sleepSet(false, get, set, lite);
+    DLZMOD_sleepWokenByHand(get, set, lite);
     return true;
   }
   // awake, a press of its own: a release still waited for was lost (faderlink restarted)
@@ -259,7 +268,7 @@ function DLZMOD_sleepFaderKeys(msg, s, get, set, lite) {
     return;
   }
   for (const key of keys) if (DLZMOD_sleepButtonKey(key)) delete msg[key];
-  DLZMOD_sleepSet(false, get, set, lite);
+  DLZMOD_sleepWokenByHand(get, set, lite);
 }
 
 // Sleep Now or Wake Up from a paired device: at most one change per DLZMOD_SLEEP_PAIRED_MS (each writes
@@ -289,10 +298,20 @@ function DLZMOD_sleepPaired(on, get, set) {
 function DLZMOD_sleepCommand(args, send, get = globalThis.getDataKey, set = globalThis.setDataKey) {
   const who = DLZMOD_relWho(send);
   if (!who || !args || typeof args !== "object") return;
-  const change = who === "local" ? DLZMOD_sleepSet : DLZMOD_sleepPaired;
-  if (args.sleep === 1) change(true, get, set);
-  else if (args.wake === 1) change(false, get, set);
-  else if (who === "local" && args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
+  if (who === "paired") return DLZMOD_sleepFromPaired(args, send, get, set);
+  if (args.sleep === 1) DLZMOD_sleepSet(true, get, set);
+  else if (args.wake === 1) DLZMOD_sleepWokenByHand(get, set);
+  else if (args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
+}
+
+// a refused Sleep Now says why in that browser's header
+function DLZMOD_sleepFromPaired(args, send, get, set) {
+  const s = DLZMOD_sleepState();
+  if (args.sleep === 1 && !s.on && DLZMOD_monoNow() - s.woken < DLZMOD_SLEEP_HAND_MS) {
+    return DLZMOD_updateReply(send)("DLZMOD_REC_REFUSED", { why: "woken", medium: "" });
+  }
+  if (args.sleep === 1) DLZMOD_sleepPaired(true, get, set);
+  else if (args.wake === 1) DLZMOD_sleepPaired(false, get, set);
 }
 
 // the idle timer's check: due to sleep (dlzmod.sleepAfter minutes without a hand on the mixer, not

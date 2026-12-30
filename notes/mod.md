@@ -74,7 +74,8 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
   - HTTP refuses `*.orig` (the unpatched originals `patch.py` keeps in `/srv`) and the atomic-write
     temp files; unknown commands get `data:false` instead of silence
   Accepted: snapshots are not filtered on load (snapshots saved on the mixer may hold pad sample
-  files). `srv_data.json` and the presets are no longer served to other devices (#45, below).
+  files), but for the mod's keys that are no settings (`DLZMOD_momentKeys`: asleep or not, the channel the EQ page
+  measures, the update dot), left out when one is loaded and saved. `srv_data.json` and the presets are no longer served to other devices (#45, below).
 - **Remote Control** (#45): control from other devices, below.
 - **Media back to read-only** (#98): stock remounts the SD card's DLZDATA or a USB stick `rw` to
   record, rename, delete or finish half-written recordings, and never back
@@ -623,7 +624,10 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   hand on the mixer. Paired devices change it at most once a second (`DLZMOD_sleepPaired`,
   `DLZMOD_SLEEP_PAIRED_MS`: each change writes the backlight and sends every LED key); a press that
   comes sooner waits, and the last one asked for happens when the second is up, unless anybody else
-  put the mixer to sleep or woke it meanwhile. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
+  put the mixer to sleep or woke it meanwhile. For 60 s after a wake on the mixer itself (touch, button, knob,
+  fader, pad) their `{sleep: 1}` is refused, with a line in that browser's header (`DLZMOD_SLEEP_HAND_MS`,
+  `DLZMOD_REC_REFUSED` with why `woken`): a device that keeps sending it would else never leave the owner the time to
+  forget it. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
   [static, tests].
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
   nothing for a mode it does not know. Under the System Lock it does nothing, like every pad.

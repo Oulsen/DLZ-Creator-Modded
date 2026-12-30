@@ -576,6 +576,47 @@ test("sleep: a paired device changes it at most once a second, the last press st
     sleepDone();
   }
 });
+test("sleep: woken by hand on the mixer, a paired device cannot put it to sleep for a minute, and is told why", () => {
+  const said = [], paired = Object.assign((m) => said.push(plain(m)), { dlzmodPaired: true });
+  const screen = Object.assign(() => {}, { dlzmodLocal: true }), mono = ctx.DLZMOD_monoNow;
+  let now = 1000;
+  ctx.DLZMOD_monoNow = () => now;
+  const hands = {
+    touch: (r) => ctx.DLZMOD_sleepCommand({ wake: 1 }, screen, r.get, r.set),
+    "a pad": (r) => r.cmd("PADPRSD", { idx: 0, val: 1 }),
+    "a button": (r) => r.cmd("HWREC", {}),
+    "a knob": (r) => ctx.DLZMOD_sleepKeys({ "i.0.mix": 0.3 }, r.conn, r.get, r.set, 1),
+  };
+  try {
+    for (const [name, wake] of Object.entries(hands)) {
+      const r = sleepRig(), say = (args, send) => {
+        ctx.DLZMOD_sleepCommand(args, send, r.get, r.set);
+        return r.state["dlzmod.sleep"];
+      };
+      said.length = 0;
+      assert.strictEqual(say({ sleep: 1 }, paired), 1, name);
+      now += 5000;
+      wake(r);
+      assert.strictEqual(r.state["dlzmod.sleep"], 0, name);
+      now += 59000;
+      assert.strictEqual(say({ sleep: 1 }, paired), 0, name + ": refused");
+      assert.deepStrictEqual(said.map((m) => [m.cmd, m.data]), [["DLZMOD_REC_REFUSED", { why: "woken", medium: "" }]]);
+      assert.strictEqual(say({ sleep: 1 }, screen), 1, name + ": the mixer's own screen may");
+      assert.strictEqual(say({ wake: 1 }, paired), 0, name + ": waking it is no problem");
+      now += 1000;
+      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": a minute later");
+      now += 5000;
+      say({ wake: 1 }, paired);
+      now += 5000;
+      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": woken from a browser: no minute");
+      assert.strictEqual(said.length, 1);
+      sleepDone();
+    }
+  } finally {
+    ctx.DLZMOD_monoNow = mono;
+    sleepDone();
+  }
+});
 test("sleep: a red light flashes while recording, both models; dark when paused, over, or only AUTOMIX on (#458)", async () => {
   for (const lite of [1, 0]) {
     const r = sleepRig({ hw_rec: 1, amix: 1, "K.0.color": "#ea1a5b", "K.1.color": "#1ba9d5", "K.1.blink": 1 });
