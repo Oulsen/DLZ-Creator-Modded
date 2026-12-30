@@ -21,7 +21,8 @@ test("restart: Install's answer asks Restart Now, the green one, or Later; Later
   const p = ui.popups[0];
   assert.strictEqual(p.kind, "confirm");
   assert.deepStrictEqual([p.opts.title, p.text],
-    ["Restart the Mixer Now?", "v0.5.1 is ready to install.\nA restart stops the sound for about a minute."]);
+    ["Restart the Mixer Now?",
+      "v0.5.1 is ready to install.\nTurn your speakers down first:\nthe sound stops for about a minute."]);
   assert.deepStrictEqual(Array.from(p.opts.buttons, (b) => [b.text, b.colors && plain(b.colors)]),
     [["Restart Now", ["confirm", "main"]], ["Later", undefined]]);
   press(p, "Later");
@@ -40,6 +41,7 @@ test("restart: Restart Now asks the mixer once for this update, and says so unti
     const m = ui.progress[0];
     assert.deepStrictEqual([m.title, m.text],
       ["Restarting", "v0.5.1 installs during the start.\nDo not switch the mixer off."]);
+    assert.strictEqual(m.autoCloseModal, false, "not gone by a tap next to it, nor by a page that opens");
     ctx.DLZMOD_restartAnswer(null);
     ctx.DLZMOD_restartAnswer({ ok: true, text: "" });
     assert.deepStrictEqual([m.closed, ui.popups.length, ui.progress.length], [undefined, 1, 1], "it stays");

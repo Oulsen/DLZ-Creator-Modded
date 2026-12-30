@@ -86,7 +86,7 @@ function DLZMOD_uploadLength(h) {
 function DLZMOD_uploadRefusal(state) {
   const fs = require("fs");
   if (DLZMOD_updateWrite.running) {
-    return [409, "Another update is being sent to the mixer. Try again when it has finished."];
+    return [409, DLZMOD_writeBusy("Another update is being sent to the mixer. Try again when it has finished.")];
   }
   if (DLZMOD_recNoRead()) return [503, "The mixer is busy with a recording.\nSend the update when it has finished."];
   let unfinished = "";
@@ -405,7 +405,9 @@ async function DLZMOD_relDownload(root, state, mounts, tell) {
 // why an update cannot go to the card now: a text for the Modded tab, or "" (verb: what the owner does
 // once the recording has finished)
 function DLZMOD_relRefusal(state, verb) {
-  if (DLZMOD_updateWrite.running) return "An update is being sent to the mixer.\nTry again when it has finished.";
+  if (DLZMOD_updateWrite.running) {
+    return DLZMOD_writeBusy("An update is being sent to the mixer.\nTry again when it has finished.");
+  }
   if (DLZMOD_recNoRead()) return "The mixer is busy with a recording.\n" + verb + " the update when it has finished.";
   if (DLZMOD_updateFile(state)("inprogress")) {
     return "The last update did not finish.\nSwitch the mixer off and on first.";

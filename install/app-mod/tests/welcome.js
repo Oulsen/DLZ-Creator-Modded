@@ -102,6 +102,7 @@ test("welcome: waits for a recording, the lock, sleep, Mackie's setup, a popup, 
     "no picture yet": (on) => (ctx.canvasWebsocketOpen = !on),
     "another popup": (on, m) => (on ? m.scr.popup({ title: "Mackie's" }) : m.scr.open[0].close()),
     "a failing card": (on) => (ctx.DLZMOD_failState.say = on ? "x" : ""),
+    "a restart, its message closed by Home": (on) => (ctx.DLZMOD_restartUi.popup = on ? {} : null),
     "a crash to tell": (on) => (ctx.DLZMOD_crashState.timer = on ? {} : null),
   };
   for (const [name, set] of Object.entries(ways)) {

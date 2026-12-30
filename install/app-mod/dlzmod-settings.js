@@ -103,11 +103,12 @@ function DLZMOD_askAlone(mark, open) {
   open();
 }
 
-// the keyboard is a page, not a popup; and a network change or a download still has its outcome to tell, also when a
-// tap closed its message
+// the keyboard is a page, not a popup; and a network change, a download or a restart still has its outcome to tell,
+// also when a tap or Home closed its message
 function DLZMOD_askBusy() {
   const keyboard = app && app.pageKbd;
-  return !!(keyboard && keyboard.visible) || !!DLZMOD_netUi.popup || !!DLZMOD_releaseState.popup;
+  return !!(keyboard && keyboard.visible) ||
+    !!(DLZMOD_netUi.popup || DLZMOD_releaseState.popup || DLZMOD_restartUi.popup);
 }
 
 // every 3 s: the status of the tab on screen. With Pair a Device, PIN and Devices or OSC open only that part, which

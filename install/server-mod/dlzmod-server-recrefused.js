@@ -6,7 +6,7 @@
 // {why, medium} and shows the text (dlzmod-media.js, DLZMOD_showRecRefused). why: "none" (no medium),
 // "unsupported" (a format the mixer does not take), "full", "protected" (the remount read-write is
 // refused: a write-protected card), "failed" (the remount or the start failed otherwise), "name" (no
-// free recording name). medium: "sd" or "usb", the destination Settings chose.
+// free recording name), "restarting" (DLZMOD_updateRestart). medium: "sd" or "usb", the destination Settings chose.
 
 // The destination's own problem from the hub's keys (get: server.js's data keys): "none" for a medium
 // that is not there, "unsupported" for one that is there but not accepted (hub values 0 removed,
@@ -73,6 +73,7 @@ function DLZMOD_recStartRuns() {
 async function DLZMOD_recStart(stock, mount, bus, limit = 60000) {
   if (DLZMOD_recStarting) return;
   const dest = globalThis.getDataKey("settings.rec.toUSB") ? "usb" : "sd";
+  if (DLZMOD_restartState.down) return DLZMOD_recRefused(bus, "restarting", dest);
   const mine = DLZMOD_recStarting = { gone: false };
   const timer = setTimeout(() => {
     DLZMOD_recStarting = null;

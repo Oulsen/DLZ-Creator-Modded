@@ -9,9 +9,13 @@ const { ctx, test, plain, pendingDir, paired, sendTo, remoteTo, tmpDir, HANDLERS
 const REBOOT = "/bin/systemctl reboot", SYNC = "/usr/bin/sync";
 const STORING = "The mixer is still storing something.\nTry again in a few seconds.";
 
+const RESTARTING = "The mixer is restarting.";
+const LATER = () => new Promise((done) => setTimeout(done, 100));
+
 // an approved update, a mixer at rest and a card that is read-only; o: keys, fail (a program that fails), mounts,
 // on(cmd): called as a program runs; save: stock's state save
 const rig = (o = {}) => {
+  ctx.DLZMOD_restartOver();   // the test before it left the mixer going down
   const dir = pendingDir();
   if (o.approved !== false) fs.writeFileSync(path.join(dir, "approved"), SUM_A + "\n");
   const mounts = path.join(tmpDir("restart"), "mounts");
@@ -31,7 +35,7 @@ const rig = (o = {}) => {
   ctx.DLZMOD_media().timer = null;
   const save = o.save || (async () => (r.steps.push("save"), true));
   r.press = (send = sendTo(r.sent), args = { sum: SUM_A }) =>
-    ctx.DLZMOD_updateRestart(args, send, { dir, run, save, mounts, limit: o.limit || 60 });
+    ctx.DLZMOD_updateRestart(args, send, { dir, run, save, mounts, limit: o.limit || 60, hold: o.hold });
   r.texts = () => r.sent.map((m) => (assert.strictEqual(m.cmd, "DLZMOD_UPDATE_RESTARTING"), m.data.ok || m.data.text));
   return r;
 };
@@ -44,7 +48,6 @@ test("restart: the approved update: the settings saved, the card flushed, then o
   assert.deepStrictEqual(r.texts(), [true]);
   const approved = fs.readFileSync(path.join(r.dir, "approved"), "utf8");
   assert.strictEqual(approved, SUM_A + "\n", "the approval stays for the start");
-  assert.deepStrictEqual([ctx.DLZMOD_restartState.running, ctx.DLZMOD_updateWrite.running], [false, false]);
 });
 test("restart: the screen that asks has loaded, so the count of starts without it is over", async () => {
   const r = rig();
@@ -97,10 +100,13 @@ test("restart: no general restart: only with an approved update, and only for th
   await none.press();
   const other = rig();
   for (const args of [{ sum: SUM_B }, {}, null, "x", { sum: [SUM_A] }]) await other.press(sendTo(other.sent), args);
+  assert.deepStrictEqual([[...new Set(other.texts())], other.steps],
+    [["This update is no longer waiting on the card."], []],
+    "another one came in between the question and the tap");
   const gone = rig();
   fs.rmSync(path.join(gone.dir, "pending"));
   await gone.press();
-  for (const r of [none, other, gone]) {
+  for (const r of [none, gone]) {
     assert.deepStrictEqual([...new Set(r.texts())], ["There is no update to install."]);
     assert.deepStrictEqual(r.steps, []);
   }
@@ -114,6 +120,21 @@ const BUSY = [
   ...[{ recState: 1 }, { recState: 2 }, { recState: 3 }, { hw_rec: 1 }, { "sample.rec.state": 1 },
     { "sample.rec.state": 2, "sample.rec.file": "/tmp/mnt/mmcblk0p2/x/RS_0001.wav" }]
     .map((keys) => ["recording: " + JSON.stringify(keys), () => {}, () => {}, REC, keys]),
+  ["a recording starting, by the screen, the record key or OSC: its state shows only later",
+    ...(() => {
+      let end;
+      return [() => {
+        ctx.DLZMOD_run = async () => ({ ok: true, out: "", err: "" });
+        const get = ctx.getDataKey;
+        ctx.getDataKey = (k) => (k === "sd" ? 1 : get(k));
+        ctx.DLZMOD_recStart(() => new Promise((resolve) => (end = resolve)), "/m", null);
+        return new Promise((resolve) => setImmediate(resolve));
+      }, async () => {
+        while (!end) await new Promise((resolve) => setImmediate(resolve));
+        end();
+        while (ctx.DLZMOD_recStartRuns()) await new Promise((resolve) => setImmediate(resolve));
+      }];
+    })(), REC],
   ["a recording file being finished",
     () => ctx.DLZMOD_media().finalizing++, () => ctx.DLZMOD_media().finalizing--, REC],
   ["an update or settings file written, sent or copied", ...flag(() => ctx.DLZMOD_updateWrite, "running"), FILE],
@@ -133,7 +154,7 @@ test("restart: refused while anything records, writes or stores, with the reason
     try {
       await r.press();
     } finally {
-      off();
+      await off();
     }
     assert.deepStrictEqual([r.texts(), r.steps], [[text], []], what);
   }
@@ -145,7 +166,7 @@ test("restart: what starts between the tap and the restart stops it, at the last
     try {
       await r.press();
     } finally {
-      off();
+      await off();
     }
     assert.deepStrictEqual([r.texts(), rebooted(r)], [[text], 0], what);
   }
@@ -163,7 +184,7 @@ test("restart: no upload, copy or second restart starts while it is under way", 
     rr.press();
   } });
   await r.press();
-  assert.deepStrictEqual(seen, [true, FILE]);
+  assert.deepStrictEqual(seen, [true, RESTARTING]);
   assert.deepStrictEqual([rebooted(r), r.texts()], [1, [true]], "the second tap: nothing of its own");
 });
 test("restart: a snapshot, preset, format or file command refuses it until it ends, also in an error", async () => {
@@ -225,10 +246,98 @@ test("restart: a command that fails asks for the switch, once; the next tap may 
   await new Promise((done) => setTimeout(done, 100));
   assert.strictEqual(rebooted(r), 1, "no retry by itself");
   assert.deepStrictEqual([ctx.DLZMOD_restartState.running, ctx.DLZMOD_updateWrite.running], [false, false]);
+  assert.deepStrictEqual(await recStarts(r), Object.keys(REC_WAYS), "everything records again at once");
   await r.press(Object.assign(() => {
     throw new Error("socket closed");
   }, { dlzmodLocal: true }));
   assert.strictEqual(rebooted(r), 2, "an answer nobody takes ends nothing");
+});
+// every way to start a recording: [the command or key, what it starts from]. OSC sends the same commands
+const REC_WAYS = {
+  "REC on the screen or OSC": { cmd: "REC_START" },
+  "the record key": { cmd: "HWREC", args: { val: 1 } },
+  "going on with a paused one": { cmd: "REC_CONT" },
+  "the pad recorder": { cmd: "SAMPLE_REC" },
+  "a key set by a client": { key: "recState", value: 1 },
+  "the pad recorder's key": { key: "sample.rec.state", value: 1 },
+};
+// which of them start one now, as the hub takes them: the command check, then REC_START's and the record
+// key's own start (patch.py)
+const recStarts = async (r, send = remoteTo([])) => {
+  const started = [], all = Object.assign({}, HANDLERS);
+  for (const w of Object.values(REC_WAYS)) if (w.cmd) all[w.cmd] = () => {};
+  r.told = [];
+  Object.assign(r.keys, { sd: 1, recState: 0 });
+  for (const [name, w] of Object.entries(REC_WAYS)) {
+    const refused = w.key ? !ctx.DLZMOD_keyAllowed(w.key, w.value, send)
+      : ctx.DLZMOD_cmdAllowed(all, w.cmd, w.args, send, ROOTS);
+    if (refused) continue;
+    if (w.cmd !== "REC_START" && w.cmd !== "HWREC") {
+      started.push(name);
+      continue;
+    }
+    await ctx.DLZMOD_recStart(async () => {
+      started.push(name);
+      r.keys.recState = 1;
+    }, "/m", { send: (m) => r.told.push(m.data.why) });
+    r.keys.recState = 0;
+  }
+  return started;
+};
+test("restart: from the last look on until the mixer is down nothing starts to record, whoever asks", async () => {
+  const seen = [];
+  const r = rig({ on: (cmd, rr) => cmd === REBOOT && seen.push(recStarts(rr)) });
+  assert.deepStrictEqual(await recStarts(r), Object.keys(REC_WAYS), "before");
+  await r.press();
+  assert.deepStrictEqual(await Promise.all(seen), [[]], "while the command runs");
+  const osc = Object.assign(() => {}, { dlzmodOsc: true });
+  for (const send of [SCREEN, PHONE, paired([]), osc]) {
+    assert.deepStrictEqual([await recStarts(r, send), r.told], [[], ["restarting"]],
+      "after it: Mackie's programs run on");
+  }
+  const pad = ctx.DLZMOD_cmdAllowed({ PADPRSD() {} }, "PADPRSD", { idx: 0, val: 1 }, SCREEN, ROOTS);
+  assert.strictEqual(pad, "", "a pad plays");
+  assert.strictEqual(ctx.DLZMOD_keyAllowed("i.0.mix", -5, SCREEN), true, "a fader moves");
+  assert.strictEqual(ctx.DLZMOD_keyAllowed("recState", 0, SCREEN), true, "a recording's end");
+});
+test("restart: meanwhile no snapshot, preset, format or file either; a browser is told", async () => {
+  const r = rig();
+  await r.press();
+  for (const cmd of ["SNAP_SAVE", "SNAP_LOAD", "SNAP_DELETE", "PRESET_WRITE", "MEDIA_RENAME", "SAMPLE_REC_STORE",
+    "FORMAT_USB", "FACTORY_RESET", "SAMPLE_REC", "DLZMOD_UPDATE_REVERT"]) {
+    assert.strictEqual(ctx.DLZMOD_downRefusal(cmd, SCREEN), "the mixer is restarting", cmd);
+  }
+  const phone = [], all = Object.assign({ SNAP_SAVE() {} }, HANDLERS);
+  const why = ctx.DLZMOD_cmdAllowed(all, "SNAP_SAVE", { name: "x" }, remoteTo(phone), ROOTS);
+  assert.strictEqual(why, "the mixer is restarting");
+  assert.deepStrictEqual(phone.map((m) => [m.cmd, m.data.why]), [["DLZMOD_REC_REFUSED", "restarting"]]);
+  // an upload, a download, a copy, settings: the one write to the card stays taken, and says why
+  assert.strictEqual(ctx.DLZMOD_updateWrite.running, true);
+  assert.deepStrictEqual(plain(ctx.DLZMOD_uploadRefusal(r.dir)), [409, RESTARTING]);
+  assert.strictEqual(ctx.DLZMOD_relRefusal(r.dir, "Copy"), RESTARTING);
+  assert.strictEqual(ctx.DLZMOD_filesBusy(), RESTARTING);
+  await r.press();
+  assert.strictEqual(rebooted(r), 1, "no second restart");
+});
+test("restart: no restart came: after as long as the screen waits everything is allowed again", async () => {
+  const holds = require("vm").runInContext("DLZMOD_RESTART_HOLD_MS", ctx);
+  assert.strictEqual(holds, 100000, "as DLZMOD_RESTART_MS in the app");
+  const r = rig({ hold: 50 });
+  await r.press();
+  assert.strictEqual(ctx.DLZMOD_restartState.down, true);
+  await LATER();
+  const s = ctx.DLZMOD_restartState;
+  assert.deepStrictEqual([s.running, s.down, ctx.DLZMOD_updateWrite.running],
+    [false, false, false]);
+  assert.deepStrictEqual(await recStarts(r), Object.keys(REC_WAYS));
+  await r.press();
+  assert.strictEqual(rebooted(r), 2, "the next tap may try again");
+});
+test("restart: refused at the last look: recording is allowed again at once", async () => {
+  const r = rig({ on: (cmd, rr) => cmd === SYNC && (rr.keys.recState = 1) });
+  await r.press();
+  assert.deepStrictEqual([r.texts(), ctx.DLZMOD_updateWrite.running], [[REC], false]);
+  assert.deepStrictEqual(await recStarts(r), Object.keys(REC_WAYS));
 });
 test("restart: patch.py hands it stock's forced save and notes every command's run", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "patch.py"), "utf8");
@@ -242,5 +351,6 @@ test("tests never restart this PC: the harness refuses such a program", async ()
     const r = await REAL.run(...args);
     assert.deepStrictEqual([r.ok, /never restart/.test(r.err)], [false, true]);
   }
+  ctx.DLZMOD_restartOver();
   upMedia();   // (its own stand-in for DLZMOD_run again)
 });

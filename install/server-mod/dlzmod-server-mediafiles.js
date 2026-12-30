@@ -42,7 +42,7 @@ async function DLZMOD_filesWork(a, job, roots, send, o) {
 // why nothing may be read from or written to the media now, or ""
 function DLZMOD_filesBusy() {
   if (DLZMOD_updateWrite.running || DLZMOD_settingsState.loading) {
-    return "The mixer is busy with another file.\nTry again when it has finished.";
+    return DLZMOD_writeBusy("The mixer is busy with another file.\nTry again when it has finished.");
   }
   return DLZMOD_recNoRead() ? "The mixer is busy with a recording.\nTry again when it has finished." : "";
 }

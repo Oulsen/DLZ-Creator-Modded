@@ -83,7 +83,8 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   if (cmd.startsWith("DLZMOD_") && a.op !== undefined && typeof a.op !== "string") return "not an action";
   const local = !!(send && send.dlzmodLocal === true);
   const paired = !local && !!(send && send.dlzmodPaired === true);
-  return DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots);
+  return DLZMOD_cmdWhoRefusal(cmd, a, local, paired, roots) || DLZMOD_cmdArgsRefusal(cmd, a, local, roots) ||
+    DLZMOD_downRefusal(cmd, send);
 }
 
 // by who sends it: the mixer's own screen's commands, and what a paired device may delete or rename
@@ -141,6 +142,7 @@ function DLZMOD_keyRefusal(key, value, local) {
   if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved name";
   // whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
   if (key === "dlzmod.sleep") return "the server's own";
+  if (DLZMOD_downKey(key, value)) return "the mixer is restarting";
   if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return "a file name from another device";
   if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
     return "only from the mixer's own screen";

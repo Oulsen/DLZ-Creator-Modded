@@ -442,6 +442,21 @@ test("crashed: only on the mixer's own screen", () => {
   }
 });
 
+test("crashed: no popup while the mixer restarts, also when Home closed that message", () => mixer((m) => {
+  m.start();
+  ctx.DLZMOD_restartUi.popup = {};
+  try {
+    m.crash("glesgui", 100);
+    m.look();
+    m.at(110);
+    assert.deepStrictEqual(m.said(), []);
+  } finally {
+    ctx.DLZMOD_restartUi.popup = null;
+  }
+  m.at(120);
+  assert.deepStrictEqual(m.said(), [SCREEN]);
+}));
+
 test("crashed: a file it cannot use gives no message and no second try", () => {
   const breaks = {
     "what was told, not readable": (m) => fs.writeFileSync(m.told, "{"),

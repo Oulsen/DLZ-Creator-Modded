@@ -11,7 +11,8 @@ const DLZMOD_RESTART_MS = 100000;
 // u: the update that installs at the next start ({sum, version}). Later leaves it at that
 function DLZMOD_askRestart(u) {
   if (!u || !u.sum) return;
-  askConfirm(u.version + " is ready to install.\nA restart stops the sound for about a minute.", {
+  askConfirm(u.version + " is ready to install.\nTurn your speakers down first:\n" +
+    "the sound stops for about a minute.", {
     title: "Restart the Mixer Now?", font: Font.font(500, "17pt"), textDY: 32,
     buttons: [
       DLZMOD_popupButton("Restart Now", "go", DLZMOD_closeThen(() => DLZMOD_restartNow(u))),
@@ -23,7 +24,8 @@ function DLZMOD_askRestart(u) {
 function DLZMOD_restartNow(u) {
   DLZMOD_restartIdle();
   DLZMOD_restartUi.popup = new PopupShowProgress(app, {
-    title: "Restarting", icon: $FA.redo, font: Font.font(500, "17pt"), textDY: 32,
+    // only Home still closes it (DLZMOD_askBusy then keeps other questions away)
+    autoCloseModal: false, title: "Restarting", icon: $FA.redo, font: Font.font(500, "17pt"), textDY: 32,
     text: u.version + " installs during the start.\nDo not switch the mixer off.",
   });
   DLZMOD_restartWait();

@@ -84,11 +84,12 @@ function DLZMOD_failLook() {
 // switch leaves it (autoCloseModal), but Home closes every popup. mark: the property it is found by; open:
 // opens it. Only once no other popup is open: it would come up under a finger that is about to answer a
 // question, and a progress popup's spinner draws over it. A popup that opened on top and closed takes the
-// drawing of this one with it, and this one then blocks every tap unseen: so it is drawn again [sandbox]
+// drawing of this one with it, and this one then blocks every tap unseen: so it is drawn again [sandbox]. Nor
+// while the mixer restarts, also when Home closed that message
 function DLZMOD_popupKeep(mark, open) {
   const own = app.mWidgets.find((w) => w[mark]);
   if (own) own.onShow();   // Mackie's: dims the page and draws every open popup
-  if (!app.mWidgets.length) open();
+  if (!app.mWidgets.length && !DLZMOD_restartUi.popup) open();
 }
 
 function DLZMOD_failSay(text) {
