@@ -1,0 +1,6 @@
+// dlzmod (#54): Ubuntu's package sources are off, whatever sources.list and sources.list.d name.
+// An upgrade could break the screen, runs hundreds of setup scripts as root and makes every card
+// different; security fixes come with the mod's updates. A package file you copied to the card still
+// installs (apt install ./file.deb). Emptying this file switches the sources on until the next update.
+Dir::Etc::sourcelist "/dev/null";
+Dir::Etc::sourceparts "/dev/null";

@@ -209,7 +209,7 @@ async function DLZMOD_filesWrite(job, to, f, mounts = "/proc/mounts") {
     DLZMOD_filesAlive(job);
     fh = await fsp.open(part, "w");
     // a stick pulled just before the open: its mount point is a plain folder in RAM then
-    if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), to.root)) throw new Error("it is not mounted any more");
+    if (!DLZMOD_mountedNow(mounts, to.root)) throw new Error("it is not mounted any more");
     const out = DLZMOD_filesSink(fh, job);
     if ((await f.fill(out)) === false) throw DLZMOD_filesCut(out, job);
     await fh.sync();

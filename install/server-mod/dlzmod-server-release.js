@@ -502,8 +502,7 @@ async function DLZMOD_relUsb(root, usb, state, mounts, tell) {
 
 // the one update on the stick to copy ({dir, name, size}), or why there is none: a text for the Mod page
 async function DLZMOD_relUsbPick(stick, mounts) {
-  const fsp = require("fs").promises;
-  if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), stick, true)) {
+  if (!DLZMOD_mountedNow(mounts, stick, true)) {
     return "The mixer cannot read this USB drive.\nUse FAT32 or exFAT.";
   }
   const found = await DLZMOD_relUsbFind(stick);
@@ -754,6 +753,13 @@ function DLZMOD_uploadMounted(text, root, anyRw) {
   });
 }
 
+// DLZMOD_uploadMounted on the mount table as it is now. Read synchronously, to its end: node 18's
+// fs.promises.readFile can stop after a /proc file's first chunk (~4 KiB), and a medium listed further
+// down then looks gone
+function DLZMOD_mountedNow(mounts, root, anyRw) {
+  return DLZMOD_uploadMounted(require("fs").readFileSync(mounts, "utf8"), root, anyRw);
+}
+
 // close: the connection ends after the answer (a body not read to its end)
 function DLZMOD_uploadAnswer(res, status, text, close) {
   if (res.headersSent || res.destroyed) return;
@@ -819,7 +825,7 @@ async function DLZMOD_uploadPrepare(root, dir, mounts, temps) {
   await DLZMOD_rw(() => DLZMOD_run("/usr/bin/mount", ["-o", "remount,rw", root]).then((x) =>
     x.ok ? x : Promise.reject(new Error("remount: " + x.err.trim()))));
   const done = DLZMOD_media().lastRw;
-  if (!DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), root)) {
+  if (!DLZMOD_mountedNow(mounts, root)) {
     throw new Error(root + " is not a writable FAT medium");
   }
   await fsp.mkdir(dir, { recursive: true });
