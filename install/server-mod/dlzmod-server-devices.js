@@ -162,11 +162,12 @@ function DLZMOD_deviceSet(hash, change) {
     : "Off now, but the card could not save it:\nit may come back after a restart.";
 }
 
-// a paired device's page has a touch screen, which no Mac has: an iPad paired before this was asked for. Saved with
-// the next change
+// a paired device's page has a touch screen, which no Mac has: an iPad paired before this was asked for
 function DLZMOD_deviceTouch(hash) {
   const d = DLZMOD_pair().devices[hash];
-  if (d && d.kind === "Mac") d.kind = "iPad";
+  if (!d || d.kind !== "Mac") return;
+  d.kind = "iPad";
+  DLZMOD_devicesSoon();
 }
 
 // ---- a device pairs another one

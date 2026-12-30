@@ -201,18 +201,35 @@ test("devices: the list asked for every 3 s makes no new time zone formatter eac
     intl.DateTimeFormat = real;
   }
 });
-test("devices: a state file of v0.10.0: all stay paired, nothing known of them, what they are at the next connection, unsaved", () => {
+test("devices: a state file of v0.10.0: all stay paired, nothing known of them, what they are at the next connection, kept", () => {
   const token = "a".repeat(64), other = "b".repeat(64);
   const from = { on: true, pin: "482915", own: true, tokens: [hashOf(token), hashOf(other)] };
   const dir = on("v0.10", from);
   assert.ok(valid(cookie(token)) && valid(cookie(other)));
   assert.deepStrictEqual(list().map((d) => [d.name, d.when, d.by, d.may]), [["Device", "", "", false], ["Device", "", "", false]]);
-  connect(token, { ua: UA["Windows computer"] });
-  assert.deepStrictEqual(list().map((d) => [d.name, d.connected]), [["Device", false], ["Windows computer", true]]);
-  assert.deepStrictEqual(state(), from, "a connection writes nothing");
-  setPin("");
+  const later = [], { setTimeout: real, getDataKey: get } = ctx;
+  try {
+    ctx.setTimeout = (fn, ms) => later.push([fn, ms]);
+    connect(token, { ua: UA["Windows computer"] });
+    assert.deepStrictEqual(list().map((d) => [d.name, d.connected]), [["Device", false], ["Windows computer", true]]);
+    assert.deepStrictEqual([state(), later.length], [from, 1], "not in the middle of connecting");
+    connect(token, { ua: UA["Windows computer"] });
+    connect(other, { ua: "?" });
+    assert.strictEqual(later.length, 1, "once, and not for one it still does not know");
+    const key = newCode();
+    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    later.pop()[0]();
+    assert.deepStrictEqual([state(), later.length], [from, 1], "not while it records: later");
+    ctx.getDataKey = () => undefined;
+    later.pop()[0]();
+    assert.strictEqual(later.length, 0);
+    assert.deepStrictEqual([state().pin, state().own, state().tokens], [from.pin, from.own, from.tokens]);
+    assert.ok(ctx.DLZMOD_pairCodeOn(ctx.DLZMOD_monoNow()) && key, "a code on the screen goes on");
+  } finally {
+    Object.assign(ctx, { setTimeout: real, getDataKey: get });
+  }
   restart();
-  assert.deepStrictEqual(list().map((d) => d.name), ["Device", "Windows computer"], "saved with the next change");
+  assert.deepStrictEqual(list().map((d) => d.name), ["Device", "Windows computer"], "kept over a restart");
   assert.ok(fs.existsSync(path.join(dir, "state.json")));
 });
 test("devices: back to v0.10.0 and here again: its tokens are the same plain list, and what it leaves out does no harm", async () => {

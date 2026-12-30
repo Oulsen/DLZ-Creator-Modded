@@ -362,8 +362,8 @@ function DLZMOD_remoteAdmit(socket, send) {
   }
   const hash = DLZMOD_pairHash(DLZMOD_pairToken(h.cookie)), device = DLZMOD_pair().devices[hash];
   Object.assign(send, { dlzmodPaired: true, dlzmodDevice: hash, dlzmodAddress: DLZMOD_deviceAddress(socket) });
-  // one paired before the mod kept this: saved with the next change
-  if (!device.kind) device.kind = DLZMOD_deviceKind(h["user-agent"]);
+  // one paired before the mod kept this
+  if (!device.kind && (device.kind = DLZMOD_deviceKind(h["user-agent"]))) DLZMOD_devicesSoon();
   const live = DLZMOD_pairedSockets || (DLZMOD_pairedSockets = new Map());
   live.set(socket, { hash: hash, send: send });
   socket.on("disconnect", () => {

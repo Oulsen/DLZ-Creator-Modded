@@ -1398,7 +1398,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     kept by uptime): without internet the phone that was just paired sets it.
   - `state.json` has it in `devices`, by the token's hash, beside `tokens`, which stays the plain list v0.10.0 reads.
     An older version leaves `devices` out at its next save: the devices stay paired, without name or right, as those
-    paired before ("Paired earlier"; what they are comes at the next connection, saved with the next change). Every
+    paired before ("Paired earlier"; what they are comes at the next connection, saved 10 s later, not while the mixer records). Every
     entry is checked when it is read, a damaged one counts as not known. The screen gets ids made at each start.
   - **Forget This Device** follows `DLZMOD_pairCommit`, as Forget All; so does taking a right away. Whoever has no
     token after a change is dropped (`DLZMOD_pairDrop`), its downloads and uploads too (`DLZMOD_pairEndRequests`: as
