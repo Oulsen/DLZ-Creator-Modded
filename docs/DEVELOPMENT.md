@@ -544,7 +544,10 @@ issue's technical notes point to the note section instead of copying it.
   behind `main`. Nothing is merged into `develop` from the release build until the tag, so the built
   commit, `develop`'s tip and the PR's head are one commit (`release.sh check` and `ready` fetch
   `origin` and stop, naming the commits, when `develop` moved). In order:
-  1. Make the release build from `develop`'s tip and test it (its `package.env` names that commit;
+  1. First the manual (`docs/manual/`), as a PR into `develop`: make all pictures again
+     (`node dev/ui-sandbox/manual-shots.js`) and look at each that changed, read the manual, the README's
+     "What the mod does" and the install guide against the new section of `CHANGELOG.md`, and set the
+     version on the manual's start page. Then make the release build from `develop`'s tip and test it (its `package.env` names that commit;
      the build also leaves a dev installer image of that commit in `build/devcard/`, for a new dev
      card: the `release-build` skill). The PC builds unsigned, in the same build environment as
      GitHub: the image is the one GitHub builds from the tag (step 5 compares them), so the mixer
@@ -672,6 +675,8 @@ issue's technical notes point to the note section instead of copying it.
   that brings a new feature or stock fix puts it into its section there: one bullet per feature,
   what the owner gets first, then where it is in italics (the tab in Settings);
   a stock fix as what no longer happens; no versions or internals (a new area gets a new section).
+  The manual, the list What the Mod Adds and the install guide follow in the same PR too (`AGENTS.md`,
+  "Branches and pull requests").
 - **Community**: questions, bug reports and support go through issues, with templates for a bug,
   a feature and help with an install (GitHub Discussions are off); anyone can file, the maintainer sets labels, milestones and board columns. Triage of a report:
   accept (`triage` off, `roadmap` on, a milestone), need more (`needs-info`), no (closed as "not

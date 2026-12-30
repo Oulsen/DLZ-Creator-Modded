@@ -61,6 +61,8 @@ All from the repo root in Git Bash; `S=.claude/skills/ui-sandbox/sandbox.sh`.
   `DLZ_SHOT_URL=http://localhost/ DLZ_SHOT_COOKIE=$T node dev/ui-sandbox/shot.js ...` (browser
   layout, with the knob panel since #51: Media tab `505,60`, `505,30` with the header hidden).
   `DLZ_SHOT_DOWNLOADS=<folder>` keeps its downloads
+- The manual's pictures (`docs/images/manual/`) have their own script, with the sandbox stopped:
+  `node dev/ui-sandbox/manual-shots.js [names...]`; what each shows is in `manual-screens.js`
 - Look at the PNG with the Read tool before saying a change looks right; `build/` is git-ignored
 
 ## Stop
