@@ -42,11 +42,12 @@ function DLZMOD_pairCodeSeen(now = DLZMOD_monoNow()) {
   if (DLZMOD_pairCodeOn(now)) DLZMOD_pairCodeState.seen = now;
 }
 
-// a key sent by another device: as DLZMOD_pairTry, with the same count of wrong ones
+// a key sent by another device: as DLZMOD_pairTry, but a wrong one does not count. 128 bits cannot be guessed, and
+// a web page elsewhere can make a browser on the network send any number of them, which would stop all pairing
 function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?") {
   const crypto = require("crypto");
   return DLZMOD_pairGuess(() => DLZMOD_pairCodeOn(now) &&
-    crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from);
+    crypto.timingSafeEqual(DLZMOD_pairCodeHash(key), DLZMOD_pairCodeState.hash), now, from, false);
 }
 
 // a new code (show), or none any more, only from the mixer's own screen (DLZMOD_net). Somebody is there: with a new
@@ -112,4 +113,13 @@ function DLZMOD_pairCodeSend(doc, win) {
     if (e.persisted) win.location.replace("/");
   });
   send();
+}
+
+// runs in the browser, on every page of the mod's own: a code scanned in a tab that already shows one of them only
+// changes the part after the #, which loads nothing. So the code's page is loaded for it, in place of the entry
+// with the key; the "again" makes it another address, else this too would load nothing
+function DLZMOD_pairScanAgain(win) {
+  win.addEventListener("hashchange", () => {
+    if (win.location.hash.length > 1) win.location.replace("/dlzmod-pair?again" + win.location.hash);
+  });
 }

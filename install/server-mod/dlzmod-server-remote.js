@@ -173,23 +173,24 @@ function DLZMOD_pairResume() {
 function DLZMOD_pairTry(pin, now = DLZMOD_monoNow(), from = "?") {
   const crypto = require("crypto");
   const given = Buffer.from(String(pin || "").trim());
-  return DLZMOD_pairGuess((p) => given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin)), now, from);
+  return DLZMOD_pairGuess((p) => given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin)),
+    now, from, true);
 }
 
 // one try to pair, with a PIN or a scanned code's key: {ok, token} or {ok: false, wait (seconds), off,
-// stopped}. isRight(p): whether it was right, asked only when a try counts; wrong ones of both kinds are
-// counted together
-function DLZMOD_pairGuess(isRight, now, from) {
+// stopped}. isRight(p): whether it was right, not asked during a pause. counts: a wrong one counts toward the
+// next pause, which holds up both kinds
+function DLZMOD_pairGuess(isRight, now, from, counts) {
   const p = DLZMOD_pair();
   if (!p.on) return { ok: false, off: true, wait: 0 };
   if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
   if (now < p.until) return { ok: false, wait: Math.ceil((p.until - now) / 1000) };
   if (!isRight(p)) {
-    if (++p.fails >= 5) {
+    if (counts && ++p.fails >= 5) {
       p.fails = 0;
       p.until = now + Math.min(60000 * 2 ** p.pauses, 900000);
       p.pauses++;
-      console.error("dlzmod: 5 wrong PINs or codes, the last from " + from + ": pairing " +
+      console.error("dlzmod: 5 wrong PINs, the last from " + from + ": pairing " +
         (DLZMOD_pairStopped(p) ? "stopped until Show PIN is tapped on the mixer" : "paused"));
       if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
     }
@@ -443,8 +444,8 @@ function DLZMOD_pinAutoSend(doc, win) {
 // the mod's own small page for other devices, in Mackie's look (Settings' panels: black, thin #333
 // border, Proxima Nova, Mackie green; the model's logo from About), with the mod's marker at the
 // bottom as in the SD card panel: a message, and the PIN form when form is set. Before pairing it
-// loads only DLZMOD_loginFileOk's files. more: HTML after the form. Never inside another page: one of
-// somebody else's could send wrong keys from here (DLZMOD_pairCodePage)
+// loads only DLZMOD_loginFileOk's files. more: HTML after the form. Never inside another page of somebody
+// else's. A code scanned while any of them is open: DLZMOD_pairScanAgain
 function DLZMOD_remotePage(res, status, text, form, more) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const logo = globalThis.isDLZLite ? "DLZ_XS" : "DLZ_Creator";
@@ -476,7 +477,7 @@ function DLZMOD_remotePage(res, status, text, form, more) {
       "<form method=\"post\" action=\"/dlzmod-pair\"><input name=\"pin\" type=\"text\" inputmode=\"numeric\" " +
       "autocomplete=\"one-time-code\" maxlength=\"6\" pattern=\"[0-9]{6}\" placeholder=\"······\" required autofocus>" +
       "<button>Pair</button></form><script>(" + DLZMOD_pinAutoSend + ")(document, window)</script></div>" : "") +
-    (more || "") +
+    (more || "") + "<script>(" + DLZMOD_pairScanAgain + ")(window)</script>" +
     "<p class=\"f\"><span>DLZ Creator Modded</span></p></div></body></html>";
   res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
     "X-Frame-Options": "DENY" });
