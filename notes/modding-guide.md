@@ -129,6 +129,11 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   ("PC sandbox"). The popup closes, then the question or keyboard opens, and `DLZMOD_backTo` opens the popup
   again after it, only while its tab is on screen (`DLZMOD_askOver` for Mackie's questions,
   `DLZMOD_netUi.back` for an outcome).
+- A question from the server (an update, a settings file) comes at any moment. `DLZMOD_askAlone` gives it the screen
+  to itself: every plain `PopupWindow` (only the mod makes those) closes for it, unless it sets `DLZMOD_unfinished`;
+  the question waits, looking every second, for those, for other questions, messages, running work, Mackie's popups
+  and the keyboard; the welcome gives way and comes back. A new popup needs nothing but a line in
+  `tests/ask-alone.js`, which opens them all.
 - Segmented controls (`SwitchBox`) and buttons on these pages are sized for fingers: 46-56 px high.
 - Header specifics: `app.setPage` shows the header on every page switch (patched to ask
   `DLZMOD_headerHidden()`); hidden widgets count as 0 px in anchors, so everything moves up.

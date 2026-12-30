@@ -33,6 +33,7 @@ const mixer = (fn, globals = {}) => {
   try {
     withGlobals(Object.assign({ LITE_MODE: 1, canvasWebsocketOpen: true, app,
       showMessage: (text, opts) => scr.popup(Object.assign({ text }, opts)),
+      askConfirm: (text, opts) => scr.popup(opts),
       console: { log() {}, error: (...a) => errors.push(a.join(" ")) } }, globals), () => fn(m));
   } finally {
     ctx.DLZMOD_failState.say = "";
@@ -241,9 +242,9 @@ test("welcome: a question from the server takes the screen from the list and fro
       m.look();
       m.scr.tap(name);
       const top = ui.windows.at(-1);
-      ctx.DLZMOD_supportLeave();   // what each of these questions starts with (tests/support.js)
-      assert.ok(top.closed, name);
-      m.scr.popup({ title: "Install This Update?" });
+      m.scr.open.push(top);
+      ctx.DLZMOD_askUpdate({ sum: "a", version: "v0.2.0" });
+      assert.ok(top.destroyed, name);
       m.flush();
       m.look();
       assert.deepStrictEqual([m.own(), m.scr.open.length], [undefined, 1]);
@@ -260,8 +261,16 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
         // the list draws them on one line each: ~50 and ~46 characters [sandbox]
         assert.ok(what.length <= 48 && where.length <= 46, what);
         const [page, tab] = where.split(", ");
-        assert.ok(["Settings", "Channel", "Pads", "Media", "The headphone's page"].includes(page), where);
+        assert.ok(["Settings", "Channel", "Pads", "Media", "Overview", "The headphone's page"].includes(page), where);
         if (page === "Settings") assert.ok(settingsTabs.includes(tab), where);
+      }
+      // Mackie's Easy, Enhanced, Pro [sandbox, both models]: Channel's tabs differ, a headphone's page is only in Pro
+      const mode = (part) => rows.filter((r) => r[1].includes(part)).map((r) => (/ \((.*)\)$/.exec(r[1]) || [])[1]);
+      for (const p of ["Limiter", "Channel, EQ", "The headphone's page"]) {
+        assert.ok(mode(p).length && mode(p).every((x) => x === "Pro mode"), p);
+      }
+      for (const p of ["LR, Gate", "Link Mic", "Channel Source", "Channel, Pads"]) {
+        assert.deepStrictEqual(mode(p), ["not in Easy"], p);
       }
       assert.ok(rows.some((r) => r[1] === "Settings, " + (lite ? "Knobs" : "Faders")), "the model's own controls");
       assert.ok(!rows.some((r) => r[1] === "Settings, " + (lite ? "Faders" : "Knobs")));

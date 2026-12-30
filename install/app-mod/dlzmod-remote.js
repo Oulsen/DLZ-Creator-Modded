@@ -195,7 +195,7 @@ function DLZMOD_askOwnPin() {
 function DLZMOD_pinPad(title, onDone, onCancel, n = 6) {
   let entered = false;
   new PopupWindow(app, {
-    w: 350, h: 430, value: "", color: Color.main,
+    w: 350, h: 430, DLZMOD_unfinished: true, value: "", color: Color.main,
     onDestroy: function () {
       PopupWindow.prototype.onDestroy.call(this);
       if (!entered && onCancel) onCancel();

@@ -364,14 +364,14 @@ Bluetooth, 9/10 and 11/12 USB 1/2, USB 3/4 or NDI; full-size: 5/6 and 7/8 their 
 src values strip by strip ([components/mixergraph.md](components/mixergraph.md), "Source
 selection"). Both models have the same 7 stereo sources, and the mod gives every stereo strip all of
 them. Both models; graph checked by `tests/graph-check.js`, the page in the sandbox (XS, full-size;
-Pro and Standard layouts) [static]; on the XS mixer the list, the marker, Mix-Minus and sound from
+Pro and Enhanced modes) [static]; on the XS mixer the list, the marker, Mix-Minus and sound from
 USB, Bluetooth and NDI as expected [device, XS]. One source on several strips plays on each (both
 up: that source twice in the mix).
 
 - **Where**: the Setup page's Channel Source is one button, in the look of Preset above it (the
   source's icon, its name, the arrow), opening a list of the 7 (Network only where Mackie offers NDI,
   `HAVE_NDI`) with the strip's own lit; a tap sets it and closes (the maintainer's choice over a grid
-  of buttons). Pro and Standard layouts (`player` and `input2` widgets); EZ shows no sources, its
+  of buttons). Pro and Enhanced modes (`player` and `input2` widgets); EZ shows no sources, its
   Channel Setup is Mackie's assistant. The Mix-Minus switch shows on every stereo strip (stock: not
   on the XS's 3/4) and is greyed out on a local source (a line input, Disk), as stock for its own.
   A virtual channel's default icon follows its source.
@@ -414,7 +414,7 @@ up: that source twice in the mix).
 
 Stock's pads channel (samples, `s.`: XS 7/8, full-size 11/12) has no source, trim or mix-minus: its
 sound is the 48 pad players, the preview and the censor tone. The mod lets it take one of the 7 too.
-Built with #24; graph checked, the page in the sandbox (XS; Pro and Standard) [static]; on the XS
+Built with #24; graph checked, the page in the sandbox (XS; Pro and Enhanced) [static]; on the XS
 mixer a source with the pads and alone (Disk and NDI too), the Trim meter, knob 1 on Trim and
 Mix-Minus as expected [device, XS].
 
@@ -535,7 +535,7 @@ on both graphs [static, `tests/graph-check.js`]; tried on the XS only, the full-
   stereo. Its keys `m.gate.*` are in every state already (Mackie's defaults: off, so nothing changes
   until it is switched on), its VU group `m.gate` is in `configureVU`, so the page's meters work
   without more code. App side: `Strip.haveGate` true for the master, the tab enabled by it, and the Gate switch on
-  Advanced Controls (Easy and Enhanced layouts, `PageEZControls`) shown for it too (Mackie hid it by
+  Advanced Controls (Enhanced, `PageEZControls`; Easy shows no way to it) shown for it too (Mackie hid it by
   type), so a gate switched on in Pro can be seen and switched off there [device, XS]. The Pro
   layout's master Setup page has no switches (stock). "Bypass all processing" stays greyed out for
   the master, as stock: the graph has no `m.procBypass`. The block's threshold goes from -40 to 0 dB, like the channels' `EconomyGateCompressor`
@@ -773,8 +773,8 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   popup (`DLZMOD_sshPopup`), the installer's backup (#57). A browser gets Download Logs and the backup's state only;
   what the server allows is the same as without the popup. Each question takes the popup's place and Support comes
   back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
-  questions (an update, a settings file) close it first, and the two popups of the welcome (`DLZMOD_supportLeave`). The crash popup's Save Logs opens no
-  Support afterwards.
+  questions (an update, a settings file) close it first, as every popup of the mod's (`DLZMOD_askAlone`,
+  [modding-guide.md](modding-guide.md)). The crash popup's Save Logs opens no Support afterwards.
 - **Backup row in Support** (#57) [device, XS: the row shows the card's real backup and its size;
   Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
@@ -959,8 +959,12 @@ means, and the list What the Mod Adds. The same for both models; the list names 
   Also from the Modded tab (**Show List**), in a browser too. A setting that moves, or a new feature, changes it there
   and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists. What needs
   no finding (safer updates, the recording fixes, the messages) is not in it.
-- **A question from the server** (an update, a settings file) closes the list and the zones first (`DLZMOD_supportLeave`);
-  the welcome does not come back over it, as its button was already pressed.
+- **Control Modes** in the list: what is not in every one says "(Pro mode)" or "(not in Easy)" [sandbox, both models].
+  Only Pro has the Limiter, the EQ page and a headphone's page; Enhanced has the main out's gate as Noise Gate on
+  Advanced Controls; Easy has no Channel tabs, sources or Link Mic. The rest is in all three.
+- **A question from the server** (an update, a settings file) closes the list and the zones first (`DLZMOD_askAlone`);
+  the welcome does not come back over it, as its button was already pressed. An open welcome gives way and comes back
+  after the answer, as for a recording [sandbox].
 - Tested: unit tests; the file with the real `apply-mod.sh` in WSL [PC]; the popups on both models [sandbox]. Not yet: a
   real install on the mixer. `tests/cardbind.sh` checks the file on a rehearsed card.
 

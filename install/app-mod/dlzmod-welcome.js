@@ -67,6 +67,12 @@ function DLZMOD_welcomeHide(own) {
   }
 }
 
+// a question from the server goes first (DLZMOD_askAlone): away as for a recording
+function DLZMOD_welcomeGiveWay(own) {
+  DLZMOD_welcomeHide(own);
+  DLZMOD_welcomeState.say = !DLZMOD_welcomeState.seen;
+}
+
 // Closed, whichever way (a button, Home): the server is told once, and it does not come at the next start
 function DLZMOD_welcomeClosed() {
   const s = DLZMOD_welcomeState;
@@ -148,7 +154,7 @@ function DLZMOD_welcomeTook(r) {
 }
 
 // What the Mod Adds: the subjects from top to bottom, each with [what, where to find it] (the names on the screen;
-// notes/mod.md, "Welcome after a fresh install")
+// notes/mod.md, "Welcome after a fresh install"). What is not in every Control Mode says so: Easy, Enhanced, Pro
 function DLZMOD_addsSubjects() {
   const controls = DLZMOD_ctlTabLabel(), one = LITE_MODE ? "knob" : "fader";
   return [
@@ -167,19 +173,20 @@ function DLZMOD_addsSubjects() {
       ["Ducking: which mics, which channels, how much", "Pads, a Control pad, Ducking"],
       ["Your own fade times", "Pads, a Control pad, Fade"],
       ["A pad that puts the mixer to sleep", "Pads, a Control pad, Sleep"],
-      ["A real robot voice", "Pads, an Effect pad, Voice FX, Robot"],
+      ["A real robot voice", "Pads, an FX pad, Voice FX, Robot"],
       ["White, deep blue and deep purple pads", "Pads, a pad, Color"],
     ]],
     ["Channels and Sound", [
-      ["Any stereo source on any stereo channel", "Channel, Setup, Channel Source"],
-      ["A source on the pads channel too", "Channel, Pads, Setup"],
-      ["Two mics as one stereo pair", "Channel, Setup, Link Mic"],
-      ["A limiter for the main out", "Channel, LR, Limiter"],
-      ["A noise gate for the main out", "Channel, LR, Gate"],
-      ["A fourth EQ band, and the sound behind the curve", "Channel, EQ"],
+      ["Any stereo source on any stereo channel", "Channel, Setup, Channel Source (not in Easy)"],
+      ["A source on the pads channel too", "Channel, Pads, Setup (not in Easy)"],
+      ["A mute button for the pads channel", "Overview, the pads channel"],
+      ["Two mics as one stereo pair", "Channel, Setup, Link Mic (not in Easy)"],
+      ["A limiter for the main out", "Channel, LR, Limiter (Pro mode)"],
+      ["A noise gate for the main out", "Channel, LR, Gate (not in Easy)"],
+      ["A fourth EQ band, and the sound behind the curve", "Channel, EQ (Pro mode)"],
       ["More channel icons, with a search", "Channel, the icon, More..."],
-      ["Every headphone mix to the computer", "The headphone's page, Send to"],
-      ["Choose which headphones hear solo", "The headphone's page, Hear Solo"],
+      ["Every headphone mix to the computer", "The headphone's page, Send to (Pro mode)"],
+      ["Choose which headphones hear solo", "The headphone's page, Hear Solo (Pro mode)"],
     ]],
     ["Screen and " + controls, [
       ["Meters before or after the fader, with marks", "Settings, Display"],

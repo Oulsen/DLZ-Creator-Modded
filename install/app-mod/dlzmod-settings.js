@@ -75,6 +75,41 @@ function DLZMOD_askOver(opts, back, answered) {
   })));
 }
 
+// The questions that wait for their turn (DLZMOD_askAlone): the timer, by the question's mark
+var DLZMOD_askWaits = {};
+const DLZMOD_ASK_WAIT_MS = 1000;
+
+// A question from the server (an update, or a settings file sent from another device), alone on the screen: a tap
+// goes to the popups under it too, and one that closes wipes the others, which then take every tap unseen. So a new
+// popup of the mod needs nothing here:
+//  - what only shows something or lets pick from it closes. That is every plain PopupWindow, which only the mod
+//    opens, without DLZMOD_unfinished (something typed or set in it that would be lost);
+//  - the question waits for the rest: another question, a message, work that runs, Mackie's popups and the keyboard;
+//  - the welcome gives way and comes back; an older question with the same mark is replaced.
+// mark: the property that open() sets on its popup
+function DLZMOD_askAlone(mark, open) {
+  clearTimeout(DLZMOD_askWaits[mark]);
+  delete DLZMOD_askWaits[mark];
+  const popups = ((app && app.mWidgets) || []).slice();
+  const closes = (w) => Object.getPrototypeOf(w) === PopupWindow.prototype && !w.DLZMOD_unfinished;
+  if (DLZMOD_askBusy() || popups.some((w) => !w[mark] && !w.DLZMOD_welcome && !closes(w))) {
+    DLZMOD_askWaits[mark] = setTimeout(() => DLZMOD_askAlone(mark, open), DLZMOD_ASK_WAIT_MS);
+    return;
+  }
+  for (const w of popups) {
+    if (w.DLZMOD_welcome) DLZMOD_welcomeGiveWay(w);
+    else w.destroy();
+  }
+  open();
+}
+
+// the keyboard is a page, not a popup; and a network change or a download still has its outcome to tell, also when a
+// tap closed its message
+function DLZMOD_askBusy() {
+  const keyboard = app && app.pageKbd;
+  return !!(keyboard && keyboard.visible) || !!DLZMOD_netUi.popup || !!DLZMOD_releaseState.popup;
+}
+
 // every 3 s: the status of the tab on screen. With Pair a Device, PIN and Devices or OSC open only that part, which
 // starts no program (the PIN changes after each pairing). Nothing on the mixer's own
 // screen while it sleeps: off, but the tab still counts as visible

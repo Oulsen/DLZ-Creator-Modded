@@ -42,9 +42,12 @@ function DLZMOD_showUpdateNote(n) {
 // closes it: the question comes back at the next start and the Modded tab keeps an Install button.
 function DLZMOD_askUpdate(p) {
   if (!p || !p.sum) return;
-  DLZMOD_supportLeave();
+  DLZMOD_askAlone("DLZMOD_updateAsk", () => DLZMOD_updateQuestion(p));
+}
+
+function DLZMOD_updateQuestion(p) {
   askConfirm("", {
-    title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
+    DLZMOD_updateAsk: true, title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
     paintCustom: function (t) {
       const x = this.w / 2 | 0, y = (this.h / 2 + 35 | 0) - 26;
       t.drawText(lang.CURRENT_VERSION, x, y - 60, { color: Color.white, font: Font.font(500, "18pt"), align: "center", valign: "middle" });

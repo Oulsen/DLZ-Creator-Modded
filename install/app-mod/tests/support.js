@@ -153,22 +153,6 @@ test("Support: Remote Login opens in its place, and closing that brings Support 
   pressIn(ssh, "Close");
   await isBack("closed");
 }));
-test("Support: a question from the server takes the screen, from Support and from Remote Login", async () => {
-  for (const ask of [() => ctx.DLZMOD_askUpdate({ sum: "a", version: "v0.2.0" }),
-    () => ctx.DLZMOD_askSettings({ id: "a", mod: "v0.9.0", made: "" })]) {
-    for (const open of [() => {}, (popup) => (popup.close(), ctx.DLZMOD_sshPopup())]) {
-      await support({}, async (popup) => {
-        open(popup);
-        const top = ui.windows.at(-1);
-        ask();
-        assert.ok(top.closed);
-        ctx.app.mWidgets.push({});   // the question
-        await tick(5);
-        assert.deepStrictEqual([ctx.DLZMOD_supportUi.popup, ctx.DLZMOD_sshUi.popup], [null, null], "nothing under or over it");
-      });
-    }
-  }
-});
 test("Support: the backup's row and Delete..., asked first with the reminder to copy it; Support comes back (#57)", () =>
   support({}, async (popup) => {
     const row = () => ctx.DLZMOD_backupText();

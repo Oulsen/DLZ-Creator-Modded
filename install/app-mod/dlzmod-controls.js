@@ -509,6 +509,7 @@ function DLZMOD_ctlPicker(n) {
     },
     view: function (swap) {
       this.swap = swap;
+      this.DLZMOD_unfinished = !!swap;
       this.pickers.forEach((b) => b.setVisible(!swap));
       this.cancel.setVisible(!swap);
       this.back.setVisible(!!swap);

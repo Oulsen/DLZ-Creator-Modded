@@ -103,21 +103,6 @@ test("Save Logs: says where they go, and sends on Save", () => {
   assert.match(ui.popups[0].text, /With a USB drive in, it goes there\.$/);
   ctx.DLZMOD_filesIdle();
 });
-test("Save Settings and Save Logs: a settings file's question closes theirs, so one tap does not answer both", () => {
-  const old = ctx.app;
-  try {
-    for (const ask of [ctx.DLZMOD_askSaveSettings, ctx.DLZMOD_askSaveLogs]) {
-      start();
-      ask();
-      const gone = [];
-      ctx.app = { mWidgets: [Object.assign({ destroy: () => gone.push("ours") }, ui.popups[0].opts), { destroy: () => gone.push("other") }] };
-      ctx.DLZMOD_askSettings({ id: "a", mod: "v1", made: "" });
-      assert.deepStrictEqual(gone, ["ours"]);
-    }
-  } finally {
-    ctx.app = old;
-  }
-});
 test("Load Settings: the list in pages, a tap sends that file; an empty list, an error, an answer too late", () => {
   start();
   ctx.$F = { shortenMid: (n, max) => (n.length <= max ? n : n.slice(0, max)) };   // Mackie's, near enough
@@ -170,12 +155,9 @@ test("Load Settings: the list in pages, a tap sends that file; an empty list, an
   ctx.DLZMOD_filesIdle();
   assert.ok(ui.windows[0].closed);
 });
-test("Load Settings: the mixer's question closes the message and an open list first", () => {
+test("Load Settings: the mixer's question about a picked file closes the message about it", () => {
   start();
   ctx.app = { mWidgets: [] };
-  ctx.DLZMOD_filesPopup(FILES);
-  ctx.DLZMOD_askSettings({ id: "x" });
-  assert.ok(ui.windows[0].closed, "a browser's upload while the list is open: one popup to tap");
   ctx.DLZMOD_filesSend("Reading the settings file.", { op: "pick" });
   ctx.DLZMOD_askSettings({ id: "y" });
   assert.ok(ui.progress[0].closed);

@@ -90,12 +90,3 @@ function DLZMOD_supportPaint(popup, rows, t) {
 function DLZMOD_supportBack() {
   DLZMOD_backTo("about", DLZMOD_supportPopup);
 }
-
-// a question from the server (an update or a settings file sent from another device) needs the screen to itself:
-// a popup under it would stay there undrawn once it closes, and take every tap. So do the two popups the welcome
-// opens (that one draws itself again)
-function DLZMOD_supportLeave() {
-  for (const popup of [DLZMOD_supportUi.popup, DLZMOD_sshUi.popup, DLZMOD_welcomeState.list, DLZMOD_timeUi.zonePopup]) {
-    if (popup) popup.close();
-  }
-}

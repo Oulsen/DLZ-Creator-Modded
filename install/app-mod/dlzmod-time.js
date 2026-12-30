@@ -201,7 +201,7 @@ function DLZMOD_clockPicker() {
   // column centres, a gap between the date and the time
   const cx = (i) => W / 2 + (i - 2) * COL + (i < 3 ? -20 : 20) | 0;
   DLZMOD_timeUi.clockPopup = new PopupWindow(app, {
-    w: W, h: H, bgColor: Color.bgPopup,
+    w: W, h: H, bgColor: Color.bgPopup, DLZMOD_unfinished: true,
     // (a step of 0 also takes 29 Feb of a saved 2024 to 28 Feb 2025)
     f: DLZMOD_clockStep({ y: Math.max(y0, Math.min(y1, s.local.y)), mo: s.local.mo, d: s.local.d, h: s.local.h,
       mi: s.local.mi }, "y", 0),
