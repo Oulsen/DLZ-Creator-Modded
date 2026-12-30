@@ -184,8 +184,19 @@ and for a changed rule in `CONTRIBUTING.md`, `docs/DEVELOPMENT.md`, `docs/CODING
   is released only when functionality is added or changed, not for cosmetic tweaks.
 - Every PR that finishes a milestone issue adds its title to `CHANGELOG.md` as a bullet, in the
   section of the version being worked on (newest version first), in the order DLZ FEATURE, DLZ BUG,
-  MOD FEATURE, MOD BUG, no DEV. The same PR updates the README's "What the mod does" (the current mod,
-  by group) when it changes what the mod does.
+  MOD FEATURE, MOD BUG, no DEV.
+- **What owners read changes in the same PR.** A PR that adds, changes or removes something an owner sees
+  or does (a feature, a setting, a name, a button, a step, a time), or anything else about what the mod
+  does, also updates every text that tells about it. Search all four for the old name, and say in the PR which changed, or why none had to:
+  - the README's "What the mod does" (the current mod, by group)
+  - the manual (`docs/manual/`): the text, and the pictures with `node dev/ui-sandbox/manual-shots.js`;
+    look at each picture that changed. If you cannot make them (no dump, no Chrome), add no picture and
+    say so in the PR
+  - the list **What the Mod Adds** on the mixer (`DLZMOD_addsSubjects` in
+    `install/app-mod/dlzmod-welcome.js`); `node tests/manual.js` compares the manual with it
+  - the install guide (`docs/INSTALL.md`)
+- The manual's pictures show only the parts of the screen that the mod adds or changes, with made-up names
+  and addresses: no whole Mackie pages, no logos, nothing of a real mixer.
 
 ## UI sandbox (the dev page, http://127.0.0.1/)
 

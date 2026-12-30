@@ -3,7 +3,8 @@
 # hooks that patch.py puts into Mackie's code (tests/hooks.js), the build
 # tools' key guards (tests/guards.sh), the report of each start (tests/bootreport.sh), a dev card's
 # network log (tests/netlog.sh) and pin log (tests/pinlog.sh), the release notes (tests/release-notes.sh), the Discord message of a
-# release (tests/announce.sh), the box on older releases (tests/older-box.sh), the updater
+# release (tests/announce.sh), the box on older releases (tests/older-box.sh), the
+# owner's manual (tests/manual.js), the updater
 # checks (tests/update-checks.sh), the UI sandbox's guards (tests/ui-sandbox.js), the check of the rules
 # for AI tools (tests/rules-check.js), the mixer-ssh
 # skill's read-only guard (offline), ShellCheck (errors) on every shell script, the installer's scripts by busybox sh, and a
@@ -101,6 +102,9 @@ jobs:
 
       - name: Discord message of a release
         run: bash tests/announce.sh
+
+      - name: The manual against What the Mod Adds
+        run: node tests/manual.js
 
       - name: Box on older releases
         run: bash tests/older-box.sh
