@@ -610,7 +610,9 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   release still goes through, so nothing stays held) and a press sends `DLZMOD_SLEEP {wake: 1}`, at
   most once a second, which the server takes from the mixer's own screen only [static, tests]. `dlzmod.sleep` is set by the server alone
   (`DLZMOD_keyAllowed` refuses it from every client); a 1 left in `srv_data.json` by a switch-off
-  while asleep is put back to 0 within 10 s of the start (`DLZMOD_sleepTick`).
+  while asleep is put back to 0 at the start (`DLZMOD_sleepTick`). That first tick runs after the step
+  that calls `DLZMOD_sleepStart` has returned: server.js makes the socket server its `setDataKey`
+  sends through only then [static].
 - **The sleep pad**: its press while awake sleeps (the release is dropped); stock's `PADPRSD` does
   nothing for a mode it does not know. Under the System Lock it does nothing, like every pad.
 - Both models: the channel LEDs come from the model's own controls table (`DLZMOD_ctlStock`: 5
