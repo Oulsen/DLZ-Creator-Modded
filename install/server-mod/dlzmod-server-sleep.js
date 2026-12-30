@@ -6,6 +6,7 @@
 // those get -2 and 0, and the states and colours go off or black too. A pad set to Sleep (a pad's
 // Control mode, ctrl.mode "sleep") stays lit, dimly (its idle colour, the pads at their lowest), to
 // show where to press.
+// While it records, a red light flashes (DLZMOD_SLEEP_REC); paused, it does not record: dark.
 // Home, REC and AUTOMIX keep a faint red glow no key turns off (the LED hardware, faderlink.md).
 // Asleep: any button, pad, knob or fader wakes the mixer; a button or pad press that wakes does
 // nothing else, a knob or fader keeps working. A touch wakes it too and does nothing else (the screen
@@ -19,15 +20,20 @@ var DLZMOD_SLEEP_CMDS = ["PADPRSD", "HWREC", "ALT", "BMSG"];
 var DLZMOD_SLEEP_TOUCH_MS = 10000;   // the screen reports touches at most this often (dlzmod.js)
 var DLZMOD_SLEEP_PAIRED_MS = 1000;   // paired devices put the mixer to sleep or wake it at most this often
 
+// While it records (hw_rec: stock clears it for a pause too) the ring of the first knob next to the screen
+// flashes red, its level k at 40 %. Not REC itself: its red needs the level that also lights Home and
+// AUTOMIX white (faderlink.md)
+var DLZMOD_SLEEP_REC = { "settings.brightness.k": -0.5, "K.0.color": "#ff0000", "K.0.blink": 1 };
+
 // on: asleep; last: the last hand on the mixer (monotonic ms); eat: presses whose release is dropped
 // too; banks: the pad banks sent dark (a bank changed while asleep: each gets its colours back); timer:
-// the idle timer; paired: when a paired device last changed it (monotonic ms), late: the timer of its
-// change that waits (DLZMOD_sleepPaired). Made on first use: DLZMOD_ctlLeds may ask before this part's
-// lines run
+// the idle timer; rec: whether the set last sent dark had a recording's light; paired: when a paired
+// device last changed it (monotonic ms), late: the timer of its change that waits (DLZMOD_sleepPaired).
+// Made on first use: DLZMOD_ctlLeds may ask before this part's lines run
 var DLZMOD_sleepStore;
 function DLZMOD_sleepState() {
   if (!DLZMOD_sleepStore) {
-    DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null,
+    DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null, rec: false,
       paired: -Infinity, late: null };
   }
   return DLZMOD_sleepStore;
@@ -56,7 +62,8 @@ function DLZMOD_sleepDim(hex, f) {
 // pad its idle colour, with the pads at their lowest brightness), the channel LEDs (mute, solo,
 // colour, under the controls' stock keys) off, the knob rings black, nothing blinking. Colour and
 // blink keys only when the state has them, so waking can give each back (settings.brightness.strip:
-// stock never sends it, so it has no value to go back to; the channels' colour strips go dark black)
+// stock never sends it, so it has no value to go back to; the channels' colour strips go dark black).
+// K.0's always: a recording may have lit it (DLZMOD_SLEEP_REC)
 function DLZMOD_sleepLeds(get, lite) {
   const pads = DLZMOD_sleepPads(get), glow = pads.some((p) => DLZMOD_sleepPadIs(p, get));
   const off = DLZMOD_SLEEP_OFF;
@@ -79,7 +86,7 @@ function DLZMOD_sleepLeds(get, lite) {
     known("K." + n + ".color", "#000000");
     known("K." + n + ".blink", 0);
   }
-  return out;
+  return Object.assign(out, { "K.0.color": "#000000", "K.0.blink": 0 }, get("hw_rec") ? DLZMOD_SLEEP_REC : {});
 }
 
 // the same keys back as the state has them (the channel LEDs as the controls show them), and
@@ -97,6 +104,9 @@ function DLZMOD_sleepWakeLeds(get, lite, banks = []) {
   }
   // the buttons at the owner's level (Button Brightness), not the state's stock one
   out["settings.brightness.button"] = DLZMOD_buttonNow(get, false);
+  // no colour in the state (stock's "" for a knob without a job): black, so that no red stays
+  out["K.0.color"] = get("K.0.color") || "#000000";
+  out["K.0.blink"] = get("K.0.blink") || 0;
   return out;
 }
 
@@ -123,6 +133,7 @@ function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDa
   DLZMOD_sleepBacklight(s.on, write);
   if (s.on) {
     s.banks = [get("bank")];
+    s.rec = !!get("hw_rec");
     DLZMOD_ctlFaderSend(DLZMOD_sleepLeds(get, lite));
   } else {
     DLZMOD_ctlFaderSend(DLZMOD_sleepWakeLeds(get, lite, s.banks));
@@ -132,15 +143,20 @@ function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDa
 }
 
 // Asleep, whatever stock sends faderlink that would light an LED is sent dark again after it (called
-// at the end of DLZMOD_ctlLeds, which sees every message stock sends out); faderlink (re)connected:
-// all of it
+// at the end of DLZMOD_ctlLeds, which sees every message stock sends out); faderlink (re)connected,
+// another bank, or a recording that starts, pauses or stops: all of it. Not for every hw_rec: a client
+// that keeps writing the same value would load the serial line with the whole set
 function DLZMOD_sleepOut(msg, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
     const s = DLZMOD_sleepState();
     if (!msg || typeof msg !== "object" || !s.on || !DLZMOD_ctlFader) return;
     const dark = DLZMOD_sleepLeds(get, lite);
     if ("bank" in msg && !s.banks.includes(get("bank"))) s.banks.push(get("bank"));
-    if ("btStatus" in msg || "bank" in msg) return DLZMOD_ctlFaderSend(dark);
+    const rec = !!get("hw_rec");
+    if ("btStatus" in msg || "bank" in msg || rec !== s.rec) {
+      s.rec = rec;
+      return DLZMOD_ctlFaderSend(dark);
+    }
     const out = {};
     for (const key of Object.keys(msg)) if (key in dark) out[key] = dark[key];
     DLZMOD_ctlFaderSend(out);

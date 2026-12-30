@@ -632,9 +632,16 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   (lite 0), tried on the XS only.
 - Tried by hand on the XS through the hub, with the screen dark (faderlink.md): these keys turn
   every LED off, except a faint red glow in Home, REC and AUTOMIX that no key reaches [guess: LED
-  hardware leakage]. `hw_rec`/`hw_amix` are left alone, but `button` -2 darkens REC and AUTOMIX too
-  [device, XS, #331]: while recording or AUTOMIX is on, sleep sends `button` at stock's level instead
-  (`DLZMOD_buttonNow`, Button Brightness below).
+  hardware leakage]. `hw_rec`/`hw_amix` are left alone; `button` -2 darkens REC and AUTOMIX too
+  [device, XS, #331], AUTOMIX also while it is on.
+- **Asleep while recording (#458)**: the first side knob's ring flashes red (`DLZMOD_SLEEP_REC`, over the
+  dark set while `hw_rec` is set: `K.0.color`, `K.0.blink`, `k` -0.5: 40 %), also with the System Lock on
+  [device, XS]; the rest stays dark [static, tests]. Not REC: it cannot flash with Home and AUTOMIX dark (faderlink.md,
+  "What Home, REC and AUTOMIX show"). REC flashing with all three faint was seen too [device, XS]; the
+  ring was chosen. Stock clears `hw_rec` for a pause, at the end and when the card is full [static]: dark
+  then, as REC does not flash awake either. When `hw_rec` goes on or off while asleep the whole set goes
+  out again, not when the same value is written again; waking sends `K.0`'s colour and blink always, black
+  and 0 when the state has none, so no red stays [static, tests].
 - Open: the full sleep on the dev card (the LED-only keys, how the sleep pad's glow looks) [device].
 
 ## Button Brightness (#331)
@@ -644,7 +651,7 @@ Home, REC and AUTOMIX shine white at `settings.brightness.button`, which stock n
 
 - **Screen**: a fourth slider, "Home, REC, AUTOMIX Brightness" (`dlzmod.button`, 0..1, default
   0.88 = stock's look), under Mackie's three on Settings → System's brightness panel, with the mod's
-  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 66 apart, then Sleep After).
+  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 62 apart, then Sleep After with a line on the red ring).
   Settings' fourth side knob, unused by stock there, moves it too ("Brightness / Home, REC",
   `DLZMOD_brightKnobs`, through the stand-in `f.1.pan`: faderlink's table has no `dlzmod.button`).
 - **Server** (`DLZMOD_buttonLevel`, `DLZMOD_buttonOut` from `DLZMOD_ctlLeds`): the GD32 makes
@@ -656,7 +663,7 @@ Home, REC and AUTOMIX shine white at `settings.brightness.button`, which stock n
 - At power-on the GD32 lights them at its own default until faderlink connects (~20-30 s).
 - REC's red and AUTOMIX's colour follow the same key: at 0 (-2) they do not show [device, XS]. So
   while `hw_rec` (recording) or `amix` (AUTOMIX switched on, the toggle in its window) is set the
-  server sends at least stock's level (88 %), asleep too, and the owner's again after
+  server sends at least stock's level (88 %) and the owner's again after; asleep it is off
   (`DLZMOD_buttonNow`, `DLZMOD_BUTTON_ACTIVE`); Home rises with them, no key tells it apart
   [static, tests]. `hw_amix` is only the AUTOMIX window being open (the AUTOMIX key toggles it):
   not counted [device, XS].
