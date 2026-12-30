@@ -39,7 +39,11 @@ function DLZMOD_devicesPopup() {
       };
       this.area = DLZMOD_scrollArea(this, {
         anchors: [24, TOP], size: [W - 48, AREA], content: DLZMOD_devicesRows,
-        tap: (i) => then(() => DLZMOD_devicePopup(ui.list[i].id)),
+        // (not the line there is without a device)
+        tap: (i) => {
+          const d = ui.list[i];
+          if (d) then(() => DLZMOD_devicePopup(d.id));
+        },
       });
       this.forget = DLZMOD_button(this, {
         anchors: [24, null, null, 18], size: [260, 56], text: "Forget All Devices...",
@@ -162,10 +166,13 @@ function DLZMOD_deviceBack(d) {
   DLZMOD_backTo("network", () => DLZMOD_devicePopup(d.id));
 }
 
+// what it is does not count as a name of its own: another kind learned later must still show
 function DLZMOD_deviceRename(d) {
-  DLZMOD_askPassword("Name of this device (empty: " + d.kind + ")",
-    (v) => DLZMOD_deviceSend(d, "Changing the name…", "deviceName", { name: typeof v === "string" ? v.trim() : "" }),
-    24, d.name, () => DLZMOD_deviceBack(d));
+  DLZMOD_askPassword("Name of this device (empty: " + d.kind + ")", (v) => {
+    const name = typeof v === "string" ? v.trim() : "";
+    if (name === d.name) return DLZMOD_deviceBack(d);
+    DLZMOD_deviceSend(d, "Changing the name…", "deviceName", { name: name === d.kind ? "" : name });
+  }, 24, d.name, () => DLZMOD_deviceBack(d));
 }
 
 // asks first, and says what forgetting alone does not undo
@@ -173,7 +180,7 @@ function DLZMOD_deviceForget(d) {
   const own = !!(DLZMOD_pairInfo() || {}).own;
   DLZMOD_askOver({
     title: "Forget This Device?", w: 640, font: Font.font(500, "17pt"), textDY: 32,
-    text: d.name + " is disconnected and must be paired again." +
+    text: d.name + (d.name.length > 16 ? "\n" : " ") + "is disconnected and must be paired again." +
       (own ? "\nChange the PIN too if its owner knows it." : "") +
       (d.paired ? "\n" + (d.paired === 1 ? "The device" : "The " + d.paired + " devices") + " it paired stay" +
         (d.paired === 1 ? "s" : "") + " paired." : ""),
@@ -191,13 +198,14 @@ function DLZMOD_deviceForget(d) {
 // The mixer's screen says so once it is free (DLZMOD_askAlone); it stays until somebody closes it, also when the
 // mixer slept meanwhile. Another one before that joins it
 function DLZMOD_deviceNote(n) {
-  const ui = DLZMOD_devicesUi, SHOWN = 4;
+  const ui = DLZMOD_devicesUi;
   if (!n || !n.name) return;
-  const added = ui.added = ui.added.concat(n.name + " was paired by " + n.by);
+  const long = (n.name + n.by).length > 24;
+  const added = ui.added = ui.added.concat(n.name + (long ? "\n" : " ") + "was paired by " + n.by);
   DLZMOD_askAlone("DLZMOD_deviceAdded", () => {
     ui.added = added;   // the older message, closed for this one, had cleared them
-    const more = added.length - SHOWN;
-    showMessage((more > 0 ? more + " more, and\n" : "") + added.slice(-SHOWN).join("\n"), DLZMOD_messageOver({
+    const shown = added.slice(added.some((s) => s.includes("\n")) ? -2 : -4), more = added.length - shown.length;
+    showMessage((more > 0 ? more + " more, and\n" : "") + shown.join("\n"), DLZMOD_messageOver({
       title: added.length > 1 ? "New Devices" : "New Device", w: 640, font: Font.font(500, "17pt"), textDY: 32,
       DLZMOD_deviceAdded: true,
     }, () => (ui.added = [])));

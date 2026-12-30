@@ -73,6 +73,12 @@ function DLZMOD_unpaired() {
   if (DLZMOD_external()) window.location.replace("/");
 }
 
+// at each connect: a touch screen, for an iPad that was paired before the pairing pages asked for one (its browser
+// calls itself a Mac's). The server takes it from a paired device only
+function DLZMOD_deviceTouch() {
+  if (typeof navigator !== "undefined" && navigator.maxTouchPoints > 1) $NET.cmd("DLZMOD_NET", { op: "deviceTouch" });
+}
+
 // at each connect (DLZMOD_connected): listens for refused ones on this connection, once. Also on the mixer's own
 // screen: at the first connect the page does not know yet whether it is a browser
 function DLZMOD_pairWatch() {

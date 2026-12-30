@@ -120,6 +120,13 @@ function DLZMOD_deviceSet(hash, change) {
     : "Off now, but the card could not save it:\nit may come back after a restart.";
 }
 
+// a paired device's page has a touch screen, which no Mac has: an iPad paired before this was asked for. Saved with
+// the next change
+function DLZMOD_deviceTouch(hash) {
+  const d = DLZMOD_pair().devices[hash];
+  if (d && d.kind === "Mac") d.kind = "iPad";
+}
+
 // ---- a device pairs another one
 
 // the token's hash of the device a command comes from, "" for anybody else
@@ -158,13 +165,14 @@ function DLZMOD_deviceRefused(hash, now) {
   return "";
 }
 
-// a new code for this device (show), or its own ended. The key goes to it alone, once
+// a new code for this device (show), or its own ended. The key goes to it alone, once. Without the right, taken away
+// while its popup was open, the status alone: the popup says it
 function DLZMOD_deviceCode(a, send, reply, now = DLZMOD_monoNow()) {
   const hash = DLZMOD_deviceOf(send), more = {};
-  if (a.show) {
+  if (a.show && DLZMOD_deviceMay(hash)) {
     more.refused = DLZMOD_deviceRefused(hash, now);
     if (!more.refused) more.key = DLZMOD_pairCodeNew(now, hash);
-  } else DLZMOD_pairCodeEnd(hash);
+  } else if (!a.show) DLZMOD_pairCodeEnd(hash);
   return reply("DLZMOD_NET_STATE", { ...DLZMOD_deviceStatus({}, send, now), ...more });
 }
 

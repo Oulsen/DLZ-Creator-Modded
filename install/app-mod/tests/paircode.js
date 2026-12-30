@@ -147,12 +147,38 @@ test("Pair a Device: no code without a network, and one by itself once there is 
     const popup = ui.windows[0], on = () => ["again", "other", "devices"].map((n) => enabled(popup[n]));
     assert.deepStrictEqual(shows(), []);
     assert.ok(seen().words.includes("The mixer is not on a network"));
-    assert.deepStrictEqual(on(), [false, false, true]);
+    assert.deepStrictEqual(on(), [false, true, true]);
     answer({});
     assert.deepStrictEqual(shows(), [true]);
     answer({ on: false });
     assert.ok(seen().words.includes("Remote Control is off"));
     assert.deepStrictEqual(on(), [false, false, false]);
+  } finally {
+    reset();
+  }
+});
+test("Pair a Device: without a network the PIN can still be seen and changed, the address follows once there is one", () => {
+  reset();
+  settings();
+  const none = ["The mixer is not on a network", "Connect a network cable or Wi-Fi first"];
+  try {
+    answer({ ips: [] });
+    for (const open of [() => ctx.DLZMOD_pairCodePopup(true), () => {
+      ctx.DLZMOD_pairCodePopup();
+      ctx.DLZMOD_pairCodeUi.popup.other.onPress();
+    }]) {
+      answer({ ips: [], own: true });
+      open();
+      const popup = ctx.DLZMOD_pairCodeUi.popup, works = (n) => popup[n].visible !== false && enabled(popup[n]);
+      assert.deepStrictEqual(["again", "random", "ownPin", "other", "devices"].map(works), [true, true, true, false, true]);
+      const { words } = seen();
+      assert.ok(words.includes("482 915") && none.every((w) => words.includes(w)), words.join());
+      answer({ own: true });
+      assert.ok(seen().words.includes("192.168.1.42") && !seen().words.includes(none[0]));
+      assert.deepStrictEqual(shows(), [], "no code beside the PIN");
+      popup.close();
+      ui.cmds.length = 0;
+    }
   } finally {
     reset();
   }

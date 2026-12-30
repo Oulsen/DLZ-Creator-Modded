@@ -349,7 +349,9 @@ function DLZMOD_netOpts(opts) {
 
 // a command from another device, all but the status: nothing, but a code of its own if it may pair others
 function DLZMOD_netFromDevice(a, send, result, reply) {
-  if (a.op === "pairCode" && DLZMOD_deviceMay(DLZMOD_deviceOf(send))) return DLZMOD_deviceCode(a, send, reply);
+  const device = DLZMOD_deviceOf(send);
+  if (a.op === "pairCode" && device) return DLZMOD_deviceCode(a, send, reply);
+  if (a.op === "deviceTouch") return DLZMOD_deviceTouch(device);
   if (a.op === "scan") return reply("DLZMOD_WIFI_LIST", { networks: [], error: "Only on the mixer's own screen" });
   return result(false, "Network settings can only be changed\non the mixer's own screen.");
 }
@@ -383,6 +385,7 @@ async function DLZMOD_net(args, send, opts = {}) {
       return reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
     }
     if (a.op === "pairCode") return DLZMOD_pairCodeCommand(a, reply);
+    if (a.op === "deviceTouch") return;   // (the mixer's own screen on a PC, in the sandbox)
     if (/^device/.test(a.op)) return DLZMOD_deviceCommand(a, result, reply);
     if (/^osc/.test(a.op)) return await DLZMOD_oscCommand(a, result, reply);
     if (DLZMOD_netRun.busy) return result(false, "Still busy with the last change, try again in a moment");

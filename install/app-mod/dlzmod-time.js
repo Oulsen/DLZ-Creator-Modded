@@ -251,6 +251,7 @@ function DLZMOD_connected() {
   DLZMOD_settingsLost();
   DLZMOD_filesLost();
   DLZMOD_pairWatch();
+  DLZMOD_deviceTouch();
   if (!DLZMOD_external()) return;
   $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }

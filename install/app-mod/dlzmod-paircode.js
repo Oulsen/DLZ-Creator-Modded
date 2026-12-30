@@ -52,8 +52,9 @@ function DLZMOD_pairCodePopup(pin = false) {
     },
   });
   DLZMOD_pairCodeView();
-  if (!DLZMOD_pairCodeReady(DLZMOD_pairInfo())) DLZMOD_pairCodePoll();
-  else if (pin) DLZMOD_pairCodePin(true);
+  const p = DLZMOD_pairInfo();
+  if (pin && p && p.on) DLZMOD_pairCodePin(true);
+  else if (!DLZMOD_pairCodeReady(p)) DLZMOD_pairCodePoll();
   else DLZMOD_pairCodeAsk();
 }
 
@@ -100,8 +101,8 @@ function DLZMOD_pairCodePoll() {
 }
 
 // under the square a new code, or the PIN shown and hidden; right the other way to pair, and for the PIN what
-// changes it: a random one (new after each pairing), the owner's own (stays until changed); then what is already
-// paired, in its own popup. A browser has the code alone
+// changes it: a random one (new after each pairing), the owner's own (stays until changed), also without a network;
+// then what is already paired, in its own popup. A browser has the code alone
 function DLZMOD_pairCodeButtons(popup) {
   const { W, CODE, TOP, RIGHT, CHANGE } = DLZMOD_PAIR_CODE_LAYOUT, ui = DLZMOD_pairCodeUi;
   const half = (W - 24 - RIGHT - 12) / 2;
@@ -113,7 +114,7 @@ function DLZMOD_pairCodeButtons(popup) {
     },
   }));
   button("again", [24, null, null, 18], [CODE, 56], () => (ui.pin ? DLZMOD_pairCodePin(!ui.shown) : DLZMOD_pairCodeAsk()),
-    () => (!ui.pin ? "New Code" : ui.shown ? "Hide PIN" : "Show PIN"), DLZMOD_pairCodeReady);
+    () => (!ui.pin ? "New Code" : ui.shown ? "Hide PIN" : "Show PIN"), (p) => (ui.pin ? !!(p && p.on) : DLZMOD_pairCodeReady(p)));
   DLZMOD_button(popup, {
     anchors: [null, null, 24, 18], size: [168, 56], text: "Close", onPress: () => popup.close(),
   });
@@ -127,7 +128,8 @@ function DLZMOD_pairCodeButtons(popup) {
     (p) => !!(p && p.on));
   button("other", [RIGHT, TOP + CODE - 56], [W - 24 - RIGHT, 56],
     () => (ui.pin ? DLZMOD_pairCodeAsk() : DLZMOD_pairCodePin(true)),
-    () => (ui.pin ? "Scan a Code Instead..." : "Use a PIN Instead..."), DLZMOD_pairCodeReady);
+    () => (ui.pin ? "Scan a Code Instead..." : "Use a PIN Instead..."),
+    (p) => (ui.pin ? DLZMOD_pairCodeReady(p) : !!(p && p.on)));
   button("devices", [RIGHT, null, null, 18], [232, 56], then(DLZMOD_devicesPopup), () => "Paired Devices...",
     (p) => !!(p && p.on));
 }
@@ -174,7 +176,7 @@ function DLZMOD_pairCodePaint(t) {
   t.drawText("Pair a Device", W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
     valign: "middle" });
   if (!p && !DLZMOD_external()) return;
-  if (!DLZMOD_pairCodeReady(p)) {
+  if (!DLZMOD_pairCodeReady(p) && !(ui.pin && p && p.on)) {
     const lines = !p ? ["This device may not pair others", "The mixer's own screen can allow it"]
       : !p.on ? ["Remote Control is off"]
       : ["The mixer is not on a network", "Connect a network cable or Wi-Fi first"];
@@ -226,6 +228,10 @@ function DLZMOD_pairCodeSteps(t) {
 
 function DLZMOD_pairCodePinSteps(t, p) {
   const step = { color: Color.white, font: Font.font(500, "16pt") }, name = DLZMOD_netState().name;
+  if (!DLZMOD_pairCodeReady(p)) {
+    DLZMOD_pairCodeLine(t, 80, "The mixer is not on a network", step);
+    return DLZMOD_pairCodeLine(t, 114, "Connect a network cable or Wi-Fi first");
+  }
   DLZMOD_pairCodeLine(t, 80, "Open this address in a web browser", step);
   DLZMOD_pairCodeLine(t, 114, p.ips[0], { color: Color.white, font: Font.font(500, "24pt") });
   const others = p.ips.slice(1).concat(name ? name + ".local" : []);

@@ -85,6 +85,20 @@ test("Paired Devices: sixteen scroll; a tap opens the one under the finger, a dr
     reset();
   }
 });
+test("Paired Devices: a tap on the line there is without a device does nothing", async () => {
+  try {
+    for (const more of [{}, { on: false }]) {
+      at([], more);
+      ctx.DLZMOD_devicesPopup();
+      texts(devicesUi.popup);
+      tapRow(devicesUi.popup.area, 0);
+      await tick(20);
+      assert.ok(devicesUi.popup && !devicesUi.popup.closed);
+    }
+  } finally {
+    reset();
+  }
+});
 test("Paired Devices: below the last one a tap opens nothing", () => {
   at([PHONE]);
   try {
@@ -145,6 +159,21 @@ test("a paired device: Rename on the keyboard, its name to start with; empty mea
     ui.inputs[1].accept(" Studio ");
     await tick(20);
     assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceName", id: "b2", name: "Studio" }]);
+    // [accepted, what is sent]: unchanged nothing, what it is as no name
+    for (const [d, typed, name] of [[TABLET, "Kitchen"], [PHONE, "iPhone "], [OLD, "Device"], [TABLET, "Android tablet", ""],
+      [TABLET, "", ""]]) {
+      ctx.DLZMOD_netIdle();
+      reset();
+      at([d]);
+      ctx.DLZMOD_devicePopup(d.id);
+      pressIn(devicesUi.one, "Rename...");
+      await tick(20);
+      ui.inputs.at(-1).accept(typed);
+      await tick(20);
+      const names = plain(ui.cmds.filter((c) => c[1].op === "deviceName").map((c) => c[1].name));
+      assert.deepStrictEqual(names, name === undefined ? [] : [name], d.name + ": " + typed);
+      if (name === undefined) assert.ok(devicesUi.one, "back to the device");
+    }
   } finally {
     reset();
   }
@@ -155,6 +184,7 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
       [PHONE, false, "iPhone is disconnected and must be paired again."],
       [PHONE, true, "iPhone is disconnected and must be paired again.\nChange the PIN too if its owner knows it."],
       [{ ...PHONE, paired: 1 }, false, "iPhone is disconnected and must be paired again.\nThe device it paired stays paired."],
+      [{ ...PHONE, name: "W".repeat(24) }, false, "W".repeat(24) + "\nis disconnected and must be paired again."],
       [{ ...PHONE, paired: 2 }, false, "iPhone is disconnected and must be paired again.\nThe 2 devices it paired stay paired."],
     ]) {
       at([d], { own });
@@ -250,6 +280,10 @@ test("a device paired by another one: the screen says so, also when it sleeps; m
       assert.strictEqual(open[0].text, "2 more, and\n" + [3, 4, 5, 6].map((i) => "Mac " + i + " was paired by iPhone").join("\n"));
       open[0].close();
       assert.deepStrictEqual(plain(devicesUi.added), []);
+      const W = "W".repeat(24);
+      for (let i = 0; i < 3; i++) ctx.DLZMOD_deviceNote({ name: W, by: W });
+      assert.strictEqual(open[0].text, "1 more, and" + ("\n" + W + "\nwas paired by " + W).repeat(2), "long names: a line each");
+      open[0].close();
     });
   } finally {
     reset();
@@ -315,6 +349,22 @@ test("forgotten: a page that the mixer closed without a word asks once; one that
     await on.disconnect[0]("io server disconnect");
     assert.deepStrictEqual([went, asked.length], [["/"], 1]);
   }));
+test("a browser says at each connect that it has a touch screen, one without says nothing", () => {
+  const nav = Object.getOwnPropertyDescriptor(ctx, "navigator");
+  try {
+    for (const [points, sends] of [[5, 1], [1, 0], [0, 0], [undefined, 0]]) {
+      reset();
+      settings();
+      ctx.navigator = { maxTouchPoints: points };
+      ctx.DLZMOD_connected();
+      assert.strictEqual(ui.cmds.filter((c) => c[1].op === "deviceTouch").length, sends, String(points));
+    }
+  } finally {
+    if (nav) Object.defineProperty(ctx, "navigator", nav);
+    else delete ctx.navigator;
+    reset();
+  }
+});
 test("forgotten: a mixer that never answers is asked again after 5 s; the mixer's own screen never asks", () =>
   page([], async ({ on }) => {
     ctx.DLZMOD_connected();

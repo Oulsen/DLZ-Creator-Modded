@@ -1371,7 +1371,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   - Per device its name (the owner's, else what it is), when or by whom it was paired, whether a page of it is
     connected now, and whether it may pair others. What it is: one of a fixed list, from the `User-Agent`, which is
     itself never kept, shown or logged; both pairing forms say whether there is a touch screen, as an iPad's Safari
-    calls itself a Mac. No date from a clock before 2026.
+    calls itself a Mac; the page tells it too when it connects (`DLZMOD_deviceTouch`), for an iPad paired before. No date from a clock before 2026.
   - `state.json` has it in `devices`, by the token's hash, beside `tokens`, which stays the plain list v0.10.0 reads.
     An older version leaves `devices` out at its next save: the devices stay paired, without name or right, as those
     paired before ("Paired earlier"; what they are comes at the next connection, saved with the next change). Every
@@ -1379,8 +1379,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   - **Forget This Device** follows `DLZMOD_pairCommit`, as Forget All; so does taking a right away. Whoever has no
     token after a change is dropped (`DLZMOD_pairDrop`), also the one a 17th pairing pushes out. A download that runs
     finishes. The question says that an own PIN lets it in again, and that devices it paired stay.
-  - **May Pair Other Devices**: off by default, only the mixer's own screen sets it, a device paired by another never
-    has it. Its browser gets Pair a Device... with the code alone (`DLZMOD_deviceCode`): never the PIN, the other
+  - **May Pair Other Devices**: off by default, never passed on to a device it pairs, and set only on the mixer's own
+    screen, where the owner may turn it on for any device. Its browser gets Pair a Device... with the code alone (`DLZMOD_deviceCode`): never the PIN, the other
     devices or the mixer's other addresses; the code holds the IP that browser uses, or the mixer's end of its
     connection for a `.local` name. The right is looked at for each request and again when the code is used
     (`DLZMOD_deviceMayNow`): right or device gone, off, or a pause after wrong PINs end the code. One code at a time
@@ -1390,9 +1390,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     `DLZMOD_askAlone`, so also after a sleep), until somebody closes it; without a connected screen only the list has it.
 - **A page that is not paired any more** goes to the PIN page, or with Remote Control off to the page that says where
   to turn it on, instead of "Connecting...": the server says so before it drops the connection (`DLZMOD_UNPAIRED`). A
-  page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused
-  or closed by the mixer, and goes only when the
-  mixer answers with `X-Dlzmod-Unpaired` (`DLZMOD_pairLost`); while the mixer is off or starting it stays.
+  page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused or closed by the mixer, and goes
+  only when the mixer answers with `X-Dlzmod-Unpaired` (`DLZMOD_pairLost`); while the mixer is off or starting it stays.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`

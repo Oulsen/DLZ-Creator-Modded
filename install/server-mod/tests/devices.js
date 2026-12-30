@@ -300,10 +300,12 @@ test("pairing by a device: off by default, set only on the mixer's own screen, a
   const d = connect(pairAs("iPhone")), id = list()[0].id;
   assert.strictEqual(list()[0].may, false);
   for (const a of [{ op: "deviceMay", id, on: true }, { op: "deviceName", id, name: "x" }, { op: "deviceForget", id },
-    { op: "pairForget" }, { op: "pairPin" }, { op: "pairShow" }, { op: "pairCode", show: true }]) {
+    { op: "pairForget" }, { op: "pairPin" }, { op: "pairShow" }]) {
     const got = await ask(d.send, a, d.got);
     assert.deepStrictEqual([got.ok, got.key], [false, undefined], a.op);
   }
+  const s0 = await code(d);
+  assert.deepStrictEqual([s0.key, s0.mayPair, status().code], [undefined, undefined, false], "no code either");
   assert.deepStrictEqual([list()[0].may, list()[0].name, status().devices], [false, "iPhone", 1]);
   assert.strictEqual((await ask(d.send, { op: "status" }, d.got)).mayPair, undefined);
   await screen({ op: "deviceMay", id, on: "yes" });
@@ -391,6 +393,32 @@ test("pairing by a device: the right gone, the device forgotten, Remote Control 
   const s = await code(d);
   assert.deepStrictEqual([s.key, s.refused, pair().pauses], [undefined, "Too many wrong PINs.\nTry again later.", 10],
     "and it does not let pairing go on, as the screen does");
+});
+test("pairing by a device: the right taken away with its popup open: closing it or a new code is no error, and no code", async () => {
+  const d = await guestWithRight("closes"), { key } = await code(d);
+  await allow("iPhone", false);
+  assert.strictEqual(tryCode(key).ok, false, "the open code ended with the right");
+  const mine = (await screen({ op: "pairCode", show: true }))[0].data.key;
+  for (const show of [true, false]) {
+    d.got.length = 0;
+    await net({ op: "pairCode", show }, d.send, fakeNet());
+    assert.deepStrictEqual(d.got.map((m) => [m.cmd, m.data.mayPair, m.data.key]), [["DLZMOD_NET_STATE", undefined, undefined]]);
+  }
+  assert.strictEqual(tryCode(mine).ok, true, "the screen's code is left alone");
+  // a connection that is no paired device's gets nothing of it
+  const got = [];
+  await net({ op: "pairCode", show: false }, (m) => got.push(m), fakeNet());
+  assert.strictEqual(got[0].cmd, "DLZMOD_NET_RESULT");
+});
+test("devices: an iPad paired as a Mac before is an iPad once its page says that it has a touch screen", async () => {
+  on("touch");
+  const d = connect(pairAs("Mac"), { ua: UA.Mac }), pc = connect(pairAs("Windows computer"));
+  for (const x of [d, pc]) {
+    await net({ op: "deviceTouch" }, x.send, fakeNet());
+    assert.deepStrictEqual(x.got, []);
+  }
+  assert.deepStrictEqual(list().map((x) => x.kind), ["Windows computer", "iPad"]);
+  assert.deepStrictEqual(await screen({ op: "deviceTouch" }), []);
 });
 test("pairing by a device: one code on the whole mixer; the mixer's own screen wins, a device ends only its own", async () => {
   const d = await guestWithRight("one"), e = connect(pairAs("Mac"));
