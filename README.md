@@ -151,7 +151,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Mod)*
 - Security fixes for remote login come with the mod's updates; updating Ubuntu itself by hand, which
-  could break the mixer, is switched off
+  could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
+  fixes one update later
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
