@@ -1112,8 +1112,8 @@ Wi-Fi and the mixer's name are on Network / Time, SSH and, in Logs and Backup, D
   `MaxStartups=3:50:10`). The question before it goes on (`DLZMOD_confirmSsh`)
   warns that the password gives full control, for trusted networks only, and not to change Linux; apt has no
   sources (#54, [updates.md](updates.md), "Ubuntu's packages"); the popup itself ("SSH") has no warning.
-  While an on/off runs, the card says "Turning on…" or "Turning off…" in yellow and its controls
-  wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
+  While an on/off runs, the popup and the Modded tab's line say "Turning on…" or "Turning off…" in yellow and
+  the popup's controls wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
   `on`/`off`) after a reload. [device: on and off, popup tapped away, at once]
   Other devices see nothing of SSH.
