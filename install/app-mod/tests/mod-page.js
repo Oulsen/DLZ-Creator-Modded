@@ -132,7 +132,30 @@ test("Meters card: the subtitle for each mode; the before-fader row only with Bo
     assert.strictEqual(w.includes("Before-Fader Bar"), mode === 1, "mode " + mode);
   }
 });
-test("Remote Login: the ssh command only while SSH is on and the mixer has an address", () => {
+test("Settings and Advanced: SSH's line follows the state, only while its tab is on screen; none in a browser", () => {
+  reset();
+  settings();
+  const said = (pg) => words(shownBy(pg.about.right));
+  try {
+    const pg = onScreen("about"), right = pg.about.right;
+    assert.ok(said(pg).includes("…"), "before the first answer");
+    let n = right.updates;
+    ctx.DLZMOD_setNetState({ ssh: true, sshKeep: false, sshBusy: "" });
+    assert.ok(right.updates > n, "drawn right away");
+    assert.ok(said(pg).includes("Advanced") && said(pg).includes("SSH is on"), said(pg).join("|"));
+    pg.about.visible = false;
+    n = right.updates;
+    ctx.DLZMOD_setNetState({ ssh: false, sshKeep: false, sshBusy: "" });
+    assert.strictEqual(right.updates, n);
+    ctx.EXTERNAL = true;
+    const t = said(onScreen("about"));
+    assert.ok(t.includes("Logs for a bug report") && !t.some((s) => /SSH/.test(s)), t.join("|"));
+  } finally {
+    ctx.EXTERNAL = false;
+    ctx.DLZMOD_setNetState(undefined);
+  }
+});
+test("SSH: the ssh command only while SSH is on and the mixer has an address", () => {
   reset();
   settings();
   ctx.DLZMOD_sshPopup();
@@ -199,7 +222,7 @@ test("mod's tabs: the status every 3 s, only for the tab on screen and while the
     poll.fn();
     return ui.cmds.slice();
   };
-  for (const [tab, asks] of [["display", []], ["network", [net, time]], ["about", []]]) {
+  for (const [tab, asks] of [["display", []], ["network", [net, time]], ["about", [net]]]) {
     pg.list.forEach((w) => (w.visible = w === pg[tab]));
     assert.deepStrictEqual(asked(), asks, tab);
     ctx.Data.data["dlzmod.sleep"] = 1;
@@ -209,9 +232,23 @@ test("mod's tabs: the status every 3 s, only for the tab on screen and while the
     ctx.EXTERNAL = false;
     ctx.Data.data["dlzmod.sleep"] = 0;
   }
-  ctx.DLZMOD_sshPopup();
-  assert.deepStrictEqual(asked(), [net], "Remote Login open");
-  ui.windows[0].close();
+  // the Modded tab has SSH's line: asked until it is known and while it changes, never in a browser
+  const state = (s) => ctx.DLZMOD_setNetState(s && { ssh: false, sshKeep: false, sshBusy: "", ...s });
+  try {
+    for (const [s, asks] of [[undefined, [net]], [{}, []], [{ sshBusy: "on" }, [net]]]) {
+      state(s);
+      assert.deepStrictEqual(asked(), asks, JSON.stringify(s));
+      ctx.EXTERNAL = true;
+      assert.deepStrictEqual(asked(), [], "a browser, " + JSON.stringify(s));
+      ctx.EXTERNAL = false;
+    }
+    state({});
+    ctx.DLZMOD_sshPopup();
+    assert.deepStrictEqual(asked(), [net], "SSH open");
+    ui.windows[0].close();
+  } finally {
+    state(undefined);
+  }
   pg.about.visible = false;
   assert.deepStrictEqual(asked(), [], "another Settings page or screen: nothing");
 });

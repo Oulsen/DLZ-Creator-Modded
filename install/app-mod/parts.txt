@@ -32,9 +32,9 @@ dlzmod-controls.js
 dlzmod-panels.js
 # Network / Time: time zone and clock
 dlzmod-time.js
-# Modded's Support popup: the rows for the logs, Diagnostic Logging, Remote Login and the installer's backup
+# Modded's Logs and Backup popup: the rows for the logs, Diagnostic Logging and the installer's backup
 dlzmod-support.js
-# Network / Time: Wi-Fi, mixer name; Support's Remote Login (SSH), Diagnostic Logging, Download Logs
+# Network / Time: Wi-Fi, mixer name; Modded's SSH, Diagnostic Logging, Download Logs
 dlzmod-network.js
 # Network / Time: Remote Control, pairing other devices, the PIN
 dlzmod-remote.js

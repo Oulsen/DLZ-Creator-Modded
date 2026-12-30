@@ -743,16 +743,19 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
 - **Network / Time**: three cards on the mixer's screen. **Network** (#12, #44): Wi-Fi and the mixer's name, below.
   **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52). Its switch and the address are on the
-  card, the rest in the popup **PIN and Devices...**; **OSC...** opens OSC's popup ("Control with OSC", below), and
-  the line above that button says whether OSC is on or a device asks. **Date and Time** (#9, #13): the clock and the
+  card, the rest in the popup **PIN and Devices...**. **Control With OSC** has its switch there too, the only one.
+  Beside it: on or off, a device that asks, or that it is not
+  running; why, the port and the devices are in OSC's popup, **OSC...** ("Control with OSC", below). **Date and Time** (#9, #13): the clock and the
   time zone, below; a browser has only these, on two cards.
 - **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
   screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
   #56, [updates.md](updates.md), "Going back"); the status; one large green button that is always the next step,
   the other ways grey under it ("The next step" below); "Automatic Update Check" (#55). Go Back is ~70 px
-  above the large button, so a tap meant for Install does not reach it. **Settings and Support**: Save Settings
+  above the large button, so a tap meant for Install does not reach it. **Settings and Advanced**: Save Settings
   and Load Settings on the mixer's own screen (#390, "Settings and logs on the mixer itself"), Download Settings
-  and Load Settings in a browser (#384); **Support...**; the credit.
+  and Load Settings in a browser (#384); under "Advanced" whether SSH is on (`DLZMOD_sshLine`), **SSH...**
+  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only,
+  nothing about SSH.
 - **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
   Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
   card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
@@ -767,14 +770,14 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   widget is clipped by Mackie's paint loop [static; the scrolling itself: sandbox, not on the mixer yet]. Each move
   repaints only the area, at most once a frame; no timer, so no gliding on after the finger, and nothing repaints
   while nobody touches it [sandbox: 28 moves, 28 repaints, 0 at rest or after closing under the finger].
-- **Support** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
-  popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), Remote Login (SSH) with its own
-  popup (`DLZMOD_sshPopup`), the installer's backup (#57). A browser gets Download Logs and the backup's state only;
-  what the server allows is the same as without the popup. Each question takes the popup's place and Support comes
+- **Logs and Backup** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
+  popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), the installer's
+  backup (#57). A browser gets Download Logs and the backup's state only;
+  what the server allows is the same as without the popup. Each question takes the popup's place and it comes
   back after it (`DLZMOD_supportBack`), unless its tab has left the screen or another popup is open. The server's own
-  questions (an update, a settings file) close it first (`DLZMOD_supportLeave`). The crash popup's Save Logs opens no
-  Support afterwards.
-- **Backup row in Support** (#57) [device, XS: the row shows the card's real backup and its size;
+  questions (an update, a settings file) close it first, and SSH's popup (`DLZMOD_supportLeave`). The crash popup's Save
+  Logs does not open it afterwards.
+- **Backup row in Logs and Backup** (#57) [device, XS: the row shows the card's real backup and its size;
   Delete Backup itself static + unit tests]: "Installer's Backup" shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
   (only a new install makes one), an unfinished `.part`, no DLZDATA seen, or "Shown when the
@@ -1074,12 +1077,12 @@ only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch ancho
 
 ## Network: Wi-Fi and SSH
 
-Wi-Fi and the mixer's name are on Network / Time, Remote Login (SSH) and Diagnostic Logging in Support on Modded.
+Wi-Fi and the mixer's name are on Network / Time, SSH and, in Logs and Backup, Diagnostic Logging on Modded.
 
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
-- **The poll** (every 3 s while Network / Time or Remote Login is open, not on a sleeping mixer's own screen; Support
-  asks once, when it opens): with PIN and
+- **The poll** (every 3 s while Network / Time or SSH's popup is open, not on a sleeping mixer's own screen; Logs and
+  Backup asks once, when it opens; the Modded tab too, and every 3 s only while SSH's state is unknown or changing): with PIN and
   Devices or OSC open only that part (`only: "pair"` or `"osc"`), which starts no program. The whole answer keeps what
   `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
   kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
@@ -1105,12 +1108,12 @@ Wi-Fi and the mixer's name are on Network / Time, Remote Login (SSH) and Diagnos
   (`MaxAuthTries=3`, which counts every key an SSH agent offers, `LoginGraceTime=20`,
   `MaxStartups=3:50:10`). The question before it goes on (`DLZMOD_confirmSsh`)
   warns that the password gives full control, for trusted networks only, and not to update Linux (#54); the
-  card itself ("Remote Login (SSH)") has no warning.
+  popup itself ("SSH") has no warning.
   While an on/off runs, the card says "Turning on…" or "Turning off…" in yellow and its controls
   wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
   `on`/`off`) after a reload. [device: on and off, popup tapped away, at once]
-  Other devices' SSH card says "Only on the mixer's own screen", as Wi-Fi's does.
+  Other devices see nothing of SSH.
   **Off again after every restart** unless "Keep On After a Restart": `ssh.service.d/dlzmod.conf`
   lets sshd start only while `/run/dlzmod-ssh-on` (written when SSH is turned on, gone after a
   restart) or `/var/lib/dlzmod-ssh/keep-on` exists. Neither marker is a hub key; off drops both
@@ -1312,7 +1315,7 @@ Apps such as TouchOSC, QLab and Companion control the mixer over UDP. Off by def
 timer. Tried with a small OSC client, in the PC sandbox on both models and on an XS [device]; not with a real app, nor on a full-size.
 
 - **Where**: `dlzmod-server-oscnet.js` (packets, socket, devices, limits, state),
-  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the popup, from Remote Control's card). Inside server.js:
+  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the popup; its switch is on Remote Control's card). Inside server.js:
   started where stock starts port 89 (`DLZMOD_oscStart`), changes through `la()` with a connection of its own that is
   not local (`dlzmodOsc`: no reset of the sleep timer), what changed from `DLZMOD_ctlLeds`, which sees every
   key the hub sends out, whoever changed it.
@@ -1322,7 +1325,8 @@ timer. Tried with a small OSC client, in the PC sandbox on both models and on an
   Mackie's own `VtoMix` one way, halving over it the other way. Outside 0 to 1 is dropped, not
   clamped (an app counting to 100 would be at +10 dB from its first step). First argument only, types
   `i f d T F`; an address alone asks for its value. No wildcards; bundles one level deep, their time ignored.
-- **Devices**: only addresses allowed on the mixer's own screen (at most 5). An unknown sender does nothing and gets
+- **Devices**: only addresses allowed on the mixer's own screen (at most 5); the question before that has the
+  warning (another device could pretend to be an allowed one), the popup has none. An unknown sender does nothing and gets
   nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
   from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
 - **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
@@ -1529,7 +1533,7 @@ browser, the same code for both models [static: unit tests, the patched listing 
 
 ## Settings download and load (#384)
 
-Download Settings and Load Settings, in a browser on the Modded tab (Settings and Support card). Both models,
+Download Settings and Load Settings, in a browser on the Modded tab (Settings and Advanced card). Both models,
 the same code; a file only loads on its own model. Code: `dlzmod-server-settingsfile.js`,
 `dlzmod-server-settingstar.js`, `dlzmod-settingsfile.js` (app). Tests: `tests/settingsfile.js` in both mods.
 
@@ -1597,7 +1601,7 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
 
 ## Settings and logs on the mixer itself (#390)
 
-Save Settings and Load Settings on the Modded tab, Save Logs in its Support popup, on the mixer's own
+Save Settings and Load Settings on the Modded tab, Save Logs in its Logs and Backup popup, on the mixer's own
 screen only: a paired browser has the download and the load. Both models, the same code. Code:
 `dlzmod-server-mediafiles.js`, `dlzmod-server-savelogs.js`, `dlzmod-mediafiles.js` (app). Tests:
 `tests/mediafiles.js` in both mods, `tests/savelogs.js`. No file of its own on the card's system.
@@ -1670,7 +1674,7 @@ silence, until the next power-on ([architecture.md](architecture.md), "Processes
 - **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
   between its stop and its first pictures left dspserver stopped [static].
 - **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): a popup that names the
-  part that crashed, with **Save Logs...** (Support's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
+  part that crashed, with **Save Logs...** (Logs and Backup's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
   mixer's own screen: its app reads the files below itself, a browser has no `fs`.
   - From `dlzmod-restart-pace`: `<service> <seconds since power-on>` as one more line in `/run/dlzmod-crashes` for
     each start after a crash, once its pause is over. Only with a `NRestarts` above 0: what starts again along
@@ -1733,7 +1737,7 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 For an owner with a fault (no sound after a start, dropouts) to send us everything one card can
 say. Off by default; both models, the same code (tested on an XS; the full-size: #303).
 
-- **The switch**: Modded tab, Support, on the mixer's own screen only. A popup says what
+- **The switch**: Modded tab, Logs and Backup, on the mixer's own screen only. A popup says what
   it is for and that it uses some processing power (on: how to get the logs), then Turn On / Turn Off.
   It goes through `DLZMOD_NET` (op `diag`: changes only from the mixer's own screen, one at a time;
   the network status carries `diag`). On writes the marker `/var/lib/dlzmod/diag-on` durably
@@ -1778,7 +1782,7 @@ say. Off by default; both models, the same code (tested on an XS; the full-size:
   only when a start was found (else the last copy stays, as before). `dlzmod-bootlog` takes 8 MB of
   the syslog instead of 4 while it is on (the pin log's lines), its unit 180 s instead of 60
   [static; `tests/bootreport.sh`].
-- **Download Logs** (a browser, a paired one's Support popup): `GET /dlzmod-logs.tar`, the SD card's
+- **Download Logs** (a browser, a paired one's Logs and Backup popup): `GET /dlzmod-logs.tar`, the SD card's
   `DLZDATA/dlzmod-logs/` as one tar (`dlzmod-logs-<date>-<time>.tar`), served through
   `DLZMOD_recHttp`'s route, so as for the recordings: only paired devices, nothing read while the
   mixer records (503), only the folder's plain files (no links: `O_NOFOLLOW`, no hidden or

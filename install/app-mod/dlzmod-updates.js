@@ -100,8 +100,8 @@ function DLZMOD_updateReverted(r) {
 }
 
 // the installer's backup of the internal memory on the card, DLZDATA/dlzmod-backup: {card, busy,
-// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Modded tab and
-// Support open, and after Delete. {} until the first answer
+// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when Logs and
+// Backup opens, and after Delete. {} until the first answer
 function DLZMOD_backupState() {
   return DLZMOD_updateInfo.backup || {};
 }
@@ -111,7 +111,7 @@ function DLZMOD_setBackupState(s) {
   if (DLZMOD_supportUi.popup) DLZMOD_supportUi.popup.sync();
 }
 
-// the Installer's Backup row in Support
+// the Installer's Backup row in Logs and Backup
 function DLZMOD_backupText() {
   const s = DLZMOD_backupState();
   if (s.card === undefined) return "…";
@@ -122,7 +122,7 @@ function DLZMOD_backupText() {
   return "None on the card: only a new install makes one";
 }
 
-// Delete... in Support: asked first, with the reminder to copy it to a computer; cancelled: Support again
+// Delete... in Logs and Backup, which comes back after it: asked first, with the reminder to copy it to a computer
 function DLZMOD_askBackupDelete() {
   const s = DLZMOD_backupState();
   if (!s.local || !(s.present || s.partial)) return;

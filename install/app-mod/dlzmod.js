@@ -121,7 +121,7 @@ function DLZMOD_layoutTabs(page) {
 
 function DLZMOD_arrangeTabs(page) {
   const T = DLZMOD_TAB, banks = page.banks;
-  const marked = [T.CONTROLS, T.DISPLAY, T.NETWORK];
+  const marked = [T.CONTROLS, T.DISPLAY, T.NETWORK, T.MODDED];
   // (a tab whose page could not be built is hidden: DLZMOD_settingsPages)
   const order = DLZMOD_tabOrder().filter((i) => banks[i] && banks[i].visible !== false);
   const plan = DLZMOD_tabPlan(order.map((i) => {

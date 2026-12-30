@@ -1,4 +1,4 @@
-// Tests for Wi-Fi, the mixer name and Remote Login's states (dlzmod-network.js).
+// Tests for Wi-Fi, the mixer name and SSH's states (dlzmod-network.js).
 const assert = require("assert");
 const { ctx, test, plain, reset, settings, settingsPage, ui, tick, GREY, YELLOW, enabled, keyboard } = require("./harness");
 
@@ -14,16 +14,28 @@ test("Network: the Wi-Fi card's status for each state of the stick", () => {
     [{ stick: true, wifi: "disconnected" }, ["Not connected", "", GREY]],
   ]) assert.deepStrictEqual(plain(ctx.DLZMOD_wifiStatusText(s)), want, JSON.stringify(s));
 });
-test("Remote Login: its popup's status, also while a change runs", () => {
+test("SSH: its popup's status, also while a change runs", () => {
   for (const [s, want] of [
     [{ remote: true }, ["…", "Only on the mixer's own screen", GREY]],
     [{ unknown: true }, ["…", "", GREY]],
     [{ ssh: false, sshBusy: "on" }, ["Off", "Turning on…", YELLOW]],
     [{ ssh: true, sshBusy: "off" }, ["On", "Turning off…", YELLOW]],
-    [{ ssh: true }, ["On", "Only for people who know Linux", GREY]],
+    [{ ssh: true }, ["On", "For people who know Linux", GREY]],
     [{ ssh: false, sshKeep: true }, ["Off", "Back on at the next start", GREY]],
-    [{ ssh: false }, ["Off", "Only for people who know Linux", GREY]],
+    [{ ssh: false }, ["Off", "For people who know Linux", GREY]],
   ]) assert.deepStrictEqual(plain(ctx.DLZMOD_sshStatusText(s)), want, JSON.stringify(s));
+});
+test("SSH: the same as one line for the Modded tab", () => {
+  for (const [s, want] of [
+    [{ remote: true }, ["…", GREY]],
+    [{ unknown: true }, ["…", GREY]],
+    [{ ssh: true }, ["SSH is on", GREY]],
+    [{ ssh: true, sshKeep: true }, ["SSH is on", GREY]],
+    [{ ssh: false }, ["SSH is off", GREY]],
+    [{ ssh: false, sshKeep: true }, ["SSH is off. Back on at the next start", GREY]],
+    [{ ssh: false, sshBusy: "on" }, ["SSH is off. Turning on…", YELLOW]],
+    [{ ssh: true, sshBusy: "off" }, ["SSH is on. Turning off…", YELLOW]],
+  ]) assert.deepStrictEqual(plain(ctx.DLZMOD_sshLine(s)), want, JSON.stringify(s));
 });
 test("Network: which Wi-Fi and SSH controls work in which state", () => {
   reset();
