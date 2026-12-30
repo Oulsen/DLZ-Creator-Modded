@@ -1,6 +1,6 @@
 // Tests for the pad editor's Sleep mode and the Sleep settings (dlzmod-sleep.js).
 const assert = require("assert");
-const { test, ctx, withGlobals, withRegKey, plain, ui, canvasLog, marksOf, kind, Widget } = require("./harness");
+const { test, ctx, withGlobals, withRegKey, plain, ui, canvasLog, marksOf, textsOf, kind, Widget } = require("./harness");
 
 test("sleep: the pad editor's seventh mode is named Sleep, with Font Awesome's moon, and says how to wake it", () => {
   assert.strictEqual(ctx.DLZMOD_sleepLabel(), "Sleep");
@@ -33,13 +33,14 @@ test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now
         ui.cmds.length = 0;
         now.onPress();
         assert.deepStrictEqual(ui.cmds, [["DLZMOD_SLEEP", { sleep: 1 }]]);
-        // the stock sliders and Button Brightness 66 apart, Sleep After under them, all in the ~370 high panel
+        // the stock sliders and Button Brightness 62 apart, Sleep After and its line under them, in the 390 high panel
         const rows = [0, 1, 2, 3, 4].map(ctx.DLZMOD_brightRow);
-        assert.deepStrictEqual(rows.slice(1, 4).map((y, i) => y - rows[i]), [66, 66, 66]);
-        assert.ok(rows[4] >= rows[3] + 66 && rows[4] + 46 <= 370, "Sleep After fits: " + rows[4]);
+        assert.deepStrictEqual(rows.slice(1, 4).map((y, i) => y - rows[i]), [62, 62, 62]);
+        assert.ok(rows[4] >= rows[3] + 62 && rows[4] + 46 + 18 <= 390 - 20, "Sleep After fits: " + rows[4]);
         const t = canvasLog();
         ctx.DLZMOD_sleepMark(t, page);
         assert.deepStrictEqual(marksOf(t), [[10, b.y - 12], [10, s.y - 12]], "the mod's mark at both labels");
+        assert.deepStrictEqual(textsOf(t), ["Asleep while recording: the top knob flashes red"]);
         const none = canvasLog();
         ctx.DLZMOD_sleepMark(none, {});
         assert.deepStrictEqual(none.rects, [], "rows not built: no marks");

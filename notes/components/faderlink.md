@@ -130,21 +130,37 @@ Owned by package `faderlink` 521 (binary, flash scripts, firmware, bitstreams). 
   its key handler next to the strings `settings.brightness.*`) turns each into a level [static]:
   `lit`, `button`, `k`, `pad`: 0..1 → 60..100 %, below -1.5 → off; `dim`: 0.4 × value (0 = off);
   `strip` (read, never sent by stock): 0..1 → 10..100 %, below -0.11 → off; `hw_rec`, `amix`, `lock`
-  become flags (REC and AUTOMIX: a fixed idle colour, or blinking when the flag is set; `lock` turns
-  the side knobs' rings off). The colour-and-brightness step clamps every LED value to 0..1, with no
-  floor of its own [static]. So the stock sliders' 0 still lights lit LEDs at 60 % [device, XS,
+  become flags (REC and AUTOMIX: another colour when the flag is set, only REC blinks: next point;
+  `lock` reaches no LED, the side knobs' rings neither [static, both models; device, XS]: its flag is read in one place, where two
+  controls held for 10 s make the GD32 send `{"lock":""}`). The colour-and-brightness
+  step clamps every LED value to 0..1, with no floor of its own [static]. So the stock sliders' 0 still lights lit LEDs at 60 % [device, XS,
   #20: Lit 0 dims, does not turn off]. **Every LED off** [device, XS, #20, keys sent through the hub
   over SSH]: `lit`, `button`, `k`, `pad` -2, `dim` 0, black `<ch>.colorhex` (also the colour strips
   under the knobs), `K.N.color` and `B.x.y.colorhex`, `<ch>.mute` 0. Left: a faint red glow in Home,
   REC and AUTOMIX, the same in all three, with the screen dark too and every key at off, `strip`
   included; no key sets their colour (white idle, REC red while recording). Their white's level is `button`, which the mod's Home, REC, AUTOMIX Brightness slider sets (#331, mod.md).
+- **What Home, REC and AUTOMIX show (#458)** [static, the GD32 firmwares of both models]. With b the
+  level of `button` and l that of `lit` (0.6 + 0.4 × value, at most 1, off below -1.5, so -1.5..0
+  gives 0..60 %); an LED is on for level² of the time:
+
+  | Button | Idle | Its flag set |
+  |---|---|---|
+  | Home | white, b | (held) green, l × b |
+  | REC | white, b | `hw_rec`: red, l × b, on and off every 500 ms |
+  | AUTOMIX | white, b | `amix`: cyan, l × b, steady |
+
+  So REC's red needs both keys: with `lit` off and `button` on, REC is dark while Home and AUTOMIX
+  are white [device, XS, asleep while recording], and REC cannot flash with Home dark. `dim`,
+  `strip`, `lock` and `hw_amix` do not reach the three. A side knob's ring (`K.N.color`,
+  `K.N.blink`) has the level `k` alone and blinks in the same rhythm: it flashes with the
+  three dark, and at `button` -1.125 with `lit` 1 REC flashes red with all three faint [device, XS].
 - **The glow in Home, REC and AUTOMIX (#332)**: not reachable from the main processor; a hardware
   matter, cause not proven. Trace in `firmware-dlzlite-154.bin` (loads at 0x08000000, GD32F30x,
   hardware float):
   - The LEDs are two groups [static]. Pad and knob LEDs: a byte per step shifted out over SPI1
     (PB12 latch), built by the function the periodic timer interrupt (TIM7) reaches (near
-    0x0800b17c, five bytes). The Home, REC and AUTOMIX LEDs: single MCU pins, GPIOA PA3..PA5 and
-    GPIOE PE11..PE15, set up as push-pull outputs in the init routine (near 0x0800a0d0..0x0800a13c) and
+    0x0800b17c, five bytes). The Home, REC and AUTOMIX LEDs: single MCU pins, GPIOA PA3..PA5 (Home),
+    GPIOE PE11..PE13 (REC), PE14, PE15 and GPIOB PB10 (AUTOMIX), set up as push-pull outputs in the init routine (near 0x0800a0d0..0x0800a13c) and
     switched through BSRR/BRR by a second routine (near 0x0800d7a0..0x0800e240, the writes next to
     the `lit`/`button` level in the float struct). The `hw_rec`/`amix`/`lock` flag handlers (the
     brightness key handler near 0x08008e8c) only choose which of their level slots is filled.
