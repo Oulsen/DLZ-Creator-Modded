@@ -306,6 +306,22 @@ got=$(. "$REPO/install/release/ubuntu.sh"; ubuntu_files "$REPO/install/sd-system
   && [ "$(names stock)" = "$(printf 'libssl3:%s ' $A/engines-3/{afalg,loader_attic,padlock}.so $A/lib{crypto,ssl}.so.3 $A/ossl-modules/legacy.so)openssl:usr/bin/openssl " ] \
   && ok "the mod brings OpenSSH's ten files; OpenSSL's seven stay as on the card" || bad "the mod brings: $(echo $got); stock: $(names stock)"
 
+# DLZMOD_UBUNTU, another folder with these files (build-sd.sh): never next to a package.env, in both places that
+# read it. The package's own folder first with a list, then without one
+UT=$T/env/tools; mkdir -p "$UT/ubuntu/usr/bin" "$UB/other/usr/bin"; cp "$REPO/install/apply-mod.sh" "$REPO/install/card-core.sh" "$UT/"
+for f in "$UT/ubuntu" "$UB/other"; do echo usr/bin/toola > "$f/files.txt"; echo "of ${f##*/}" > "$f/usr/bin/toola"; done
+placed() {   # what install_ubuntu_files puts on a card with DLZMOD_UBUNTU set
+  mkdir -p "$T/env/mnt/usr/bin"; echo old > "$T/env/mnt/usr/bin/toola"
+  DLZMOD_UBUNTU=$UB/other MNT=$T/env/mnt TOOLS=$UT bash -c 'set -e; . "$TOOLS/apply-mod.sh"; install_ubuntu_files' > /dev/null; cat "$T/env/mnt/usr/bin/toola"
+}
+finds() { DLZMOD_UBUNTU=$UB/other bash "$UT/card-core.sh" --preflight 2>&1 | grep -q "nothing written:.* ubuntu/files.txt" && echo no || echo yes; }
+[ "$(placed)" = "of other" ] && ok "without a package.env DLZMOD_UBUNTU's files go on the card" || bad "DLZMOD_UBUNTU ignored in a PC build: $(placed)"
+echo CHANNEL=release > "$T/env/package.env"
+[ "$(placed)" = "of ubuntu" ] && ok "next to one the package's own, DLZMOD_UBUNTU ignored" || bad "DLZMOD_UBUNTU used next to a package.env: $(placed)"
+rm "$UT/ubuntu/files.txt"
+[ "$(finds)" = no ] && ok "and the check before the first write misses the package's own list" || bad "card-core.sh's check takes DLZMOD_UBUNTU next to a package.env"
+rm "$T/env/package.env"; [ "$(finds)" = yes ] && ok "(without a package.env it takes DLZMOD_UBUNTU's)" || bad "card-core.sh's check misses DLZMOD_UBUNTU's list in a PC build"
+
 echo "== the repo"
 [ "$(cd "$REPO" && git status --porcelain -- install/keys; sha256sum install/keys/*.pub)" = "$keys_before" ] \
   && ok "install/keys unchanged" || bad "install/keys changed"
