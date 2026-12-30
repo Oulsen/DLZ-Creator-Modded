@@ -28,9 +28,9 @@ const btRig = (o = {}) => {
     fs.writeFileSync(p.btStatus, o.last + "\n");
   }
   const paths = ctx.DLZMOD_btPaths(p);
-  const set = (name, to = SCREEN) => {
+  const set = (name, to = SCREEN, bus = null) => {
     const out = [];
-    ctx.DLZMOD_btNameSet({ name: name }, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal, dlzmodPaired: to.dlzmodPaired }), paths);
+    ctx.DLZMOD_btNameSet({ name: name }, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal, dlzmodPaired: to.dlzmodPaired }), paths, bus);
     return out;
   };
   const state = (to = SCREEN) => {
@@ -55,7 +55,74 @@ test("bluetooth name: printable ASCII, no space at either end, 1 to the model's 
   for (const n of ["", " a", "a ", "x".repeat(17), "Café", "a\tb", "a\nb", "\u0000", undefined, 5]) assert.ok(!v(n, 16), String(n));
   assert.ok(v("x".repeat(13), 13) && !v("x".repeat(14), 13), "full-size: 13");
 });
-test("bluetooth name: from the mixer's own screen and paired devices, not from another one", () => {
+// a clock of the test's own for fn(tick), and no rename by a paired device before it
+const atOwnTime = (fn) => {
+  const mono = ctx.DLZMOD_monoNow, get = ctx.getDataKey;
+  let now = 1e6;
+  ctx.DLZMOD_monoNow = () => now;
+  ctx.DLZMOD_btPaired.at = -Infinity;
+  try {
+    fn((ms) => (now += ms));
+  } finally {
+    ctx.DLZMOD_monoNow = mono;
+    ctx.getDataKey = get;
+    ctx.DLZMOD_btPaired.at = -Infinity;
+  }
+};
+const PAIRED = Object.assign(() => {}, { dlzmodPaired: true });
+test("bluetooth name: paired devices together rename at most every 10 s; the screen, and a name it has, any time", () => {
+  atOwnTime((tick) => {
+    const b = btRig(), files = () => [b.read("btName"), fs.statSync(b.p.btName).ino, fs.statSync(b.p.btAsk).ino];
+    assert.strictEqual(b.set("One", PAIRED)[0].data.ok, true);
+    const was = files();
+    tick(9999);
+    const soon = b.set("Two", PAIRED)[0].data;
+    assert.deepStrictEqual([soon.ok, soon.text], [false, "The name was changed a moment ago.\nTry again in a few seconds."]);
+    assert.match(b.set("One", PAIRED)[0].data.text, /^That name is already set/, "the name it has: no waiting");
+    assert.match(b.set("Café", PAIRED)[0].data.text, /^Not a usable name/, "a wrong name says so first");
+    assert.deepStrictEqual(files(), was, "none of the three wrote anything");
+    assert.ok(b.set("Three")[0].data.ok && b.set("Four")[0].data.ok, "the mixer's own screen has no limit");
+    assert.strictEqual(b.set("Five", PAIRED)[0].data.ok, false, "and does not end the wait");
+    tick(1);
+    assert.strictEqual(b.set("Five", PAIRED)[0].data.ok, true);
+    assert.strictEqual(b.read("btName"), "Five");
+  });
+});
+test("bluetooth name: while the mixer records not from a paired device, and that is no change to wait after", () => {
+  atOwnTime(() => {
+    const b = btRig();
+    ctx.getDataKey = (k) => (k === "recState" ? 1 : undefined);
+    const r = b.set("Studio", PAIRED)[0].data;
+    assert.deepStrictEqual([r.ok, r.text], [false, "The mixer is busy with a recording.\nTry again when it has finished."]);
+    assert.ok(!b.has("btName") && !b.has("btAsk"), "nothing written");
+    assert.strictEqual(b.set("Screen")[0].data.ok, true, "the mixer's own screen as before");
+    ctx.getDataKey = () => undefined;
+    assert.strictEqual(b.set("Studio", PAIRED)[0].data.ok, true);
+  });
+});
+test("bluetooth name: a new one tells every screen and browser to ask again, without the name; nothing else does", () => {
+  atOwnTime(() => {
+    const b = btRig(), told = [], bus = { send: (m) => told.push(plain(m)) };
+    b.set("Café", SCREEN, bus);
+    b.set("Studio", PHONE, bus);
+    b.set("", SCREEN, bus);   // the name it has
+    assert.deepStrictEqual(told, []);
+    b.set("Studio", PAIRED, bus);
+    b.set("Hall", SCREEN, bus);
+    assert.deepStrictEqual(told, Array(2).fill({ cmd: "DLZMOD_BT_NAME_CHANGED", id: 0, data: {} }));
+    const err = ctx.console.error, errs = [];
+    ctx.console.error = (...a) => errs.push(a.join(" "));
+    try {
+      assert.strictEqual(b.set("Last", SCREEN, { send: () => {
+        throw new Error("gone");
+      } })[0].data.ok, true, "saved all the same");
+    } finally {
+      ctx.console.error = err;
+    }
+    assert.match(errs[0], /telling the others: gone/);
+  });
+});
+test("bluetooth name: from the mixer's own screen and paired devices, not from another one", () => atOwnTime((tick) => {
   const b = btRig(), paired = Object.assign(() => {}, { dlzmodPaired: true });
   for (const to of [PHONE, Object.assign(() => {}, { dlzmodPaired: 1 }), Object.assign(() => {}, { dlzmodLocal: "yes" })]) {
     const out = b.set("Studio", to);
@@ -75,13 +142,14 @@ test("bluetooth name: from the mixer's own screen and paired devices, not from a
   assert.strictEqual(b.set(" Studio ", paired)[0].data.ok, true);
   assert.deepStrictEqual([b.read("btName"), b.has("btAsk"), b.has("btMarker")], ["Studio", true, true]);
   assert.deepStrictEqual(b.state(paired).data, b.state(SCREEN).data);
+  tick(10000);
   b.set("", paired);
   assert.ok(!b.has("btName"), "back to the original name");
   // another device sees the name, marked remote
   const s = btRig().state(PHONE);
   assert.strictEqual(s.cmd, "DLZMOD_BT_NAME_STATE");
   assert.deepStrictEqual(s.data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: true });
-});
+}));
 test("bluetooth name: a new name is the request and the name, trimmed; the marker stays for faderlink's start", () => {
   const b = btRig();
   const out = b.set("  Studio Mixer ");
@@ -228,7 +296,7 @@ test("bluetooth name: a write that fails says so", () => {
 });
 test("bluetooth name: patch.py registers the commands and answers, the rename in the screen's list and the paired devices'", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
-  for (const hook of ["DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)}", "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)}",
+  for (const hook of ["DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)}", "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i,void 0,ee)}", "DLZMOD_btNameChanged()",
     "DLZMOD_setBtName(t)", "DLZMOD_btNameResult(t)", "DLZMOD_btNameRow(this,i)", "DLZMOD_btNamePaint(t,this)", "DLZMOD_btNameAsk()"]) {
     assert.ok(src.includes(hook), hook);
   }

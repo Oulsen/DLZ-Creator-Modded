@@ -1139,8 +1139,9 @@ means, and the list What the Mod Adds. The same for both models; the list names 
   minute, the floor moved the clock 44 s forward, past the new recording.
 - **The card** (Date and Time): the date and time in the zone, where they came from (yellow without a source); Set
   Clock... (`DLZMOD_clockPicker`: day, month, year, hour, minute with arrows that repeat while held, as Mackie's unused
-  `PageTime`), off with internet, and Time Zone... In a browser the first also has Use This Computer's Time, the
-  second Use This Computer's Zone [sandbox].
+  `PageTime`), off with internet, and Time Zone... In a browser the first also has Use This Computer's Time, with
+  that time in the mixer's zone above it (`DLZMOD_ownTime`), the second Use This Computer's Zone, with the zone's name
+  above it [sandbox].
 
 ## Network: Wi-Fi and SSH
 
@@ -1243,7 +1244,11 @@ tests + sandbox; on the mixer: to check, Q37]. Mackie's side: [components/faderl
   asked = a request newer than this start's status file, again = pending and no
   `/run/dlzmod-faderlink/ran`, which `dlzmod-faderlink` writes at every start; remote = the sender may not
   rename: neither the screen nor paired); `DLZMOD_BT_NAME_SET {name}` from the screen and paired devices
-  (`DLZMOD_PAIRED_TOO`, and its own check `DLZMOD_btMay`). Trimmed,
+  (`DLZMOD_PAIRED_TOO`, and its own check `DLZMOD_btMay`). Paired devices together at most every 10 s
+  (`DLZMOD_BT_PAIRED_MS`: each rename writes and syncs two files) and not while the mixer records, as for an update or
+  settings they send; the screen has neither limit, and the name it already has writes nothing for anybody. A new name
+  goes out as `DLZMOD_BT_NAME_CHANGED`, without the name: each screen and browser that shows the panel asks
+  again and gets its own `remote`; one under the open keyboard asks when it shows again. Trimmed,
   printable ASCII 0x20-0x7E, 1 to max; the stock name = back. Writes, each temp file + fsync + rename
   + folder fsync: first the request `/var/lib/dlzmod/bt-name-new` (empty), then the name
   `/var/lib/dlzmod/bt-name` (no newline), or for back the name removed. A power cut in between leaves
@@ -1377,7 +1382,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   a restart.
 - **In the browser** (Mackie's `EXTERNAL`, known before the pages are built) System Lock,
   Factory Reset, Format USB Drive and the cards Network and Remote Control are grey (patch.py,
-  `DLZMOD_external`; "Mod settings", In a browser): the server refuses them, and Mackie's web UI would otherwise lock or "reset"
+  `DLZMOD_external`; "Mod settings", In a browser; Mackie's second Factory Reset, on the System tab's brightness card, it
+  hides itself on every screen [static]): the server refuses them, and Mackie's web UI would otherwise lock or "reset"
   only itself. A mixer locked on its screen shows the lock in the browser too; tapping it says
   "Only on the mixer's own screen" (`DLZMOD_screenOnly`). Setting an own PIN or a random one
   shows no message: PIN and Devices shows the new PIN.

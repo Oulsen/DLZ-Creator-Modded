@@ -671,12 +671,7 @@ APP_PATCHES = [
         'ondown(){Data.get("lock")&&(DLZMOD_screenOnly()||new PopupLock(app))}',
     ),
     (
-        "remote: no Factory Reset (setup page) in a browser",
-        "this.reset=new E1Button(this,{anchors:[30,null,30,i],w:e,text:wrapText(lang.FACTORY_RESET,30,15),",
-        "this.reset=new E1Button(this,{anchors:[30,null,30,i],w:e,visible:!DLZMOD_external(),"
-        "text:wrapText(lang.FACTORY_RESET,30,15),",
-    ),
-    (
+        # (the other Factory Reset, on the System tab's brightness card, Mackie hides itself, everywhere)
         "remote: Factory Reset (About) grey in a browser",
         "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],text:lang.FACTORY_RESET,",
         "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],enabled:!DLZMOD_external(),"
@@ -791,6 +786,7 @@ APP_PATCHES = [
         # the Bluetooth name's state, and a rename's answer
         '$NET.addCallback("DLZMOD_BT_NAME_STATE",(t=>DLZMOD_setBtName(t))),'
         '$NET.addCallback("DLZMOD_BT_NAME_RESULT",(t=>DLZMOD_btNameResult(t))),'
+        '$NET.addCallback("DLZMOD_BT_NAME_CHANGED",(()=>DLZMOD_btNameChanged())),'
         # the card is not in the mixer it was made for (sd-system/dlzmod-cardcheck): every start
         '$NET.addCallback("DLZMOD_CARD_NOTE",(t=>DLZMOD_showCardNote(t))),'
         # Network / Time and Modded: status, Wi-Fi scan list, outcome of a change
@@ -1558,7 +1554,7 @@ SERVER_PATCHES = [
         # Load on the settings question, from the mixer's own screen only (i = its send)
         # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
         # Et: the state save)
-        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
+        'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{bus:ee,live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
         # Save Settings, Load Settings (the list, the picked file) and Save Logs, from the mixer's own
         # screen only (DLZMOD_SCREEN_ONLY); not awaited, a large file takes a while
         'DLZMOD_FILES(e,t,a,i){DLZMOD_files(e,i,(()=>[ce("sd"),ce("usb")]))},'
@@ -1570,9 +1566,10 @@ SERVER_PATCHES = [
         # so a 45 s Wi-Fi connect does not hold up the screen's other commands
         "DLZMOD_NET(e,t,a,i){DLZMOD_net(e,i)},"
         # the Bluetooth name on Mackie's Bluetooth panel: its state (anyone), a new name (the
-        # mixer's own screen only, DLZMOD_SCREEN_ONLY); answers to the sender only (i)
+        # mixer's own screen and paired devices, DLZMOD_PAIRED_TOO); answers to the sender only (i), and
+        # every client hears that there is a new one (ee = stock's broadcaster)
         "DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)},"
-        "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)},"
+        "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i,void 0,ee)},"
         # Network / Time: the time zone; answers to the sender only (i), changes from the screen and
         # paired devices (DLZMOD_time)
         "DLZMOD_TIME(e,t,a,i){DLZMOD_time(e,i)},"

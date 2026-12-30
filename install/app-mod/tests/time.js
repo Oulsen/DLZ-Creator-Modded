@@ -4,13 +4,18 @@ const vm = require("vm");
 const { ctx, test, reset, settings, settingsPage, onScreen, canvasLog, textsOf, ui, enabled, plain, GREY, YELLOW, rowsOf } = require("./harness");
 
 // Time (#9): the time zone, kept by the server (DLZMOD_TIME)
-const REAL_INTL = ctx.Intl;
+const REAL_INTL = vm.runInContext("Intl", ctx);
 // a browser that says its zone is z (undefined: one without Intl)
 const browserZone = (z) => {
   ctx.Intl = z === undefined ? undefined : { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: z }) }) };
 };
 // the open list or picker's button with the computer's own, undefined without one
 const own = () => ui.windows.at(-1).own;
+const saidIn = (popup) => {
+  const t = canvasLog();
+  popup.paint(t);
+  return textsOf(t);
+};
 test("Time: the zone, its offset and the time there; in a browser the list offers its own zone, on the mixer not", () => {
   reset();
   settings();
@@ -43,6 +48,7 @@ test("Time: the zone, its offset and the time there; in a browser the list offer
     const w = list("Europe/London");
     assert.strictEqual(own().text, "Use This Computer's Zone");
     assert.deepStrictEqual([enabled(own()), follows()], [true, false], "the button is where the mixer has a line");
+    assert.ok(saidIn(w).includes("Europe / London"), "which zone it sets");
     own().onPress();
     assert.ok(w.closed);
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "set", zone: "Europe/London" }]]);
@@ -51,6 +57,7 @@ test("Time: the zone, its offset and the time there; in a browser the list offer
     ui.windows.at(-1).close();
     list(undefined);
     assert.strictEqual(enabled(own()), false, "a browser that does not say");
+    assert.ok(saidIn(ui.windows.at(-1)).includes("Not known here"));
     own().onPress();
     assert.deepStrictEqual(ui.cmds, [], "nothing sent without a zone");
   } finally {
@@ -93,6 +100,11 @@ test("Clock card: where the time came from; Set Clock..., with the computer's ti
     assert.strictEqual(enabled(web.clock.set), true);
     web.clock.set.onPress();
     assert.strictEqual(own().text, "Use This Computer's Time");
+    const w = ui.windows.at(-1), now = ctx.DLZMOD_ownTime(CLOCK.zone);
+    assert.ok(now && saidIn(w).includes(now), "which time it sets: " + saidIn(w).join("|"));
+    const drawn = w.updates;
+    ctx.DLZMOD_setTimeState(CLOCK);
+    assert.ok(w.updates > drawn, "it goes on with every status");
     ui.cmds.length = 0;
     const before = Date.now();
     own().onPress();
@@ -106,6 +118,13 @@ test("Clock card: where the time came from; Set Clock..., with the computer's ti
     ctx.app = undefined;
     ctx.EXTERNAL = false;
   }
+});
+test("Clock picker: the computer's time is shown in the mixer's zone, summer time too; none when it cannot say", () => {
+  const at = (zone, iso) => ctx.DLZMOD_ownTime(zone, Date.parse(iso));
+  assert.strictEqual(at("Europe/Amsterdam", "2026-07-01T22:05:00Z"), "Thu 2 Jul 2026  00:05");
+  assert.strictEqual(at("Europe/Amsterdam", "2026-01-01T08:05:00Z"), "Thu 1 Jan 2026  09:05");
+  assert.strictEqual(at("Etc/UTC", "2026-12-30T13:00:00Z"), "Wed 30 Dec 2026  13:00");
+  assert.strictEqual(at("No/Zone", "2026-12-30T13:00:00Z"), "");
 });
 test("Clock picker: steps go round, the year stops at the server's limits, a day past the month's end is its last", () => {
   const f = { y: 2026, mo: 1, d: 31, h: 23, mi: 59 };

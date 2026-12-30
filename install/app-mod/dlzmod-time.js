@@ -15,6 +15,8 @@ function DLZMOD_setTimeState(s) {
   DLZMOD_timeUi.status = s;
   const page = DLZMOD_page();
   if (page && page.network) page.network.update();
+  // the computer's own time in an open picker goes on, and its zone's button follows
+  for (const w of [DLZMOD_timeUi.clockPopup, DLZMOD_timeUi.zonePopup]) if (w && w.own) w.update();
   DLZMOD_welcomeTime();
 }
 
@@ -36,6 +38,18 @@ function DLZMOD_zoneName(z) {
 function DLZMOD_ownZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+// this computer's date and time as the mixer would have them, in the mixer's zone; "" when the browser cannot say
+function DLZMOD_ownTime(zone, now = Date.now()) {
+  try {
+    const at = {};
+    for (const { type, value } of new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "numeric",
+      day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now)) at[type] = value;
+    return DLZMOD_dateText(+at.year, +at.month, +at.day) + "  " + at.hour + ":" + at.minute;
   } catch (e) {
     return "";
   }
@@ -181,6 +195,7 @@ function DLZMOD_clockPicker() {
       t.drawText(":", (cx(3) + cx(4)) / 2 | 0, MID, big);
       t.drawText(DLZMOD_dateText(f.y, f.mo, f.d) + "  " + two(f.h) + ":" + two(f.mi) + "  (" +
         DLZMOD_zoneName(DLZMOD_timeState().zone) + ")", this.w / 2 | 0, 368, DLZMOD_note({ align: "center", max: W - 48 }));
+      if (this.own) DLZMOD_ownLine(t, 490, DLZMOD_ownTime(DLZMOD_timeState().zone));
     },
   });
 }
@@ -194,6 +209,11 @@ function DLZMOD_ownTimeButton(popup) {
       $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() });
     },
   });
+}
+
+// above a picker's Use This Computer's ... button (cx its middle): what it sets
+function DLZMOD_ownLine(t, cx, text) {
+  if (text) t.drawText(text, cx, 414, DLZMOD_note({ align: "center", max: 440 }));
 }
 
 // An arrow above (dir 1) or below (dir -1) a picker column: one step of field key, repeated while
@@ -360,7 +380,8 @@ function DLZMOD_zonePicker(back) {
       t.drawText("Time Zone  " + (this.page + 1) + "/" + pages, this.w / 2 | 0, 36, { color: Color.white,
         font: Font.font(600, "18pt"), align: "center", valign: "middle" });
       // between the page buttons and Cancel, where a browser has a button
-      if (!this.own) {
+      if (this.own) DLZMOD_ownLine(t, 552, DLZMOD_zoneName(DLZMOD_ownZone()) || "Not known here");
+      else {
         t.drawText("Recording times follow it,\nsummer time too", 432, H - 47,
           DLZMOD_note({ dy: 20, max: W - 24 - 180 - 456 }));
       }

@@ -127,11 +127,38 @@ function DLZMOD_btNameSave(p, n, back) {
   } else DLZMOD_writeDurable(p.name, n, 0o644);
 }
 
+// a rename from a paired device, at most this often for all of them together: each one writes and syncs two files
+const DLZMOD_BT_PAIRED_MS = 10000;
+// when the last one was (monotonic ms)
+var DLZMOD_btPaired = { at: -Infinity };
+
+// why a paired device's rename is not saved now, "" when it can: a recording comes first, as for all a paired
+// device sends to the card, and DLZMOD_BT_PAIRED_MS. The mixer's own screen has neither
+function DLZMOD_btPairedHold(send, now = DLZMOD_monoNow()) {
+  if (send.dlzmodLocal === true) return "";
+  if (DLZMOD_recNoRead()) return "The mixer is busy with a recording.\nTry again when it has finished.";
+  if (now - DLZMOD_btPaired.at < DLZMOD_BT_PAIRED_MS) {
+    return "The name was changed a moment ago.\nTry again in a few seconds.";
+  }
+  DLZMOD_btPaired.at = now;
+  return "";
+}
+
+// a new name: every screen and browser asks for the state again, as the answer says whether that one may rename
+// (remote). bus: server.js's broadcaster (the one UPDATE_DIRS goes through)
+function DLZMOD_btTell(bus) {
+  try {
+    if (bus && typeof bus.send === "function") bus.send({ cmd: "DLZMOD_BT_NAME_CHANGED", id: 0, data: {} });
+  } catch (e) {
+    console.error("dlzmod: Bluetooth name, telling the others:", e.message);
+  }
+}
+
 // Rename (DLZMOD_BT_NAME_SET {name}): from the mixer's own screen and paired devices (DLZMOD_PAIRED_TOO). Empty
 // (or the stock name) = back to the stock name. The request file is written first, then the name (or
 // the name removed): a power cut in between leaves the old name asked for again, never a new name
 // on the panel that Bluetooth never gets
-function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
+function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths(), bus = null) {
   const result = (ok, text) => {
     try {
       send({ cmd: "DLZMOD_BT_NAME_RESULT", id: 0, data: { ok: ok, text: text } });
@@ -151,6 +178,8 @@ function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
   if (refused) return result(false, refused);
   const same = DLZMOD_btNameSame(p, n, back, stock, later);
   if (same) return result(true, same);
+  const hold = DLZMOD_btPairedHold(send);
+  if (hold) return result(false, hold);
   try {
     DLZMOD_btNameSave(p, n, back);
   } catch (e) {
@@ -160,4 +189,5 @@ function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
   console.log("dlzmod: Bluetooth name " + (back ? "back to the original" : "set") +
     (send.dlzmodLocal === true ? " on the screen" : " by a paired device") + ", from the next start");
   result(true, (back ? "Back to the original name:\n" + stock : "New Bluetooth name:\n" + n) + later);
+  DLZMOD_btTell(bus);
 }

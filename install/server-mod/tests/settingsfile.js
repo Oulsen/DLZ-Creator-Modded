@@ -560,8 +560,9 @@ const setters = (o = {}) => {
     if (o.hostThrows) throw new Error("hostnamectl failed");
     result(!o.refuse, "x");
   };
-  ctx.DLZMOD_btNameSet = (args, send) => {
+  ctx.DLZMOD_btNameSet = (args, send, p, bus) => {
     calls.push(["bt", args.name, send.dlzmodLocal]);
+    calls.bus = bus;
     send({ cmd: "DLZMOD_BT_NAME_RESULT", id: 0, data: { ok: !o.refuse, text: "x" } });
   };
   ctx.DLZMOD_tzSet = async (zone, run, result) => {
@@ -576,10 +577,10 @@ test("settings load: Load puts the presets and pad sounds on the card, sets what
   const id = await pending(up, { state: { lock: "0", a: 1, b: "same", "i.0.mix": 0, "i.0.name": "Guest", recState: 2, sd: 0, other: 1 } });
   const before = Object.assign({}, r.data);
   const sent = [];
-  const sets = setters();
+  const sets = setters(), bus = {};
   const out = logs();
   try {
-    await ctx.DLZMOD_settingsLoad({ id, load: true }, sendTo(sent), () => up.root, r.o(up));
+    await ctx.DLZMOD_settingsLoad({ id, load: true }, sendTo(sent), () => up.root, Object.assign({ bus }, r.o(up)));
   } finally {
     sets.restore();
     out.stop();
@@ -594,6 +595,7 @@ test("settings load: Load puts the presets and pad sounds on the card, sets what
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(r.p.stage, "before.json"), "utf8")), before);
   assert.deepStrictEqual(ls(path.join(up.root, "DLZ_Pad_Sounds")), ["Kick.wav"]);
   assert.deepStrictEqual(plain(sets), [["host", "studio-mixer"], ["bt", "Studio", true], ["tz", "Europe/Amsterdam"]]);
+  assert.strictEqual(sets.bus, bus, "the other screens hear of the new Bluetooth name");
   assert.deepStrictEqual(ls(settingsDir(up)), [], "the upload is gone from the card");
   assert.strictEqual(ctx.DLZMOD_settingsState.pending, null);
   assert.ok(!ctx.DLZMOD_settingsState.loading && !ctx.DLZMOD_updateWrite.running);
