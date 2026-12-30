@@ -5,7 +5,7 @@
 - (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer
 - (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
 - (MOD FEATURE) The Updates page has one large button for the next step
-- (MOD FEATURE) SSH has its own button, and the logs and the installer's backup are behind another
+- (MOD FEATURE) SSH, called Remote Login before, moved from Network to the Modded tab; the logs and the installer's backup are there too
 - (MOD FEATURE) Restart the mixer from the screen to finish an update
 - (MOD FEATURE) Pair a phone or computer by scanning a code, and see and forget each paired device
 - (MOD FEATURE) A short welcome after the install, with the time zone and what the mod adds
