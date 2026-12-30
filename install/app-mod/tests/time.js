@@ -218,16 +218,23 @@ test("Clock: the screen's frame timer does not stop when the clock is set back (
 });
 test("Clock: a browser gives its time at every connect, the mixer's own screen does not", () => {
   reset();
-  ctx.DLZMOD_connected();
-  assert.deepStrictEqual(ui.cmds, []);
-  ctx.EXTERNAL = true;
+  const env = ctx.$ENV, before = Date.now();
   try {
-    const before = Date.now();
+    ctx.$ENV = { isNode: true };
     ctx.DLZMOD_connected();
-    assert.strictEqual(ui.cmds.length, 1);
+    assert.deepStrictEqual(ui.cmds, []);
+    // Mackie's order: the first connect's INIT is answered before EXTERNAL is set
+    ctx.$ENV = { isNode: false };
+    ctx.EXTERNAL = false;
+    ctx.DLZMOD_connected();
+    assert.strictEqual(ui.cmds.length, 1, "the first connect");
     assert.strictEqual(ui.cmds[0][1].op, "sync");
     assert.ok(ui.cmds[0][1].now >= before && ui.cmds[0][1].now <= Date.now());
+    ctx.EXTERNAL = true;
+    ctx.DLZMOD_connected();
+    assert.strictEqual(ui.cmds.length, 2, "a reconnect");
   } finally {
+    ctx.$ENV = env;
     ctx.EXTERNAL = false;
   }
 });

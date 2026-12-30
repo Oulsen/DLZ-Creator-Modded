@@ -632,9 +632,16 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   (lite 0), tried on the XS only.
 - Tried by hand on the XS through the hub, with the screen dark (faderlink.md): these keys turn
   every LED off, except a faint red glow in Home, REC and AUTOMIX that no key reaches [guess: LED
-  hardware leakage]. `hw_rec`/`hw_amix` are left alone, but `button` -2 darkens REC and AUTOMIX too
-  [device, XS, #331]: while recording or AUTOMIX is on, sleep sends `button` at stock's level instead
-  (`DLZMOD_buttonNow`, Button Brightness below).
+  hardware leakage]. `hw_rec`/`hw_amix` are left alone; `button` -2 darkens REC and AUTOMIX too
+  [device, XS, #331], AUTOMIX also while it is on.
+- **Asleep while recording (#458)**: the first side knob's ring flashes red (`DLZMOD_SLEEP_REC`, over the
+  dark set while `hw_rec` is set: `K.0.color`, `K.0.blink`, `k` -0.5: 40 %), also with the System Lock on
+  [device, XS]; the rest stays dark [static, tests]. Not REC: it cannot flash with Home and AUTOMIX dark (faderlink.md,
+  "What Home, REC and AUTOMIX show"). REC flashing with all three faint was seen too [device, XS]; the
+  ring was chosen. Stock clears `hw_rec` for a pause, at the end and when the card is full [static]: dark
+  then, as REC does not flash awake either. When `hw_rec` goes on or off while asleep the whole set goes
+  out again, not when the same value is written again; waking sends `K.0`'s colour and blink always, black
+  and 0 when the state has none, so no red stays [static, tests].
 - Open: the full sleep on the dev card (the LED-only keys, how the sleep pad's glow looks) [device].
 
 ## Button Brightness (#331)
@@ -644,7 +651,7 @@ Home, REC and AUTOMIX shine white at `settings.brightness.button`, which stock n
 
 - **Screen**: a fourth slider, "Home, REC, AUTOMIX Brightness" (`dlzmod.button`, 0..1, default
   0.88 = stock's look), under Mackie's three on Settings → System's brightness panel, with the mod's
-  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 66 apart, then Sleep After).
+  mark (`DLZMOD_buttonRow`; `DLZMOD_brightRow` puts the four sliders 62 apart, then Sleep After with a line on the red ring).
   Settings' fourth side knob, unused by stock there, moves it too ("Brightness / Home, REC",
   `DLZMOD_brightKnobs`, through the stand-in `f.1.pan`: faderlink's table has no `dlzmod.button`).
 - **Server** (`DLZMOD_buttonLevel`, `DLZMOD_buttonOut` from `DLZMOD_ctlLeds`): the GD32 makes
@@ -656,7 +663,7 @@ Home, REC and AUTOMIX shine white at `settings.brightness.button`, which stock n
 - At power-on the GD32 lights them at its own default until faderlink connects (~20-30 s).
 - REC's red and AUTOMIX's colour follow the same key: at 0 (-2) they do not show [device, XS]. So
   while `hw_rec` (recording) or `amix` (AUTOMIX switched on, the toggle in its window) is set the
-  server sends at least stock's level (88 %), asleep too, and the owner's again after
+  server sends at least stock's level (88 %) and the owner's again after; asleep it is off
   (`DLZMOD_buttonNow`, `DLZMOD_BUTTON_ACTIVE`); Home rises with them, no key tells it apart
   [static, tests]. `hw_amix` is only the AUTOMIX window being open (the AUTOMIX key toggles it):
   not counted [device, XS].
@@ -1070,9 +1077,18 @@ means, and the list What the Mod Adds. The same for both models; the list names 
   way to correct a clock set too far ahead, which the forward-only fake-hwclock would keep. Refused
   with internet (chrony would only slew it back) and outside 2025-2099.
 - **From a browser at connect** (`op: "sync"`, sent by `DLZMOD_connected` after the hub's `INIT` at
-  every connect and reconnect, patch.py on `$NET.onConnect`): only from a paired device (the screen
+  every connect and reconnect, patch.py on `$NET.onConnect`): sent by every browser page, told by
+  `$ENV.isNode`, not `EXTERNAL`: Mackie's page waits for the answer to the first connect's `INIT`
+  before it sets `EXTERNAL` (#468) [static; unit test]. Taken only from a paired device (the screen
   has the mixer's own clock), only more than 5 s forward, 2025-2099, not with internet and not after
-  a time set by hand this start; no answer.
+  a time set by hand this start; no answer (a failed `date` is only logged).
+- **A step forward during a recording** (the sync, #468): applied at once; nothing found there that
+  minds it [static]. The take's counter (`recTime`) comes from dspserver's recorder (`StereoMtkRecorder` in the
+  graph), and no direct call from the recorder's code reaches a wall-clock read (its waits use the
+  monotonic clock; calls through pointers were not followed); the pads' positions come from the graph
+  too [guess: counted in samples there]. dspserver reads the wall clock for logs, the WAV's origination time and at its start.
+  server.js names the file at the start and its autosave is a node timer (monotonic); the screen's
+  stopwatch uses `performance.now` and its frames `DLZMOD_frameNow`. Not tried on the mixer.
 - **Setting it**: `date -u -s @<seconds.ms>`, then `dlzmod-clock save` at once (its minute loop
   would within a minute: a failed save only says "It is saved within a minute"), so the time
   survives a power-off. Not the RTC: the kernel writes it only after an NTP sync (`rtcsync`).

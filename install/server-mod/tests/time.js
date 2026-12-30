@@ -292,6 +292,20 @@ test("clock: a browser's time and a time set by hand meanwhile do not both run (
   await ctx.DLZMOD_time({ op: "sync", now: NOW + 3600000 }, paired([]), clockOpts(t, r));
   assert.strictEqual(ctx.DLZMOD_timeRun.busy, false, "a refused sync lets go too");
 });
+test("clock: a sync whose date fails is one line in the log and no answer", async () => {
+  const t = amsterdam(), sent = [], lines = [], error = ctx.console.error;
+  clockReset();
+  ctx.console.error = (...a) => lines.push(a.join(" "));
+  try {
+    await ctx.DLZMOD_time({ op: "sync", now: NOW + 3600000 }, paired(sent), clockOpts(t, clockRun({ date: false })));
+  } finally {
+    ctx.console.error = error;
+  }
+  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual(lines, ["dlzmod: date -s: date: cannot set date"]);
+  assert.strictEqual(ctx.DLZMOD_timeRun.busy, false);
+  assert.strictEqual(ctx.DLZMOD_clock().how, "");
+});
 test("clock: hand and device outlast a restart of the mixer software (#208); internet is asked again", async () => {
   const t = amsterdam();
   const restart = () => {

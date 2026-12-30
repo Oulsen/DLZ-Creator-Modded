@@ -226,9 +226,9 @@ function DLZMOD_ctlLedsOut(msg, conn, get, lite) {
 // it, finds stock's 0.7 there. Sent when faderlink (re)connects (after the hub's own value), when
 // dlzmod.button changes and when anything sets the stock key; asleep, waking sends it.
 // The one key sets all three, REC's red and AUTOMIX's colour too [device, XS]: while recording or
-// AUTOMIX is on (DLZMOD_BUTTON_ACTIVE), at least stock's level, asleep as well, so a dark slider or
-// sleep never hides them; Home rises with them (no key tells it apart). AUTOMIX on is amix (the
-// window's toggle); hw_amix is only its window being open [device, XS]: not counted.
+// AUTOMIX is on (DLZMOD_BUTTON_ACTIVE), at least stock's level, so a dark slider never hides them; Home
+// rises with them (no key tells it apart). AUTOMIX on is amix (the window's toggle); hw_amix is only its
+// window being open [device, XS]: not counted. Asleep: always off.
 var DLZMOD_BUTTON_DEFAULT = 0.88;
 var DLZMOD_BUTTON_ACTIVE = ["hw_rec", "amix"];
 
@@ -237,9 +237,10 @@ function DLZMOD_buttonLevel(v) {
   return x <= 0 ? DLZMOD_SLEEP_OFF : Math.round((2.5 * x - 1.5) * 1000) / 1000;
 }
 
-// what faderlink gets now: the owner's level (asleep: off), at least stock's while REC or AUTOMIX is on
+// what faderlink gets now: the owner's level, at least stock's while REC or AUTOMIX is on; asleep: off
 function DLZMOD_buttonNow(get, asleep) {
-  const level = asleep ? DLZMOD_SLEEP_OFF : DLZMOD_buttonLevel(get("dlzmod.button"));
+  if (asleep) return DLZMOD_SLEEP_OFF;
+  const level = DLZMOD_buttonLevel(get("dlzmod.button"));
   return DLZMOD_BUTTON_ACTIVE.some((k) => get(k)) ? Math.max(level, DLZMOD_buttonLevel(DLZMOD_BUTTON_DEFAULT)) : level;
 }
 
