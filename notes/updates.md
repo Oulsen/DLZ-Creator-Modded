@@ -328,8 +328,8 @@ rehearsal: `tests/update.sh` case 3a]:
   - Refused with the reason (`DLZMOD_restartBusy`): a recording or pad recording, running, paused, starting
     (`DLZMOD_recStartRuns`: up to about 3 s before `recState` shows it) or not stored yet, or its file being
     finished; an upload, download or copy, Save or Load Settings, Save Logs,
-    the backup being deleted, the start-up log being copied, a recording being downloaded (by which device, and that
-    turning Web Browser off ends one that stalls); a network or
+    the backup being deleted, the start-up log being copied, a recording being downloaded (by which device, and the
+    switch on the back as the way out when it stalls); a network or
     clock change; and stock's commands that store something while they run (`DLZMOD_STORING_CMDS`: snapshots,
     presets, renaming and deleting recordings, pad sounds, format, factory reset), noted by
     `DLZMOD_cmdNoted` in stock's dispatcher. One that runs over 2 min counts as stuck. Not covered:

@@ -115,7 +115,7 @@ test("restart: no general restart: only with an approved update, and only for th
 // each thing that runs, as [what, on, off, the text]
 const REC = "The mixer is busy with a recording.\nTry again when it has finished.";
 const FILE = "The mixer is busy with another file.\nTry again when it has finished.";
-const ENDS = "\nTry again when it has finished, or turn\nWeb Browser off (Settings, Network / Time).";
+const ENDS = "\nTry again when it has finished, or use\nthe switch on the back: off, then on.";
 // a download that a paired device's browser has asked for and does not end
 const downloadBy = (name) => {
   const res = {}, { DLZMOD_pair: pair } = ctx;

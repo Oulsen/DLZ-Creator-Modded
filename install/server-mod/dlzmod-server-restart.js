@@ -66,12 +66,13 @@ function DLZMOD_restartStoring() {
   return storing.size > 0;
 }
 
-// a download that stalls would refuse the restart for good: whose it is, and what ends it
+// a download that stalls would refuse the restart for good: whose it is, and the way out.
+// Not Web Browser off, which would end it but forgets every device
 function DLZMOD_restartDownload() {
   const by = [...DLZMOD_recWatchState.running].map((res) => DLZMOD_pairedRequests.get(res)).find(Boolean);
   const name = by ? DLZMOD_deviceLabel(DLZMOD_pair().devices[by.hash]) : "";
   return (name ? name + (name.length > 14 ? "\n" : " ") + "is downloading a recording." : "A recording is being downloaded.") +
-    "\nTry again when it has finished, or turn\nWeb Browser off (Settings, Network / Time).";
+    "\nTry again when it has finished, or use\nthe switch on the back: off, then on.";
 }
 
 // why the mixer must not restart now, or "". last: the look right before the command, when Restart Now
