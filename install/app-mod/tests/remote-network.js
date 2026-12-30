@@ -1,10 +1,10 @@
-// Tests for Remote Control and Remote Login (SSH) (dlzmod-remote.js, dlzmod-network.js).
+// Tests for Remote Control and SSH (dlzmod-remote.js, dlzmod-network.js).
 const assert = require("assert");
 const { test, reset, settings, onScreen, pressIn, endQuestion, ctx, enabled, ui, tick, keyboard, plain } = require("./harness");
 
-// PIN and Devices, opened from its button
+// PIN and Devices, opened as Pair a Device's button does
 const devices = (pg) => {
-  pg.network.pair.devices.onPress();
+  if (!ctx.DLZMOD_pairUi.popup) ctx.DLZMOD_pairDevices();
   return ctx.DLZMOD_pairUi.popup;
 };
 test("Remote Control: which controls work in which state; Show PIN says Hide PIN while shown", () => {
@@ -13,7 +13,7 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
   const pg = onScreen("network");
   const card = pg.network.pair, pair = devices(pg);
   try {
-    // [switch, its position, PIN and Devices, Forget All Devices, Random PIN, Own PIN, Show PIN]
+    // [switch, its position, Pair a Device, Forget All Devices, Random PIN, Own PIN, Show PIN]
     for (const [p, want] of [
       [undefined, [false, false, false, false, false, false, false]],
       [{ on: false }, [true, false, false, false, false, false, false]],
@@ -21,7 +21,7 @@ test("Remote Control: which controls work in which state; Show PIN says Hide PIN
       [{ on: true, own: true }, [true, true, true, true, true, true, true]],
     ]) {
       ctx.DLZMOD_setNetState({ pair: p });
-      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.devices), enabled(pair.forget),
+      assert.deepStrictEqual([enabled(card.on), card.on.value, enabled(card.pairDevice), enabled(pair.forget),
         enabled(pair.random), enabled(pair.ownPin), enabled(pair.showPin)], want, JSON.stringify(p));
     }
     assert.strictEqual(pair.showPin.text, "Show PIN");
@@ -80,7 +80,7 @@ test("Remote Control: the card says how to open it, how many are paired, or that
   assert.deepStrictEqual(text({ on: false }), ["From a web browser on\na phone or computer", false]);
   assert.deepStrictEqual(text(P), ["http://192.168.1.20\nNo devices paired yet", false]);
   assert.deepStrictEqual(text({ ...P, ips: [], devices: 2 }), ["Address in Settings, About\n2 devices paired", false]);
-  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen PIN and Devices", true]);
+  assert.deepStrictEqual(text({ ...P, stopped: true }), ["Too many wrong PINs:\nopen Pair a Device", true]);
 });
 test("Remote Control: its poll's answer changes its own part alone, also before the first whole status", () => {
   try {
@@ -111,18 +111,18 @@ test("Network: an SSH change counts as running at once, until its outcome; anoth
     await tick(40);
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "ssh", on: false }]]);
     assert.strictEqual(ctx.DLZMOD_netState().sshBusy, "off");
-    assert.strictEqual(ui.progress[0].text, "Turning Remote Login off…");
+    assert.strictEqual(ui.progress[0].text, "Turning SSH off…");
     ctx.DLZMOD_sshPopup();
     assert.strictEqual(enabled(ui.windows.at(-1).ssh), false, "locked meanwhile");
     ui.windows.at(-1).close();
     ui.cmds.length = 1;
-    ctx.DLZMOD_netResult({ ok: true, text: "Remote Login is off" });
+    ctx.DLZMOD_netResult({ ok: true, text: "SSH is off" });
     assert.strictEqual(ui.progress[0].closed, true);
     assert.strictEqual(ctx.DLZMOD_netState().sshBusy, "");
-    assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["Remote Login is off", "green"]);
+    assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["SSH is off", "green"]);
     endQuestion(ui.popups[0], true);
     await tick(40);
-    assert.ok(ctx.DLZMOD_sshUi.popup, "Remote Login comes back after the outcome");
+    assert.ok(ctx.DLZMOD_sshUi.popup, "SSH comes back after the outcome");
     ctx.DLZMOD_sshSend(true, "correct horse");
     assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "ssh", on: true, password: "correct horse" }]);
     assert.strictEqual(ctx.DLZMOD_netState().sshBusy, "on");
@@ -176,7 +176,7 @@ test("Network: SSH on asks first, then a password of 8 or more on Mackie's keybo
   try {
     ctx.DLZMOD_confirmSsh();
     const c = ui.popups[0];
-    assert.deepStrictEqual([c.kind, c.opts.title], ["popupConfirm", "Turn On Remote Login (SSH)?"]);
+    assert.deepStrictEqual([c.kind, c.opts.title], ["popupConfirm", "Turn On SSH?"]);
     assert.deepStrictEqual(plain(c.opts.buttons.map((b) => b.text)), ["Turn On", "Cancel"]);
     // the whole warning is here: the card does not repeat it
     for (const s of [/full control of the mixer/, /Only on a network you trust/, /Never update Linux or change its files/]) {
@@ -188,7 +188,7 @@ test("Network: SSH on asks first, then a password of 8 or more on Mackie's keybo
     await tick(40);
     assert.strictEqual(ui.inputs.length, 1, "once the popup has closed: the keyboard");
     assert.strictEqual(kbd.maxInput, 64);
-    assert.deepStrictEqual(ui.titles, ["New password for Remote Login (8 or more characters)"]);
+    assert.deepStrictEqual(ui.titles, ["New password for SSH (8 or more characters)"]);
     ui.inputs[0].accept("1234567");
     assert.deepStrictEqual([kbd.maxInput, ui.titles.at(-1)], [36, ""], "Mackie's keyboard as it was");
     await tick(40);
@@ -209,7 +209,7 @@ test("Network: SSH on asks first, then a password of 8 or more on Mackie's keybo
     ctx.DLZMOD_netIdle();
   }
 });
-test("Network: SSH on, cancelled at the warning, at the keyboard or with a short password: Remote Login comes back", async () => {
+test("Network: SSH on, cancelled at the warning, at the keyboard or with a short password: SSH comes back", async () => {
   reset();
   settings();
   keyboard();

@@ -39,10 +39,10 @@ function DLZMOD_hookPopups() {
   };
 }
 
-// What a tab has too much of for its cards is in a popup over it: PIN and Devices, OSC, Support. A popup
-// that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to itself, so a
-// question asked from such a popup takes its place, and this opens it again afterwards: only while its tab is
-// still on screen (tab: "network" or "about") and nothing else has come up meanwhile
+// What a tab has too much of for its cards is in a popup over it: Pair a Device, PIN and Devices, OSC, SSH, Logs and
+// Backup. A popup that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to
+// itself, so a question asked from such a popup takes its place, and this opens it again afterwards: only while its
+// tab is still on screen (tab: "network" or "about") and nothing else has come up meanwhile
 function DLZMOD_backTo(tab, open) {
   setTimeout(() => {
     const page = DLZMOD_page();
@@ -75,18 +75,57 @@ function DLZMOD_askOver(opts, back, answered) {
   })));
 }
 
-// every 3 s: the status of the tab on screen. With PIN and Devices or OSC open only that part, which starts no
-// program (the PIN changes after each pairing). Nothing on the mixer's own
-// screen while it sleeps: off, but the tab still counts as visible
+// The questions that wait for their turn (DLZMOD_askAlone): the timer, by the question's mark
+var DLZMOD_askWaits = {};
+const DLZMOD_ASK_WAIT_MS = 1000;
+
+// A question from the server (an update, or a settings file sent from another device), alone on the screen: a tap
+// goes to the popups under it too, and one that closes wipes the others, which then take every tap unseen. So a new
+// popup of the mod needs nothing here:
+//  - what only shows something or lets pick from it closes. That is every plain PopupWindow, which only the mod
+//    opens, without DLZMOD_unfinished (something typed or set in it that would be lost);
+//  - the question waits for the rest: another question, a message, work that runs, Mackie's popups and the keyboard;
+//  - the welcome gives way and comes back; an older question with the same mark is replaced.
+// mark: the property that open() sets on its popup
+function DLZMOD_askAlone(mark, open) {
+  clearTimeout(DLZMOD_askWaits[mark]);
+  delete DLZMOD_askWaits[mark];
+  const popups = ((app && app.mWidgets) || []).slice();
+  const closes = (w) => Object.getPrototypeOf(w) === PopupWindow.prototype && !w.DLZMOD_unfinished;
+  if (DLZMOD_askBusy() || popups.some((w) => !w[mark] && !w.DLZMOD_welcome && !closes(w))) {
+    DLZMOD_askWaits[mark] = setTimeout(() => DLZMOD_askAlone(mark, open), DLZMOD_ASK_WAIT_MS);
+    return;
+  }
+  for (const w of popups) {
+    if (w.DLZMOD_welcome) DLZMOD_welcomeGiveWay(w);
+    else w.destroy();
+  }
+  open();
+}
+
+// the keyboard is a page, not a popup; and a network change or a download still has its outcome to tell, also when a
+// tap closed its message
+function DLZMOD_askBusy() {
+  const keyboard = app && app.pageKbd;
+  return !!(keyboard && keyboard.visible) || !!DLZMOD_netUi.popup || !!DLZMOD_releaseState.popup;
+}
+
+// every 3 s: the status of the tab on screen. With Pair a Device, PIN and Devices or OSC open only that part, which
+// starts no program (the PIN changes after each pairing). On Modded SSH's state only until it is known and while it
+// changes: otherwise it changes only in its popup. Nothing on the mixer's own screen while it sleeps: off, but the
+// tab still counts as visible
 function DLZMOD_pagePoll(page) {
   const external = DLZMOD_external();
   if (!external && Data.get("dlzmod.sleep")) return;
   if (page.network && page.network.globalVisible()) {
-    const only = DLZMOD_pairUi.popup ? { only: "pair" } : DLZMOD_oscUi.popup ? { only: "osc" } : {};
+    const only = DLZMOD_pairUi.popup || DLZMOD_pairCodeUi.popup ? { only: "pair" }
+      : DLZMOD_oscUi.popup ? { only: "osc" } : {};
     if (!external) $NET.cmd("DLZMOD_NET", Object.assign({ op: "status" }, only));
     $NET.cmd("DLZMOD_TIME", { op: "status" });
   }
-  if (DLZMOD_sshUi.popup) $NET.cmd("DLZMOD_NET", { op: "status" });
+  const about = page.about, net = DLZMOD_netState();
+  const line = !external && about && about.globalVisible() && (net.unknown || net.sshBusy);
+  if (DLZMOD_sshUi.popup || line) $NET.cmd("DLZMOD_NET", { op: "status" });
 }
 
 // width of the mod's tabs. Unlike Mackie's pages (829 x 392 with wide margins) they fill the Settings area

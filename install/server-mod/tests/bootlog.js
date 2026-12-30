@@ -2,7 +2,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { ctx, upMedia, tick, test, ls } = require("./harness");
+const { ctx, upMedia, longMounts, tick, test, ls } = require("./harness");
 
 // #136: the boot log copied to the SD card once a start has finished (DLZMOD_bootlogCopy). Same rig
 // as the upload: the medium a temp folder, its remount stubbed; the timer never fires, tick() is
@@ -58,6 +58,16 @@ test("boot log: not in the first 90 s after power-on (an early file from the sta
   fs.writeFileSync(b.uptime, "90.00 60.00\n");
   await b.tick();
   assert.deepStrictEqual(ls(b.logs), ["syslog-last-boots.txt"]);
+});
+test("boot log: the card far down a long mount table is found", async () => {
+  const b = bootRig(), undo = longMounts(b.mounts);
+  try {
+    fs.writeFileSync(b.src, "start\n");
+    await b.tick();
+    assert.deepStrictEqual(ls(b.logs), ["syslog-last-boots.txt"]);
+  } finally {
+    undo();
+  }
 });
 test("boot log: a temp file left by a power cut is replaced", async () => {
   const b = bootRig();

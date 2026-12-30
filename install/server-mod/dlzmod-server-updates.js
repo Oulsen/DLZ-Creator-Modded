@@ -197,7 +197,10 @@ function DLZMOD_updateNoteSend(send, dir = "/var/lib/dlzmod-update", cardNote = 
       send({ cmd: "DLZMOD_UPDATE_ASK", id: 0, data: status.pending });
     }
     // what the last check for a new release found (the screen's dot on the cogwheel)
-    if (local) send({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: DLZMOD_relPublic() });
+    if (local) {
+      send({ cmd: "DLZMOD_RELEASE_STATE", id: 0, data: DLZMOD_relPublic() });
+      DLZMOD_welcomeSend(send, dir);
+    }
   } catch (e) {
     console.error("dlzmod: update note:", e.message);
   }

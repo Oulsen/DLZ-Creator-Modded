@@ -15,9 +15,11 @@ function DLZMOD_setTimeState(s) {
   DLZMOD_timeUi.status = s;
   const page = DLZMOD_page();
   if (page && page.network) page.network.update();
+  DLZMOD_welcomeTime();
 }
 
 function DLZMOD_timeResult(r) {
+  if (DLZMOD_welcomeTook(r)) return;
   showMessage(r.text, { title: "Time", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"),
     textDY: 32 });
   const page = DLZMOD_page();
@@ -199,7 +201,7 @@ function DLZMOD_clockPicker() {
   // column centres, a gap between the date and the time
   const cx = (i) => W / 2 + (i - 2) * COL + (i < 3 ? -20 : 20) | 0;
   DLZMOD_timeUi.clockPopup = new PopupWindow(app, {
-    w: W, h: H, bgColor: Color.bgPopup,
+    w: W, h: H, bgColor: Color.bgPopup, DLZMOD_unfinished: true,
     // (a step of 0 also takes 29 Feb of a saved 2024 to 28 Feb 2025)
     f: DLZMOD_clockStep({ y: Math.max(y0, Math.min(y1, s.local.y)), mo: s.local.mo, d: s.local.d, h: s.local.h,
       mi: s.local.mi }, "y", 0),
@@ -359,8 +361,9 @@ function DLZMOD_zonePageButtons(popup, pages) {
 }
 
 // The list in a Mackie popup (modal), in pages of 14 that read down each column, opened on the page
-// of the zone set now (in green). A tap on a row closes it and sets that zone.
-function DLZMOD_zonePicker() {
+// of the zone set now (in green). A tap on a row closes it and sets that zone. back (if any): called when it ends,
+// whichever way.
+function DLZMOD_zonePicker(back) {
   const COLS = 2, ROWS = 7, ROW_H = 48, TOP = 66, W = 900, H = 500, PER = COLS * ROWS;
   const colW = (W - 48) / COLS | 0;
   const zones = DLZMOD_zoneList();
@@ -381,6 +384,7 @@ function DLZMOD_zonePicker() {
       DLZMOD_timeUi.zonePopup = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
+      if (back) back();
     },
     show: function (page) {
       this.page = Math.max(0, Math.min(page, pages - 1));

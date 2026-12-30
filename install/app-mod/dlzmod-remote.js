@@ -2,7 +2,8 @@
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the network status (pair: {on, pin, devices, wait, ips}),
 // which the server sends only to this screen; nothing of it is a hub key. Its card on Network / Time
-// has the switch, OSC and what is on; the PIN and the devices are in a popup.
+// has the switch, OSC's and what is on; Pair a Device is a popup (dlzmod-paircode.js), from which one gets to
+// PIN and Devices, and OSC's rest is in another.
 
 // the open PIN and Devices popup, or null: one at a time
 var DLZMOD_pairUi = { popup: null };
@@ -11,8 +12,11 @@ function DLZMOD_pairInfo() {
   return DLZMOD_netState().pair;
 }
 
+// where "Control With OSC" is on the card
+const DLZMOD_PAIR_OSC = 278;
+
 function DLZMOD_pairCard(parent, x, w) {
-  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  const { TOP, BOTTOM } = DLZMOD_NET_ROWS;
   return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       // ON asks first, OFF switches off right away
@@ -23,10 +27,14 @@ function DLZMOD_pairCard(parent, x, w) {
         DLZMOD_netBusy("Turning Remote Control off…", 30, $FA.lock);
         $NET.cmd("DLZMOD_NET", { op: "pair", on: false });
       });
+      this.oscOn = DLZMOD_stateSwitch(this, w - 24 - 72, DLZMOD_PAIR_OSC - 19, () => {
+        const o = DLZMOD_oscInfo();
+        return [!!(o && o.on), !!o];
+      }, () => DLZMOD_oscSend("osc", { on: true }), () => DLZMOD_oscSend("osc", { on: false }));
       // enabled, never hidden: Mackie's widgets only run getState while visible, so a button that
       // hides itself here stays hidden after the switch goes on [device]
-      this.devices = DLZMOD_button(this, {
-        anchors: [24, TOP], size: [w - 48, 56], text: "PIN and Devices...", onPress: () => DLZMOD_pairDevices(),
+      this.pairDevice = DLZMOD_button(this, {
+        anchors: [24, TOP], size: [w - 48, 56], text: "Pair a Device...", onPress: () => DLZMOD_pairCodePopup(),
         getState: function () {
           const p = DLZMOD_pairInfo();
           this.enabled = !!(p && p.on);
@@ -43,10 +51,10 @@ function DLZMOD_pairCard(parent, x, w) {
       DLZMOD_paintPanel(this, t, "Remote Control");
       const p = DLZMOD_pairInfo(), s = DLZMOD_netState();
       const [text, look] = DLZMOD_pairStatusText(p, s.remote);
-      // beside the switch
-      DLZMOD_paintStatus(t, !p ? "…" : p.on ? "On" : "Off", text, Color.white, w - 48 - 72 - 8, look && Color.red2);
+      const beside = w - 48 - 72 - 8;   // the switches
+      DLZMOD_paintStatus(t, !p ? "…" : p.on ? "On" : "Off", text, Color.white, beside, look && Color.red2);
       const [osc, asks] = DLZMOD_oscStatusText(DLZMOD_oscInfo());
-      DLZMOD_paintRow(t, 24, ROW, "Control With OSC", osc, w - 48, asks ? DLZMOD_accent() : undefined);
+      DLZMOD_paintStatus(t, "Control With OSC", osc, Color.white, beside, asks && DLZMOD_accent(), DLZMOD_PAIR_OSC);
     },
   });
 }
@@ -56,7 +64,7 @@ function DLZMOD_pairStatusText(p, remote) {
   if (remote) return ["Only on the\nmixer's own screen", false];
   if (!p) return ["", false];
   if (!p.on) return ["From a web browser on\na phone or computer", false];
-  if (p.stopped) return ["Too many wrong PINs:\nopen PIN and Devices", true];
+  if (p.stopped) return ["Too many wrong PINs:\nopen Pair a Device", true];
   return [DLZMOD_pairAddresses(p)[0] + "\n" + DLZMOD_pairCount(p), false];
 }
 
@@ -168,7 +176,7 @@ function DLZMOD_confirmPair() {
   DLZMOD_netRepaint();
   new PopupConfirm(app, {
     title: "Turn On Remote Control?", w: 640, textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
-    text: "A device with the PIN can change every setting and delete\n" +
+    text: "A paired device can change every setting and delete\n" +
       "recordings, presets and snapshots. Only on a network\nyou trust: the connection is not encrypted.",
     buttons: [DLZMOD_popupButton("Turn On", "go"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.exclamation,
@@ -194,7 +202,7 @@ function DLZMOD_askOwnPin() {
 function DLZMOD_pinPad(title, onDone, onCancel, n = 6) {
   let entered = false;
   new PopupWindow(app, {
-    w: 350, h: 430, value: "", color: Color.main,
+    w: 350, h: 430, DLZMOD_unfinished: true, value: "", color: Color.main,
     onDestroy: function () {
       PopupWindow.prototype.onDestroy.call(this);
       if (!entered && onCancel) onCancel();

@@ -329,6 +329,23 @@ All from one vendor maintainer [static: `/var/lib/dpkg/status`]:
 | `xorgmesawayland` | 1 | Weston, Xwayland, Mesa, libdrm |
 | `nodejs` | 18.18.2 | NodeSource |
 
+**Ubuntu's packages**: 22.04 (jammy) armhf. Sources [static]: `/etc/apt/sources.list` (Ubuntu's ports
+archive: jammy, -security, -updates, -backports) and `sources.list.d/` (box86, nala, NodeSource). Mackie's
+software calls no apt, and automatic updates are already off in stock (`APT::Periodic::Enable "0"`, the
+apt-daily timers disabled) [static]: only one started by hand ever changed a mixer. On the mod card the
+sources are off, so that does nothing either, and newer OpenSSH files come with the mod; OpenSSL stays
+the card's own ([updates.md](updates.md), "Ubuntu's packages").
+
+**Who loads OpenSSL** (`libssl.so.3`, `libcrypto.so.3`) [static: readelf over every program and library of the
+dump; PC test: they also start with Ubuntu's newer ones, `tests/ubuntu-libs.sh`]:
+
+- Of Mackie's programs only **dspserver**, through others: `libavformat` → `librabbitmq` → `libssl`. So a
+  library that does not load means no sound.
+- **systemd** (PID 1) and most of its programs (journald, logind, udevadm), kmod, NetworkManager,
+  wpa_supplicant, dhclient; the SSH programs, openssl, curl, wget, ffmpeg, rsync, openvpn, Python's `ssl`.
+- Not: node (its own OpenSSL inside), glesgui, faderlink, Weston, Xwayland, gwprog, jam, openocd,
+  upgradedaemon, wavfinalizer, bash, tar, systemctl.
+
 Not owned by any package: `openocd`, `jam`, `ts-calibrate.sh`, `save-calibration.sh`.
 Updates run `dpkg -i --force-overwrite` or arbitrary `upgrade.sh`, so assume **any** modded file can
 be replaced. Details: [components/firmware-update.md](components/firmware-update.md).

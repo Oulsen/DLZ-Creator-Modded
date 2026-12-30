@@ -3,7 +3,7 @@
 # installer image: the image carries no SSH key (only build-sd.sh cards get one), and each install
 # makes new host keys, which push.sh, netlog.sh and plain ssh then refuse as changed. This forgets the
 # old card's host key (~/.ssh/known_hosts and push.sh's own list), shows the new one, asks once for the
-# SSH password set on the mixer's screen (Settings, Modded, Support, Remote Login (SSH)) and adds the
+# SSH password set on the mixer's screen (Settings, Modded, SSH...) and adds the
 # .pub of SSH_KEY to the card's /root/.ssh/authorized_keys (not twice), then checks a key login.
 # Settings in dev/push.env, as for push.sh. The mixer-ssh skill keeps its own list: dlz-ssh.sh forget.
 #
@@ -45,7 +45,7 @@ NOCARD="the mixer at $HOST did not start from its microSD card (stock, from the 
 keylogin() { ssh "${SSHOPTS[@]}" -o BatchMode=yes -o IdentitiesOnly=yes -i "$KEY" "root@$HOST" "$CARD_ONLY" 2> /dev/null; }
 
 fp=$(ssh-keyscan -T 10 -t ed25519 "$HOST" 2> /dev/null | ssh-keygen -lf - 2> /dev/null | awk '{print $2}' || true)
-[ -n "$fp" ] || die "no ed25519 host key from $HOST on port 22: Wi-Fi on (Settings, Network / Time) and SSH (Modded, Support, Remote Login)? Right address in dev/push.env?"
+[ -n "$fp" ] || die "no ed25519 host key from $HOST on port 22: Wi-Fi on (Settings, Network / Time) and SSH (Modded, SSH...)? Right address in dev/push.env?"
 echo "card at $HOST, host key $fp"
 rc=0; keylogin || rc=$?
 if [ "$rc" = 0 ]; then
@@ -54,7 +54,7 @@ if [ "$rc" = 0 ]; then
 fi
 [ "$rc" != 3 ] || die "$NOCARD, and $KEY logs in to it: an earlier cardkey.sh put it into the stock system's /root/.ssh. Nothing written now; put the card in and start it again"
 
-echo "the SSH password from the mixer's screen (Settings, Modded, Support, Remote Login):"
+echo "the SSH password from the mixer's screen (Settings, Modded, SSH...):"
 # the key on stdin, the password only at ssh's own prompt (asked once); the line is added only when it
 # is not there, after a newline when the file's last line has none
 rc=0

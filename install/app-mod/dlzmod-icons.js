@@ -182,7 +182,7 @@ function DLZMOD_iconSearch(prefix, query, back) {
   const G = DLZMOD_ICON_GRID;
   if (DLZMOD_iconUi.popup) DLZMOD_iconUi.popup.close();
   DLZMOD_iconUi.popup = new PopupWindow(app, {
-    w: G.W, h: G.H, bgColor: Color.bgPopup, prefix: prefix, query: query, back: back || null, found: [], row: 0,
+    w: G.W, h: G.H, bgColor: Color.bgPopup, DLZMOD_unfinished: true, prefix: prefix, query: query, back: back || null, found: [], row: 0,
     initWidgets: function () {
       this.grid = DLZMOD_iconGrid(this);
       this.field = DLZMOD_button(this, {

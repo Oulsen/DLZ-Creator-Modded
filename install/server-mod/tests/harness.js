@@ -168,6 +168,18 @@ const upMedia = () => {
   ctx.getDataKey = () => undefined;
   return { root, state, mounts, remounts, dir: path.join(root, "dlzmod-update") };
 };
+// the rig's mount table made longer than 4 KiB with its media at the end, and fs.promises.readFile of it
+// cut after the first 4 KiB, as node 18 can do with /proc/mounts; returns the undo
+const longMounts = (mounts) => {
+  const other = Array.from({ length: 100 }, (x, n) => "tmpfs /run/other/" + n + " tmpfs rw,nosuid,nodev 0 0\n");
+  fs.writeFileSync(mounts, other.join("") + fs.readFileSync(mounts, "utf8"));
+  const real = fs.promises.readFile;
+  fs.promises.readFile = async (f, ...a) => {
+    const all = await real(f, ...a);
+    return f === mounts ? all.slice(0, 4096) : all;
+  };
+  return () => (fs.promises.readFile = real);
+};
 const ls = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
 
 // Clock (#13): chronyc's answer, date -s and the clock script's save, all stand-ins
@@ -229,6 +241,6 @@ const { DLZMOD_pairTry: pairTry, DLZMOD_pairStatus: pairStatus, DLZMOD_remoteHtt
   DLZMOD_recHttp: recHttp } = ctx;
 
 module.exports = { CLOCK_FILE, clockReset, clockRun, cookie, ctx, fakeNet, files, gate, HANDLERS, HOST, HOSTS_XS,
-  httpReq, httpRes, INSTALL, local, ls, modText, NAME, noButton, paired, pairIn, pairOne, pendingDir, PHONE, plain,
+  httpReq, httpRes, INSTALL, local, longMounts, ls, modText, NAME, noButton, paired, pairIn, pairOne, pendingDir, PHONE, plain,
   REAL, recCall, recRes, remoteTo, result, ROOTS, SCAN, SCREEN, sendTo, sleepBacklight0, sleepDone, sleepRig, SUM_A,
   SUM_B, test, tests, tick, tmpDir, upMedia };

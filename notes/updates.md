@@ -110,7 +110,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    back a cut-off try and the missing drop-ins still run; the report then stays on the card's system
    (`report-without-dlzdata.txt` in `/var/lib/dlzmod-update`) [PC rehearsal cases 88, 89].
 3. **Check, on a copy in `/tmp`** (tmpfs, ~500 MiB [static: fstab]), before anything in it is read:
-   size at most 64 MiB (a real package is ~1 MB); the ed25519 signature against the card's trusted
+   size at most 64 MiB (a real package is ~3.5 MB, 2 of them Ubuntu's files: "Ubuntu's packages"); the ed25519 signature against the card's trusted
    keys (a withdrawn one verifies nothing: "Signing keys"), and `CHANNEL` = the channel of the key
    that verified; then the keys the package withdraws (`WITHDRAWN`) onto the card's list; only plain files and folders in the
    tar and in the initramfs inside it (no links, no `..`; the initramfs may hold `dev/console`); both manifests, and the manifest = the file
@@ -421,7 +421,8 @@ then is it marked shown. State in `/var/lib/dlzmod-update/`: `installed` (versio
 (written by the OK, fsynced with its folder: without that, a quick power-off after OK brought the
 popup back [device]; a fresh install writes it too), `failed` (sha256 of the refused file and its signature together: the same file with another
 `.sig` counts as a new try),
-`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above). Not
+`shown-failed`, `last-report`, and for the question before it `pending` and `approved` (above); `welcome` is a fresh
+install's alone ([mod.md](mod.md), "Welcome after a fresh install"). Not
 shown: `later` and "more than one update file".
 Accepted: any hub client can send the OK (a few small writes in fixed files); the fsync pauses the
 hub for one card flush per tap (audio is dspserver).
@@ -482,7 +483,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   dlzmod-update and dlzmod-grow-data (#141), of weston-mackie (#96, since v0.5.0), and of faderlink
   (#17, since v0.8.0: an update checked by an older updater leaves it out, the new one places it from
   its own text, `FADERLINK_CONF`, at the next start without an update file; a package's copy only
-  with exactly that text, as #141's),
+  with exactly that text, as #141's), `etc/apt/apt.conf.d/99dlzmod-no-sources` (#54, since v0.11.0; the
+  same way, `APT_CONF`: "Ubuntu's packages"),
   `dlzmod-*.service` links in `multi-user.target.wants`, and only
   `dlzmod-emmc-ro.service` in `sysinit.target.wants`. Not `boot/boot.scr` (below). Also refused: names
   with a space, newline, quote or glob character; special files; wrongly shaped links; units with
@@ -503,7 +505,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   report), not in a report on DLZDATA at every start. systemd read the units before the updater
   ran, so they apply from the start after [static, PC rehearsal: `tests/update.sh` cases 3c, 75].
 - **System files** (#411, from v0.10.0): the only files of Ubuntu's an update may replace, so newer SSH and
-  encryption packages (#54) come as a normal update. `SYSTEM_FILES` names 17 files by exact path:
+  encryption packages (#54) can come as a normal update. It brings OpenSSH's 10 today; OpenSSL's 7 it could
+  ("Ubuntu's packages"). `SYSTEM_FILES` names the 17 by exact path:
   `usr/bin/{openssl,scp,sftp,ssh,ssh-add,ssh-keygen,ssh-keyscan}`, `usr/sbin/sshd`,
   `usr/lib/openssh/{sftp-server,ssh-pkcs11-helper,ssh-sk-helper}` and in `usr/lib/arm-linux-gnueabihf/`
   `libcrypto.so.3`, `libssl.so.3`, `engines-3/{afalg,loader_attic,padlock}.so`, `ossl-modules/legacy.so`.
@@ -533,13 +536,61 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   - **The put-back needs none of it**: its programs (bash, tar, cp, mv, cmp, stat, grep, sort, comm,
     sync and the like) do not load `libcrypto`, directly or through another library [static: readelf]. What
     does: `openssl`, `udevadm`, `kmod`, `sshd` and `wpa_supplicant`.
-  - **An older updater** has none of these files in the stage. So the rule for `apply-mod.sh` (#54):
-    replace such a file only when it is in the stage (`[ -f "$MNT/<file>" ]`), and never `ssh-agent` or
+  - **An older updater** has none of these files in the stage. So `apply-mod.sh` (#54,
+    `install_ubuntu_files`) replaces such a file only when it is in the stage, and never `ssh-agent` or
     `ssh-keysign`. The update then installs without them and they come with the next one. The same for
     a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
     install has them all.
   - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
-    `tests/update.sh` cases 90-96 on an XS card image: all as meant. Not run yet: the mixer [guess].
+    `tests/update.sh` cases 90-99 on an XS card image, 90, 96, 97 and 99 on a full-size one, all as meant:
+    in 90-97 the card's own OpenSSL files, changed at their end, are added to the package, 99 takes the
+    package as it is. Not run yet: the mixer [guess].
+- **Ubuntu's packages** (#54, #413, from v0.11.0): the card installs nothing from the internet, and
+  OpenSSH's security fixes come with the mod. Automatic updates were already off on the stock mixer
+  ([system.md](system.md), "Ubuntu's packages"): what is blocked now is only an update started by hand
+  (`apt upgrade` over SSH).
+  - **Sources off**: `/etc/apt/apt.conf.d/99dlzmod-no-sources` points apt's list and list folder to
+    `/dev/null`, so `apt`, `nala` and the like know no source, also one added later; `sources.list` and
+    `sources.list.d/` stay as they are. `apt upgrade` then has nothing to do, without an error, and
+    `apt install ./file.deb` still works [PC test: the dump's apt under qemu]. An update brings it only
+    with the updater's own text, because apt's settings can name commands. An updater from before
+    v0.11.0 leaves it out, and the new one places it at the next start without an update file (said in
+    the journal only, so in the boot log; it writes no report on DLZDATA); Go Back to such a version removes it. An owner who wants apt empties the file: it stays so until the next update.
+  - **What comes with the mod**: the 10 OpenSSH files among the 17 "System files", from the packages with a
+    `take` line in `install/release/ubuntu-packages.txt`, each pinned by version and sha256. `ubuntu.sh`
+    fetches them on the PC at build time (`build/ubuntu/`; the archive keeps only the newest version, so
+    then from Launchpad) and only unpacks them: no setup script of theirs runs. In the package:
+    `mod/ubuntu/`, with `files.txt` and their licences. `build-sd.sh` and the installer put the same ones
+    on a new card. They ask for libssl3 3.0.2 or newer and for no newer library than the card has [static].
+  - **OpenSSL stays the card's own** (3.0.2-0ubuntu1.12; decided by the maintainer): systemd, udev and
+    wpa_supplicant load `libcrypto`, so a bad one is a card that does not start and cannot put itself back,
+    while the holes the newer ones fix are in parts the mixer does not use [guess]. In
+    `ubuntu-packages.txt`: `skip` lines for `openssl` and `libssl3`, and a `stock` line for each of their 7
+    files, so none can stay out unnoticed: the build stops at a "System file" that is neither taken nor
+    `stock`. **A hole that does matter** is still brought in: `take` lines for both packages instead of
+    the `skip` and `stock` lines, then `tests/ubuntu-libs.sh` and `update.sh` cases 90-99. Every updater
+    from v0.10.0 on replaces them, with the library check above.
+  - **Why this OpenSSH** (2026-12-29): the card's build (0.4) lacks the fix for CVE-2024-6387 (high, 8.1):
+    code as root over the network, before any login. Next, CVE-2023-48795 (medium: weakens the
+    encryption of a session). OpenSSL's worst (high: CVE-2026-45447, CVE-2026-84782) are in signed mail and
+    DTLS, which nothing on the mixer uses [guess]. Also left as they are: every other package with newer
+    versions (curl, GnuTLS, wpa_supplicant, NetworkManager).
+  - **Any mix of old and new works** [PC test, qemu: `tests/ubuntu-libs.sh`]: the programs that load
+    OpenSSL start with the card's OpenSSL and OpenSSH's files old or new, and a login and a file copy go
+    through with client, server and `sftp-server` each old or new. With OpenSSL taken in it also
+    tries the mixes of `libcrypto` and `libssl` (all 8 good with 3.0.2-0ubuntu1.31). Run it after every
+    change of the pins. Who loads OpenSSL: [system.md](system.md).
+  - **The check** (`ubuntu-check.sh`, first step of the PC's release build): reads Ubuntu's index of
+    22.04 (signature checked with Ubuntu's archive key), lists each package with both versions, and stops the
+    build when there is a newer one, until it is taken in (`take`) or left out with a reason (`skip`,
+    for that one version) in `ubuntu-packages.txt`. A package that stays as on the card is checked the
+    same way: a version newer than the skipped one stops the build until somebody has looked at it, and
+    `stock` files whose package has neither line stop it too. It also stops when it cannot read or
+    trust the index, or when the index is over 30 days old (its signed `Date`; from 1 June 2027 only a
+    note). It and `ubuntu.sh` download over https only.
+  - **After 31 May 2027** Ubuntu's free fixes for 22.04 end. Decided by the maintainer: the last free
+    OpenSSH stays, and nothing comes from Ubuntu Pro. The check says from that day that "newest" means
+    nothing for later holes.
 - **Changing a guard** (#411): `GUARDS_ALSO` is a second complete list (the same 8 files, same order)
   that an updater takes wherever it takes `GUARDS`: on the card, in a package, as its next copy's
   own; never a mix. It is empty, so today only `GUARDS` counts. To change a guard: release N ships

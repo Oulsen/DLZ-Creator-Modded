@@ -34,12 +34,16 @@ dlzmod-controls.js
 dlzmod-panels.js
 # Network / Time: time zone and clock
 dlzmod-time.js
-# Modded's Support popup: the rows for the logs, Diagnostic Logging, Remote Login and the installer's backup
+# Modded's Logs and Backup popup: the rows for the logs, Diagnostic Logging and the installer's backup
 dlzmod-support.js
-# Network / Time: Wi-Fi, mixer name; Support's Remote Login (SSH), Diagnostic Logging, Download Logs
+# Network / Time: Wi-Fi, mixer name; Modded's SSH, Diagnostic Logging, Download Logs
 dlzmod-network.js
 # Network / Time: Remote Control, pairing other devices, the PIN
 dlzmod-remote.js
+# a QR code of a short text
+dlzmod-qr.js
+# Pair a Device: the code to scan, the address and the PIN
+dlzmod-paircode.js
 # OSC: its popup from Remote Control's card, the devices that may control the mixer
 dlzmod-osc.js
 # the Wi-Fi network list
@@ -54,6 +58,8 @@ dlzmod-recrefused.js
 dlzmod-crashed.js
 # the message that the SD card is failing
 dlzmod-failingcard.js
+# the welcome after a fresh install, and the list What the Mod Adds
+dlzmod-welcome.js
 # Sleep mode, Button Brightness and Sleep After
 dlzmod-sleep.js
 # the player's title line, the mod's mark in stock screens, recordings to a computer

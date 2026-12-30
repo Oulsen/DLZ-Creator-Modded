@@ -154,19 +154,6 @@ test("Load Settings: the mixer's screen asks with what is in the file, Load and 
   assert.strictEqual(ctx.DLZMOD_settingsQuestion({ phantom: 1 }), "They replace the mixer's settings.\nThe sound changes right away.\nPhantom power comes on: 1 input");
   assert.strictEqual(ctx.DLZMOD_settingsQuestion({ made: "" }), "They replace the mixer's settings.\nThe sound changes right away.");
 });
-test("Load Settings: a newer file's question takes the earlier one's place", () => {
-  reset();
-  const real = ctx.app, gone = [];
-  const w = (name, o) => Object.assign({ destroy: () => gone.push(name) }, o);
-  ctx.app = { mWidgets: [w("other"), w("question", { DLZMOD_settingsAsk: true })] };
-  try {
-    ctx.DLZMOD_askSettings({ id: "new" });
-  } finally {
-    ctx.app = real;
-  }
-  assert.deepStrictEqual([gone, ui.popups.length, ui.popups[0].opts.DLZMOD_settingsAsk], [["question"], 1, true]);
-  assert.deepStrictEqual(ui.cmds.filter((c) => c[0] === "DLZMOD_SETTINGS_LOAD"), [], "no Cancel: it could hit the new file");
-});
 test("Load Settings: connected again while loading: the popup goes, with a message; else nothing", () => {
   reset();
   ctx.DLZMOD_connected();

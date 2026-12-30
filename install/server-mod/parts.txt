@@ -10,6 +10,8 @@
 dlzmod-server.js
 # the update popup's round trip, approving an update, Go Back
 dlzmod-server-updates.js
+# the welcome after a fresh install: whether it is due, that it was closed
+dlzmod-server-welcome.js
 # who may do what: the mixer's own screen, command and key checks
 dlzmod-server-access.js
 # Knobs / Faders, the LEDs that follow them, Button Brightness, the mod pages' knobs
@@ -30,6 +32,8 @@ dlzmod-server-recrefused.js
 dlzmod-server-tabicon.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
+# pairing by scanning a code: the one-time key, the page a scanned code opens
+dlzmod-server-paircode.js
 # OSC: its packets, the socket, the devices allowed to control the mixer, the limits
 dlzmod-server-oscnet.js
 # OSC: what each address does in the mixer, and the changes sent back

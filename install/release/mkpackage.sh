@@ -11,6 +11,7 @@
 #   /pkg/probe.sh         the backup of a mixer the mod does not support (analysis only), with a hardware report
 #   /pkg/boards.txt       Mackie bootloaders known to be safe next to the installer's own boot (backup gate)
 #   /pkg/mod/     card-core.sh and what it calls (patch.py, app-mod/ and server-mod/ with their parts.txt, graph-mod/, sd-system/, ...)
+#   /pkg/mod/ubuntu/  Ubuntu's newer files for SSH (ubuntu.sh: pinned, fetched here), files.txt lists them
 #   /pkg/layers/  our boot-visual layers (mklayers.py, Pillow: rendered here, composed on the device)
 #   /pkg/ui/      ui.py + glyphs.bin (mkglyphs.py)
 #   /pkg/manifest sha256 of every file under /pkg (sha256sum -c format, checked by /init)
@@ -44,6 +45,7 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:-$REPO/build/release}
 INST=$REPO/install
 . "$INST/release/vendor.sh"
+. "$INST/release/ubuntu.sh"
 
 VERSION=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from modversion import read_version; print(read_version())' "$INST")
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$REPO" -c safe.directory="$REPO" -c core.autocrlf=true log -1 --format=%ct)}
@@ -176,6 +178,10 @@ done
 fl=$(sed -n "/^FADERLINK_CONF=\$(cat << 'FADERLINK_EOF'$/,/^FADERLINK_EOF$/p" "$INST/sd-system/dlzmod-update" | sed '1d;$d')
 [ -n "$fl" ] && [ "$fl" = "$(cat "$INST/sd-system/faderlink.service.d/dlzmod.conf")" ] \
   || { echo "dlzmod-update: FADERLINK_CONF does not match sd-system/faderlink.service.d/dlzmod.conf" >&2; exit 1; }
+# and of the switch-off of Ubuntu's package sources (#54)
+apt=$(sed -n "/^APT_CONF=\$(cat << 'APT_EOF'$/,/^APT_EOF$/p" "$INST/sd-system/dlzmod-update" | sed '1d;$d')
+[ -n "$apt" ] && [ "$apt" = "$(cat "$INST/sd-system/99dlzmod-no-sources")" ] \
+  || { echo "dlzmod-update: APT_CONF does not match sd-system/99dlzmod-no-sources" >&2; exit 1; }
 # and of the card's start-up script (#221): the text of sd-system/boot.cmd (none yet: empty), and
 # BOOT_SUM the sha256 of the image it makes of it
 bootchk=$(bash "$INST/release/bootscr-check.sh" "$INST/sd-system/dlzmod-update" "$INST/sd-system/boot.cmd") \
@@ -206,6 +212,7 @@ cp -r "$INST/sd-system" "$pkg/mod/sd-system"
 # fixed modes, not the source's (a tree on /mnt/d shows every file as 755, a Linux clone git's): the
 # same package from the same commit anywhere; apply-mod.sh places each file with its own mode
 find "$pkg/mod/sd-system" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+ubuntu_prepare "$REPO/build/ubuntu" "$INST/sd-system/dlzmod-update" "$pkg/mod/ubuntu"
 mkdir "$pkg/mod/keys"
 for k in release release2; do tr -d '\r' < "$INST/keys/$k.pub" > "$pkg/mod/keys/$k.pub"; done
 tr -d '\r' < "$DEVPUB" > "$pkg/mod/keys/dev.pub"

@@ -7,7 +7,8 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
 > Beta, at your own risk, not supported by Mackie, and it could void your mixer's warranty. Read
 > [Is it safe?](#is-it-safe) and [DISCLAIMER.md](DISCLAIMER.md) first.
 
-- **Control the mixer from your phone, tablet or laptop**, in a web browser, after pairing with a PIN
+- **Control the mixer from your phone, tablet or laptop**, in a web browser: scan a code to pair, or
+  enter a PIN
 - **Its own names:** open it at `http://studio-a.local` on your network, and give it your own
   Bluetooth name
 - **Better meters:** before or after the fader, with colour zones and a dB scale, and the sound
@@ -49,19 +50,21 @@ card, put it in the mixer and follow the screen.
 ## What the mod does
 
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
-**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the settings file and
-**Support**: logs, remote login and the installer's backup. The brackets below say where. Most start as
-stock: turn on what you want; the few that are on from the start say so.
+**Network / Time**, **Knobs** or **Faders**, and **Modded** with the updates, the settings file, SSH, the logs
+and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
+few that are on from the start say so.
+After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
+what is new and where to find it; the list stays available in the **Modded** tab.
 
 ### Sound
 
 - A limiter on the main out, a safety net against sudden loud peaks; off until switched on, ceiling
-  (-1 dB to start) and release on the master's Limiter tab *(Channel, LR, Limiter)*
+  (-1 dB to start) and release on the master's Limiter tab *(Channel, LR, Limiter; in Pro mode)*
 - A noise gate on the main out, quiet between takes: Mackie's own gate, now also for the master
-  *(Channel, LR, Gate)*
+  *(Channel, LR, Gate; in Enhanced mode under Advanced Controls, not in Easy mode)*
 - A robot voice for the smart pad effects: Robot (Small, Medium, Large) only shifted the pitch; now
   the voice also rings, metallic and still easy to understand, Small ringing highest
-  *(Pads, Smart pad effect, Voice FX, Robot)*
+  *(Pads, a pad in FX mode, Voice FX, Robot)*
 
 ### Recording
 
@@ -81,7 +84,7 @@ stock: turn on what you want; the few that are on from the start say so.
 - Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Settings → Display)*
 - Hide the header bar for more room; messages still show for a moment *(Settings → Display)*
 - The sound of the channel behind its EQ curve (the Spectrum switch), and a fourth EQ band on every
-  channel *(Channel, EQ)*
+  channel *(Channel, EQ; in Pro mode)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Settings → Display, Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
@@ -96,13 +99,14 @@ stock: turn on what you want; the few that are on from the start say so.
 - Link two mics for a stereo recording, Mic 1+2 and on the full-size also Mic 3+4: the first mic's knob
   or fader sets the volume of both, mute and solo work on both; the panning stays yours to set. On
   the Overview a chain joins the two strips, and the second mic's level marks turn grey *(Channel,
-  Setup, Link Mic; in the Pro and Standard layouts)*
+  Setup, Link Mic; not in Easy mode)*
 - Every stereo channel can play any of the 7 stereo sources: both line inputs, USB 1/2 and 3/4, the
   SD card / USB player, Bluetooth and NDI; mix-minus and the intercom follow the source *(Channel,
-  Setup, Channel Source)*
+  Setup, Channel Source; not in Easy mode)*
 - The pads channel can take one of those sources too, with or without the pads, with its own trim
-  and mix-minus *(the pads channel, Setup)*
-- A mute button for the pads channel, on the screen and on a knob or fader set to the pads
+  and mix-minus *(the pads channel, Setup; not in Easy mode)*
+- A mute button for the pads channel, on the screen and on a knob or fader set to the pads *(Overview, tap the
+  pads channel)*
 - More icons to choose from for each channel: about twenty more in the icon picker, and **More...** searches
   all of the mixer's about 1,850 icons by name, on the screen and in the browser. To see them, browse
   https://fontawesome.com/v5/search on a computer (version 5, style Regular; brand logos are not on the
@@ -116,10 +120,11 @@ stock: turn on what you want; the few that are on from the start say so.
 
 ### Headphones
 
-- Choose per headphone whether it hears solo *(headphone page, Hear Solo)*
+- Choose per headphone whether it hears solo *(headphone page, Hear Solo; in Pro
+  mode)*
 - Every headphone mix to the computer at the same time, each on USB channels you choose: 3-4, 5-6, 7-8
   or 9-10. Without a choice headphone 1 is on 3-4 as stock, 2 on 5-6 (3-4 before), on the full-size 3 on
-  7-8 and 4 on 9-10 *(headphone page, Send to USB)*
+  7-8 and 4 on 9-10 *(headphone page, Send to USB; in Pro mode)*
 
 ### Pads
 
@@ -131,17 +136,17 @@ stock: turn on what you want; the few that are on from the start say so.
 ### Network and remote control
 
 - Wi-Fi from the mixer's screen, with a USB Wi-Fi stick *(Settings → Network / Time)*
-- Control the mixer from a web browser on a computer, phone or tablet, after pairing with a PIN: on
-  a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
+- Control the mixer from a web browser on a computer, phone or tablet, paired by scanning a code or with
+  a PIN: on a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Settings → Network / Time)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
-  it on; only devices you allow on the mixer's screen *(Network / Time, OSC...; [how](#control-with-osc))*
+  it on; only devices you allow on the mixer's screen *(Network / Time; [how](#control-with-osc))*
 - Your own network name: "Studio A" opens at `http://studio-a.local` and shows by that name in the
   router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote Login (SSH), for support and tinkering *(Modded, Support)*
+- SSH, for people who know Linux *(Modded, SSH...)*
 
 ### Updates and safety
 
@@ -154,9 +159,12 @@ stock: turn on what you want; the few that are on from the start say so.
   switch the mixer off and on later); what changed is shown before the download and after the update
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Modded)*
+- Security fixes for SSH come with the mod's updates; updating Ubuntu itself by hand, which
+  could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
+  fixes one update later
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Support)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Logs and Backup...)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
@@ -167,9 +175,9 @@ stock: turn on what you want; the few that are on from the start say so.
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  or Modded, Support: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
+  or Modded, Logs and Backup...: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Modded, Support)*
+  of use *(Modded, Logs and Backup...)*
 
 ### Fixes for stock bugs
 
@@ -177,7 +185,7 @@ stock: turn on what you want; the few that are on from the start say so.
 - Nobody on the network, and no prepared SD card or USB drive, can change files on the mixer
 - When a recording can't start (no card, a full or write-protected card, a format the mixer can't
   use), the screen now says why
-- Nobody on the network can control the mixer without a PIN (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
+- Nobody on the network can control the mixer without a PIN or a code from its screen (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
 - The SD card or USB drive no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting
@@ -199,7 +207,7 @@ stock: turn on what you want; the few that are on from the start say so.
 
 An example with TouchOSC on a tablet in the same network:
 
-1. On the mixer: Settings → Network / Time → **OSC...**, turn it on. It shows the address to send to.
+1. On the mixer: Settings → Network / Time, turn on **Control With OSC**. **OSC...** shows the address to send to.
 2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
 3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet there under **Devices**: tap it, then **Allow**.
 4. If the app does not follow the mixer: tap the tablet there again, **Answer Port...**, 9000.
@@ -253,7 +261,7 @@ copies of what matters.
 - **Recordings.** An SD card can fail, and a bug can cost a take. Copy recordings you care about to
   a computer soon; don't use the mod as the only recorder for a show you cannot repeat.
 - **The network.** The connection to the mixer is not encrypted. Other devices can only control the
-  mixer once you allow it (Remote, off by default) and pair them with the PIN shown there. OSC apps
+  mixer once you allow it (Remote, off by default) and pair them with the code or PIN shown there. OSC apps
   need no PIN, only that you allow their device on the mixer's screen (also off by default). Only do
   this on networks you trust, not on an open café or venue Wi-Fi.
 - **Warranty.** For problems with the mixer itself, take the card out before you contact Mackie.
@@ -335,6 +343,10 @@ The installer image carries two GPL-2.0 programs from Debian: U-Boot (`u-boot-su
 [u-boot](https://snapshot.debian.org/package/u-boot/2025.01-3%2Bdeb13u1/) and
 [busybox](https://snapshot.debian.org/package/busybox/1%3A1.37.0-6/). A finished mod card starts
 with the mixer's own bootloader, copied from the mixer.
+
+The installer image and the update files also carry newer files of Ubuntu 22.04's OpenSSH packages,
+unchanged ([`install/release/ubuntu-packages.txt`](install/release/ubuntu-packages.txt) names the
+versions). Their licences travel with them (`mod/ubuntu/copyright/`).
 
 Dumps contain Mackie/LOUD Audio copyrighted software. Keep them private; only share your own
 scripts and patches.

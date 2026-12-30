@@ -122,7 +122,10 @@ mixer has no other way to switch off; this is normal.
 
 - **Switch on with the card in** to start DLZ Creator Modded. The start-up screens show the
   **MODDED** sticker.
-- In **Settings** you find the mod's own page with its options and the version.
+- The first start shows a short welcome, once (from v0.11.0 on): set your time zone there, so your recordings get
+  the right time, and look at **What the Mod Adds**. You can also just close it: both stay in **Settings**, under
+  **Network / Time** and **Modded**.
+- In **Settings** the mod's own tabs have a yellow mark; **Modded** shows the version.
 - **The card stays in the mixer.** Taking it out and switching on starts the normal Mackie software.
 - **The card belongs to this mixer.** In another mixer (also another DLZ Creator of the same model) it
   shows a red message and the mixer stays silent: the card was made from this mixer's own software,
