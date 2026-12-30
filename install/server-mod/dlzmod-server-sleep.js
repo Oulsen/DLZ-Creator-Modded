@@ -17,13 +17,19 @@ var DLZMOD_SLEEP_OFF = -2;    // lit, button, k, pad: off (at 0 the GD32 still l
 var DLZMOD_SLEEP_GLOW = 1;    // the sleep pad keeps its idle colour (stock's already dimmed one), at the pads' lowest brightness (0)
 var DLZMOD_SLEEP_CMDS = ["PADPRSD", "HWREC", "ALT", "BMSG"];
 var DLZMOD_SLEEP_TOUCH_MS = 10000;   // the screen reports touches at most this often (dlzmod.js)
+var DLZMOD_SLEEP_PAIRED_MS = 1000;   // paired devices put the mixer to sleep or wake it at most this often
 
 // on: asleep; last: the last hand on the mixer (monotonic ms); eat: presses whose release is dropped
 // too; banks: the pad banks sent dark (a bank changed while asleep: each gets its colours back); timer:
-// the idle timer. Made on first use: DLZMOD_ctlLeds may ask before this part's lines run
+// the idle timer; paired: when a paired device last changed it (monotonic ms), late: the timer of its
+// change that waits (DLZMOD_sleepPaired). Made on first use: DLZMOD_ctlLeds may ask before this part's
+// lines run
 var DLZMOD_sleepStore;
 function DLZMOD_sleepState() {
-  if (!DLZMOD_sleepStore) DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null };
+  if (!DLZMOD_sleepStore) {
+    DLZMOD_sleepStore = { on: false, last: DLZMOD_monoNow(), eat: {}, banks: [], timer: null,
+      paired: -Infinity, late: null };
+  }
   return DLZMOD_sleepStore;
 }
 
@@ -109,6 +115,7 @@ function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDa
   write) {
   const s = DLZMOD_sleepState();
   s.last = DLZMOD_monoNow();
+  clearTimeout(s.late);   // whoever speaks last decides: a paired device's change still waiting is over
   if (s.on === !!on) return;
   if (on && !DLZMOD_ctlFader) return console.error("dlzmod: sleep: no control surface connected, staying awake");
   s.on = !!on;
@@ -211,7 +218,8 @@ function DLZMOD_sleepKeys(msg, conn, get = globalThis.getDataKey, set = globalTh
     if (!msg || typeof msg !== "object" || !conn) return;
     const s = DLZMOD_sleepState();
     // a change from the screen or another device (a paired browser) is someone using the mixer too:
-    // the idle timer starts again (it does not wake it: Sleep Now is the screen's, waking the hardware's).
+    // the idle timer starts again (it does not wake it: from a paired device only Wake Up does that,
+    // DLZMOD_sleepCommand).
     // Not over OSC: a lighting desk sends all the time with nobody there
     if (conn !== DLZMOD_ctlFader) {
       const hand = !DLZMOD_ctlLocalSio(conn) && !(conn.send && conn.send.dlzmodOsc);
@@ -238,15 +246,37 @@ function DLZMOD_sleepFaderKeys(msg, s, get, set, lite) {
   DLZMOD_sleepSet(false, get, set, lite);
 }
 
-// DLZMOD_SLEEP from a screen: {sleep: 1} (Sleep Now) from the mixer's own screen; {touch: 1}: a hand
-// on its screen (the screen sends it at most every DLZMOD_SLEEP_TOUCH_MS while awake); {wake: 1}: a
-// press on it while asleep (the way back when the buttons and knobs hang with faderlink's connection
-// still up)
+// Sleep Now or Wake Up from a paired device: at most one change per DLZMOD_SLEEP_PAIRED_MS (each writes
+// the backlight and sends faderlink every LED). One that comes sooner is not lost: the last one asked for
+// happens when the time is up
+function DLZMOD_sleepPaired(on, get, set) {
+  const s = DLZMOD_sleepState(), now = DLZMOD_monoNow(), wait = s.paired + DLZMOD_SLEEP_PAIRED_MS - now;
+  if (on === s.on) return DLZMOD_sleepSet(on, get, set);
+  if (wait <= 0) {
+    s.paired = now;
+    return DLZMOD_sleepSet(on, get, set);
+  }
+  clearTimeout(s.late);
+  s.late = setTimeout(() => {
+    try {
+      DLZMOD_sleepPaired(on, get, set);
+    } catch (e) {
+      console.error("dlzmod: sleep:", e.message);
+    }
+  }, wait);
+}
+
+// DLZMOD_SLEEP from the mixer's own screen or a paired device: {sleep: 1} (Sleep Now); {wake: 1}: a
+// press on the screen while asleep (the way back when the buttons and knobs hang with faderlink's
+// connection still up), or a paired device's Wake Up. {touch: 1}, from the own screen alone: a hand on
+// it (sent at most every DLZMOD_SLEEP_TOUCH_MS while awake)
 function DLZMOD_sleepCommand(args, send, get = globalThis.getDataKey, set = globalThis.setDataKey) {
-  if (!(send && send.dlzmodLocal === true) || !args || typeof args !== "object") return;
-  if (args.sleep === 1) DLZMOD_sleepSet(true, get, set);
-  else if (args.wake === 1) DLZMOD_sleepSet(false, get, set);
-  else if (args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
+  const who = DLZMOD_relWho(send);
+  if (!who || !args || typeof args !== "object") return;
+  const change = who === "local" ? DLZMOD_sleepSet : DLZMOD_sleepPaired;
+  if (args.sleep === 1) change(true, get, set);
+  else if (args.wake === 1) change(false, get, set);
+  else if (who === "local" && args.touch === 1 && !DLZMOD_sleepState().on) DLZMOD_sleepState().last = DLZMOD_monoNow();
 }
 
 // the idle timer's check: due to sleep (dlzmod.sleepAfter minutes without a hand on the mixer, not

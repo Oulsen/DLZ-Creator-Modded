@@ -2,6 +2,7 @@
 
 ## v0.11.0
 
+- (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer
 - (MOD FEATURE) Wi-Fi, remote control, the clock and the display settings are normal tabs in Settings
 - (MOD FEATURE) The Updates page has one large button for the next step
 - (MOD FEATURE) SSH has its own button, and the logs and the installer's backup are behind another
