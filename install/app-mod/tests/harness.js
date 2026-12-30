@@ -349,7 +349,7 @@ const canvasLog = () => ({ texts: [], rects: [], fillStyle: "#ffffff", drawText(
   this.texts.push([String(s), x, y, o || {}]);
 }, fRect(c, x, y, w, h) {
   this.rects.push([c, x, y, w, h]);
-}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {} });
+}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {}, setParams() {} });
 const textsOf = (t) => t.texts.map((x) => x[0]);
 // a scrolling area (dlzmod-scroll.js) as Mackie's app has it, with its size; view(): what it draws now
 const scrolling = (area) => {

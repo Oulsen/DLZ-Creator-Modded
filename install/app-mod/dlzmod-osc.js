@@ -37,34 +37,32 @@ function DLZMOD_oscRows(o) {
   return o.asking.map((ip) => ({ ip: ip, asking: true })).concat(o.devices);
 }
 
-// a port typed on the keyboard, null for anything else
-function DLZMOD_oscPortOf(text) {
-  const n = /^\d{4,5}$/.test(String(text).trim()) ? +text : 0;
-  return n >= 1024 && n <= 65535 ? n : null;
+// whether these digits are a port the server takes (DLZMOD_oscPortOk there)
+function DLZMOD_oscPortOk(text) {
+  return /^\d{4,5}$/.test(text) && +text >= 1024 && +text <= 65535;
 }
 
 function DLZMOD_oscBack() {
   DLZMOD_backTo("network", DLZMOD_oscPopup);
 }
 
-function DLZMOD_oscAskPort(title, now, onPort) {
-  DLZMOD_askPassword(title, (v) => {
-    const port = DLZMOD_oscPortOf(v);
-    if (port === null && String(v).trim()) {
-      DLZMOD_netUi.back = DLZMOD_oscBack;
-      return DLZMOD_netResult({ ok: false, title: "OSC", text: "A port is a number from 1024 to 65535." });
-    }
-    onPort(port);
+// a port on the number pad, from now (0: none) on. The range is on the pad, whose lock key takes nothing else.
+// automatic: no digits are an answer too, port 0
+function DLZMOD_oscAskPort(title, now, automatic, onPort) {
+  DLZMOD_pinPad(title, (v) => {
+    onPort(+v);
     DLZMOD_oscBack();
-  }, 5, now, DLZMOD_oscBack);
+  }, DLZMOD_oscBack, {
+    digits: 5, ok: (v) => (v === "" ? automatic : DLZMOD_oscPortOk(v)), start: now ? String(now) : "",
+    empty: automatic ? "Automatic" : "", note: "1024 to 65535" + (automatic ? ", empty: automatic" : ", usually 8000"),
+    top: 171, erase: true, size: { h: 500 },
+  });
 }
 
 function DLZMOD_oscChangePort() {
   const o = DLZMOD_oscInfo();
   if (!o) return;
-  DLZMOD_oscAskPort("Port the mixer listens on (usually 8000)", String(o.port), (port) => {
-    if (port) DLZMOD_oscSend("oscPort", { port: port });
-  });
+  DLZMOD_oscAskPort("Port the mixer listens on", o.port, false, (port) => DLZMOD_oscSend("oscPort", { port: port }));
 }
 
 // a tapped row (the popup has closed)
@@ -81,8 +79,8 @@ function DLZMOD_oscPick(d) {
 }
 
 function DLZMOD_oscAskAnswerPort(d) {
-  DLZMOD_oscAskPort("The app's receive port (empty: automatic)", d.port ? String(d.port) : "",
-    (port) => DLZMOD_oscSend("oscAnswer", { ip: d.ip, port: port || 0 }));
+  DLZMOD_oscAskPort("The app's receive port", d.port, true,
+    (port) => DLZMOD_oscSend("oscAnswer", { ip: d.ip, port: port }));
 }
 
 // ---- drawing
@@ -100,7 +98,7 @@ function DLZMOD_oscPopup() {
         anchors: [24, 196], size: [200, 56], text: "Port...",
         onPress: () => {
           this.close();
-          setTimeout(DLZMOD_oscChangePort, 0);   // the keyboard needs the screen to itself
+          setTimeout(DLZMOD_oscChangePort, 0);   // once the popup has closed
         },
         getState: function () {
           this.enabled = !!DLZMOD_oscInfo();
@@ -162,7 +160,7 @@ function DLZMOD_oscListPaint(rows, on, t) {
 
 // an allowed device: its answer port, or remove it
 function DLZMOD_oscDevice(d) {
-  let next = false;   // the keyboard follows, which opens OSC again itself
+  let next = false;   // the number pad follows, which opens OSC again itself
   new PopupWindow(app, {
     w: 520, h: 300, bgColor: Color.bgPopup,
     onDestroy: function () {
@@ -170,16 +168,16 @@ function DLZMOD_oscDevice(d) {
       if (!next) DLZMOD_oscBack();
     },
     initWidgets: function () {
-      // the action once the popup has closed: the keyboard needs the screen to itself
+      // the action once the popup has closed
       const button = (x, y, text, then, more) => DLZMOD_button(this, Object.assign({
         anchors: [x, y], size: [230, 56], text: text,
         onPress: () => {
-          next = !!(more && more.keyboard);
+          next = !!(more && more.pad);
           this.close();
           if (then) setTimeout(then, 0);
         },
       }, more));
-      button(24, 150, "Answer Port...", () => DLZMOD_oscAskAnswerPort(d), { keyboard: true });
+      button(24, 150, "Answer Port...", () => DLZMOD_oscAskAnswerPort(d), { pad: true });
       button(266, 150, "Remove", () => DLZMOD_oscSend("oscRemove", { ip: d.ip }), { colors: DLZMOD_buttonColors("delete") });
       button(266, 222, lang.CANCEL);
     },

@@ -198,8 +198,17 @@ function DLZMOD_askOwnPin() {
 }
 
 // Mackie's PopupLock layout and behaviour (the back key closes, a 7th digit starts over, the lock
-// key works once all digits are in), for n digits and its own action; onCancel: closed without a PIN
-function DLZMOD_pinPad(title, onDone, onCancel, n = 6) {
+// key works once all digits are in), with its own action; onCancel: closed without an answer. more makes it a
+// pad for another number (DLZMOD_oscAskPort):
+//   digits: at most; ok(text): whether the lock key takes it
+//   start: the digits it opens with, which the first key replaces
+//   empty: what no digits mean, shown in their place; without it the digits still missing are underscores
+//   note: a line under the digits, for which the keys start at top instead
+//   erase: the back key takes a digit away, and a Cancel button closes
+//   size: { h } to make room for these
+function DLZMOD_pinPad(title, onDone, onCancel, more) {
+  const pad = Object.assign({ digits: 6, ok: (v) => v.length === pad.digits, start: "", empty: null, note: "",
+    top: 155, erase: false, size: {} }, more);
   let entered = false;
   new PopupWindow(app, {
     w: 350, h: 430, value: "", color: Color.main,
@@ -207,47 +216,73 @@ function DLZMOD_pinPad(title, onDone, onCancel, n = 6) {
       PopupWindow.prototype.onDestroy.call(this);
       if (!entered && onCancel) onCancel();
     },
-    input: function (d) {
-      if (this.value.length >= n) this.value = "";
-      this.value += d;
-      this.done.enabled = this.value.length === n;
+    set: function (value) {
+      this.fresh = false;
+      this.value = value;
+      this.done.enabled = pad.ok(value);
       this.update();
     },
+    input: function (d) {
+      this.set((this.fresh || this.value.length >= pad.digits ? "" : this.value) + d);
+    },
     initWidgets: function () {
-      const keys = [];
-      for (let i = 0; i < 9; i++) keys.push(["" + (i + 1), () => this.input(i + 1)]);
-      keys.push(["", () => this.close(), { paintOverlay: function (t) {
-        t.drawText($MI.arrow_back, this.w / 2 | 0, this.h / 2 | 0, { color: Color.white30, font: Font.mi("28px"),
-          align: "center", valign: "middle" });
-      } }]);
-      keys.push(["0", () => this.input(0)]);
-      keys.push(["", () => {
-        const v = this.value;
+      DLZMOD_padKeys(this, pad, (v) => {
         entered = true;
         this.close();
         setTimeout(() => onDone(v), 0);   // once the popup has closed
-      }, { enabled: false, colors: [Color.confirm, Color.main], paintOverlay: function (t) {
-        t.drawText($FA.check, this.w / 2 | 0, this.h / 2 | 0, { color: this.state ? Color.white : Color.main,
-          font: Font.fa("28px"), align: "center", valign: "middle" });
-      } }]);
-      keys.forEach((k, i) => {
-        const b = new E1Button(this, Object.assign({
-          anchors: [76 * (i % 3 - 1), 72 * (i / 3 | 0) - 60, , , true, true],
-          size: [66, 60], text: k[0], font: Font.font(600, "15pt"), textColor: Color.white, onPress: k[1],
-        }, k[2] || {}));
-        if (i === 11) this.done = b;
       });
+      if (pad.start) this.set(pad.start);
+      this.fresh = true;
     },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      const c = this.w / 2 | 0, step = 34;
-      t.drawText(title, c, 26, { color: "#C2C2C2", font: Font.font(600, "16pt"), align: "center", valign: "middle" });
-      t.fRect(Color.bgDark, c - 120, 55, 240, 50, 8);
-      t.setParams({ color: this.color, font: Font.font(600, "24pt") });
-      (this.value + "_".repeat(n - this.value.length)).split("").forEach((ch, i) => {
-        t.drawText(ch, c + step * (i - (n - 1) / 2), 80);
-      });
+      DLZMOD_padPaint(this, t, title, pad);
     },
+    ...pad.size,
+  });
+}
+
+// the 3 x 4 keys of DLZMOD_pinPad; done: the lock key was tapped
+function DLZMOD_padKeys(popup, pad, done) {
+  // looked up when drawn, not when made
+  const glyph = (icon, font, color) => function (t) {
+    t.drawText(icon(), this.w / 2 | 0, this.h / 2 | 0, { color: color(this), font: font(), align: "center",
+      valign: "middle" });
+  };
+  const keys = [];
+  for (let i = 0; i < 9; i++) keys.push(["" + (i + 1), () => popup.input(i + 1)]);
+  const back = pad.erase ? () => "\ue14a" : () => $MI.arrow_back;   // Material's backspace
+  keys.push(["", pad.erase ? () => popup.set(popup.value.slice(0, -1)) : () => popup.close(),
+    { paintOverlay: glyph(back, () => Font.mi("28px"), () => Color.white30) }]);
+  keys.push(["0", () => popup.input(0)]);
+  keys.push(["", () => done(popup.value), { enabled: pad.ok(""), colors: [Color.confirm, Color.main],
+    paintOverlay: glyph(() => $FA.check, () => Font.fa("28px"), (key) => (key.state ? Color.white : Color.main)) }]);
+  keys.forEach((k, i) => {
+    const b = new E1Button(popup, Object.assign({
+      anchors: [76 * (i % 3 - 1), 72 * (i / 3 | 0) + pad.top - popup.h / 2, , , true, true],
+      size: [66, 60], text: k[0], font: Font.font(600, "15pt"), textColor: Color.white, onPress: k[1],
+    }, k[2] || {}));
+    if (i === 11) popup.done = b;
+  });
+  if (pad.erase) {
+    DLZMOD_button(popup, {
+      anchors: [66, null, null, 18], size: [218, 48], text: lang.CANCEL, onPress: () => popup.close(),
+    });
+  }
+}
+
+function DLZMOD_padPaint(popup, t, title, pad) {
+  const c = popup.w / 2 | 0, step = 34;
+  t.drawText(title, c, 26, { color: "#C2C2C2", font: Font.font(600, "16pt"), align: "center", valign: "middle" });
+  t.fRect(Color.bgDark, c - 120, 55, 240, 50, 8);
+  if (pad.note) t.drawText(pad.note, c, 122, DLZMOD_note({ align: "center" }));
+  if (pad.empty !== null && !popup.value) {
+    return t.drawText(pad.empty, c, 80, DLZMOD_note({ font: Font.font(500, "16pt"), align: "center" }));
+  }
+  t.setParams({ color: popup.color, font: Font.font(600, "24pt") });
+  const shown = pad.empty !== null ? popup.value : popup.value + "_".repeat(pad.digits - popup.value.length);
+  shown.split("").forEach((ch, i) => {
+    t.drawText(ch, c + step * (i - (shown.length - 1) / 2), 80);
   });
 }
 
