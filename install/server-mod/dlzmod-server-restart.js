@@ -66,6 +66,14 @@ function DLZMOD_restartStoring() {
   return storing.size > 0;
 }
 
+// a download that stalls would refuse the restart for good: whose it is, and what ends it
+function DLZMOD_restartDownload() {
+  const by = [...DLZMOD_recWatchState.running].map((res) => DLZMOD_pairedRequests.get(res)).find(Boolean);
+  const name = by ? DLZMOD_deviceLabel(DLZMOD_pair().devices[by.hash]) : "";
+  return (name ? name + (name.length > 14 ? "\n" : " ") + "is downloading a recording." : "A recording is being downloaded.") +
+    "\nTry again when it has finished, or turn\nWeb Browser off (Settings, Network / Time).";
+}
+
 // why the mixer must not restart now, or "". last: the look right before the command, when Restart Now
 // holds the one write to the card itself and the media are read-only (DLZMOD_restartMedia)
 function DLZMOD_restartBusy(last) {
@@ -77,7 +85,7 @@ function DLZMOD_restartBusy(last) {
       DLZMOD_bootlogState.running) {
     return "The mixer is busy with another file.\nTry again when it has finished.";
   }
-  if (DLZMOD_recWatchState.running.size) return "A recording is being downloaded.\nTry again when it has finished.";
+  if (DLZMOD_recWatchState.running.size) return DLZMOD_restartDownload();
   // a medium made writable since: a recording that starts, a file renamed or deleted
   const written = last && DLZMOD_monoNow() - DLZMOD_media().lastRw < 10000;
   if (written || DLZMOD_restartStoring() || DLZMOD_netRun.busy || DLZMOD_timeRun.busy) {

@@ -115,6 +115,20 @@ test("restart: no general restart: only with an approved update, and only for th
 // each thing that runs, as [what, on, off, the text]
 const REC = "The mixer is busy with a recording.\nTry again when it has finished.";
 const FILE = "The mixer is busy with another file.\nTry again when it has finished.";
+const ENDS = "\nTry again when it has finished, or turn\nWeb Browser off (Settings, Network / Time).";
+// a download that a paired device's browser has asked for and does not end
+const downloadBy = (name) => {
+  const res = {}, { DLZMOD_pair: pair } = ctx;
+  return [() => {
+    ctx.DLZMOD_pair = () => ({ devices: { h: { name } } });
+    ctx.DLZMOD_pairedRequests.set(res, { hash: "h", req: {} });
+    ctx.DLZMOD_recWatchState.running.add(res);
+  }, () => {
+    ctx.DLZMOD_pair = pair;
+    ctx.DLZMOD_pairedRequests.delete(res);
+    ctx.DLZMOD_recWatchState.running.delete(res);
+  }];
+};
 const flag = (get, k) => [() => (get()[k] = true), () => (get()[k] = false)];
 const BUSY = [
   ...[{ recState: 1 }, { recState: 2 }, { recState: 3 }, { hw_rec: 1 }, { "sample.rec.state": 1 },
@@ -143,7 +157,10 @@ const BUSY = [
   ["the start-up log being copied", ...flag(() => ctx.DLZMOD_bootlogState, "running"), FILE],
   ["a recording being downloaded",
     () => ctx.DLZMOD_recWatchState.running.add("x"), () => ctx.DLZMOD_recWatchState.running.clear(),
-    "A recording is being downloaded.\nTry again when it has finished."],
+    "A recording is being downloaded." + ENDS],
+  ["a recording being downloaded by a phone", ...downloadBy("iPhone"), "iPhone is downloading a recording." + ENDS],
+  ["one by a phone with a long name", ...downloadBy("Anna's old Android phone"),
+    "Anna's old Android phone\nis downloading a recording." + ENDS],
   ["a network change", ...flag(() => ctx.DLZMOD_netRun, "busy"), STORING],
   ["a new time or time zone", ...flag(() => ctx.DLZMOD_timeRun, "busy"), STORING],
 ];
