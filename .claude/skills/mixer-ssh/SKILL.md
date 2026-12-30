@@ -72,7 +72,7 @@ $W forget                                  # at the end of the session (--all: t
   `dlz-ssh.sh`'s); `pass` refuses an argument and stores
   it in a private `mktemp -d` folder (mode 700) that `forget` removes. When the user uses a test
   password, remind them to change it and turn SSH keep-on off before the mixer leaves home.
-- SSH must be on (Settings, Modded, SSH...). Connection refused or timeout: ask the user, do not
+- SSH must be on (Settings, Modded, SSH). Connection refused or timeout: ask the user, do not
   scan the network.
 - Host keys go to the same private folder: each install makes a new card with new keys, so a changed key
   after a reinstall is expected (`forget` clears it). A changed key *without* a reinstall: stop and
