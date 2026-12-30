@@ -314,7 +314,10 @@ placed() {   # what install_ubuntu_files puts on a card with DLZMOD_UBUNTU set
   mkdir -p "$T/env/mnt/usr/bin"; echo old > "$T/env/mnt/usr/bin/toola"
   DLZMOD_UBUNTU=$UB/other MNT=$T/env/mnt TOOLS=$UT bash -c 'set -e; . "$TOOLS/apply-mod.sh"; install_ubuntu_files' > /dev/null; cat "$T/env/mnt/usr/bin/toola"
 }
-finds() { DLZMOD_UBUNTU=$UB/other bash "$UT/card-core.sh" --preflight 2>&1 | grep -q "nothing written:.* ubuntu/files.txt" && echo no || echo yes; }
+finds() {   # whether card-core.sh's check before the first write finds the list (the other tools are missing here)
+  local out; out=$(DLZMOD_UBUNTU=$UB/other bash "$UT/card-core.sh" --preflight 2>&1)
+  case $out in *"nothing written:"*" ubuntu/files.txt"*) echo no ;; *"nothing written:"*) echo yes ;; *) echo "$out" ;; esac
+}
 [ "$(placed)" = "of other" ] && ok "without a package.env DLZMOD_UBUNTU's files go on the card" || bad "DLZMOD_UBUNTU ignored in a PC build: $(placed)"
 echo CHANNEL=release > "$T/env/package.env"
 [ "$(placed)" = "of ubuntu" ] && ok "next to one the package's own, DLZMOD_UBUNTU ignored" || bad "DLZMOD_UBUNTU used next to a package.env: $(placed)"

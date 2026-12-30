@@ -127,27 +127,27 @@ install_sd_system() {
   echo "guards: eMMC read-only unit, GD32 flash and Mackie updater disabled, FPGA load only in this card's mixer; DLZDATA grower, boot log, clock saver, update and dspserver start guard enabled"
 }
 
-# The folder with Ubuntu's files and their list, files.txt: next to this script, or DLZMOD_UBUNTU (build-sd.sh).
+# The list of Ubuntu's files, which lie next to it: in ubuntu/ here, or in DLZMOD_UBUNTU (build-sd.sh).
 # That only without a package.env, as card-core.sh's DLZMOD_DEV_PUB: the installer's environment can come
 # from the kernel command line, so a package always uses its own files
-ubuntu_folder() {
-  if [ -n "${DLZMOD_UBUNTU:-}" ] && [ ! -f "$TOOLS/../package.env" ]; then echo "$DLZMOD_UBUNTU"; else echo "$TOOLS/ubuntu"; fi
+ubuntu_list() {
+  if [ -n "${DLZMOD_UBUNTU:-}" ] && [ ! -f "$TOOLS/../package.env" ]; then echo "$DLZMOD_UBUNTU/files.txt"; else echo "$TOOLS/ubuntu/files.txt"; fi
 }
 # Ubuntu's newer files that the mod brings (release/ubuntu-packages.txt: which, and which stay as on the
 # card), each over the card's own, with its mode. Only where the card has one as a plain file: an updater
 # from before v0.10.0 has none of them in its stage and may not place them, so they are left out there and
 # come with the update after. No package's setup script runs, and dpkg's records keep the old versions.
 install_ubuntu_files() {
-  local dir f placed=0 left=0
-  dir=$(ubuntu_folder)
+  local list f placed=0 left=0
+  list=$(ubuntu_list)
   while IFS= read -r f; do
     if [ -f "$MNT/$f" ] && [ ! -L "$MNT/$f" ]; then
-      put_file "$(stat -c %a "$MNT/$f")" "$dir/$f" "$MNT/$f"
+      put_file "$(stat -c %a "$MNT/$f")" "${list%/*}/$f" "$MNT/$f"
       placed=$((placed + 1))
     else
       left=$((left + 1))
     fi
-  done < "$dir/files.txt"
+  done < "$list"
   sync
   echo "Ubuntu's security fixes: $placed files as this version brings them"
   [ "$left" = 0 ] || echo "Ubuntu's security fixes: $left files left out, this card's updater does not place them yet: they come with the next update"
