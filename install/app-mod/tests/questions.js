@@ -34,7 +34,7 @@ const QUESTIONS = [
   [() => ctx.DLZMOD_askSaveSettings(), "Where to Save the Settings?", "USB Drive", GO],
   [() => ctx.DLZMOD_askSaveLogs(), "Save the Logs on the USB Drive?", "Save", GO],
 ];
-// a name that ends in dots is only for what is busy: these buttons, grey meanwhile, and the spinners' texts
+// of the mod's names only what is busy ends in dots: these buttons, grey meanwhile, and the spinners' texts
 const DOTS = /(\.\.\.|…)$/, BUSY = ["Checking...", "Downloading...", "Copying..."];
 test("questions: red for what deletes or replaces, green for the next step, the way out grey; white text", () => {
   for (const [open, title, text, colors] of QUESTIONS) {

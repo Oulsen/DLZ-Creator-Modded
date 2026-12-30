@@ -216,7 +216,7 @@ An example with TouchOSC on a tablet in the same network:
    address to send to.
 2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
 3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet there under **Devices**: tap it, then **Allow**.
-4. If the app does not follow the mixer: tap the tablet there again, **Answer Port**, 9000.
+4. If the app does not follow the mixer: tap the tablet there again, **Change Answer Port**, 9000.
 
 | Address | Value |
 |---|---|

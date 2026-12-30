@@ -120,6 +120,7 @@ osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
   send({ devices: [{ ip: "10.0.0.7", port: 0 }, { ip: "10.0.0.8", port: 9000 }], ips: [], asking: ["10.0.0.9"],
     stopped: "Port 8000 is in use on the mixer. Pick another port." });
   const w = words(popup());
+  assert.strictEqual(popup().port.text, "Change Port");
   for (const s of ["10.0.0.7", "Allowed", "Allowed, port 9000", "10.0.0.9", "Tap to allow",
     "the address in Settings, About, port 8000", "Port 8000 is in use on the mixer. Pick another port."]) {
     assert.ok(w.includes(s), s);
@@ -184,7 +185,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
     assert.ok(w.closed);
     await tick(40);
   };
-  await press("Answer Port");
+  await press("Change Answer Port");
   const pad = ui.windows.at(-1);
   assert.deepStrictEqual([pads(), pad.value, popup()], [0, "9000", null]);
   await type("<", "<", "<", "<");
@@ -193,7 +194,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   await type("ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 0 }], "empty: automatic");
   assert.ok(popup());
-  await press("Answer Port");
+  await press("Change Answer Port");
   await type("9", "0", "0", "1", "ok");
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "oscAnswer", ip: "10.0.0.7", port: 9001 }]);
   await press("Remove");
@@ -204,7 +205,7 @@ osc("an allowed device: its answer port on the number pad, or Remove; the popup 
   assert.strictEqual(ui.cmds.length, n);
   assert.ok(popup());
   send({ devices: [{ ip: "10.0.0.7", port: 0 }] });
-  await press("Answer Port");
+  await press("Change Answer Port");
   assert.ok(words(ui.windows.at(-1)).includes("Automatic"), "none set yet");
 });
 osc("the port: on the number pad, from the present one; OK only from 1024 to 65535, no message", async (pg) => {
