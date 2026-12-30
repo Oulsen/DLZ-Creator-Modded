@@ -12,7 +12,7 @@ const btPanel = () => {
   return panel;
 };
 const XS_STATE = { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: false };
-test("Bluetooth name: Rename... on the left half of the buttons' row, only on the mixer's own screen", () => {
+test("Bluetooth name: Rename... on the left half of the buttons' row, off for a device that may not", () => {
   reset();
   const panel = btPanel(), b = panel.dlzmodRename;
   try {

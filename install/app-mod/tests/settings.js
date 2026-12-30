@@ -1,6 +1,7 @@
 // Tests for the mod's tabs in Settings (dlzmod.js: the tab row; dlzmod-settings.js: what each tab shows).
 const assert = require("assert");
-const { ctx, test, reset, settings, plain, ui, regs, settingsPage, canvasLog, marksOf, withGlobals } = require("./harness");
+const { ctx, test, reset, settings, plain, ui, regs, settingsPage, canvasLog, textsOf, enabled, marksOf,
+  withGlobals } = require("./harness");
 
 // Mackie's three names in each language it offers (app.js, langBase; tests/tab-widths.js holds them against
 // the dump) and in Russian, which it has but does not offer
@@ -64,7 +65,7 @@ test("Settings tabs: every name whole in every language, on both models and in a
           checkRow(page, ORDER, what);
           for (const i of ORDER) if (i !== TAB.ABOUT) assert.ok(fits(page.banks[i]), what + ": " + page.banks[i].text);
           assert.deepStrictEqual(page.banks.slice(4).map((b) => b.text),
-            ["Modded", lite ? "Knobs" : "Faders", "Display", external ? "Time" : "Network / Time"], what);
+            ["Modded", lite ? "Knobs" : "Faders", "Display", "Network / Time"], what);
           assert.deepStrictEqual(page.banks.slice(0, 3).map((b) => b.text), names, what + ": Mackie's own names stay");
         });
       }
@@ -181,21 +182,57 @@ test("mod's tabs: a tap shows its page alone and asks for what it shows", () => 
   assert.deepStrictEqual(tap(9), [[], []]);
   ctx.DLZMOD_showTab({ page: TAB.DISPLAY });   // Mackie's first setPage, before the mod's pages are there
 });
-test("mod's tabs: a browser gets the time alone on Network / Time, and asks for nothing else there", () => {
+// what a page shows in grey in a browser: each one is off and sends nothing when tapped, and nothing there reads as a
+// value of the mixer's
+const isGrey = (w, what) => {
+  assert.strictEqual(enabled(w), false, what + " is grey");
+  assert.ok(!w.onPress && !w.onToggleON && !w.onToggleOFF, what + " does nothing");
+};
+const textsIn = (card) => {
+  const t = canvasLog();
+  card.paint(t);
+  return textsOf(t);
+};
+test("mod's tabs: a browser gets Network and Remote Control in grey, asks for the time alone and shows no value", () => {
   reset();
   settings();
   ctx.EXTERNAL = true;
   try {
     const pages = settingsPage("network");
-    assert.deepStrictEqual([!!pages.network.zone, !!pages.network.clock], [true, true]);
-    assert.deepStrictEqual([pages.network.wifi, pages.network.pair], [undefined, undefined], "no Wi-Fi, Remote Control or OSC");
-    assert.ok(!ui.buttons.some((b) => /Wi-Fi|OSC|PIN|Rename/.test(b.text)));
+    const { wifi, pair } = pages.network, line = /^Only on the[ \n]mixer's own screen$/;
+    for (const k of ["networks", "rename"]) isGrey(wifi[k], k);
+    for (const k of ["on", "oscOn", "pairDevice", "osc"]) isGrey(pair[k], k);
+    for (const s of [undefined, { remote: true, unknown: true, ssid: "Studio", name: "mixer" }]) {
+      ctx.DLZMOD_setNetState(s);
+      const net = textsIn(wifi), remote = textsIn(pair);
+      assert.deepStrictEqual(net.filter((x) => !line.test(x)), ["Network", "Wi-Fi", "Mixer Name"]);
+      assert.deepStrictEqual(remote.filter((x) => !line.test(x)), ["Remote Control", "Web Browser", "Control With OSC"]);
+      assert.deepStrictEqual([net.length, remote.length], [4, 4], "one line a card");
+    }
+    for (const w of [pair.on, pair.oscOn]) assert.strictEqual(w.paintKnob(), undefined, "neither on nor off");
     pages.network.show();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "status" }]]);
     pages.network.hide();
     ui.cmds.length = 0;
     pages.about.show();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "status" }]], "Modded: nothing about SSH");
+  } finally {
+    ctx.EXTERNAL = false;
+  }
+});
+test("mod's tabs: a browser has the mixer's cards, names and buttons, each in the same place", () => {
+  const shows = (external) => {
+    reset();
+    settings();
+    ctx.EXTERNAL = external;
+    const pages = settingsPage(), at = (w) => [w.text, w.anchors, w.size];
+    const { wifi, pair, clock } = pages.network, about = pages.about;
+    return plain([wifi, pair, clock, about.left, about.right].map((c) => [c.anchors, c.size])
+      .concat([wifi.networks, wifi.rename, pair.pairDevice, pair.osc, clock.set, clock.change, about.ssh, about.support].map(at))
+      .concat([pair.on, pair.oscOn].map(at)));
+  };
+  try {
+    assert.deepStrictEqual(shows(true), shows(false));
   } finally {
     ctx.EXTERNAL = false;
   }

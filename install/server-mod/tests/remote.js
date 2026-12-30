@@ -2,8 +2,9 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 const { ctx, HOST, test, pairIn, cookie, plain, pairOne, sendTo, fakeNet, result, gate,
-  httpReq, files, httpRes, HANDLERS, ROOTS, SUM_A, SCREEN, pendingDir } = require("./harness");
+  httpReq, files, httpRes, HANDLERS, ROOTS, SUM_A, SCREEN, pendingDir, INSTALL } = require("./harness");
 const { DLZMOD_net: net, DLZMOD_cmdAllowed: cmdOk, DLZMOD_updateApprove: approve,
   DLZMOD_updateNoteSend: noteSend, DLZMOD_keyAllowed: keyOk } = ctx;
 
@@ -469,13 +470,30 @@ test("pairing: factory reset, restarting the screen and the System Lock PIN only
   }
   assert.ok(keyOk("i.0.lock", 1, PAIRED), "a channel's lock (mute groups) is another key");
 });
-test("theme: the theme and its colours only from the mixer's screen", () => {
-  for (const k of ["dlzmod.theme", "dlzmod.bgColor", "dlzmod.faderColor"]) {
-    assert.ok(!keyOk(k, 1, PAIRED), k + " from a paired device");
-    assert.ok(!keyOk(k, 1, {}), k + " from another device");
-    assert.ok(keyOk(k, 1, SCREEN), k + " from the screen");
+test("theme: from the mixer's screen and from a paired device, from that one only what the lists have", () => {
+  // the lists themselves: app.js's (dlzmod-theme.js); a longer one needs its number in DLZMOD_LOOK_KEYS
+  const app = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(INSTALL, "app-mod", "dlzmod-theme.js"), "utf8"), app);
+  const last = { "dlzmod.theme": app.DLZMOD_themes().length - 1, "dlzmod.bgColor": app.DLZMOD_bgColors().length - 1,
+    "dlzmod.faderColor": app.DLZMOD_faderColors().length - 1 };
+  assert.deepStrictEqual(plain(app.DLZMOD_themes().map((t) => t.id)), [...Array(last["dlzmod.theme"] + 1).keys()]);
+  assert.deepStrictEqual(plain(vm.runInContext("DLZMOD_LOOK_KEYS", ctx)), last);
+  for (const [k, max] of Object.entries(last)) {
+    for (let v = 0; v <= max; v++) {
+      assert.ok(keyOk(k, v, PAIRED), k + " " + v + " from a paired device");
+      assert.ok(!keyOk(k, v, {}), k + " " + v + " from another device");
+      assert.ok(!keyOk(k, v, { dlzmodPaired: 1 }) && !keyOk(k, v, undefined), k + ": only the server's own mark counts");
+    }
+    for (const v of [max + 1, -1, 0.5, "1", "#ffffff", "", null, undefined, NaN, Infinity, true, [1], { id: 1 }]) {
+      assert.ok(!keyOk(k, v, PAIRED), k + " " + JSON.stringify(v) + " from a paired device");
+      assert.ok(keyOk(k, v, SCREEN), k + " " + JSON.stringify(v) + " from the screen: as it was");
+    }
   }
   assert.ok(keyOk("dlzmod.meterMode", 1, PAIRED), "the other mod settings stay as they were");
+  for (const lite of [true, false]) {
+    const osc = ctx.DLZMOD_oscControls(lite).keys;
+    assert.ok(osc.size > 0 && ![...osc.keys()].some((k) => k in last), "OSC has no address for them");
+  }
 });
 test("EQ spectrum (#131): the channel it measures only from the mixer's screen", () => {
   assert.ok(!keyOk("dlzmod.rta", 3, PAIRED), "from a paired device");

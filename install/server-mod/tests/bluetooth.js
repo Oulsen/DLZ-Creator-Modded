@@ -35,7 +35,7 @@ const btRig = (o = {}) => {
   };
   const state = (to = SCREEN) => {
     const out = [];
-    ctx.DLZMOD_btName({}, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal }), paths);
+    ctx.DLZMOD_btName({}, Object.assign((m) => out.push(plain(m)), { dlzmodLocal: to.dlzmodLocal, dlzmodPaired: to.dlzmodPaired }), paths);
     return out[0];
   };
   const has = (f) => fs.existsSync(p[f]);
@@ -55,23 +55,30 @@ test("bluetooth name: printable ASCII, no space at either end, 1 to the model's 
   for (const n of ["", " a", "a ", "x".repeat(17), "Café", "a\tb", "a\nb", "\u0000", undefined, 5]) assert.ok(!v(n, 16), String(n));
   assert.ok(v("x".repeat(13), 13) && !v("x".repeat(14), 13), "full-size: 13");
 });
-test("bluetooth name: only from the mixer's own screen (also not paired devices)", () => {
-  const b = btRig();
-  for (const to of [PHONE, Object.assign(() => {}, { dlzmodPaired: true }), Object.assign(() => {}, { dlzmodLocal: "yes" })]) {
+test("bluetooth name: from the mixer's own screen and paired devices, not from another one", () => {
+  const b = btRig(), paired = Object.assign(() => {}, { dlzmodPaired: true });
+  for (const to of [PHONE, Object.assign(() => {}, { dlzmodPaired: 1 }), Object.assign(() => {}, { dlzmodLocal: "yes" })]) {
     const out = b.set("Studio", to);
     assert.strictEqual(out[0].cmd, "DLZMOD_BT_NAME_RESULT");
     assert.strictEqual(out[0].data.ok, false);
-    assert.match(out[0].data.text, /only be changed\non the mixer's own screen/);
+    assert.match(out[0].data.text, /only be changed on the\nmixer's own screen or a paired device/);
   }
   assert.ok(!b.has("btName") && !b.has("btAsk") && b.has("btMarker"), "nothing written, the marker kept");
   const H = { DLZMOD_BT_NAME: () => {}, DLZMOD_BT_NAME_SET: () => {} };
   assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, PHONE, ROOTS), "only on the mixer's own screen");
-  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, Object.assign(() => {}, { dlzmodPaired: true }), ROOTS),
-    "only on the mixer's own screen");
+  assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, paired, ROOTS), "");
   assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME_SET", { name: "x" }, SCREEN, ROOTS), "");
   assert.strictEqual(cmdOk(H, "DLZMOD_BT_NAME", {}, PHONE, ROOTS), "");
+  // a paired device: checked and saved as from the screen, and its state says it may (remote false)
+  for (const n of ["Café", "x".repeat(17), undefined]) assert.strictEqual(b.set(n, paired)[0].data.ok, false, String(n));
+  assert.ok(!b.has("btName") && !b.has("btAsk"), "a wrong name writes nothing");
+  assert.strictEqual(b.set(" Studio ", paired)[0].data.ok, true);
+  assert.deepStrictEqual([b.read("btName"), b.has("btAsk"), b.has("btMarker")], ["Studio", true, true]);
+  assert.deepStrictEqual(b.state(paired).data, b.state(SCREEN).data);
+  b.set("", paired);
+  assert.ok(!b.has("btName"), "back to the original name");
   // another device sees the name, marked remote
-  const s = b.state(PHONE);
+  const s = btRig().state(PHONE);
   assert.strictEqual(s.cmd, "DLZMOD_BT_NAME_STATE");
   assert.deepStrictEqual(s.data, { name: "", stock: "DLZ | Creator XS", max: 16, pending: false, asked: false, again: false, last: "", remote: true });
 });
@@ -219,7 +226,7 @@ test("bluetooth name: a write that fails says so", () => {
   assert.match(out[0].data.text, /^Could not save the name\./);
   assert.ok(!b.has("btName") || b.read("btName") !== "Studio", "no name without its request");
 });
-test("bluetooth name: patch.py registers the commands and answers, the rename in the screen-only list", () => {
+test("bluetooth name: patch.py registers the commands and answers, the rename in the screen's list and the paired devices'", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
   for (const hook of ["DLZMOD_BT_NAME(e,t,a,i){DLZMOD_btName(e,i)}", "DLZMOD_BT_NAME_SET(e,t,a,i){DLZMOD_btNameSet(e,i)}",
     "DLZMOD_setBtName(t)", "DLZMOD_btNameResult(t)", "DLZMOD_btNameRow(this,i)", "DLZMOD_btNamePaint(t,this)", "DLZMOD_btNameAsk()"]) {
@@ -228,6 +235,8 @@ test("bluetooth name: patch.py registers the commands and answers, the rename in
   const only = vm.runInContext("DLZMOD_SCREEN_ONLY", ctx);
   assert.ok(only.includes("DLZMOD_BT_NAME_SET"));
   assert.ok(!only.includes("DLZMOD_BT_NAME"));
+  assert.deepStrictEqual(plain(vm.runInContext("DLZMOD_PAIRED_TOO.filter((c) => !DLZMOD_PAIRED_FILES.includes(c))", ctx)),
+    ["DLZMOD_BT_NAME_SET"], "nothing else of the screen's for a paired device");
   // the paths the card's scripts use (sd-system/dlzmod-faderlink, dlzmod-btname)
   const p = ctx.DLZMOD_btPaths();
   const wrapper = fs.readFileSync(path.join(INSTALL, "sd-system", "dlzmod-faderlink"), "utf8");

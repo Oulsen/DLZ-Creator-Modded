@@ -55,7 +55,7 @@ function DLZMOD_btSaved(p = DLZMOD_btPaths()) {
 // not give before writing its status, so that one is not "asked"). last: "patched", "refused" or "".
 // again: pending, and dlzmod-faderlink did not run in this boot (its drop-in came with this start's
 // update step, after systemd had loaded faderlink's unit; the next start runs it)
-function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
+function DLZMOD_btState(p = DLZMOD_btPaths(), may = true) {
   const fs = require("fs");
   const stock = DLZMOD_btStock(p), name = DLZMOD_btSaved(p);
   const mtime = (f) => {
@@ -75,14 +75,19 @@ function DLZMOD_btState(p = DLZMOD_btPaths(), local = true) {
   const pending = ask >= 0 || (name !== "" && !fs.existsSync(p.marker));
   return { name: name, stock: stock, max: stock.length, pending: pending, asked: ask >= 0 && ask > status,
     again: pending && !fs.existsSync(p.ran), last: last === "patched" || last === "refused" ? last : "",
-    remote: !local };
+    remote: !may };
+}
+
+// who may change the name: the mixer's own screen and paired devices
+function DLZMOD_btMay(send) {
+  return !!(send && (send.dlzmodLocal === true || send.dlzmodPaired === true));
 }
 
 // the panel asks (DLZMOD_BT_NAME): to anyone (the name is what every phone nearby sees anyway); the
 // answer goes to the sender only
 function DLZMOD_btName(args, send, p = DLZMOD_btPaths()) {
   try {
-    send({ cmd: "DLZMOD_BT_NAME_STATE", id: 0, data: DLZMOD_btState(p, !!(send && send.dlzmodLocal === true)) });
+    send({ cmd: "DLZMOD_BT_NAME_STATE", id: 0, data: DLZMOD_btState(p, DLZMOD_btMay(send)) });
   } catch (e) {
     console.error("dlzmod: Bluetooth name state:", e.message);
   }
@@ -122,7 +127,7 @@ function DLZMOD_btNameSave(p, n, back) {
   } else DLZMOD_writeDurable(p.name, n, 0o644);
 }
 
-// Rename (DLZMOD_BT_NAME_SET {name}, in DLZMOD_SCREEN_ONLY): from the mixer's own screen only. Empty
+// Rename (DLZMOD_BT_NAME_SET {name}): from the mixer's own screen and paired devices (DLZMOD_PAIRED_TOO). Empty
 // (or the stock name) = back to the stock name. The request file is written first, then the name (or
 // the name removed): a power cut in between leaves the old name asked for again, never a new name
 // on the panel that Bluetooth never gets
@@ -134,8 +139,9 @@ function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
       // the sender's connection already closed: nobody left to answer
     }
   };
-  const local = !!(send && send.dlzmodLocal === true);
-  if (!local) return result(false, "The Bluetooth name can only be changed\non the mixer's own screen.");
+  if (!DLZMOD_btMay(send)) {
+    return result(false, "The Bluetooth name can only be changed on the\nmixer's own screen or a paired device.");
+  }
   const typed = (args || {}).name;
   if (typeof typed !== "string") return result(false, "Not a usable name.");
   const stock = DLZMOD_btStock(p), n = typed.trim();
@@ -151,6 +157,7 @@ function DLZMOD_btNameSet(args, send, p = DLZMOD_btPaths()) {
     console.error("dlzmod: Bluetooth name:", e.message);
     return result(false, "Could not save the name.\nTry again.");
   }
-  console.log("dlzmod: Bluetooth name " + (back ? "back to the original" : "set") + " on the screen, from the next start");
+  console.log("dlzmod: Bluetooth name " + (back ? "back to the original" : "set") +
+    (send.dlzmodLocal === true ? " on the screen" : " by a paired device") + ", from the next start");
   result(true, (back ? "Back to the original name:\n" + stock : "New Bluetooth name:\n" + n) + later);
 }

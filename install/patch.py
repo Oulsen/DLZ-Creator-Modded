@@ -632,11 +632,28 @@ APP_PATCHES = [
     ),
     (
         # the server refuses the System Lock PIN and a factory reset from other devices; in a
-        # browser Mackie's UI would lock or "reset" only itself, so there the buttons are not shown
-        # (DLZMOD_external is known before the pages are built)
-        "remote: no System Lock button in a browser",
+        # browser Mackie's UI would lock or "reset" only itself, so there the buttons are grey, with a
+        # line under them (DLZMOD_external is known before the pages are built)
+        "remote: System Lock grey in a browser",
         "text:lang.SYSTEM_LOCK,",
-        "text:lang.SYSTEM_LOCK,visible:!DLZMOD_external(),",
+        "text:lang.SYSTEM_LOCK,enabled:!DLZMOD_external(),",
+    ),
+    (
+        "remote: the line under System Lock in a browser",
+        "this.langs&&t.drawText(lang.LANGUAGE,this.w/2|0,this.langs.geomTop()-21)",
+        "this.langs&&t.drawText(lang.LANGUAGE,this.w/2|0,this.langs.geomTop()-21),DLZMOD_screenLine(t,this.lock)",
+    ),
+    (
+        # the server refuses it from other devices, and stock's question would do nothing there
+        "remote: Format USB Drive grey in a browser",
+        'getState:function(){this.enabled=Data.get("usb")!==E_USB_STATUS.REMOVED},',
+        'getState:function(){this.enabled=!DLZMOD_external()&&Data.get("usb")!==E_USB_STATUS.REMOVED},',
+    ),
+    (
+        "remote: the line under Format USB Drive in a browser",
+        't.drawText(lang.USB_DRIVE,this.w/2|0,e,{color:Color.white,font:s,align:"center",valign:"middle"});',
+        't.drawText(lang.USB_DRIVE,this.w/2|0,e,{color:Color.white,font:s,align:"center",valign:"middle"}),'
+        'DLZMOD_screenLine(t,this.format);',
     ),
     (
         # a red dot on the cogwheel while a new version is out that the Modded tab has not shown
@@ -660,10 +677,15 @@ APP_PATCHES = [
         "text:wrapText(lang.FACTORY_RESET,30,15),",
     ),
     (
-        "remote: no Factory Reset (About) in a browser",
+        "remote: Factory Reset (About) grey in a browser",
         "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],text:lang.FACTORY_RESET,",
-        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],visible:!DLZMOD_external(),"
+        "this.factoryReset=new E1Button(this,{anchors:[0,210,null,null,!0],enabled:!DLZMOD_external(),"
         "text:lang.FACTORY_RESET,",
+    ),
+    (
+        "remote: the line under Factory Reset (About) in a browser",
+        "t.drawText(lang.DEMO_MODE,e-120,this.demo.geomCenterY(),",
+        "DLZMOD_screenLine(t,this.factoryReset),t.drawText(lang.DEMO_MODE,e-120,this.demo.geomCenterY(),",
     ),
     (
         # a download button on the Media page, left of Sort, in a browser and in a recordings

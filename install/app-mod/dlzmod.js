@@ -43,10 +43,9 @@ function DLZMOD_tabLabels() {
   return ["Modded", DLZMOD_ctlTabLabel(), "Display", DLZMOD_networkLabels()[0]];
 }
 
-// the Network / Time tab's name and its shorter one for a language that leaves too little room. A browser
-// changes only the time there
+// the Network / Time tab's name and its shorter one for a language that leaves too little room
 function DLZMOD_networkLabels() {
-  return DLZMOD_external() ? ["Time", "Time"] : ["Network / Time", "Network"];
+  return ["Network / Time", "Network"];
 }
 
 // Mackie's, the mod's, and About, the narrow (i), at the end
@@ -60,7 +59,7 @@ function DLZMOD_tabOrder() {
 // (tests/tab-widths.js checks the list against the dump)
 function DLZMOD_tabTextWidths() {
   return {
-    "Modded": 67, "Knobs": 51, "Faders": 55, "Display": 60, "Network / Time": 123, "Network": 69, "Time": 40,
+    "Modded": 67, "Knobs": 51, "Faders": 55, "Display": 60, "Network / Time": 123, "Network": 69,
     "System": 59, "Bluetooth / Disk": 129, "Recording / Routing": 160,
     "Système": 69, "Bluetooth / Disque": 150, "Enregistrement / Routage": 206,
     "Bluetooth/Datenträger": 181, "Aufnahme/Routing": 152,

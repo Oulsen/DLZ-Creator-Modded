@@ -9,32 +9,33 @@ var DLZMOD_supportUi = { popup: null };
 const DLZMOD_SUPPORT = { W: 760, TOP: 72, ROW_H: 72, BOTTOM: 80, BUTTON: 180 };
 
 // The rows from top to bottom: {name, text: the line below it, add(popup, y, leave): its
-// control, around y; leave(step) closes the popup and then runs step}. A browser gets only what it may use: the
-// logs as a download, and whether there is a backup
+// control, around y; leave(step) closes the popup and then runs step}. A browser downloads the logs and sees
+// whether there is a backup; Diagnostic Logging and Delete... are grey there
 function DLZMOD_supportRows() {
+  const external = DLZMOD_external();
   const button = (text, press, more) => (popup, y, leave) => DLZMOD_button(popup, Object.assign({
     anchors: [DLZMOD_SUPPORT.W - 24 - DLZMOD_SUPPORT.BUTTON, y - 25], size: [DLZMOD_SUPPORT.BUTTON, 50], text: text,
     onPress: leave(press),
   }, more));
-  const backup = { name: "Installer's Backup", text: DLZMOD_backupText };
-  if (DLZMOD_external()) {
-    return [{ name: "Logs", text: () => "For a bug report", add: button("Download Logs", DLZMOD_downloadLogs) }, backup];
-  }
-  backup.add = (popup, y, leave) => {
-    popup.bk = button("Delete...", DLZMOD_askBackupDelete, { colors: DLZMOD_buttonColors("delete"), visible: false,
-      getState: function () {
-        this.enabled = !DLZMOD_backupState().busy;
-      } })(popup, y, leave);
+  const backup = (popup, y, leave) => {
+    popup.bk = button("Delete...", DLZMOD_askBackupDelete, Object.assign({ visible: false, getState: function () {
+      this.enabled = !external && !DLZMOD_backupState().busy;
+    } }, external ? {} : { colors: DLZMOD_buttonColors("delete") }))(popup, y, leave);
   };
-  const diag = (popup, y, leave) => DLZMOD_stateSwitch(popup, DLZMOD_SUPPORT.W - 24 - 72, y - 23, () => {
-    const s = DLZMOD_netState();
-    return [!!s.diag, !s.unknown && !s.remote];
-  }, leave(DLZMOD_askDiag), leave(DLZMOD_askDiag), DLZMOD_accent());
+  const diag = (popup, y, leave) => {
+    const x = DLZMOD_SUPPORT.W - 24 - 72, ask = leave(DLZMOD_askDiag);
+    if (external) return DLZMOD_greySwitch(popup, x, y - 23);
+    return DLZMOD_stateSwitch(popup, x, y - 23, () => {
+      const s = DLZMOD_netState();
+      return [!!s.diag, !s.unknown && !s.remote];
+    }, ask, ask, DLZMOD_accent());
+  };
   return [
     { name: "Logs", text: () => "One file for a bug report",
-      add: button("Save Logs...", () => DLZMOD_askSaveLogs(DLZMOD_supportBack)) },
+      add: external ? button("Download Logs", DLZMOD_downloadLogs)
+        : button("Save Logs...", () => DLZMOD_askSaveLogs(DLZMOD_supportBack)) },
     { name: "Diagnostic Logging", text: () => "Logs more, to find a fault; off by itself after 7 days of use", add: diag },
-    backup,
+    { name: "Installer's Backup", text: DLZMOD_backupText, add: backup },
   ];
 }
 
@@ -48,16 +49,16 @@ function DLZMOD_supportPopup() {
         this.close();
         setTimeout(step, 0);   // once the popup has closed
       };
-      rows.forEach((r, i) => r.add && r.add(this, TOP + (i + 0.5) * ROW_H, leave));
+      rows.forEach((r, i) => r.add(this, TOP + (i + 0.5) * ROW_H, leave));
       DLZMOD_button(this, {
         anchors: [null, null, 24, 18], size: [DLZMOD_SUPPORT.BUTTON, 50], text: "Close", onPress: () => this.close(),
       });
       this.sync();
     },
-    // Delete... only on the mixer's own screen and while there is a backup to delete
+    // Delete... only while there is a backup to delete
     sync: function () {
       const b = DLZMOD_backupState();
-      if (this.bk) this.bk.setVisible(!!b.local && !!b.card && (!!b.present || !!b.partial));
+      this.bk.setVisible((!!b.local || DLZMOD_external()) && !!b.card && (!!b.present || !!b.partial));
       this.update();
     },
     // a tap outside ends here too, without close() (as the Wi-Fi list)
@@ -81,8 +82,9 @@ function DLZMOD_supportPaint(popup, rows, t) {
   rows.forEach((r, i) => {
     const y = TOP + i * ROW_H;
     if (i) t.fRect(Color.buttonBg, 24, y, popup.w - 48, 1);
-    DLZMOD_paintRow(t, 24, y + ROW_H / 2, r.name, r.text(), popup.w - 48 - (r.add ? BUTTON + 16 : 0));
+    DLZMOD_paintRow(t, 24, y + ROW_H / 2, r.name, r.text(), popup.w - 48 - BUTTON - 16);
   });
+  if (DLZMOD_external()) t.drawText(DLZMOD_screenText("Grey"), 24, popup.h - 43, DLZMOD_note());
 }
 
 function DLZMOD_supportBack() {

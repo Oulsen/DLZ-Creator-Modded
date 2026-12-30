@@ -159,21 +159,16 @@ function DLZMOD_displayPage(parent, y) {
   });
 }
 
-// Network / Time: Wi-Fi and the mixer's name, Remote Control with OSC, the clock and its zone. A browser gets
-// only the time, on two cards: only the mixer's own screen changes the rest (the server refuses it from
-// other devices)
+// Network / Time: Wi-Fi and the mixer's name, Remote Control with OSC, the clock and its zone. A browser changes only
+// the time: the other two cards are there in grey (the server refuses their changes from other devices), and it does
+// not ask for their status, as the answer would hold nothing
 function DLZMOD_networkPage(parent, y) {
   const external = DLZMOD_external();
   return DLZMOD_tabPage(parent, y, {
     _constructor: function () {
-      const w = DLZMOD_tabPageW(), cw = (w - 24) / 3 | 0, half = (w - 12) / 2 | 0;
-      if (external) {
-        this.zone = DLZMOD_zoneCard(this, 0, half);
-        this.clock = DLZMOD_clockCard(this, w - half, half);
-        return;
-      }
-      this.wifi = DLZMOD_wifiCard(this, 0, cw);
-      this.pair = DLZMOD_pairCard(this, cw + 12, w - 2 * cw - 24);
+      const w = DLZMOD_tabPageW(), cw = (w - 24) / 3 | 0, pw = w - 2 * cw - 24;
+      this.wifi = external ? DLZMOD_wifiCardBrowser(this, 0, cw) : DLZMOD_wifiCard(this, 0, cw);
+      this.pair = external ? DLZMOD_pairCardBrowser(this, cw + 12, pw) : DLZMOD_pairCard(this, cw + 12, pw);
       this.clock = DLZMOD_timeCard(this, w - cw, cw);
     },
     onShow: function () {
