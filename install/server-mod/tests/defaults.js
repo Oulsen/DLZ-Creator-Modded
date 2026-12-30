@@ -1,6 +1,6 @@
 // Tests for dlzmod-server-defaults.js: keys a snapshot or an older state lacks
 const assert = require("assert");
-const { test, ctx } = require("./harness");
+const { test, ctx, plain, INSTALL } = require("./harness");
 
 test("eq band 4: a snapshot without it means the band flat, per channel", () => {
   const snap = { "i.0.eq.b1.gain": 2, "m.eq.b1.gain": 1, "s.eq.b1.gain": 0, "s.eq.b4.gain": 6, "i.0.mix": 1, "x.eq.b1.gain": 3 };
@@ -48,4 +48,18 @@ test("ducking: its settings in Mackie's defaults are stock's ducking (#18)", () 
   const on = Object.keys(e).filter((k) => k.startsWith("dlzmod.duck.on."));
   assert.strictEqual(on.length, 10, "both models' strips");
   assert.ok(on.every((k) => e[k] === 1), "every strip ducked (a triggering mic is not, in the graph)");
+});
+
+test("snapshots: what goes on at the moment is neither loaded nor saved; settings are", () => {
+  const all = { "dlzmod.sleep": 1, "dlzmod.rta": 4, "dlzmod.updateSeen": "v1", "dlzmod.sleepAfter": 10, "m.fader": 0.5 };
+  const loaded = { ...all };
+  ctx.DLZMOD_snapEq(loaded);
+  assert.deepStrictEqual(loaded, { "dlzmod.sleepAfter": 10, "m.fader": 0.5 });
+  // Mackie's own code around it: the state is copied, thinned out and written
+  const src = require("fs").readFileSync(require("path").join(INSTALL, "patch.py"), "utf8");
+  const save = /'(let t=Object\.assign\(\{\},dt\);DLZMOD_snapMoment\(t\);)/.exec(src);
+  assert.ok(save, "patched into SNAP_SAVE");
+  const out = require("vm").runInNewContext(save[1] + "t", { dt: all, DLZMOD_snapMoment: ctx.DLZMOD_snapMoment });
+  assert.deepStrictEqual(plain(out), loaded);
+  assert.strictEqual(all["dlzmod.sleep"], 1, "the state itself keeps it");
 });

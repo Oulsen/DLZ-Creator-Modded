@@ -1610,6 +1610,12 @@ SERVER_PATCHES = [
         'for(let i=0;i<4;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
     ),
     (
+        # the state is copied into a new snapshot: without the mod's keys that are no settings (asleep or not)
+        "snapshots: saved without what goes on at the moment (DLZMOD_snapMoment)",
+        "let t=Object.assign({},dt);",
+        "let t=Object.assign({},dt);DLZMOD_snapMoment(t);",
+    ),
+    (
         # a snapshot saved with three bands: its keys are set one by one, so band 4 would stay as it is
         "eq, four bands: an old snapshot leaves the band flat",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
