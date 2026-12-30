@@ -32,10 +32,10 @@ ubuntu_files() {
   all=$(sed -n '/^SYSTEM_FILES="/,/"$/p' "$1" | sed 's/^SYSTEM_FILES="//; s/"$//')
   [ -n "$all" ] || { echo "$1: SYSTEM_FILES not found" >&2; return 1; }
   stock=$(tr -d '\r' < "$UBUNTU_PINS" | sed -n 's/^stock  *//p')
-  unknown=$(grep -vxF -- "$all" <<< "$stock" | grep .) \
+  unknown=$(printf '%s\n' "$stock" | grep -vxF -- "$all" | grep .) \
     && { echo "${UBUNTU_PINS##*/}: stock, but not on the updater's list: $unknown" >&2; return 1; }
   [ -n "$stock" ] || { echo "$all"; return; }
-  grep -vxF -- "$stock" <<< "$all" || { echo "${UBUNTU_PINS##*/}: every file is stock" >&2; return 1; }
+  printf '%s\n' "$all" | grep -vxF -- "$stock" || { echo "${UBUNTU_PINS##*/}: every file is stock" >&2; return 1; }
 }
 
 # ubuntu_prepare <download folder> <dlzmod-update> <new folder>: fills the folder with files.txt (the
@@ -45,7 +45,8 @@ ubuntu_files() {
 ubuntu_prepare() {
   local debs=$1 updater=$2 out=$3 work=$3/unpacked kind name version sha path f
   mkdir -p "$out/copyright" "$work" || return 1
-  while read -r kind name version sha path; do
+  # (piped, not `< <(...)`: a sourced file here is one that sh can read too; `return` ends the loop's shell)
+  tr -d '\r' < "$UBUNTU_PINS" | while read -r kind name version sha path; do
     [ "$kind" = take ] || continue
     ubuntu_fetch "$sha" "$path" "$debs/${path##*/}" || return 1
     [ "$(dpkg-deb -W --showformat '${Package} ${Version} ${Architecture}' "$debs/${path##*/}")" = "$name $version armhf" ] \
@@ -53,11 +54,11 @@ ubuntu_prepare() {
     dpkg-deb -x "$debs/${path##*/}" "$work" || return 1
     # (a link to a sister package's in some: the text itself is wanted)
     [ ! -f "$work/usr/share/doc/$name/copyright" ] || cat "$work/usr/share/doc/$name/copyright" > "$out/copyright/$name" || return 1
-  done < <(tr -d '\r' < "$UBUNTU_PINS")
-  while read -r kind f; do
+  done || return 1
+  tr -d '\r' < "$UBUNTU_PINS" | while read -r kind f; do
     [ "$kind" != stock ] || [ ! -e "$work/$f" ] \
       || { echo "$f is to stay as on the card (stock), but a package that is taken in has it" >&2; return 1; }
-  done < <(tr -d '\r' < "$UBUNTU_PINS")
+  done || return 1
   ubuntu_files "$updater" > "$out/files.txt" || return 1
   while IFS= read -r f; do
     [ -f "$work/$f" ] && [ ! -L "$work/$f" ] || { echo "$f is in none of Ubuntu's pinned packages" >&2; return 1; }
