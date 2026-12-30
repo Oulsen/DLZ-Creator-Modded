@@ -246,11 +246,12 @@ function DLZMOD_frameNow() {
 }
 
 // at every (re)connect (patch.py, after the hub's INIT): a browser gives the mixer its time; the
-// server takes it only without internet, only forward and not after a time set by hand
+// server takes it only without internet, only forward and not after a time set by hand. A browser is told
+// by $ENV: Mackie sets EXTERNAL only after the first connect's INIT is answered
 function DLZMOD_connected() {
   DLZMOD_settingsLost();
   DLZMOD_filesLost();
-  if (DLZMOD_external()) $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
+  if (typeof $ENV !== "undefined" && !$ENV.isNode) $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }
 
 // The zones to pick from on the mixer, the way Windows lists them: one row per set of clock rules,

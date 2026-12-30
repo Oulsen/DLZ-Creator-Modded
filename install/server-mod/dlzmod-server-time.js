@@ -207,7 +207,8 @@ async function DLZMOD_clockSet(ms, how, run, result, zone) {
   const r = await run("/usr/bin/date", ["-u", "-s", "@" + (ms / 1000).toFixed(3)]);
   if (!r.ok) {
     console.error("dlzmod: date -s:", r.err.trim());
-    return result(false, "The clock could not be set");
+    if (result) result(false, "The clock could not be set");   // (a sync has no answer)
+    return;
   }
   DLZMOD_clock().how = how;
   DLZMOD_clockKeep(how);

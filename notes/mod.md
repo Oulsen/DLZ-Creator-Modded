@@ -1073,9 +1073,18 @@ means, and the list What the Mod Adds. The same for both models; the list names 
   way to correct a clock set too far ahead, which the forward-only fake-hwclock would keep. Refused
   with internet (chrony would only slew it back) and outside 2025-2099.
 - **From a browser at connect** (`op: "sync"`, sent by `DLZMOD_connected` after the hub's `INIT` at
-  every connect and reconnect, patch.py on `$NET.onConnect`): only from a paired device (the screen
+  every connect and reconnect, patch.py on `$NET.onConnect`): sent by every browser page, told by
+  `$ENV.isNode`, not `EXTERNAL`: Mackie's page waits for the answer to the first connect's `INIT`
+  before it sets `EXTERNAL` (#468) [static; unit test]. Taken only from a paired device (the screen
   has the mixer's own clock), only more than 5 s forward, 2025-2099, not with internet and not after
-  a time set by hand this start; no answer.
+  a time set by hand this start; no answer (a failed `date` is only logged).
+- **A step forward during a recording** (the sync, #468): applied at once; nothing found there that
+  minds it [static]. The take's counter (`recTime`) comes from dspserver's recorder (`StereoMtkRecorder` in the
+  graph), and no direct call from the recorder's code reaches a wall-clock read (its waits use the
+  monotonic clock; calls through pointers were not followed); the pads' positions come from the graph
+  too [guess: counted in samples there]. dspserver reads the wall clock for logs, the WAV's origination time and at its start.
+  server.js names the file at the start and its autosave is a node timer (monotonic); the screen's
+  stopwatch uses `performance.now` and its frames `DLZMOD_frameNow`. Not tried on the mixer.
 - **Setting it**: `date -u -s @<seconds.ms>`, then `dlzmod-clock save` at once (its minute loop
   would within a minute: a failed save only says "It is saved within a minute"), so the time
   survives a power-off. Not the RTC: the kernel writes it only after an NTP sync (`rtcsync`).
