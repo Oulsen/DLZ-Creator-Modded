@@ -20,8 +20,8 @@ const POPUPS = {
   OSC: [() => ctx.DLZMOD_oscPopup()],
   "an OSC device": [() => ctx.DLZMOD_oscDevice({ ip: "10.0.0.5", port: 0 })],
   "Wi-Fi Networks": [() => ctx.DLZMOD_wifiList()],
-  "Remote Login": [() => ctx.DLZMOD_sshPopup()],
-  Support: [() => ctx.DLZMOD_supportPopup()],
+  SSH: [() => ctx.DLZMOD_sshPopup()],
+  "Logs and Backup": [() => ctx.DLZMOD_supportPopup()],
   "What's New": [() => ctx.DLZMOD_releaseNotes({ version: "v0.2.0", notes: "x" })],
   "What the Mod Adds": [() => ctx.DLZMOD_addsList()],
   "Time Zone": [() => ctx.DLZMOD_zonePicker()],
@@ -145,7 +145,7 @@ test("a question from the server: it waits for a question, a message, running wo
     };
   };
   const ways = {
-    "a question": over({ title: "Turn On Remote Login (SSH)?" }),
+    "a question": over({ title: "Turn On SSH?" }),
     "a message": over({ title: "Network", text: "Done" }),
     "the failing card's message": over({ DLZMOD_failing: true, autoCloseModal: false }),
     "a crash's message": over({ DLZMOD_crashed: true, autoCloseModal: false }),

@@ -256,6 +256,7 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
   for (const lite of [1, 0]) {
     withGlobals({ LITE_MODE: lite }, () => {
       const rows = plain(ctx.DLZMOD_addsSubjects()).flatMap((s) => s[1]);
+      const about = settingsPage("about").about, modded = [about.ssh, about.support].map((b) => b.text);
       const settingsTabs = ["System", "Bluetooth / Disk", "Recording / Routing", ...plain(ctx.DLZMOD_tabLabels())];
       for (const [what, where] of rows) {
         // the list draws them on one line each: ~50 and ~46 characters [sandbox]
@@ -263,6 +264,8 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
         const [page, tab] = where.split(", ");
         assert.ok(["Settings", "Channel", "Pads", "Media", "Overview", "The headphone's page"].includes(page), where);
         if (page === "Settings") assert.ok(settingsTabs.includes(tab), where);
+        const [, button] = /^Settings, Modded, (.*)$/.exec(where) || [];
+        if (button) assert.ok(modded.includes(button + "..."), where);
       }
       // Mackie's Easy, Enhanced, Pro [sandbox, both models]: Channel's tabs differ, a headphone's page is only in Pro
       const mode = (part) => rows.filter((r) => r[1].includes(part)).map((r) => (/ \((.*)\)$/.exec(r[1]) || [])[1]);

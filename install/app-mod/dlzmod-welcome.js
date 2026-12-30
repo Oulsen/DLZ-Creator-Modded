@@ -161,7 +161,7 @@ function DLZMOD_addsSubjects() {
     ["Network and Time", [
       ["Time zone and clock, for recording times", "Settings, Network / Time"],
       ["Control from a phone or computer: scan a code", "Settings, Network / Time, Pair a Device"],
-      ["Control from apps such as TouchOSC", "Settings, Network / Time, OSC"],
+      ["Control from apps such as TouchOSC", "Settings, Network / Time, Control With OSC"],
       ["Wi-Fi with a USB Wi-Fi stick", "Settings, Network / Time"],
       ["Your own name on the network", "Settings, Network / Time, Mixer Name"],
       ["Your own Bluetooth name", "Settings, Bluetooth / Disk"],
@@ -196,11 +196,12 @@ function DLZMOD_addsSubjects() {
       ["Screen and lights off, now or after a while", "Settings, System"],
       ["Home, REC and AUTOMIX buttons dimmer", "Settings, System"],
     ]],
-    ["Updates and Support", [
+    ["Updates and Advanced", [
       ["Updates, and back to the version before", "Settings, Modded"],
       ["Save the mixer's settings and load them back", "Settings, Modded"],
-      ["Logs for a bug report, Diagnostic Logging", "Settings, Modded, Support"],
-      ["Remote Login (SSH), the installer's backup", "Settings, Modded, Support"],
+      ["Logs for a bug report, Diagnostic Logging", "Settings, Modded, Logs and Backup"],
+      ["The installer's backup, and deleting it", "Settings, Modded, Logs and Backup"],
+      ["SSH, for people who know Linux", "Settings, Modded, SSH"],
     ]],
   ];
 }

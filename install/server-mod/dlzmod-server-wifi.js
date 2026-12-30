@@ -63,22 +63,22 @@ async function DLZMOD_sshSet(a, run, result, sshdDir = "/etc/ssh/sshd_config.d",
       // no such file: password login was never turned off on this card
     }
     const keys = await run("/usr/bin/ssh-keygen", ["-A"], undefined, 180000);
-    if (!keys.ok) return result(false, "Could not turn Remote Login on:\nits keys could not be made.");
+    if (!keys.ok) return result(false, "Could not turn SSH on:\nits keys could not be made.");
     try {
       fs.writeFileSync(paths.on, "");
     } catch (e) {
-      return result(false, "Could not turn Remote Login on");
+      return result(false, "Could not turn SSH on");
     }
     const on = await run("/bin/systemctl", ["enable", "--now", "ssh"]);
     await run("/bin/sync", []);
-    if (on.ok) return result(true, "Remote Login is on.\nLog in as root with the new password.");
+    if (on.ok) return result(true, "SSH is on.\nLog in as root with the new password.");
     DLZMOD_unlinkQuiet(paths.on);
-    return result(false, "Could not turn Remote Login on");
+    return result(false, "Could not turn SSH on");
   }
   DLZMOD_sshUnmark(paths);
   const off = await run("/bin/systemctl", ["disable", "--now", "ssh"]);
   await run("/bin/sync", []);
-  result(off.ok, off.ok ? "Remote Login is off" : "Could not turn Remote Login off");
+  result(off.ok, off.ok ? "SSH is off" : "Could not turn SSH off");
 }
 
 // SSH only starts while one of two markers exists (ssh.service.d/dlzmod.conf, ConditionPathExists=|):
@@ -126,12 +126,12 @@ async function DLZMOD_sshKeep(a, run, result, paths = DLZMOD_sshPaths()) {
   const fs = require("fs");
   const path = require("path");
   if (!a.on) {
-    if (!DLZMOD_sshUnkeep(paths)) return result(false, "The card could not save it:\nRemote Login is on again at the next start.");
-    return result(true, "Remote Login turns off at the next start");
+    if (!DLZMOD_sshUnkeep(paths)) return result(false, "The card could not save it:\nSSH is on again at the next start.");
+    return result(true, "SSH turns off at the next start");
   }
-  if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn Remote Login on first");
+  if ((await run("/bin/systemctl", ["is-active", "ssh"])).out.trim() !== "active") return result(false, "Turn SSH on first");
   fs.mkdirSync(path.dirname(paths.keep), { recursive: true, mode: 0o700 });
   DLZMOD_writeDurable(paths.keep, "", 0o600);
-  result(true, "Remote Login stays on after a restart");
+  result(true, "SSH stays on after a restart");
 }
 

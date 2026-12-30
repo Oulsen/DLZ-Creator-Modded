@@ -89,7 +89,8 @@ test("Settings tabs: each as wide as its text, the room left over shared alike; 
 test("Settings tabs: too narrow for Network / Time: Network; narrower still: all of them squeezed, none hidden or cut", () => {
   reset();
   model(true, () => {
-    for (const [w, text, whole] of [[912, "Network / Time", true], [890, "Network", true], [560, "Network", false]]) {
+    for (const [w, text, whole] of [[920, "Network / Time", true], [919, "Network", true], [890, "Network", true],
+      [560, "Network", false]]) {
       const page = bar(w, NAMES.fr);
       ctx.DLZMOD_layoutTabs(page);
       checkRow(page, ORDER, w + " px");
@@ -125,7 +126,7 @@ test("Settings tabs: an error in the mod's layout leaves Mackie's equal tabs, al
     ctx.console.error = err;
   }
 });
-test("Settings tabs: the mod's mark before Knobs, Display and Network / Time, dark on the lit one; none on Mackie's or Modded", () => {
+test("Settings tabs: the mod's mark before all of the mod's own, dark on the lit one; none on Mackie's", () => {
   reset();
   settings();
   model(true, () => withGlobals({ $FA: Object.assign({}, ctx.$FA) }, () => {
@@ -138,7 +139,7 @@ test("Settings tabs: the mod's mark before Knobs, Display and Network / Time, da
       return i === TAB.ABOUT ? [] : t.rects;
     };
     for (const i of ORDER) {
-      const own = [TAB.CONTROLS, TAB.DISPLAY, TAB.NETWORK].includes(i);
+      const own = [TAB.CONTROLS, TAB.DISPLAY, TAB.NETWORK, TAB.MODDED].includes(i);
       if (i !== TAB.ABOUT) assert.deepStrictEqual(rects(i).map((r) => r[0]), own ? ["#FFD600"] : [], "tab " + i);
       if (own) assert.ok(page.banks[i].textStyle.x >= 7 + 3 + 4, "the text after it");
     }
@@ -166,7 +167,7 @@ test("mod's tabs: a tap shows its page alone and asks for what it shows", () => 
   settings();
   const pages = settingsPage();
   const net = ["DLZMOD_NET", { op: "status" }], time = ["DLZMOD_TIME", { op: "status" }];
-  const about = [["DLZMOD_RELEASE", { op: "status" }]];
+  const about = [["DLZMOD_RELEASE", { op: "status" }], net];
   const tap = (page) => {
     pages.list.forEach((w) => w.hide());   // Mackie's setPage
     ui.cmds.length = 0;
@@ -190,6 +191,10 @@ test("mod's tabs: a browser gets the time alone on Network / Time, and asks for 
     assert.ok(!ui.buttons.some((b) => /Wi-Fi|OSC|PIN|Rename/.test(b.text)));
     pages.network.show();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "status" }]]);
+    pages.network.hide();
+    ui.cmds.length = 0;
+    pages.about.show();
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "status" }]], "Modded: nothing about SSH");
   } finally {
     ctx.EXTERNAL = false;
   }

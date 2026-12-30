@@ -1,9 +1,9 @@
 // Save Settings, Load Settings and Save Logs on the mixer's own screen (the Modded tab, Save Logs in its
-// Support): where to, the list of settings files, and the outcome. The server mod does the work
+// Logs and Backup): where to, the list of settings files, and the outcome. The server mod does the work
 // (dlzmod-server-mediafiles.js); a picked file is then asked about as an uploaded one
 // (DLZMOD_askSettings).
 
-// the message while the mixer works, with its time-out, and what opens again after the outcome (back: Support's,
+// the message while the mixer works, with its time-out, and what opens again after the outcome (back: Logs and Backup's,
 // or null); pick: it reads a picked file, which ends in the question; the open list
 var DLZMOD_filesUi = { popup: null, timer: null, back: null, pick: false, list: null };
 
@@ -47,7 +47,7 @@ function DLZMOD_loadSettingsList() {
 }
 
 // Save Logs...: where they go and what is not in them, then the save. back: what opens again afterwards, from
-// Support; none from the message about a crash
+// Logs and Backup; none from the message about a crash
 function DLZMOD_askSaveLogs(back = null) {
   if (DLZMOD_filesNone("Save Logs", back)) return;
   const usb = DLZMOD_filesMedia()[0].id === "usb";

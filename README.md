@@ -50,9 +50,9 @@ card, put it in the mixer and follow the screen.
 ## What the mod does
 
 The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mark: **Display**,
-**Network / Time** and **Knobs** or **Faders**; **Modded** has the updates, the settings file and
-**Support**: logs, remote login and the installer's backup. The brackets below say where. Most start as
-stock: turn on what you want; the few that are on from the start say so.
+**Network / Time**, **Knobs** or **Faders**, and **Modded** with the updates, the settings file, SSH, the logs
+and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
+few that are on from the start say so.
 After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
 what is new and where to find it; the list stays available in the **Modded** tab.
 
@@ -141,12 +141,12 @@ what is new and where to find it; the list stays available in the **Modded** tab
   channel has a fader *(Settings → Network / Time)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
-  it on; only devices you allow on the mixer's screen *(Network / Time, OSC...; [how](#control-with-osc))*
+  it on; only devices you allow on the mixer's screen *(Network / Time; [how](#control-with-osc))*
 - Your own network name: "Studio A" opens at `http://studio-a.local` and shows by that name in the
   router *(Network / Time, Mixer Name)*
 - Your own Bluetooth name, the one phones list (16 characters on the XS, 13 on the full-size; not
   tried on a full-size yet), from the next start *(Settings → Bluetooth / Disk, Rename...)*
-- Remote Login (SSH), for support and tinkering *(Modded, Support)*
+- SSH, for people who know Linux *(Modded, SSH...)*
 
 ### Updates and safety
 
@@ -159,9 +159,12 @@ what is new and where to find it; the list stays available in the **Modded** tab
   download and after the update
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Modded)*
+- Security fixes for SSH come with the mod's updates; updating Ubuntu itself by hand, which
+  could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
+  fixes one update later
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
-- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Support)*
+- See the installer's backup of the internal storage and delete it once it is on a computer *(Modded, Logs and Backup...)*
 - Download the mixer's settings as one file and load them back, also onto a new card: every
   channel's settings with its name and icon, all presets and snapshots, the pads with their own sounds (up to
   230 MB), the mixer and Bluetooth names and the time zone; not the channel and main levels, the lock PIN,
@@ -172,9 +175,9 @@ what is new and where to find it; the list stays available in the **Modded** tab
 - A message on the mixer's screen when its SD card starts failing, also once after a start when the card
   had errors the time before; the mixer never restarts by itself for it
 - Logs of the install and the last starts, for bug reports *(the `dlzmod-logs` folder on the card,
-  or Modded, Support: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
+  or Modded, Logs and Backup...: Save Logs on the mixer's own screen, Download Logs on a paired computer)*
 - Diagnostic Logging, for a fault such as no sound after a start; it turns itself off after 7 days
-  of use *(Modded, Support)*
+  of use *(Modded, Logs and Backup...)*
 
 ### Fixes for stock bugs
 
@@ -182,7 +185,7 @@ what is new and where to find it; the list stays available in the **Modded** tab
 - Nobody on the network, and no prepared SD card or USB drive, can change files on the mixer
 - When a recording can't start (no card, a full or write-protected card, a format the mixer can't
   use), the screen now says why
-- Nobody on the network can control the mixer without a PIN (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
+- Nobody on the network can control the mixer without a PIN or a code from its screen (OSC apps use no PIN: [off until you turn it on](#control-with-osc))
 - The SD card or USB drive no longer stays writable once it holds recordings (switching off could
   damage it)
 - The mixer no longer gets stuck while starting
@@ -204,7 +207,7 @@ what is new and where to find it; the list stays available in the **Modded** tab
 
 An example with TouchOSC on a tablet in the same network:
 
-1. On the mixer: Settings → Network / Time → **OSC...**, turn it on. It shows the address to send to.
+1. On the mixer: Settings → Network / Time, turn on **Control With OSC**. **OSC...** shows the address to send to.
 2. In TouchOSC's connections, OSC: type UDP, host = that address, send port 8000, receive port 9000.
 3. Give a fader the address `/ch/1/fader` and move it. The mixer shows the tablet there under **Devices**: tap it, then **Allow**.
 4. If the app does not follow the mixer: tap the tablet there again, **Answer Port...**, 9000.
@@ -340,6 +343,10 @@ The installer image carries two GPL-2.0 programs from Debian: U-Boot (`u-boot-su
 [u-boot](https://snapshot.debian.org/package/u-boot/2025.01-3%2Bdeb13u1/) and
 [busybox](https://snapshot.debian.org/package/busybox/1%3A1.37.0-6/). A finished mod card starts
 with the mixer's own bootloader, copied from the mixer.
+
+The installer image and the update files also carry newer files of Ubuntu 22.04's OpenSSH packages,
+unchanged ([`install/release/ubuntu-packages.txt`](install/release/ubuntu-packages.txt) names the
+versions). Their licences travel with them (`mod/ubuntu/copyright/`).
 
 Dumps contain Mackie/LOUD Audio copyrighted software. Keep them private; only share your own
 scripts and patches.

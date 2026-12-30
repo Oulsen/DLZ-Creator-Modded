@@ -112,8 +112,8 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   text; app.js cannot measure text on the mixer, so the widths are a list (`DLZMOD_tabTextWidths`, measured
   with the fonts in glesgui: Proxima Nova Semibold, Noto Sans SC / KR Medium, 18 px;
   `tests/tab-widths.js` holds Mackie's names in it against the dump). Of the 938 px, both models, the row needs
-  912 in French on the XS (the tightest), 916 on the full-size; on the XS 880 in Portuguese, 879 in German, 835
-  in English and 715 in Chinese [static]. Too narrow: "Network" instead of "Network / Time" (no language needs it now), then all of them
+  920 in French on the XS (the tightest), 924 on the full-size; on the XS 888 in Portuguese, 887 in German, 843
+  in English and 723 in Chinese [static]. Too narrow: "Network" instead of "Network / Time" (no language needs it now), then all of them
   narrower, the text squeezed by Mackie's drawText. An error there leaves Mackie's equal tabs. A page that
   cannot be built hides only its own tab (`DLZMOD_settingsPages`).
 - Colour: Mackie's green (`Color.main`), the mod's mark before the tab's name; yellow (`DLZMOD_accent()`) only
@@ -124,7 +124,7 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   container, so its `update()` repaints all its cards; its `onShow` asks for the status it shows. Display and
   Modded = two cards of 451, Network / Time = three of ~296, its buttons in line (`DLZMOD_NET_ROWS`). A new
   setting goes on the tab it belongs to; what has no room goes in a popup from its card (Pair a Device, OSC,
-  Support), not in another row of tabs.
+  SSH, Logs and Backup), not in another row of tabs.
 - A popup of a tab and a question: never one over the other, as the one that closes wipes the one below it
   ("PC sandbox"). The popup closes, then the question or keyboard opens, and `DLZMOD_backTo` opens the popup
   again after it, only while its tab is on screen (`DLZMOD_askOver` for Mackie's questions,

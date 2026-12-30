@@ -1,4 +1,4 @@
-// Tests for Support, the popup from the Modded tab (dlzmod-support.js): what is in it on the mixer and in a
+// Tests for Logs and Backup, the popup from the Modded tab (dlzmod-support.js): what is in it on the mixer and in a
 // browser, that each question takes its place, and that it comes back afterwards.
 const assert = require("assert");
 const vm = require("vm");
@@ -7,7 +7,7 @@ const { test, reset, settings, onScreen, ctx, ui, plain, tick, enabled, endQuest
 
 const BACKUP = { card: true, busy: false, present: true, size: 978 * 1048576, partial: 0, local: true };
 const NET = { stick: false, ssh: false, sshKeep: false, sshBusy: "", diag: false };
-// the Modded tab on screen, Support opened from it; fn gets the popup
+// the Modded tab on screen, Logs and Backup opened from it; fn gets the popup
 const support = async (o, fn) => {
   reset();
   settings(Object.assign({ sd: 1, usb: 1 }, o.data));
@@ -32,29 +32,29 @@ const said = (popup) => {
 const isBack = async (what) => {
   await tick(5);
   const p = ctx.DLZMOD_supportUi.popup;
-  assert.ok(p && !p.closed, what + ": Support again");
+  assert.ok(p && !p.closed, what + ": the popup again");
   return p;
 };
 
-test("Support: everything in it on the mixer; it asks for what it shows", () => support({}, (popup) => {
+test("Logs and Backup: everything in it on the mixer; it asks for what it shows", () => support({}, (popup) => {
   assert.deepStrictEqual(ui.cmds, [["DLZMOD_BACKUP", {}], ["DLZMOD_NET", { op: "status" }]]);
   assert.strictEqual(enabled(popup.widgets.find((w) => w.onToggleON)), false, "Diagnostic Logging: not before its state is known");
   ctx.DLZMOD_setNetState(NET);
   ctx.DLZMOD_setBackupState(BACKUP);
-  assert.deepStrictEqual(names(popup), ["Save Logs...", "Set Up...", "Delete...", "Close"]);
+  assert.deepStrictEqual(names(popup), ["Save Logs...", "Delete...", "Close"]);
   const t = said(popup);
-  for (const s of ["Support", "Logs", "Diagnostic Logging", "Remote Login (SSH)", "Installer's Backup",
-    "Off. Only for people who know Linux", "1.0 GB on the SD card. Copy it to a computer, keep it private"]) {
+  for (const s of ["Logs and Backup", "Logs", "Diagnostic Logging", "Installer's Backup",
+    "1.0 GB on the SD card. Copy it to a computer, keep it private"]) {
     assert.ok(t.includes(s), s + " in " + t.join("|"));
   }
+  assert.ok(!t.some((s) => /SSH/.test(s)), "SSH has its own button");
   const n = popup.updates;
   ctx.DLZMOD_setNetState(Object.assign({}, NET, { ssh: true, diag: true }));
   assert.ok(popup.updates > n, "a new state is drawn");
-  assert.ok(said(popup).includes("On. Only for people who know Linux"));
   const diag = popup.widgets.find((w) => w.onToggleON);
   assert.deepStrictEqual([enabled(diag), diag.value], [true, true]);
 }));
-test("Support: a browser gets the logs as a download and whether there is a backup, nothing else", () =>
+test("Logs and Backup: a browser gets the logs as a download and whether there is a backup, nothing else", () =>
   support({ external: true }, (popup) => {
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_BACKUP", {}]], "no network status asked");
     ctx.DLZMOD_setBackupState(Object.assign({}, BACKUP, { local: false }));
@@ -64,16 +64,16 @@ test("Support: a browser gets the logs as a download and whether there is a back
     assert.ok(t.includes("Installer's Backup"));
     assert.ok(!t.some((s) => /SSH|Diagnostic|Remote/.test(s)), t.join("|"));
   }));
-test("Support: the rows and buttons fit the screen and do not overlap", () => support({}, (popup) => {
+test("Logs and Backup: the rows and buttons fit the screen and do not overlap", () => support({}, (popup) => {
   const { TOP, ROW_H } = vm.runInContext("DLZMOD_SUPPORT", ctx);
   assert.ok(popup.h <= 520, "the screen is 600 px high");
   const rows = popup.widgets.filter((w) => w.anchors[1] !== null).map((w) => [w.anchors[1], w.anchors[1] + w.size[1]]);
-  assert.strictEqual(rows.length, 4);
+  assert.strictEqual(rows.length, 3);
   rows.forEach(([top, bottom], i) => {
     assert.ok(top > TOP + i * ROW_H && bottom < TOP + (i + 1) * ROW_H, "control " + i + " in its row");
   });
 }));
-test("Support: Save Logs asks as before, and Support comes back after Cancel, the outcome or a missing medium", async () => {
+test("Logs and Backup: Save Logs asks as before, and it comes back after Cancel, the outcome or a missing medium", async () => {
   await support({}, async (popup) => {
     pressIn(popup, "Save Logs...");
     assert.ok(popup.closed, "the question takes its place");
@@ -106,7 +106,7 @@ test("Support: Save Logs asks as before, and Support comes back after Cancel, th
     await isBack("no medium");
   });
 });
-test("Support: Save Logs from the message about a crash opens no Support afterwards", () => support({}, async (popup) => {
+test("Logs and Backup: Save Logs from the message about a crash does not open it afterwards", () => support({}, async (popup) => {
   popup.close();
   ctx.DLZMOD_askSaveLogs();
   endQuestion(ui.popups[0], true);
@@ -115,7 +115,7 @@ test("Support: Save Logs from the message about a crash opens no Support afterwa
   await tick(5);
   assert.strictEqual(ctx.DLZMOD_supportUi.popup, null);
 }));
-test("Support: Diagnostic Logging asks on or off as before, runs behind the spinner, and Support comes back", () =>
+test("Logs and Backup: Diagnostic Logging asks on or off as before, runs behind the spinner, and it comes back", () =>
   support({}, async (popup) => {
     let p = popup;
     for (const [diag, button, text] of [[false, "Turn On", /off by itself after 7 days of use/],
@@ -143,17 +143,16 @@ test("Support: Diagnostic Logging asks on or off as before, runs behind the spin
       p = await isBack("the outcome");
     }
   }));
-test("Support: Remote Login opens in its place, and closing that brings Support back", () => support({}, async (popup) => {
-  pressIn(popup, "Set Up...");
-  assert.ok(popup.closed);
-  await tick(5);
+test("SSH...: its popup opens from the tab, and Close goes back to the tab", () => support({}, async (popup, pages) => {
+  popup.close();
+  pages.about.ssh.onPress();
   const ssh = ctx.DLZMOD_sshUi.popup;
-  assert.ok(ssh);
-  assert.strictEqual(ctx.DLZMOD_supportUi.popup, null, "one popup at a time");
+  assert.ok(said(ssh).includes("SSH"));
   pressIn(ssh, "Close");
-  await isBack("closed");
+  await tick(5);
+  assert.deepStrictEqual([ctx.DLZMOD_supportUi.popup, ctx.DLZMOD_sshUi.popup], [null, null]);
 }));
-test("Support: the backup's row and Delete..., asked first with the reminder to copy it; Support comes back (#57)", () =>
+test("Logs and Backup: the backup's row and Delete..., asked first with the reminder to copy it; it comes back (#57)", () =>
   support({}, async (popup) => {
     const row = () => ctx.DLZMOD_backupText();
     assert.strictEqual(row(), "…", "before the first answer");
@@ -203,7 +202,7 @@ test("Support: the backup's row and Delete..., asked first with the reminder to 
       assert.strictEqual(ui.popups.length, n, JSON.stringify(s));
     }
   }));
-test("Support: it does not come back once the Modded tab is gone from the screen", () => support({}, async (popup, pages) => {
+test("Logs and Backup: it does not come back once the Modded tab is gone from the screen", () => support({}, async (popup, pages) => {
   pressIn(popup, "Save Logs...");
   await tick(5);
   pages.about.visible = false;

@@ -1,7 +1,7 @@
 // Tests for OSC: its line on Remote Control's card and its popup (dlzmod-osc.js).
 const assert = require("assert");
 const { ui, test, reset, ctx, settings, onScreen, enabled, keyboard, tick, plain, rowsOf, canvasLog, textsOf,
-  pressIn, endQuestion } = require("./harness");
+  pressIn, endQuestion, withGlobals } = require("./harness");
 
 const O = { on: true, port: 8000, ips: ["192.168.1.5"], devices: [], asking: [], stopped: "" };
 const send = (o) => ctx.DLZMOD_setNetState({ only: "osc", osc: Object.assign({}, O, o) });
@@ -54,25 +54,61 @@ osc("the card's line: off, who asks, why it stopped, how many are allowed", () =
   assert.deepStrictEqual([line(null), line({ on: false, devices: one })], [["…", false], ["Off", false]]);
   assert.deepStrictEqual([line({}), line({ devices: one }), line({ devices: one.concat(one) })],
     [["On, no devices yet", false], ["On, 1 device", false], ["On, 2 devices", false]]);
-  assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9 wants to control it", true]);
-  assert.deepStrictEqual(line({ stopped: "Stopped" }), ["Stopped", true]);
+  assert.deepStrictEqual(line({ asking: ["10.0.0.9"], stopped: "Stopped" }), ["10.0.0.9\nwants to control it", true]);
+  assert.deepStrictEqual(line({ stopped: "Port 8000 is in use on the mixer. Pick another port." }),
+    ["Not running:\nopen OSC...", true], "the reason is in the popup");
 });
-osc("the switch and Port wait for the server's state and show it", (pg) => {
-  const w = open(pg);
-  assert.deepStrictEqual([enabled(w.on), enabled(w.port)], [false, false]);
+osc("its switch on the card waits for the server's state; on and off right away, nothing asked", (pg) => {
+  const card = pg.network.pair, sw = card.oscOn;
+  assert.strictEqual(enabled(sw), false);
   send({ on: false });
-  assert.deepStrictEqual([enabled(w.on), w.on.value, enabled(w.port)], [true, false, true]);
-  w.on.onToggleON();
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "osc", on: true }]);
+  assert.deepStrictEqual([enabled(sw), sw.value], [true, false]);
+  ui.cmds.length = 0;
+  ui.popups.length = 0;
+  sw.onToggleON();
+  assert.deepStrictEqual([ui.cmds, ui.popups.length], [[["DLZMOD_NET", { op: "osc", on: true }]], 0]);
   send();
-  assert.deepStrictEqual([enabled(w.on), w.on.value], [true, true]);
-  w.on.onToggleOFF();
-  assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "osc", on: false }]);
-  assert.strictEqual(w.closed, undefined, "the popup stays: nothing to ask");
+  assert.deepStrictEqual([enabled(sw), sw.value], [true, true]);
+  sw.onToggleOFF();
+  assert.deepStrictEqual([last(), ui.popups.length], [["DLZMOD_NET", { op: "osc", on: false }], 0]);
   // the Network part keeps what it had
   ctx.DLZMOD_setNetState({ stick: true, osc: O });
   send({ port: 9000 });
   assert.deepStrictEqual([ctx.DLZMOD_netState().stick, ctx.DLZMOD_netState().osc.port], [true, 9000]);
+});
+osc("on the card nothing runs under its switch, into the buttons or past its room, on both models", (pg) => {
+  const card = pg.network.pair, sw = card.oscOn, top = card.on;
+  assert.strictEqual(sw.anchors[0], top.anchors[0], "in line with Remote Control's switch");
+  const [y0, y1] = [sw.anchors[1], sw.anchors[1] + sw.size[1]];
+  assert.ok(y0 > card.pairDevice.anchors[1] + 56 && y1 < card.osc.anchors[1], "between the two buttons");
+  for (const lite of [1, 0]) {
+    withGlobals({ LITE_MODE: lite }, () => {
+      for (const o of [{ on: false }, {}, { asking: ["192.168.100.200"] },
+        { stopped: "Port 8000 is in use on the mixer. Pick another port." },
+        { devices: Array(5).fill({ ip: "10.0.0.7", port: 0 }) }]) {
+        send(o);
+        const t = canvasLog();
+        card.paint(t);
+        const [status, dx, y, style] = t.texts.at(-1), lines = status.split("\n"), title = t.texts.at(-2);
+        assert.strictEqual(title[0], "Control With OSC");
+        for (const [x, st] of [[dx, style], [title[1], title[3]]]) assert.ok(x + st.max <= sw.anchors[0] - 4, status);
+        // at most 8 px a character in Mackie's 13pt: whole, not squeezed
+        assert.ok(lines.every((l) => l.length * 8 <= style.max), status);
+        assert.ok(y + (lines.length - 1) * 10 + 10 <= card.osc.anchors[1] - 8, status);
+      }
+    });
+  }
+});
+osc("the popup says on or off and where its switch is; Port waits for the server's state", (pg) => {
+  const w = open(pg);
+  assert.strictEqual(enabled(w.port), false);
+  send({ on: false });
+  assert.strictEqual(enabled(w.port), true);
+  assert.ok(["Off", "Its switch is next to Control With OSC"].every((s) => words(w).includes(s)), words(w).join("|"));
+  assert.ok(!ui.widgets.some((x) => x.parent === w && x.onToggleON), "one switch, on the card");
+  send();
+  assert.ok(["On", "For apps such as TouchOSC, QLab, Companion"].every((s) => words(w).includes(s)),
+    words(w).join("|"));
 });
 osc("where the app sends to, who is allowed, and why it stopped", (pg) => {
   send();

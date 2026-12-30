@@ -1,7 +1,8 @@
 // Control with OSC (apps such as TouchOSC, over the network), run by the server mod (DLZMOD_osc* in
 // dlzmod-server-oscnet.js). Its state comes with the Network status (osc: {on, port, ips, devices,
 // asking, stopped}), which the server sends only to this screen; nothing of it is a hub key.
-// It opens from Remote Control's card on Network / Time. First what it says and does, then how it is drawn.
+// Remote Control's card on Network / Time has its switch and opens its popup. First what it
+// says and does, then how it is drawn.
 
 // the open OSC popup, or null: one at a time
 var DLZMOD_oscUi = { popup: null };
@@ -19,12 +20,13 @@ function DLZMOD_oscTarget(o) {
   return (o.ips && o.ips.length ? o.ips.join("  or  ") : "the address in Settings, About") + ", port " + o.port;
 }
 
-// OSC's line on Remote Control's card, and whether it needs a look
+// OSC's status on Remote Control's card, one or two short lines beside the switch, and whether it needs a look.
+// Why it stopped is in the popup
 function DLZMOD_oscStatusText(o) {
   if (!o) return ["…", false];
   if (!o.on) return ["Off", false];
-  if (o.asking.length) return [o.asking[0] + " wants to control it", true];
-  if (o.stopped) return [o.stopped, true];
+  if (o.asking.length) return [o.asking[0] + "\nwants to control it", true];
+  if (o.stopped) return ["Not running:\nopen OSC...", true];
   const n = o.devices.length;
   return ["On, " + (n === 1 ? "1 device" : n ? n + " devices" : "no devices yet"), false];
 }
@@ -85,7 +87,7 @@ function DLZMOD_oscAskAnswerPort(d) {
 
 // ---- drawing
 
-// left the switch and the port, LEFT wide; right the devices from LIST on, in ROWS rows of ROW_H
+// left the state and the port, LEFT wide; right the devices from LIST on, in ROWS rows of ROW_H
 const DLZMOD_OSC_POPUP = { W: 860, H: 460, LEFT: 380, LIST: 428, TOP: 98, ROWS: 7, ROW_H: 40 };
 
 function DLZMOD_oscPopup() {
@@ -94,10 +96,6 @@ function DLZMOD_oscPopup() {
   DLZMOD_oscUi.popup = new PopupWindow(app, {
     w: L.W, h: L.H, bgColor: Color.bgPopup,
     initWidgets: function () {
-      this.on = DLZMOD_stateSwitch(this, 24 + L.LEFT - 72, 73, () => {
-        const o = DLZMOD_oscInfo();
-        return [!!(o && o.on), !!o];
-      }, () => DLZMOD_oscSend("osc", { on: true }), () => DLZMOD_oscSend("osc", { on: false }));
       this.port = DLZMOD_button(this, {
         anchors: [24, 196], size: [200, 56], text: "Port...",
         onPress: () => {
@@ -137,8 +135,8 @@ function DLZMOD_oscPaint(popup, t) {
   const L = DLZMOD_OSC_POPUP, o = DLZMOD_oscInfo();
   t.drawText("OSC", L.W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
     valign: "middle" });
-  DLZMOD_paintRow(t, 24, popup.on.geomCenterY(), "Control With OSC", "For apps such as TouchOSC, QLab, Companion",
-    L.LEFT - 72 - 12);
+  DLZMOD_paintRow(t, 24, 96, !o ? "…" : o.on ? "On" : "Off", o && !o.on ? "Its switch is next to Control With OSC"
+    : "For apps such as TouchOSC, QLab, Companion", L.LEFT);
   if (!o) return;
   if (o.stopped) t.drawText(o.stopped, 24, 280, DLZMOD_note({ color: Color.red2, max: L.LEFT, dy: 20 }));
   DLZMOD_paintRow(t, 24, 158, "In the App, Send To", DLZMOD_oscTarget(o), L.LEFT);

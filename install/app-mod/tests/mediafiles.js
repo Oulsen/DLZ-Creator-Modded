@@ -19,13 +19,16 @@ const press = (popup, text) => {
   assert.deepStrictEqual(closed, [1], text + " closes the question");
 };
 
-test("Settings and Support: Save and Load Settings are on the mixer's own screen only, nothing overlaps", () => {
+test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's own screen only, nothing overlaps", () => {
   start();
   const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
-  const all = [a.svSettings, a.openSettings, a.support, a.adds];
-  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true]);
-  assert.deepStrictEqual(all.map((b) => b.text), ["Save Settings...", "Load Settings...", "Support...", "Show List"]);
+  const all = [a.svSettings, a.openSettings, a.ssh, a.support, a.adds];
+  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true, true]);
+  assert.deepStrictEqual(all.map((b) => b.text),
+    ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup...", "Show List"]);
+  assert.deepStrictEqual([a.ssh.anchors[0], a.support.anchors[0]], [a.svSettings.anchors[0], a.openSettings.anchors[0]],
+    "in line with the two above");
   const boxes = all.map(box);
   boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) =>
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
@@ -37,7 +40,9 @@ test("Settings and Support: Save and Load Settings are on the mixer's own screen
   ctx.EXTERNAL = true;
   try {
     const b = settingsPage("about").about;
-    assert.deepStrictEqual([b.svSettings, b.openSettings, b.support, b.adds].map((x) => x.visible), [false, false, true, true]);
+    assert.deepStrictEqual([b.svSettings, b.openSettings, b.ssh, b.support, b.adds].map((x) => x.visible),
+      [false, false, false, true, true]);
+    assert.ok(box(b.support)[0] === 24 && box(b.support)[2] >= box(b.ldSettings)[2], "alone in its row");
   } finally {
     ctx.EXTERNAL = false;
   }

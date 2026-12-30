@@ -31,12 +31,14 @@ put_link() {
 # of a development card and the drop-in update. The guards go first
 # and are flushed before anything else changes
 install_sd_system() {
-  local s=$TOOLS/sd-system u f sched=yes early=yes
+  local s=$TOOLS/sd-system u f sched=yes early=yes nosrc=yes
   # an update checked by an updater that does not know the scheduling drop-ins (v0.2.0 and older) may
   # not place them (its allowlist): left out then, the new updater places them at the next start
-  # (read here, before install_update_unit below puts the new copy in); the early-start ones too
+  # (read here, before install_update_unit below puts the new copy in); the early-start ones too, and
+  # the switch-off of the package sources (the updaters from before v0.11.0)
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'glesgui.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || sched=no
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'dlzmod-update.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || early=no
+  [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'etc/apt/apt.conf.d) case $b in 99dlzmod-no-sources)' "$MNT/usr/local/sbin/dlzmod-update" || nosrc=no
   # the FPGA loader's gate first: its drop-in calls it (no FPGA load from a card in another mixer)
   put_file 755 "$s/dlzmod-cardcheck" "$MNT/usr/local/sbin/dlzmod-cardcheck"
   # before the drop-ins that call it
@@ -112,10 +114,43 @@ install_sd_system() {
   # sshd only via ssh.service, whose drop-in decides when: stock's socket-activated ssh@.service
   # (ssh.socket, not enabled in stock) would skip that check, so it is masked
   put_link /dev/null "$MNT/etc/systemd/system/ssh.socket"
+  # Ubuntu's package sources off (99dlzmod-no-sources says why)
+  if [ "$nosrc" = yes ]; then
+    put_file 644 "$s/99dlzmod-no-sources" "$MNT/etc/apt/apt.conf.d/99dlzmod-no-sources"
+  else
+    echo "package sources: this card's updater does not know their switch-off yet, its new copy places it at the next start"
+  fi
   sync
-  # here and not as a step of its own: an older updater on the card only calls the steps it knew
+  # here and not as steps of their own: an older updater on the card only calls the steps it knew
+  install_ubuntu_files
   remove_factory_access
   echo "guards: eMMC read-only unit, GD32 flash and Mackie updater disabled, FPGA load only in this card's mixer; DLZDATA grower, boot log, clock saver, update and dspserver start guard enabled"
+}
+
+# The list of Ubuntu's files, which lie next to it: in ubuntu/ here, or in DLZMOD_UBUNTU (build-sd.sh).
+# That only without a package.env, as card-core.sh's DLZMOD_DEV_PUB: the installer's environment can come
+# from the kernel command line, so a package always uses its own files
+ubuntu_list() {
+  if [ -n "${DLZMOD_UBUNTU:-}" ] && [ ! -f "$TOOLS/../package.env" ]; then echo "$DLZMOD_UBUNTU/files.txt"; else echo "$TOOLS/ubuntu/files.txt"; fi
+}
+# Ubuntu's newer files that the mod brings (release/ubuntu-packages.txt: which, and which stay as on the
+# card), each over the card's own, with its mode. Only where the card has one as a plain file: an updater
+# from before v0.10.0 has none of them in its stage and may not place them, so they are left out there and
+# come with the update after. No package's setup script runs, and dpkg's records keep the old versions.
+install_ubuntu_files() {
+  local list f placed=0 left=0
+  list=$(ubuntu_list)
+  while IFS= read -r f; do
+    if [ -f "$MNT/$f" ] && [ ! -L "$MNT/$f" ]; then
+      put_file "$(stat -c %a "$MNT/$f")" "${list%/*}/$f" "$MNT/$f"
+      placed=$((placed + 1))
+    else
+      left=$((left + 1))
+    fi
+  done < "$list"
+  sync
+  echo "Ubuntu's security fixes: $placed files as this version brings them"
+  [ "$left" = 0 ] || echo "Ubuntu's security fixes: $left files left out, this card's updater does not place them yet: they come with the next update"
 }
 
 # Mackie's factory network access, removed from the card once (a new card, or the first update that
