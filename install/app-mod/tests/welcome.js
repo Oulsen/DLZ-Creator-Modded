@@ -1,6 +1,6 @@
 // The welcome after a fresh install and the list What the Mod Adds (../dlzmod-welcome.js): when it comes, when it
 // gives way, what its buttons do. The popups are the screen()'s of the harness, the timers run when a test lets them.
-const { ctx, ui, test, plain, reset, settings, settingsPage, withGlobals, fakeTimers, regs, screen, pressIn, canvasLog,
+const { ctx, ui, test, plain, reset, settings, settingsPage, onScreen, withGlobals, fakeTimers, regs, screen, pressIn, canvasLog,
   textsOf, scrolling } = require("./harness");
 const assert = require("assert");
 
@@ -164,6 +164,7 @@ test("welcome: Time Zone... opens the chooser; the choice is sent and shown, wit
   ctx.DLZMOD_welcome();
   m.look();
   assert.ok(painted(m.own(), m.own().paintCustom).includes("Time Zone: UTC"));
+  assert.ok(painted(m.own(), m.own().paintCustom).includes("Also later: Settings, Modded, What's New."));
   m.scr.tap("Time Zone...");
   assert.deepStrictEqual([m.scr.open.length, m.seen()], [0, 1], "one popup at a time, and answered");
   const picker = ui.windows.at(-1);
@@ -281,18 +282,25 @@ test("What the Mod Adds: the place of each entry is a tab, page or setting that 
   }
 });
 
-test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; one list that scrolls, and Close", () => {
+test("What the Mod Adds: from What's New, on the mixer and in a browser; one list that scrolls, Close goes back", () => {
   for (const external of [false, true]) {
     reset();
     settings();
     ctx.EXTERNAL = external;
     withGlobals({ LITE_MODE: 1 }, () => {
-      const about = settingsPage("about").about;
-      assert.ok(about.adds.globalVisible());
-      about.adds.onPress();
-      about.adds.onPress();
-      assert.strictEqual(ui.windows.length, 1, "open once");
-      const w = ui.windows[0], frame = canvasLog();
+      const about = onScreen("about").about, timers = fakeTimers();
+      about.notes.onPress();   // (no notes stamped in here: it opens all the same)
+      const news = ui.windows[0], run = () => {
+        timers.flush();
+        timers.restore();
+      };
+      assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === news).map((b) => b.text), ["Close", "All Features..."]);
+      pressIn(news, "All Features...");
+      assert.ok(news.closed, "one popup at a time");
+      run();
+      ctx.DLZMOD_addsList();
+      assert.strictEqual(ui.windows.length, 2, "open once");
+      const w = ui.windows[1], frame = canvasLog();
       w.paint(frame);
       assert.deepStrictEqual(textsOf(frame), ["What the Mod Adds",
         external ? "Where to find it on the mixer's screen" : "Where to find it", "The yellow mark means: added by the mod."]);
@@ -311,9 +319,13 @@ test("What the Mod Adds: from the Modded tab, on the mixer and in a browser; one
       }
       const end = area.view().texts, [last] = end.slice(-1);
       assert.ok(last[0] === all.at(-1)[1].at(-1)[1] && last[2] < area.h, "the last entry whole at the bottom");
+      const back = fakeTimers();
       pressIn(w, "Close");
-      about.adds.onPress();
-      assert.strictEqual(ui.windows.length, 2, "closed: opens again");
+      back.flush();
+      back.restore();
+      assert.strictEqual(ui.windows.length, 3);
+      assert.strictEqual(ctx.DLZMOD_releaseState.notes, ui.windows[2], "What's New again");
+      ui.windows[2].close();
     });
     reset();
   }

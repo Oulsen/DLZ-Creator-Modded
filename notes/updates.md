@@ -409,7 +409,7 @@ hub for one card flush per tap (audio is dspserver).
 
 **What's New after an update (#224)** [device: the popup on the dev card; the notes inside it (#429): sandbox]: the
 green popup holds what changed in the version, scrolled there, and the Modded tab has a What's New button next to the
-Version row (shown only when there are notes) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
+Version row (also without notes: it has the way to the list of all features) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
 notes (`release-notes.sh`: DLZ features, DLZ bugs fixed, Mod features, Mod bugs fixed; no issue
 numbers). The notes are in the app itself: `mkpackage.sh` puts the repo's
 `CHANGELOG.md` (CR dropped) next to `VERSION` in the package (`/pkg/CHANGELOG.md`, in the manifest

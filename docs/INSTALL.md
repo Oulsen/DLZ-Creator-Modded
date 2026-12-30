@@ -124,7 +124,7 @@ mixer has no other way to switch off; this is normal.
   **MODDED** sticker.
 - The first start shows a short welcome, once (from v0.11.0 on): set your time zone there, so your recordings get
   the right time, and look at **What the Mod Adds**. You can also just close it: both stay in **Settings**, under
-  **Network / Time** and **Modded**.
+  **Network / Time** and **Modded** (What's New, All Features).
 - In **Settings** the mod's own tabs have a yellow mark; **Modded** shows the version.
 - **The card stays in the mixer.** Taking it out and switching on starts the normal Mackie software.
 - **The card belongs to this mixer.** In another mixer (also another DLZ Creator of the same model) it

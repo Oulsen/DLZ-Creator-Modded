@@ -331,15 +331,15 @@ function DLZMOD_updateButtons(about, cw) {
 }
 
 // beside the version: back to the one before the last update (the mixer's own screen), and the installed one's
-// notes again, as after its update (none stamped in: no button)
+// notes again, as after its update, with the way to the list of all features
 function DLZMOD_versionButtons(about, cw) {
   const y = DLZMOD_UPDATES.VERSION - 23, w = DLZMOD_UPDATES.VERSION_W;
   about.notes = DLZMOD_button(about.left, {
-    anchors: [cw - 24 - w, y], size: [w, 46], text: "What's New", visible: !!DLZMOD_versionNotes(),
+    anchors: [cw - 24 - w, y], size: [w, 46], text: "What's New",
     onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
   });
   about.back = DLZMOD_button(about.left, {
-    anchors: [cw - 24 - w - (about.notes.visible ? w + 14 : 0), y], size: [w, 46], text: "Go Back...",
+    anchors: [cw - 24 - w - (w + 14), y], size: [w, 46], text: "Go Back...",
     onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
   });
 }
@@ -366,17 +366,19 @@ function DLZMOD_updateSync(about) {
   about.back.text = back && back.asked ? "Don't Go Back" : "Go Back...";
 }
 
+// where the Settings and Advanced card has its two blocks, a row of text and the buttons under it: the first level
+// with Version, the second's buttons with the grey ones beside them
+const DLZMOD_SETTINGS = { MIXER: 96, ADVANCED: DLZMOD_UPDATES.OTHERS - 34, BUTTONS: 34 };
+
 // the Settings and Advanced card (right). A browser gets nothing about SSH
 function DLZMOD_settingsCard(about, x, cw) {
   return DLZMOD_card(about, x, cw, {
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Settings and Advanced");
-      const max = this.w - 48;
+      const max = this.w - 48, L = DLZMOD_SETTINGS;
       const [line, color] = DLZMOD_external() ? ["Logs for a bug report"] : DLZMOD_sshLine(DLZMOD_netState());
-      DLZMOD_paintRow(t, 24, 96, "The Mixer's Settings", "With all presets and pad sounds, as one file", max);
-      DLZMOD_paintRow(t, 24, 232, "Advanced", line, max, color);
-      DLZMOD_paintRow(t, 24, about.adds.geomCenterY(), "What the Mod Adds", "Each feature, and where to find it",
-        max - 130 - 14);
+      DLZMOD_paintRow(t, 24, L.MIXER, "The Mixer's Settings", "With all presets and pad sounds, as one file", max);
+      DLZMOD_paintRow(t, 24, L.ADVANCED, "Advanced", line, max, color);
       // the credit, no explanation: smaller, as it would not fit otherwise
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 19,
         DLZMOD_note({ align: "center", max: max }));
@@ -385,12 +387,12 @@ function DLZMOD_settingsCard(about, x, cw) {
 }
 
 // the Settings and Advanced card's buttons, set on the page (about.ssh; about.support: Logs and Backup, in a browser
-// alone in its row; about.adds; the settings' two: .svSettings and .openSettings, in a browser .dlSettings and
-// .ldSettings)
+// alone in its row; the settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
 function DLZMOD_settingsButtons(about, cw) {
-  const R = about.right, half = (cw - 48 - 12) / 2 | 0, external = DLZMOD_external();
+  const R = about.right, half = (cw - 48 - 12) / 2 | 0, external = DLZMOD_external(), L = DLZMOD_SETTINGS;
+  const top = L.MIXER + L.BUTTONS, low = L.ADVANCED + L.BUTTONS;
   const button = (left, text, visible, press) => DLZMOD_button(R, {
-    anchors: [left ? 24 : 24 + half + 12, 130], size: [half, 56], text: text, visible: visible, onPress: press,
+    anchors: [left ? 24 : 24 + half + 12, top], size: [half, 56], text: text, visible: visible, onPress: press,
   });
   // the mixer's settings as a file and back: on the screen to and from the SD card or a USB drive
   about.svSettings = button(true, "Save Settings...", !external, () => DLZMOD_askSaveSettings());
@@ -399,13 +401,10 @@ function DLZMOD_settingsButtons(about, cw) {
   about.dlSettings = button(true, "Download Settings", external, () => DLZMOD_downloadSettings());
   about.ldSettings = button(false, "Load Settings...", external, () => DLZMOD_settingsPick());
   about.ssh = DLZMOD_button(R, {
-    anchors: [24, 266], size: [half, 56], text: "SSH...", visible: !external, onPress: () => DLZMOD_sshPopup(),
+    anchors: [24, low], size: [half, 56], text: "SSH...", visible: !external, onPress: () => DLZMOD_sshPopup(),
   });
   about.support = DLZMOD_button(R, {
-    anchors: [external ? 24 : 24 + half + 12, 266], size: [external ? cw - 48 : half, 56], text: "Logs and Backup...",
+    anchors: [external ? 24 : 24 + half + 12, low], size: [external ? cw - 48 : half, 56], text: "Logs and Backup...",
     onPress: () => DLZMOD_supportPopup(),
-  });
-  about.adds = DLZMOD_button(R, {
-    anchors: [cw - 24 - 130, 346], size: [130, 50], text: "Show List", onPress: () => DLZMOD_addsList(),
   });
 }

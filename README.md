@@ -54,7 +54,8 @@ The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mar
 and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
 few that are on from the start say so.
 After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
-what is new and where to find it; the list stays available in the **Modded** tab.
+what is new and where to find it; the list stays available: **Modded**, What's New, All
+Features.
 
 ### Sound
 

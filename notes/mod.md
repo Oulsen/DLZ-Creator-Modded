@@ -759,15 +759,15 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   Beside it: on or off, a device that asks, or that it is not running; why, the port and the devices are in OSC's
   popup, **OSC...** ("Control with OSC", below). **Date and Time** (#9, #13): the clock and the time zone, below;
   a browser has only these, on two cards.
-- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New and, on the mixer's own
+- **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New (its All Features... opens the list What
+  the Mod Adds, "Welcome after a fresh install" below) and, on the mixer's own
   screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
   #56, [updates.md](updates.md), "Going back"); the status; one large green button that is always the next step,
   the other ways grey under it ("The next step" below); "Automatic Update Check" (#55). Go Back is ~70 px
   above the large button, so a tap meant for Install does not reach it. **Settings and Advanced**: Save Settings
   and Load Settings on the mixer's own screen (#390, "Settings and logs on the mixer itself"), Download Settings
   and Load Settings in a browser (#384); under "Advanced" whether SSH is on (`DLZMOD_sshLine`), **SSH...**
-  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; **Show List** (What the Mod Adds, a browser too:
-  "Welcome after a fresh install" below); the credit. A browser gets Logs and Backup only, nothing about SSH.
+  ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only, nothing about SSH.
 - **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
   Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
   card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
@@ -970,7 +970,8 @@ means, and the list What the Mod Adds. The same for both models; the list names 
   the welcome, not a message. The green button is the first one not used yet.
 - **The list** (`DLZMOD_addsSubjects`, drawn by `DLZMOD_addsList`): one list that scrolls ("Scrolling text", above), a
   heading per subject and a row per entry, what and where; the yellow mark's meaning and Close stay in place under it.
-  Also from the Modded tab (**Show List**), in a browser too. A setting that moves, or a new feature, changes it there
+  Also from What's New on the Modded tab (**All Features...**; closing it goes back there), in a browser too. The other
+  two popups with release notes, Download's question and the message after an update, have no such button. A setting that moves, or a new feature, changes it there
   and in the README's "What the mod does"; `tests/welcome.js` checks that each Settings tab it names exists. What needs
   no finding (safer updates, the recording fixes, the messages) is not in it.
 - **Control Modes** in the list: what is not in every one says "(Pro mode)" or "(not in Easy)" [sandbox, both models].
