@@ -487,7 +487,9 @@ for (const [how, close, open] of [["a flood", flood], ["the stop after errors", 
       assert.deepStrictEqual([r.ran, ctx.DLZMOD_osc.held.size], [[], 2], "not while it is locked");
       r.state.lock = "";
       await tick(60);
-      assert.deepStrictEqual(r.ran.map((m) => [m.cmd, m.args.idx, m.args.val]), [["PADPRSD", 0, 0], ["PADPRSD", 2, 0]], "once each");
+      // each has a timer of its own: either can be first
+      const released = r.ran.map((m) => [m.cmd, m.args.idx, m.args.val]).sort((a, b) => a[1] - b[1]);
+      assert.deepStrictEqual(released, [["PADPRSD", 0, 0], ["PADPRSD", 2, 0]], "once each");
       assert.strictEqual(ctx.DLZMOD_osc.held.size, 0, "and no timer left");
     } finally {
       MS.locked = 1000;
