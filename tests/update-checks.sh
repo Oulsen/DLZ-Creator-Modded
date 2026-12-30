@@ -40,6 +40,12 @@ done
 # on, into a tree that holds that version's updater: apply-mod.sh leaves out what it does not know
 # (the #140/#141 drop-ins, which the new updater places at the next start). `current`: an empty
 # tree, a fresh install.
+# (Ubuntu's own files are downloads: stand-ins here, the list as it ships and a line of text per file)
+export DLZMOD_UBUNTU=$TMP/ubuntu
+mkdir -p "$DLZMOD_UBUNTU"
+. install/release/ubuntu.sh
+ubuntu_files "$NEW" > "$DLZMOD_UBUNTU/files.txt" || { echo "FAIL  no list of Ubuntu's files"; exit 1; }
+while IFS= read -r p; do mkdir -p "$DLZMOD_UBUNTU/${p%/*}"; echo "new $p" > "$DLZMOD_UBUNTU/$p"; done < "$DLZMOD_UBUNTU/files.txt"
 for t in $tags current; do
   if [ $t = current ]; then old=$(cat "$NEW"); else old=$(git -c safe.directory="$PWD" show "$t:$NEW" 2>/dev/null) || continue; fi
   fn=$(sed -n '/^allowed() {$/,/^}$/p' <<< "$old")
@@ -58,7 +64,7 @@ for t in $tags current; do
     || bad "the $t updater refuses: $(echo $no)"
   # and their shape (modes, link targets, no early start but its own drop-ins): `shape_ok`, with the
   # drop-in text it compares against
-  fn=$(sed -n -e '/^EARLY_CONF=\$(cat/,/^)$/p' -e '/^FADERLINK_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' <<< "$old")
+  fn=$(sed -n -e '/^EARLY_CONF=\$(cat/,/^)$/p' -e '/^FADERLINK_CONF=\$(cat/,/^)$/p' -e '/^APT_FILE=/p' -e '/^APT_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' <<< "$old")
   no=$(S=$tree bash -c "$fn"'
     while IFS= read -r p; do shape_ok "$p" || echo "$p"; done' <<< "$paths")
   [ -z "$no" ] && ok "the $t updater takes their shape" || bad "the $t updater refuses the shape of: $(echo $no)"
@@ -174,6 +180,36 @@ for other in "$(sed 's#exec /usr/local/bin/faderlink#exec /bin/true#' <<< "$fl")
   [ "$(flcheck "$other")" = refused ] && ok "and refuses it with another text ($(wc -l <<< "$other") lines)" \
     || bad "the shape check takes faderlink's drop-in with another text"
 done
+# the same for the switch-off of Ubuntu's package sources (#54): the text that ships, pinned in shape_ok (apt
+# runs commands its settings name, as root)
+apt=$(sed -n "/^APT_CONF=\$(cat << 'APT_EOF'$/,/^APT_EOF$/p" "$NEW" | sed '1d;$d')
+aptf=$(sed -n 's/^APT_FILE=//p' "$NEW")
+[ -n "$apt" ] && [ "$apt" = "$(cat install/sd-system/99dlzmod-no-sources)" ] \
+  && ok "APT_CONF matches sd-system/99dlzmod-no-sources" || bad "APT_CONF differs from sd-system/99dlzmod-no-sources"
+[ "$(grep -v '^//' <<< "$apt")" = "$(printf 'Dir::Etc::sourcelist "/dev/null";\nDir::Etc::sourceparts "/dev/null";')" ] \
+  && ok "it names no source list and nothing else" || bad "the switch-off says something else: $(grep -v '^//' <<< "$apt")"
+[ -e "$TMP/tree-current/$aptf" ] && [ ! -e "$TMP/tree-v0.9.1/$aptf" ] && grep -q "package sources: this card's updater does not know" "$TMP/sd-v0.9.1.out" \
+  && ok "a new card gets it, the update of a v0.9.1 card leaves it to the new updater" || bad "the switch-off: not on a new card, or put on a card whose updater refuses it"
+aptcheck() {   # aptcheck <text>: what the shape check says about a package's switch-off
+  mkdir -p "$TMP/tree-apt/${aptf%/*}"; printf '%s\n' "$1" > "$TMP/tree-apt/$aptf"
+  S=$TMP/tree-apt bash -c "$(sed -n -e '/^APT_FILE=/p' -e '/^APT_CONF=\$(cat/,/^)$/p' -e '/^shape_ok() {$/,/^}$/p' "$NEW")"'
+    shape_ok "$APT_FILE" && echo taken || echo refused'
+}
+[ "$(aptcheck "$apt")" = taken ] && ok "the shape check takes the switch-off as shipped" || bad "the shape check refuses the shipped switch-off"
+for other in "$apt"$'\nAPT::Update::Pre-Invoke {"true";};' "Dir::Etc::sourcelist \"/etc/apt/x\";" ""; do
+  [ "$(aptcheck "$other")" = refused ] && ok "and refuses another text ($(wc -l <<< "$other") lines)" || bad "the shape check takes another text for apt"
+done
+# placed at a start where it is missing; one the owner emptied, to use apt, stays
+aptplace() {   # aptplace: place_no_sources on $TMP/card-apt
+  ROOT=$TMP/card-apt bash -c "$(sed -n -e '/^APT_FILE=/p' -e '/^APT_CONF=\$(cat/,/^)$/p' -e '/^place_text() {/,/^}$/p' -e '/^place_no_sources() {/,/^}$/p' "$NEW")"'
+    log() { echo "REPORT: $*"; }; place_no_sources'
+}
+mkdir -p "$TMP/card-apt/${aptf%/*}"
+aptplace > "$TMP/out-apt"; [ "$(cat "$TMP/card-apt/$aptf")" = "$apt" ] && [ "$(stat -c %a "$TMP/card-apt/$aptf")" = 644 ] && [ "$(ls "$TMP/card-apt/${aptf%/*}")" = "${aptf##*/}" ] \
+  && grep -q "switched off" "$TMP/out-apt" && ok "a start without an update file places it where it is missing" || bad "it is not placed: $(cat "$TMP/out-apt")"
+! grep -q "^REPORT" "$TMP/out-apt" && ok "said in the journal, without a report on DLZDATA" || bad "a report for it: $(cat "$TMP/out-apt")"
+: > "$TMP/card-apt/$aptf"; [ -z "$(aptplace)" ] && [ ! -s "$TMP/card-apt/$aptf" ] && ok "and leaves one the owner emptied" || bad "an emptied one was changed"
+grep -A 12 '^missing_dropins() {' "$NEW" | grep -qx '  place_no_sources' && ok "missing_dropins asks for it" || bad "nothing places it at a start"
 # a broken but executable wrapper: stock's faderlink, not a failed start (dspserver Requires= faderlink)
 grep -qF "if [ -x /usr/local/sbin/dlzmod-faderlink ] && /bin/sh -n /usr/local/sbin/dlzmod-faderlink; then exec /usr/local/sbin/dlzmod-faderlink; fi; exec /usr/local/bin/faderlink" <<< "$fl" \
   && ok "faderlink's drop-in starts the script only when dash can read it" || bad "faderlink's drop-in: no syntax check before the script"
@@ -307,6 +343,25 @@ mv "$T411/card/usr/bin/scp" "$T411/scp"; ln -s ssh "$T411/card/usr/bin/scp"; chm
 rm "$T411/card/usr/bin/scp"; mv "$T411/scp" "$T411/card/usr/bin/scp"; chmod 755 "$T411/card/usr/bin/sftp"
 # their shape: a plain file in place of the old one with its mode, and only with the old one in the snapshot
 mkdir -p "$T411/state"; f=$A/libcrypto.so.3
+# what the package's step makes of them (install_ubuntu_files): first the list as it ships, then with all of
+# SYSTEM_FILES in it, as when OpenSSL is taken in: each over the card's own with its mode, never one the
+# card lacks (an older updater's stage has none), never through a link
+ubu() { rm -rf "$T411/u"; cp -a "$T411/card" "$T411/u"; (cd "$T411/u" && eval "${1:-:}"); MNT=$T411/u TOOLS=/none bash -c 'set -e; . install/apply-mod.sh; install_ubuntu_files' 2>&1; }
+out=$(ubu); changed=$(while IFS= read -r p; do cmp -s "$T411/card/$p" "$T411/u/$p" || echo "$p"; done <<< "$want")
+[ "$changed" = "$(cat "$DLZMOD_UBUNTU/files.txt")" ] && [ "$(wc -l <<< "$changed")" = 10 ] && ! grep -qE 'openssl|libcrypto|libssl|engines-3|ossl-modules' <<< "$changed" \
+  && ok "the package's step replaces OpenSSH's 10 files; OpenSSL's 7 stay as on the card" || bad "the shipped list replaces: $(echo $changed)"
+SHIPPED=$DLZMOD_UBUNTU; DLZMOD_UBUNTU=$TMP/ubuntu-all; cp -r "$SHIPPED" "$DLZMOD_UBUNTU"; echo "$want" > "$DLZMOD_UBUNTU/files.txt"
+while IFS= read -r p; do mkdir -p "$DLZMOD_UBUNTU/${p%/*}"; echo "new $p" > "$DLZMOD_UBUNTU/$p"; done <<< "$want"
+chmod 700 "$T411/card/usr/bin/ssh"; out=$(ubu); chmod 755 "$T411/card/usr/bin/ssh"
+no=$(while IFS= read -r p; do [ "$(cat "$T411/u/$p")" = "new $p" ] || echo "$p"; done <<< "$want")
+[ -z "$no" ] && [ "$(stat -c %a "$T411/u/usr/bin/ssh" "$T411/u/usr/bin/scp" | tr '\n' ' ')" = "700 755 " ] && grep -q ": 17 files as" <<< "$out" && ! grep -q "left out" <<< "$out" \
+  && ok "with all 17 on the list it replaces all 17, each with the old one's mode" || bad "install_ubuntu_files: $out; old: $(echo $no)"
+out=$(ubu 'rm usr/sbin/sshd usr/bin/scp; ln -s ssh usr/bin/scp')
+[ ! -e "$T411/u/usr/sbin/sshd" ] && [ "$(readlink "$T411/u/usr/bin/scp")" = ssh ] && grep -q "2 files left out" <<< "$out" \
+  && ok "but none the card lacks or has as a link" || bad "install_ubuntu_files added a file: $out"
+out=$(ubu 'rm -r usr'); [ -z "$(find "$T411/u" -type f)" ] && grep -q "17 files left out" <<< "$out" && ok "an older updater's stage: nothing added, said so" || bad "an older updater's stage: $out"
+mv "$DLZMOD_UBUNTU/usr/sbin/sshd" "$T411/sshd.kept"; ubu > /dev/null && bad "a package without one of them installs" || ok "a file missing in the package stops the step"
+DLZMOD_UBUNTU=$SHIPPED
 shp() {   # shp <taken|refused> <what> [<code run on the stage and card>]
   local got
   rm -rf "$T411/stage" "$T411/c2"; cp -a "$T411/card" "$T411/stage"; cp -a "$T411/card" "$T411/c2"
@@ -506,6 +561,7 @@ mkpkg() {
   done
   cp install/graph-mod/dlzmod-graph.js "$m/graph-mod/"
   cp -r install/sd-system "$m/sd-system"
+  cp -r "$DLZMOD_UBUNTU" "$m/ubuntu"
   cp "$TK/release.pub" "$TK/release2.pub" "$TK/dev.pub" "$m/keys/"
   echo "$VER" > "$b/r/pkg/VERSION"
   printf '%s\n' "DLZMOD_VERSION=$VER" MODEL=XS MODELS=XS,full-size EVOLVE_NODE=3297 REINSTALL=no PLACEHOLDER=no \
@@ -567,6 +623,7 @@ def listed(path, start):
 upd = listed('install/sd-system/dlzmod-update', 'for f in apply-mod.sh')
 upd |= set(re.search(r'^GUARD_SRC="([^"]*)"', open('install/sd-system/dlzmod-update', encoding='utf-8').read(), re.M).group(1).split())
 core = listed('install/card-core.sh', 'for f in check-rootfs.sh')
+if '|| missing="$missing ubuntu/files.txt"' in open('install/card-core.sh', encoding='utf-8').read(): core.add('ubuntu/files.txt')
 if len(used) < 32: print('apply-mod.sh: only %d files found, the parse is broken' % len(used))
 for f in sorted(used - upd): print('the update does not check ' + f)
 for f in sorted(used - core): print('the install does not check ' + f)
@@ -651,6 +708,7 @@ mkpkg missing "rm mod/check-rootfs.sh"; fresh; put missing; check "incomplete: c
 for nf in dlzmod-netlog dlzmod-netlog.service dlzmod-glesgui; do   # #180 (mkpkg uses $f)
   mkpkg "no-$nf" "rm mod/sd-system/$nf"; fresh; put "no-$nf"; check "incomplete: sd-system/$nf missing" "a package without sd-system/$nf"
 done
+mkpkg noubuntu "rm mod/ubuntu/files.txt"; fresh; put noubuntu; check "incomplete: ubuntu/files.txt missing" "a package without its list of Ubuntu's files"
 mkpkg noparse "echo 'if then' >> mod/apply-mod.sh"; fresh; put noparse; check "its scripts do not parse" "a package whose steps do not parse"
 mkpkg reinstall "sed -i 's/^REINSTALL=.*/REINSTALL=yes/' package.env" "sed -i 's/^REINSTALL=.*/REINSTALL=yes/' package.env"
 fresh; put reinstall; check "needs a full install" "a package that needs a full install"

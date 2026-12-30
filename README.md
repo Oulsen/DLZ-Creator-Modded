@@ -150,6 +150,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - An update installs only after you tap Install on the mixer's screen; What's New shows what changed
 - Go Back to the version before the last update, settings kept; if the mixer does not reach its
   screen twice after an update, it goes back by itself *(Mod)*
+- Security fixes for remote login come with the mod's updates; updating Ubuntu itself by hand, which
+  could break the mixer, is switched off. A card that still has v0.9.1 or older gets these
+  fixes one update later
 - Updates are signed and tried on a copy first: one that would not load is refused before anything
   changes, and a power cut or a hiccup during an update loses neither the update nor Go Back
 - See the installer's backup of the internal storage and delete it once it is on a computer *(Mod)*
@@ -331,6 +334,10 @@ The installer image carries two GPL-2.0 programs from Debian: U-Boot (`u-boot-su
 [u-boot](https://snapshot.debian.org/package/u-boot/2025.01-3%2Bdeb13u1/) and
 [busybox](https://snapshot.debian.org/package/busybox/1%3A1.37.0-6/). A finished mod card starts
 with the mixer's own bootloader, copied from the mixer.
+
+The installer image and the update files also carry newer files of Ubuntu 22.04's OpenSSH packages,
+unchanged ([`install/release/ubuntu-packages.txt`](install/release/ubuntu-packages.txt) names the
+versions). Their licences travel with them (`mod/ubuntu/copyright/`).
 
 Dumps contain Mackie/LOUD Audio copyrighted software. Keep them private; only share your own
 scripts and patches.
