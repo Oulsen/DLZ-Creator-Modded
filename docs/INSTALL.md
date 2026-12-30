@@ -141,28 +141,34 @@ mixer has no other way to switch off; this is normal.
   - Your recordings, when you record to the SD card.
 - Again: when the card is in your computer, **never click Format** in a Windows prompt. Leave the name
   **DLZDATA** as it is too: up to v0.9.0 a renamed drive gets no updates (from v0.9.1 on any name works).
-- **Updates keep your recordings**: when a release has update files, copy both
-  (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into `DLZDATA/dlzmod-update/` and switch on.
-  The screen asks whether to install it: tap **Install**, turn your speakers down, then tap
-  **Restart Now**. The sound stops for about a minute, and the mixer never restarts by itself: with **Later** the update installs the next
-  time you switch the mixer on. (Up to v0.10.0 there is no Restart Now: switch the mixer off and on with
-  the switch on the back.) (From v0.2.0 on, a computer paired with the mixer can send both instead, without
-  taking the card out: Settings → **Modded** → **Upload Update** in its web
-  browser; up to v0.10.0 the tab is Settings → DLZ Creator Modded → Mod. From v0.5.0 on the mixer's screen asks right after it has arrived: tap **Install**, then
-  **Restart Now**.) With the mixer online, from v0.5.0 on it can also fetch the
-  update itself: Settings → **Modded** → **Check for Updates**, then
-  **Download**; the screen then asks to install it. Without a network, from v0.5.0 on: put both
-  files in a folder `dlzmod-update` on a FAT32 USB drive (from v0.9.0 on also exFAT), plug it into the mixer's USB port and
-  tap Settings → **Modded** →
-  **From USB Drive** (up to v0.9.1 **From USB Stick...**); the screen then asks to install it. The mixer also looks by itself every few hours
-  and shows a small red dot on the cogwheel when a new version is out (only a request for the latest
-  release goes to GitHub; turn it off with **Automatic Update Check** on the Modded tab). The update installs while the logo shows (about 15 seconds), then a message
-  says whether it worked (from v0.5.0 on with what changed in that version; **What's New** on the Modded tab shows it too). **Later** keeps it on the card; the question comes back at the next start,
-  and Settings → **Modded** has an **Install Update** button meanwhile.
-  **A card installed with v0.1.0 or v0.2.0 cannot take update files**: it refuses them and says it
+- **Updates keep your recordings.** When a release has update files, there are four ways to get them onto
+  the mixer. The version that runs on the mixer now decides which ones you have:
+  - **Copy to the card**: put both files (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into
+    `DLZDATA/dlzmod-update/` with your computer, put the card back and switch on.
+  - **Over the internet** (from v0.5.0 on): **Check for Updates**, then **Download**.
+  - **From a USB drive** (from v0.5.0 on): put both files in a folder `dlzmod-update` on a FAT32 USB drive
+    (from v0.9.0 on also exFAT), plug it into the mixer's USB port and tap **From USB Drive** (up to v0.9.1
+    **From USB Stick...**).
+  - **From a computer paired with the mixer**: **Upload Update** in its web browser, with both files.
+
+  The buttons for the last three are in Settings → **Modded**. Up to v0.10.0 they are in Settings →
+  **DLZ Creator Modded** → **Mod**, and their names end in three dots.
+- **Then the mixer's screen asks whether to install it**, right after the update has arrived (before v0.5.0 at
+  the next start). Tap **Install**, turn your speakers down, then tap **Restart Now**: the sound stops for
+  about a minute. Up to v0.10.0 there is no Restart Now: after **Install**, switch the mixer off and on with
+  the switch on the back.
+  - The mixer never restarts by itself. **Later** instead of **Restart Now**: the update installs the next time
+    you switch the mixer on. **Later** instead of **Install**: the update stays on the card, the question comes
+    back at the next start, and there is an **Install Update** button next to the others meanwhile.
+  - The update installs while the logo shows (about 15 seconds), then a message says whether it worked and
+    what changed. **What's New** on the Modded tab shows that too.
+- **The mixer looks for a new version by itself** every few hours (from v0.5.0 on) and shows a small red dot on the
+  cogwheel when one is out. Only a request for the latest release goes to GitHub; turn it off with
+  **Automatic Update Check**, next to the update buttons.
+- **A card installed with v0.1.0 or v0.2.0 cannot take update files**: it refuses them and says it
   needs a full install. Such a card needs one full install with a newer installer (below); from
   v0.3.0 on, updates work.
-  A release with only the installer image needs a full install (its notes say so): writing the
+- **A release with only the installer image needs a full install** (its notes say so): writing the
   installer to the card again erases the whole card, **recordings included**: copy them to your
   computer first.
 

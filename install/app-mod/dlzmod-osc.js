@@ -15,9 +15,10 @@ function DLZMOD_oscSend(op, args) {
   $NET.cmd("DLZMOD_NET", Object.assign({ op: op }, args));
 }
 
-// where the app sends to, for the owner to type into it
+// where the app sends to, for the owner to type into it; without a network, what helps
 function DLZMOD_oscTarget(o) {
-  return (o.ips && o.ips.length ? o.ips.join("  or  ") : "the address in Settings, About") + ", port " + o.port;
+  if (!o.ips || !o.ips.length) return DLZMOD_NO_NETWORK.replace("\n", " ");
+  return o.ips.join("  or  ") + ", port " + o.port;
 }
 
 // OSC's status on Remote Control's card, one or two short lines beside the switch, and whether it needs a look.
@@ -27,6 +28,7 @@ function DLZMOD_oscStatusText(o) {
   if (!o.on) return ["Off", false];
   if (o.asking.length) return [o.asking[0] + "\nwants to control it", true];
   if (o.stopped) return ["Not running:\ntap Settings", true];
+  if (!o.ips || !o.ips.length) return [DLZMOD_NO_NETWORK, false];
   const n = o.devices.length;
   return ["On, " + (n === 1 ? "1 device" : n ? n + " devices" : "no devices yet"), false];
 }
