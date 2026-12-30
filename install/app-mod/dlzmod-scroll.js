@@ -1,20 +1,27 @@
 // Text and rows that scroll inside a popup: a drag or the wheel moves them, a bar at the right shows that there is
 // more. Smooth, as Mackie's own List: a cropped widget is clipped to its area by Mackie's paint loop, in glesgui too.
-// Drawn again only when a drag or the wheel moves it, and it stops with the finger: it has no timer.
+// After the finger it glides on and slows down, by the class List has for it (Scroller); without that it stops with
+// the finger. Drawn again only when it moves; the only timer is Scroller's, while a finger is down or it glides.
 
 // BAR: the scroll bar's width, GAP: between it and the content, THUMB: its shortest thumb, WHEEL: px a notch,
-// LINE: a line of text, SLOP: a finger that moved more than this scrolls and picks no row
-const DLZMOD_SCROLL = { BAR: 6, GAP: 14, THUMB: 24, WHEEL: 40, LINE: 26, SLOP: 10 };
+// LINE: a line of text, SLOP: a finger that moved more than this scrolls and picks no row, GLIDE: how far it glides
+// for its speed (List's), CATCH: ms after a glide's last step in which a touch still means to stop it, as the screen
+// shows a step only later
+const DLZMOD_SCROLL = { BAR: 6, GAP: 14, THUMB: 24, WHEEL: 40, LINE: 26, SLOP: 10, GLIDE: 0.18, CATCH: 250 };
 
 // The area, a child of parent. p: Widget parameters (anchors, size) and content(t, w): the rows from top to bottom,
 // each { h, paint(t, y, w) } with y its top and w the room beside the bar. Asked for once, at the first paint: only
 // there text can be measured (rows set to null: again at the next). tap(i): row i was tapped, for rows that open
-// something. at: how far it is scrolled, height: of all rows, drag: where the finger went down
+// something. at: how far it is scrolled, height: of all rows, drag: where the finger went down, scroller: Mackie's
+// Scroller or null, glided: when a glide last moved it
 function DLZMOD_scrollArea(parent, p) {
-  return new Widget(parent, Object.assign({
-    cropped: true, bgColor: parent.bgColor, rows: null, height: 0, at: 0, drag: null,
+  const area = new Widget(parent, Object.assign({
+    cropped: true, bgColor: parent.bgColor, rows: null, height: 0, at: 0, drag: null, scroller: null, glided: 0,
     ondown: function (x, y) {
-      this.drag = { y: y, at: this.at, moved: false };
+      // a touch that stops a glide picks no row. Either way round: the clock can be set meanwhile
+      const caught = Math.abs(Date.now() - this.glided) < DLZMOD_SCROLL.CATCH;
+      this.drag = { y: y, at: this.at, moved: caught };
+      DLZMOD_scrollStep(this, "velStart");
     },
     // Mackie sends the finger's moves here also after the popup has closed under it
     onmove: function (x, y) {
@@ -25,17 +32,32 @@ function DLZMOD_scrollArea(parent, p) {
     onup: function () {
       const drag = this.drag;
       this.drag = null;
-      if (drag && !drag.moved && this.tap && this.globalVisible()) DLZMOD_scrollTap(this, drag.at + drag.y);
+      const seen = this.globalVisible();
+      DLZMOD_scrollStep(this, drag && drag.moved && seen ? "velRelease" : "stop");
+      if (drag && !drag.moved && this.tap && seen) DLZMOD_scrollTap(this, drag.at + drag.y);
+    },
+    // Mackie calls these for the widgets in a popup too, whichever way it closes
+    onHide: function () {
+      this.rest();
     },
     onDestroy: function () {
+      this.rest();
+    },
+    rest: function () {
       this.drag = null;
+      DLZMOD_scrollStep(this, "stop");
     },
     // Mackie's delta is positive for up
     onwheel: function (x, y, delta) {
+      DLZMOD_scrollStep(this, "stop");
       this.scrollTo(this.at + (delta > 0 ? -DLZMOD_SCROLL.WHEEL : DLZMOD_SCROLL.WHEEL));
     },
+    // how far it can scroll, 0 when all is in view
+    end: function () {
+      return Math.max(0, this.height - this.h);
+    },
     scrollTo: function (at) {
-      const to = Math.max(0, Math.min(Math.round(at), this.height - this.h));
+      const to = Math.max(0, Math.min(Math.round(at), this.end()));
       if (to === this.at) return;
       this.at = to;
       this.update();
@@ -44,6 +66,40 @@ function DLZMOD_scrollArea(parent, p) {
       DLZMOD_scrollPaint(this, t);
     },
   }, p));
+  area.scroller = DLZMOD_scroller(area);
+  return area;
+}
+
+// Mackie's Scroller for this area, set up as in List: it reads the speed from area.at while a finger is down and
+// moves the area after it. null: Mackie's app has none
+function DLZMOD_scroller(area) {
+  if (typeof Scroller === "undefined") return null;
+  try {
+    const s = new Scroller(area);
+    return Object.assign(s, { trackParamName: "at", scaleFactor: DLZMOD_SCROLL.GLIDE, maxPosFunc: () => area.end(),
+      setFunc: (at) => {
+        if (!area.globalVisible()) return s.stop();
+        area.glided = Date.now();
+        area.scrollTo(at);
+      } });
+  } catch (e) {
+    console.log("dlzmod: no glide after scrolling: " + e.message);
+    return null;
+  }
+}
+
+// velStart (finger down), velRelease (finger up) or stop. One that fails is the last: from then on it stops with
+// the finger
+function DLZMOD_scrollStep(area, step) {
+  const s = area.scroller;
+  if (!s) return;
+  try {
+    s[step]();
+  } catch (e) {
+    console.log("dlzmod: no glide after scrolling: " + e.message);
+    clearInterval(s.ticker);
+    area.scroller = null;
+  }
 }
 
 // the row at y px from the top of them all; below the last one nothing

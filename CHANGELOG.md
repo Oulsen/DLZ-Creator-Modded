@@ -2,6 +2,8 @@
 
 ## v0.12.0
 
+- (MOD FEATURE) Smoother scrolling in the mod's popups, and rename a new device right away
+
 ## v0.11.0
 
 - (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer

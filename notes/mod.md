@@ -810,8 +810,17 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   `DLZMOD_scrollText` takes plain text, `DLZMOD_scrollArea` drawn rows (`content(t, w)` gives `{ h, paint(t, y, w) }`
   from top to bottom). By pixels, as Mackie's `List`, which their preset popup shows on the same top sheet: a `cropped`
   widget is clipped by Mackie's paint loop [static; the scrolling itself: sandbox, not on the mixer yet]. Each move
-  repaints only the area, at most once a frame; no timer, so no gliding on after the finger, and nothing repaints
-  while nobody touches it [sandbox: 28 moves, 28 repaints, 0 at rest or after closing under the finger].
+  repaints only the area, at most once a frame, and nothing repaints while nobody touches it.
+  - **It glides on after the finger**, as `List` does, by Mackie's own `Scroller` (`DLZMOD_scroller`, the same settings):
+    a timer at the frame rate measures while a finger is down, then moves the area. It ends by itself, at both ends, by a
+    touch (which then opens no row, also within 250 ms of the last step), the wheel, and when the popup closes or hides.
+    No `Scroller`, or one that throws: it stops with the finger, with a line in the log. [sandbox, both models, at the
+    mixer's 30 frames a second: 150 px dragged, then ~100 px more in ~0.5 s with 14-15 repaints; 0 at rest, after
+    closing in a glide and after closing under the finger]
+  - **A repaint costs more than one of the Media list** [sandbox, XS, counted calls]: 7-8 KB of commands and 14-20 texts
+    against 2.4 KB and 7 (plain rows), and it goes to the top sheet, which glesgui lays over the whole screen for each
+    frame ([glesgui.md](components/glesgui.md), "The top sheet is a framebuffer of its own" [static]); the Media list
+    paints straight on the screen. So the frame rate on the mixer may stay lower [guess, not timed].
 - **Logs and Backup** (#431; `dlzmod-support.js`): the popup from the Modded tab, a row each (`DLZMOD_supportRows`; the
   popup's height follows the rows): Save Logs (#390), Diagnostic Logging (#302), the installer's
   backup (#57). A browser gets Download Logs and the backup's state only;
@@ -1390,6 +1399,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     `DLZMOD_pairScanAgain` then loads the code's page in its place [tried in Edge].
   - Accepted: the key is in the phone's own browsing history at most as one that is used up [guess].
 - **Paired Devices** (#430; `dlzmod-devices.js`, `dlzmod-server-devices.js`) [static, tried in the sandbox]:
+  - The list takes Web Browser's place, and closing it opens that again (`DLZMOD_pairCodeBack`), with a new code and
+    never the PIN; not while the mixer sleeps, where nobody would see the code.
   - Per device its name (the owner's, else what it is), when or by whom it was paired, whether a page of it is
     connected now, and whether it may pair others. What it is: one of a fixed list, from the `User-Agent`, which is
     itself never kept, shown or logged; both pairing forms say whether there is a touch screen, as an iPad's Safari
@@ -1415,7 +1426,10 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   - The mixer's screen then says "Android phone was paired by iPhone" (`DLZMOD_deviceNote`, through
     `DLZMOD_askAlone`, so also after a sleep), until a tap on Close or for 15 s, counted down on the button
     (`DLZMOD_deviceNoteTick`: only while it can be seen, so not asleep or under another popup; another device
-    joins it and starts them again). The list has when and by whom for good, also without a connected screen. Also for a
+    joins it and starts them again). About one device it has **Rename** too (`DLZMOD_deviceNoteRename`): the keyboard in
+    its place, then "Renamed to ..." in the header or why not, on whatever page it came up; grey on a locked mixer.
+    `DLZMOD_DEVICE_ADDED` sends the list's id and kind for it, never the token's hash; without an id there is only Close.
+    The list has when and by whom for good, also without a connected screen. Also for a
     pairing with the PIN while Web Browser is not open there. Another device cannot fake it:
     server.js relays only `BMSG` and `VU` messages between clients, under those names, and app.js does nothing with
     a `BMSG` [static].

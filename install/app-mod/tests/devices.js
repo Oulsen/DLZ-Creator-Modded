@@ -110,6 +110,63 @@ test("Paired Devices: below the last one a tap opens nothing", () => {
     reset();
   }
 });
+test("Paired Devices: closing it goes back to Web Browser with a new code and no PIN; one poll goes on", async () => {
+  const codeUi = ctx.DLZMOD_pairCodeUi, polls = new Set(), { setInterval, clearInterval } = ctx;
+  const codes = () => ui.cmds.filter((c) => c[1].op === "pairCode").map((c) => c[1].show);
+  ctx.setInterval = (fn) => (polls.add(fn), fn);
+  ctx.clearInterval = (id) => polls.delete(id);
+  try {
+    for (const out of [() => pressIn(devicesUi.popup, "Close"), () => devicesUi.popup.onDestroy()]) {
+      at([PHONE]);
+      polls.clear();   // the page's own
+      ctx.DLZMOD_pairCodePopup(true);
+      codeUi.popup.devices.onPress();
+      await tick(20);
+      assert.deepStrictEqual([!!devicesUi.popup, codeUi.popup, polls.size], [true, null, 0]);
+      out();
+      assert.strictEqual(codeUi.popup, null, "once the list has closed");
+      await tick(20);
+      assert.deepStrictEqual([!!codeUi.popup, devicesUi.popup, polls.size], [true, null, 1]);
+      assert.deepStrictEqual([codeUi.pin, codeUi.shown, codeUi.key, codeUi.asked], [false, false, "", true]);
+      assert.deepStrictEqual(codes(), [false, true], "the first popup ended its code, the second asked for one");
+      codeUi.popup.close();
+      await tick(20);
+      assert.deepStrictEqual([codeUi.popup, devicesUi.popup, polls.size], [null, null, 0], "and out");
+    }
+  } finally {
+    Object.assign(ctx, { setInterval, clearInterval });
+    reset();
+  }
+});
+test("Paired Devices: Web Browser does not come back over what follows, another popup, another page or a sleep", async () => {
+  const codeUi = ctx.DLZMOD_pairCodeUi;
+  const cases = {
+    "a device": () => tapRow(devicesUi.popup.area, 0),
+    "Forget All Devices": () => pressIn(devicesUi.popup, "Forget All Devices"),
+    "a message": () => (ctx.app.mWidgets = [{}]) && devicesUi.popup.close(),
+    "another page": (pages) => {
+      devicesUi.popup.close();
+      pages.network.visible = false;
+    },
+    "asleep": () => {
+      ctx.Data.data["dlzmod.sleep"] = 1;
+      devicesUi.popup.close();
+    },
+  };
+  try {
+    for (const [name, close] of Object.entries(cases)) {
+      const pages = at([PHONE]);
+      ctx.DLZMOD_devicesPopup();
+      texts(devicesUi.popup);
+      close(pages);
+      await tick(20);
+      assert.deepStrictEqual([codeUi.popup, devicesUi.popup], [null, null], name);
+      assert.ok(!ui.cmds.some((c) => c[1].op === "pairCode"), name + ": no code asked for");
+    }
+  } finally {
+    reset();
+  }
+});
 test("a paired device: may pair others on and off, and back to it; Close goes back to the list", async () => {
   at([PHONE, TABLET]);
   try {
@@ -396,6 +453,84 @@ test("New Device: Close counts 15 s down, only while the message can be seen, th
     reset();
   }
 });
+
+// the message about one new device, on this tab of Settings or on another page
+const withNote = (tab, fn) => {
+  reset();
+  settings();
+  const timers = fakeTimers(), scr = screen(), stopped = [];
+  const app = Object.assign(scr.app, { navBar: { visible: true }, pageKbd: { kbd: { maxInput: 36 } } });
+  const show = (text, o) => Object.assign(scr.popup(Object.assign({ text }, o)), { update() {} });
+  const progress = function (parent, p) {
+    return scr.popup(p);
+  };
+  const more = { app, canvasWebsocketOpen: true, showMessage: show, PopupShowProgress: progress,
+    clearInterval: (id) => stopped.push(id) };
+  try {
+    withGlobals(more, () => {
+      if (tab) app.pageSettings = { dlzmod: onScreen(tab) };
+      ctx.app = app;
+      ctx.DLZMOD_deviceNote({ id: "b2", name: "Android phone", kind: "Android phone", by: "iPhone" });
+      // what waits for the popup or the page before it to be gone, not the spinner's time-out
+      const soon = () => timers.timeouts.splice(0).forEach((x) => x.ms || x.fn());
+      fn({ scr, soon, stopped, own: () => scr.open.find((w) => w.DLZMOD_deviceAdded) });
+    });
+  } finally {
+    timers.restore();
+    reset();
+  }
+};
+const buttonsOf = (w) => plain(w.buttons.map((b) => b.text));
+
+test("New Device: Rename beside Close opens the keyboard and no timer runs on; the new name goes to the mixer, then says so", () => {
+  for (const tab of ["", "network"]) {
+    withNote(tab, ({ scr, soon, stopped, own }) => {
+      assert.deepStrictEqual(buttonsOf(own()), ["Rename", "Close (15)"]);
+      assert.strictEqual(own().buttons[0].colors, undefined, "not red");
+      scr.tap("Rename");
+      assert.deepStrictEqual([scr.open.length, stopped.length, plain(devicesUi.added)], [0, 1, []]);
+      assert.deepStrictEqual([ui.titles[0], ui.inputs[0].text], ["Name of this device (empty: Android phone)", "Android phone"]);
+      ui.inputs[0].accept(" Studio ");
+      soon();
+      assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceName", id: "b2", name: "Studio" }]);
+      assert.strictEqual(scr.open[0].text, "Changing the name…");
+      assert.deepStrictEqual(ui.toasts, []);
+      ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "" });
+      soon();
+      assert.deepStrictEqual([ui.toasts, scr.open.length, devicesUi.one], [["Renamed to Studio"], 0, null], "no popup of Settings");
+    });
+  }
+});
+test("New Device: a rename cancelled or left as it is does nothing; one the mixer refuses says why and opens nothing", () => {
+  const answers = { cancel: (i) => i.cancel(), same: (i) => i.accept("Android phone"), refused: (i) => i.accept("Studio") };
+  for (const [how, give] of Object.entries(answers)) {
+    withNote("network", ({ scr, soon }) => {
+      scr.tap("Rename");
+      const asked = ui.cmds.length;
+      give(ui.inputs[0]);
+      soon();
+      if (how === "refused") {
+        ctx.DLZMOD_netResult({ ok: false, text: "This device is not paired any more" });
+        assert.deepStrictEqual(scr.open.map((w) => w.text), ["This device is not paired any more"]);
+        scr.open[0].close();
+      } else assert.strictEqual(ui.cmds.length, asked, how);
+      soon();
+      assert.deepStrictEqual([scr.open.length, ui.toasts, devicesUi.one, devicesUi.popup], [0, [], null, null], how);
+    });
+  }
+});
+test("New Device: no Rename for several devices or from an older server, grey on a locked mixer", () => withNote("", ({ scr, own }) => {
+  const rename = own().buttons[0], may = () => (rename.getState(), rename.enabled);
+  assert.strictEqual(may(), true);
+  ctx.Data.data.lock = "x";
+  assert.strictEqual(may(), false);
+  ctx.Data.data.lock = "";
+  ctx.DLZMOD_deviceNote({ id: "c3", name: "Mac", kind: "Mac", by: "" });
+  assert.deepStrictEqual([own().title, buttonsOf(own())], ["New Devices", ["Close (15)"]]);
+  own().close();
+  ctx.DLZMOD_deviceNote({ name: "Mac", by: "" });
+  assert.deepStrictEqual([scr.open.length, buttonsOf(own())], [1, ["Close (15)"]]);
+}));
 
 // a browser's page: where it goes, and the mixer's answers to its question
 const page = async (answers, run) => {

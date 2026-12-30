@@ -336,7 +336,7 @@ function DLZMOD_sshSend(on, password) {
 
 // Mackie's spinner popup (as showMessageWithSpinner) while a change runs; closed by its outcome,
 // or after seconds without one (the server restarted, the connection dropped): the popup is modal.
-// back: run once the outcome is read (DLZMOD_netUi)
+// back: run once the outcome is read (DLZMOD_netUi), with true when there was only its end to see
 function DLZMOD_netBusy(text, seconds = 90, icon = $FA.wifi, back = null) {
   DLZMOD_netIdle();
   DLZMOD_netUi.back = back;
@@ -360,7 +360,7 @@ function DLZMOD_netIdle() {
 function DLZMOD_netResult(r) {
   const back = DLZMOD_netUi.back, osc = DLZMOD_oscUi.popup;
   DLZMOD_netIdle();
-  if (r.ok && r.quiet) return back && back();
+  if (r.ok && r.quiet) return back && back(true);
   if (osc) osc.close();
   showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
     font: Font.font(500, "17pt"), textDY: 32 }, back || (osc && DLZMOD_oscBack)));

@@ -59,6 +59,11 @@ function DLZMOD_pairCodePopup(pin = false) {
   else DLZMOD_pairCodeAsk();
 }
 
+// after Paired Devices, which is opened from here: with a new code. Not while the mixer sleeps, for nobody to see
+function DLZMOD_pairCodeBack() {
+  DLZMOD_backTo("network", () => Data.get("dlzmod.sleep") || DLZMOD_pairCodePopup());
+}
+
 // what changes the PIN is there only beside the PIN. From outside the buttons: Mackie's widgets ask getState only
 // while visible
 function DLZMOD_pairCodeView() {
