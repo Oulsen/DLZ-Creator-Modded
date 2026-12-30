@@ -202,11 +202,12 @@ done
 # placed at a start where it is missing; one the owner emptied, to use apt, stays
 aptplace() {   # aptplace: place_no_sources on $TMP/card-apt
   ROOT=$TMP/card-apt bash -c "$(sed -n -e '/^APT_FILE=/p' -e '/^APT_CONF=\$(cat/,/^)$/p' -e '/^place_text() {/,/^}$/p' -e '/^place_no_sources() {/,/^}$/p' "$NEW")"'
-    log() { echo "$*"; }; place_no_sources'
+    log() { echo "REPORT: $*"; }; place_no_sources'
 }
 mkdir -p "$TMP/card-apt/${aptf%/*}"
 aptplace > "$TMP/out-apt"; [ "$(cat "$TMP/card-apt/$aptf")" = "$apt" ] && [ "$(stat -c %a "$TMP/card-apt/$aptf")" = 644 ] && [ "$(ls "$TMP/card-apt/${aptf%/*}")" = "${aptf##*/}" ] \
   && grep -q "switched off" "$TMP/out-apt" && ok "a start without an update file places it where it is missing" || bad "it is not placed: $(cat "$TMP/out-apt")"
+! grep -q "^REPORT" "$TMP/out-apt" && ok "said in the journal, without a report on DLZDATA" || bad "a report for it: $(cat "$TMP/out-apt")"
 : > "$TMP/card-apt/$aptf"; [ -z "$(aptplace)" ] && [ ! -s "$TMP/card-apt/$aptf" ] && ok "and leaves one the owner emptied" || bad "an emptied one was changed"
 grep -A 12 '^missing_dropins() {' "$NEW" | grep -qx '  place_no_sources' && ok "missing_dropins asks for it" || bad "nothing places it at a start"
 # a broken but executable wrapper: stock's faderlink, not a failed start (dspserver Requires= faderlink)

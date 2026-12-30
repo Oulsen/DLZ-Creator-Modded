@@ -729,11 +729,13 @@ place_dropins() {   # place_dropins <what> <issue> <units> <text>
   sync
   [ -z "$placed" ] || log "placed the $1 drop-ins of:$placed ($2); they apply from the next start"
 }
-place_no_sources() {   # only where it is missing: one the owner emptied, to use apt, stays so
+# Only where it is missing: one the owner emptied, to use apt, stays so. Said in the journal (so in the
+# boot log), not in a report: nothing on the mixer changes with it, and DLZDATA stays read-only
+place_no_sources() {
   local t=$ROOT/$APT_FILE
   { [ -e "$t" ] || [ -L "$t" ]; } && return 0
   if place_text "$t" "$APT_CONF"; then
-    sync; log "switched off Ubuntu's package sources (#54): fixes come with the mod's updates"
+    sync; echo "dlzmod-update: switched off Ubuntu's package sources (#54): fixes come with the mod's updates"
   else
     echo "dlzmod-update: Ubuntu's package sources could not be switched off (tried again at the next start)"
   fi

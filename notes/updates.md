@@ -534,8 +534,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     `sources.list.d/` stay as they are. `apt upgrade` then has nothing to do, without an error, and
     `apt install ./file.deb` still works [PC test: the dump's apt under qemu]. An update brings it only
     with the updater's own text, because apt's settings can name commands. An updater from before
-    v0.11.0 leaves it out, and the new one places it at the next start without an update file; Go Back to
-    such a version removes it. An owner who wants apt empties the file: it stays so until the next update.
+    v0.11.0 leaves it out, and the new one places it at the next start without an update file (said in
+    the journal only, so in the boot log; it writes no report on DLZDATA); Go Back to such a version removes it. An owner who wants apt empties the file: it stays so until the next update.
   - **What comes with the mod**: the 10 OpenSSH files among the 17 "System files", from the packages with a
     `take` line in `install/release/ubuntu-packages.txt`, each pinned by version and sha256. `ubuntu.sh`
     fetches them on the PC at build time (`build/ubuntu/`; the archive keeps only the newest version, so

@@ -2624,11 +2624,16 @@ test_97() {   # a power cut between two of them: a mix of old and new files, eac
 if case_ "97: a power cut with some of those files new and some old: systemd starts, and the next start puts back or goes on"; then test_97; fi
 
 test_98() {
-  local text=$REPO/install/sd-system/99dlzmod-no-sources
+  local text=$REPO/install/sd-system/99dlzmod-no-sources n1 files
   tidy
   # a card whose last update came through an updater from before it
-  rm -f "$NOSRC"; run_asking
+  rm -f "$NOSRC"; n1=$(reports); files=$(cd "$D" && find . -type f | sort); run_asking
   if cmp -s "$NOSRC" "$text" && [ "$(stat -c '%a %u:%g' "$NOSRC")" = "644 0:0" ]; then ok "placed at a start without an update file"; else bad "not placed at a start"; fi
+  if grep -q "switched off Ubuntu's package sources" "$W"/run.out && [ "$(reports)" = "$n1" ] && [ "$(cd "$D" && find . -type f | sort)" = "$files" ]; then
+    ok "said in the journal, no report and no other new file on DLZDATA"
+  else
+    bad "not said in the journal, or a new file on DLZDATA: $(basename "$(last)")"
+  fi
   if [ "$(chroot "$R" /usr/bin/apt-cache policy openssl 2>/dev/null | grep -c '://')" = 0 ]; then ok "apt knows no source any more"; else bad "apt still has sources"; fi
   : > "$NOSRC"; run_asking
   if [ -e "$NOSRC" ] && [ ! -s "$NOSRC" ]; then ok "emptied by the owner: left so at a start"; else bad "the owner's empty file was changed at a start"; fi
