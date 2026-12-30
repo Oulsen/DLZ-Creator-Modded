@@ -44,6 +44,15 @@ function DLZMOD_popupButton(text, look, onPress) {
   return b;
 }
 
+// a popup button's press whose own popup follows: the question goes first (closing it afterwards would wipe
+// the new one)
+function DLZMOD_closeThen(then) {
+  return function () {
+    this.parent.destroy();
+    then();
+  };
+}
+
 // Mackie's window with the card's title
 function DLZMOD_paintPanel(w, t, title) {
   PAINT_WINDOW_BG.call(w, t);

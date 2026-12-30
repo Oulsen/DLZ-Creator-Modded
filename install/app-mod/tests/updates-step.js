@@ -41,7 +41,7 @@ const card = (a) => {
 
 const CHECK = "Check for Updates...", DOWNLOAD = "Download Update...", USB = "From USB Drive...", UPLOAD = "Upload Update...";
 const INSTALL = "Install Update...", AGAIN = "Try Again...", OFFLINE = "The mixer has no internet connection";
-const SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
+const RESTART = "Restart Now...", SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
 const off = (o) => Object.assign({ online: false }, o);
 const SCREEN = [
   ["nothing known yet", {}, ["Not checked yet", "", CHECK, "green", [USB]]],
@@ -62,7 +62,9 @@ const SCREEN = [
   ["ready, while it looks for another", { rel: rel("checking"), status: { pending: WAITS } },
     ["v0.5.1 is ready to install", "", INSTALL, "green", [CHECK]]],
   ["Install tapped", { status: { pending: Object.assign({ approved: true }, WAITS), revert: BACK } },
-    ["v0.5.1 installs at the next start", "", SWITCH, "text", [CHECK]]],
+    ["v0.5.1 installs at the next start", "", RESTART, "green", [CHECK]]],
+  ["Install tapped, no internet", { rel: off(), status: { pending: Object.assign({ approved: true, failedBefore: true }, WAITS) } },
+    ["v0.5.1 installs at the next start", "", RESTART, "green", []]],
   ["Go Back tapped", { status: { revert: Object.assign({ asked: true }, BACK) } },
     ["v0.4.0 comes back at the next start", "", SWITCH, "text", [CHECK, USB]]],
   ["on the card, the question not saved", { rel: rel("done") },
@@ -92,6 +94,8 @@ const BROWSER = [
   ["nothing known yet", {}, ["Not checked yet", "", CHECK, "green", [UPLOAD]]],
   ["a new version", { rel: NEW }, ["v0.5.1 is available", "1.2 MB to download", DOWNLOAD, "green", [UPLOAD]]],
   ["ready to install", { status: { pending: WAITS } }, ["v0.5.1 is ready to install", "", OWN, "text", [CHECK, UPLOAD]]],
+  ["Install tapped on the mixer", { status: { pending: Object.assign({ approved: true }, WAITS) } },
+    ["v0.5.1 installs at the next start", "", SWITCH, "text", [CHECK, UPLOAD]]],
   ["downloaded from here", { rel: rel("done") }, ["v0.5.1 is ready to install", "", OWN, "text", [CHECK, UPLOAD]]],
   ["failed before", { status: failed }, [FAILED, "", CHECK, "green", [UPLOAD]]],
   ["no internet", { rel: off() }, [OFFLINE, "Send it the update from this device", UPLOAD, "green", []]],

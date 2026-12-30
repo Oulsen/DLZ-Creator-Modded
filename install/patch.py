@@ -751,6 +751,8 @@ APP_PATCHES = [
         # an update waits for Install (asked on the mixer's own screen), and Install's answer
         '$NET.addCallback("DLZMOD_UPDATE_ASK",(t=>DLZMOD_askUpdate(t))),'
         '$NET.addCallback("DLZMOD_UPDATE_APPROVED",(t=>DLZMOD_updateApproved(t))),'
+        # Restart Now's answer
+        '$NET.addCallback("DLZMOD_UPDATE_RESTARTING",(t=>DLZMOD_restartAnswer(t))),'
         # Go Back's answer (to the version before the last update)
         '$NET.addCallback("DLZMOD_UPDATE_REVERTED",(t=>DLZMOD_updateReverted(t))),'
         # Load Settings: the question on the mixer's own screen, and the answer to its Load
@@ -1314,6 +1316,13 @@ SERVER_PATCHES = [
         'if("function"!=typeof pa[a])',
     ),
     (
+        # what stores something (a snapshot, a preset, a renamed file) is noted while it runs: Restart Now
+        # waits for it (DLZMOD_restartBusy)
+        "update: no restart while a command stores something (DLZMOD_cmdNoted)",
+        "s=await pa[a](i,n,e,t.send);",
+        "s=await DLZMOD_cmdNoted(a,pa[a](i,n,e,t.send));",
+    ),
+    (
         # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
         # deep enough, overflow the stack, and node 18 ends on the rejection nobody catches. One level
         # is all Mackie's clients send
@@ -1516,6 +1525,8 @@ SERVER_PATCHES = [
         "DLZMOD_UPDATE_NOTE_OK(){DLZMOD_updateNoteSeen()},"
         # Install for the update waiting on the card, from the mixer's own screen only (i = its send)
         "DLZMOD_UPDATE_APPROVE(e,t,a,i){DLZMOD_updateApprove(e,i)},"
+        # Restart Now for the update approved there, the same way; Et: the state save. Not awaited
+        "DLZMOD_UPDATE_RESTART(e,t,a,i){DLZMOD_updateRestart(e,i,{save:()=>Et(!0)})},"
         # Go Back to the version before the last update, the same way (i = its send)
         "DLZMOD_UPDATE_REVERT(e,t,a,i){DLZMOD_updateRevert(e,i)},"
         # Load on the settings question, from the mixer's own screen only (i = its send)

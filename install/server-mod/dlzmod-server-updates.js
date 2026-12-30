@@ -130,9 +130,9 @@ function DLZMOD_updateAsks(p) {
 
 // Install, from the mixer's own screen only (also in DLZMOD_SCREEN_ONLY): any device on the network
 // could otherwise start an update file someone else put on the card. args.sum must be the pending
-// record the screen asked about. Flushed to the card (DLZMOD_writeDurable): the next step is
-// switching the mixer off. Then off and on by the switch on the back, not a restart from software,
-// which often hangs at the next start (#81). The answer and the new status go to this screen.
+// record the screen asked about. Flushed to the card (DLZMOD_writeDurable): the next step is a restart
+// or the switch on the back. The answer names the update ({sum, version}: the screen offers Restart Now,
+// DLZMOD_updateRestart) and goes to this screen, as the new status.
 function DLZMOD_updateApprove(args, send, dir = "/var/lib/dlzmod-update") {
   const reply = DLZMOD_updateReply(send);
   const result = (ok, text) => reply("DLZMOD_UPDATE_APPROVED", { ok: ok, text: text });
@@ -154,7 +154,7 @@ function DLZMOD_updateApprove(args, send, dir = "/var/lib/dlzmod-update") {
     return result(false, "The choice could not be saved on the card.\nTry again.");
   }
   console.log("dlzmod: update " + p.version + " approved on the screen");
-  result(true, "Ready to install " + p.version + ".\nSwitch the mixer off and on.");
+  reply("DLZMOD_UPDATE_APPROVED", { ok: true, sum: p.sum, version: p.version });
   reply("DLZMOD_UPDATE_STATUS", DLZMOD_updateStatusFrom(f, local));
 }
 

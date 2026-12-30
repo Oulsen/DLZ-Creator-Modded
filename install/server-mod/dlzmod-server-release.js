@@ -45,7 +45,7 @@ function DLZMOD_updateUpload(root, state = "/var/lib/dlzmod-update", mounts = "/
         console.log("dlzmod: update upload: " + name + " in place");
         const asked = DLZMOD_uploadAsk(state, sum, name);
         DLZMOD_uploadAnswer(res, 200, name + " is on the mixer's card.\n" + (asked === "asked"
-          ? "Tap Install on the mixer's screen, then switch the mixer off and on."
+          ? "Tap Install on the mixer's screen, then Restart Now."
           : DLZMOD_ASK_TEXT[asked]));
       },
       (e) => {
@@ -99,8 +99,8 @@ function DLZMOD_uploadRefusal(state) {
   return null;
 }
 
-// the mixer's screen asks Install right after the files are in place, so Install and one switch
-// off and on install it. "pending" gets the updater's record of exactly these two files (sha256 of
+// the mixer's screen asks Install right after the files are in place, so Install and one restart
+// install it. "pending" gets the updater's record of exactly these two files (sha256 of
 // the tar, then its .sig), written durably: the switch may come right after. Returns "asked";
 // "noscreen" (saved, the screen asks when it loads); "" (not saved: the next start asks); "again" for
 // either of these two with files that did not install before: the screen asks nothing by itself then

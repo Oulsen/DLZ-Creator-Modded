@@ -1,11 +1,11 @@
 # What install/patch.py puts into Mackie's files, per target: the patch table and the appended
 # mod text (bytes: exactly; code: without comments and layout). tests/golden.py checks it;
 # a change in behaviour on purpose runs: python3 tests/golden.py --update
-app bytes dcbe55c47822d54c9fb17d9c7c2f081c5e77c805682b6d515c63c74feb8bc1ff
-app code b7927ff8d6092a1470c38e55e1495b6ef6d27b0935e13691f64270d0783a73de
+app bytes 8d84b8b63efa9cd69992cf2365880c846006bcab688a201a03d4d3e22f2ee5bf
+app code a664132136fa315424cae1cdc2d4cee70d860318fe57b7b88db75f9a0e210f6b
 graph bytes f901a9f703214eb1c7c37aafa1e3d07eb55bfa534f6d93a8286eb2c0f140dcb3
 graph code a9b8a0989be6b13d0f5ba7bee22ce15ec9866e1c1a824d70e09af6d4d22ca624
 graph-full bytes 079d78c2739ee3bf4b19ad3d40c75b0e0734e4d71b6b1b99d6047144da7ee4a0
 graph-full code ae69f60f51a178fd4d5f94cbcf2607a2d1362cee99ff45489ddec6347920f3a6
-server bytes 48880caaf9b6d3caa475c03573a38390a2800f15e1d178e8e917aad052a54aa6
-server code 58b5c031c913fb4235884cf8f0d904528df630f2e58fd3037c4b7a9ddabc22a5
+server bytes 156cd0416e92900d781a30b48a1ae63e2994a9f4022adbf61dd443d004723135
+server code 7616b33c351fd2f95c4b59fb42385dd97c0a94ba1ea0f091ff20e6a7165898fb
