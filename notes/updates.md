@@ -98,7 +98,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
 1. **Courier**: the user copies `dlzmod-vX.Y.Z.tar` and its `.tar.sig` into `DLZDATA/dlzmod-update/`
    (a fixed folder with a README, made by the installer; never the card root, so a stray file among
    the recordings cannot trigger anything), or sends both from a paired computer's browser (Upload
-   Update... on the Mod page, #114: [mod.md](mod.md), "An update from a computer"), which puts the
+   Update... on the Modded tab, #114: [mod.md](mod.md), "An update from a computer"), which puts the
    same two files there and, since #207, their question for the screen at once (below).
 2. **Find** (`dlzmod-update`, before evolve-node, evolve-app and dspserver; with DLZDATA mounted
    read-only it first runs the clock floor, `dlzmod-clock floor`, since #1: [mod.md](mod.md)): exactly one
@@ -148,8 +148,8 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    (named like the package, `v0.1.0` or `v0.1.0-dev-c0e3084`; `unknown-version` when it stopped before
    reading the package; N one past the highest, so the newest report has the highest number).
    Failure restores the snapshot and removes what the update added; the files stay, and the same file
-   is not tried again by itself: the start writes `pending` for it (named after the file), the Mod page
-   offers **Install**, whose question says that it did not install before, and one new Install gives it
+   is not tried again by itself: the start writes `pending` for it (named after the file), the Modded tab
+   offers **Try Again...**, whose question says that it did not install before, and one new Install gives it
    one new round (3 tries) [static, PC rehearsal case 87]. A package gets 3 tries; a failure that is not
    the package's fault (no eMMC seen yet, the sandbox setup failing) is `later` and gives back the try
    that start counted (the earlier ones stay counted).
@@ -285,9 +285,9 @@ rehearsal: `tests/update.sh` case 3a]:
   checks refuse is never offered: it gets the red popup below, as before.
 - The server mod sends it to the screen in `GUI_LOADED` (`DLZMOD_UPDATE_ASK`), **only to the mixer's
   own screen** (`dlzmodLocal`), laid out as Mackie's firmware update question (current and new
-  version) with **Install** and **Later**. Later closes it; it comes back at every start, and the Mod
-  page's Updates row keeps an "Install Update..." button. Other devices see the row with "install it
-  on the mixer's own screen" and no button.
+  version) with **Install** and **Later**. Later closes it; it comes back at every start, and "Install Update..."
+  is the Modded tab's large button meanwhile. Other devices see "Install it on the mixer's own screen"
+  in its place.
 - **Right after an upload** (#207): files sent from a paired computer (Upload Update...) get the
   question at once, without a start first. Once both are in place the server writes `pending` itself
   (`DLZMOD_uploadAsk`): the same record the updater would (sha256 of the tar and then the `.sig`,
@@ -394,7 +394,7 @@ this updater is installed the old way by the card's older one, without the quest
 After a start that installed or refused an update, the screen shows it once, in the style of
 Mackie's firmware popups (`showMessage`): green "Updated to v… ." or red "The update was not
 installed. See dlzmod-logs/update-N-<version>.txt on the card." The last refusal also stays, in red, in the
-"Updates" row of the Mod page, and its "Version" row always shows `installed` (the build, as the
+status on the Modded tab's Updates card, and its "Version" row always shows `installed` (the build, as the
 popup names it). Same round trip as Mackie's `.upgradesuccess` popup: the server mod
 sends `DLZMOD_UPDATE_NOTE` in `GUI_LOADED`; the OK comes back as `DLZMOD_UPDATE_NOTE_OK` and only
 then is it marked shown. State in `/var/lib/dlzmod-update/`: `installed` (version + build), `shown`
@@ -406,12 +406,11 @@ shown: `later` and "more than one update file".
 Accepted: any hub client can send the OK (a few small writes in fixed files); the fsync pauses the
 hub for one card flush per tap (audio is dspserver).
 
-**What's New after an update (#224)** [device: the popup and its pages on the dev card]: the green
-popup has a second button, What's New, and the Mod page one next to the Version row (shown only
-when there are notes), with what changed in the version: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
+**What's New after an update (#224)** [device: the popup on the dev card; the notes inside it (#429): sandbox]: the
+green popup holds what changed in the version, scrolled there, and the Modded tab has a What's New button next to the
+Version row (shown only when there are notes) with the same: `CHANGELOG.md`'s `## vX.Y.Z` section, grouped as the release
 notes (`release-notes.sh`: DLZ features, DLZ bugs fixed, Mod features, Mod bugs fixed; no issue
-numbers), on the same pages as Download's What's New (`DLZMOD_releaseNotes`, no Download button).
-Either button counts as the OK. The notes are in the app itself: `mkpackage.sh` puts the repo's
+numbers). The notes are in the app itself: `mkpackage.sh` puts the repo's
 `CHANGELOG.md` (CR dropped) next to `VERSION` in the package (`/pkg/CHANGELOG.md`, in the manifest
 and under the signature), and `patch.py app` stamps the version's section into `dlzmod.js`
 (`DLZMOD_versionNotes`) as it stamps the version. So it is what the signed package says, the same for
@@ -672,7 +671,7 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   files: `revertable` ("<sha256 of previous.tar> <installed label in it>", or `-` when going back
   would not change the version; written by an install, or once at a start for a snapshot an updater
   from before #56 took; removed with every new snapshot), `revert` (that sha256: **Go Back** on
-  the Mod page, the mixer's own screen only, refused while an approved update waits; **Don't Go
+  the Modded tab, the mixer's own screen only, refused while an approved update waits; **Don't Go
   Back** takes it away; a sum that is not the snapshot's is refused at the start), `confirm` ("<the
   installed file's record> <n>": an install writes it with 0, the server mod removes it when the
   mixer's own screen loads (GUI_LOADED); each start without that counts one, and the third start
@@ -845,27 +844,28 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
   clock first came from the internet this start (`DLZMOD_clockSource`: a TLS check needs a right
   clock), then every 6 hours (1 hour after a failed check); not while recording, uploading,
   downloading or checking, and not once a download is on the card ("done": it waits for Install and
-  the switch, and is not offered again). Off with "Automatic Update Check" on the Mod page
+  the switch, and is not offered again). Off with "Automatic Update Check" on the Modded tab
   (`dlzmod.updateAuto`, on by default); Check for Updates... still works then. The result is kept in
   the server's memory only: nothing of a check is written to the card.
 - **On the screen** (the mixer's own only): a small red dot on the cogwheel (a patch on Mackie's
-  Settings button, `DLZMOD_dot`), on the mod's Settings tab and on its Mod sub-tab while a new
-  version is out that the Mod page has not shown yet (`dlzmod.updateSeen`, a hub key: it survives a
-  restart). Opening the Mod page clears it until the next version. Never a popup by itself.
-- **Mod page**: the Updates row says what the check found; Check for Updates... (Download Update...
-  once a newer version is found) next to Install Update... or Upload Update.... Without a way out
+  Settings button, `DLZMOD_dot`) and on Settings' Modded tab while a new
+  version is out that this tab has not shown yet (`dlzmod.updateSeen`, a hub key: it survives a
+  restart). Opening the Modded tab clears it until the next version. Never a popup by itself.
+- **Modded tab**: the Updates card says what the check found; its large button is Check for Updates..., then
+  Download Update... once a newer version is found, then Install Update... ([mod.md](mod.md), "The next step").
+  Without a way out
   (no default route in `/proc/net/route`, `DLZMOD_relOnline`; sent as `online` with the state, and
-  to the screen within 5 s when it differs from what the screen was last told, `DLZMOD_relNetTick`) the button is greyed out and the row says "No
-  internet: connect the mixer to a network to check for updates" [static, sandbox]. A check or download
+  to the screen within 5 s when it differs from what the screen was last told, `DLZMOD_relNetTick`) Check is greyed out or gives its place to
+  the USB drive or the upload, and the status says "The mixer has no internet connection" [static, sandbox]. A check or download
   this page asked for shows Mackie's spinner popup ("Checking for updates…", "Downloading vX.Y.Z…";
   `DLZMOD_relBusy`, closed by the answer, or after 60 s / 10 min without one: "No answer from the
-  mixer"). It answers with Download's question (laid out as the Install question: the installed and
-  the new version, the size, the first sentence of the release notes; Download, What's New, Later),
+  mixer"). It answers with Download's question (the installed and
+  the new version, the size, and the release notes, scrolled there; Download, Later),
   or a popup ("Up to date" with the latest release, "There is no release on GitHub yet", no answer,
   GitHub asks to wait, needs a full install); on the mixer's screen a finished download goes on to
-  the Install question (#207). [static, sandbox] What's New: the release notes as plain text (`DLZMOD_relText`: headings and
+  the Install question (#207). [static, sandbox] The release notes are plain text (`DLZMOD_relText`: headings and
   list items kept, links as their text, emphasis, code marks, images and HTML left out; at most
-  20000 characters) on pages with < and >, since the screen has no scrolling text. On the mixer the
+  20000 characters) that scrolls ([mod.md](mod.md), "Scrolling text"). On the mixer the
   lines are cut by length (`DLZMOD_wrap`, 10 px a character), as Mackie's own popups do there
   (`Util.wrapText` with `$ENV.isNode`): glesgui's `measureText` gives no usable width, and measuring
   put one word on each line [device, #224's drop-in; the sandbox's browser measures fine].
@@ -886,8 +886,8 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
 For a mixer without a network or a paired computer [static; unit tests, sandbox; not yet on the
 mixer]:
 
-- **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... next
-  to Check for Updates..., hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
+- **Modded tab** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... under
+  the large button, or as the large one with a drive in and no network; hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
   USB drive…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
   "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a line
@@ -923,7 +923,7 @@ mixer]:
 - **Full update** (no issue yet; going back for drop-ins is built, #56, "Going back to the version
   before the last update" above), for what the drop-in cannot do (boot visuals, card layout), and a
   way back that does not need the mod's updater to run:
-  "Install" on the Mod page sets a one-shot flag on DLZDATA and restarts; the card's `boot.scr` (the
+  "Install" on the Modded tab sets a one-shot flag on DLZDATA and restarts; the card's `boot.scr` (the
   updater's fixed text, #221: "The sandbox and the trust boundary") sees it and boots the installer path (Mackie's kernel from the eMMC + the package's initramfs) in update
   mode: rebuild the system partition from the eMMC, carry over the state (`srv_data.json`, presets,
   NDI config, Wi-Fi, SSH keys, mod settings), leave DLZDATA untouched. Undo: the previous package

@@ -16,15 +16,14 @@ const uploadAnswer = (status, text, o = {}) => {
       headers: { get: (k) => (k.toLowerCase() === "content-type" ? type : null) } });
   };
 };
-test("update upload: the Mod page's Upload Update... in a browser opens a picker for the two files", () => {
+test("update upload: the Modded tab's Upload Update... in a browser opens a picker for the two files", () => {
   reset();
   settings();
   ctx.EXTERNAL = true;
   try {
-    const pg = settingsPage();
+    const pg = settingsPage("about");
     assert.strictEqual(pg.about.upload.visible, true);
     assert.strictEqual(pg.about.upload.text, "Upload Update...");
-    assert.deepStrictEqual(plain(ctx.DLZMOD_updateRow()), ["Not checked yet", null]);
     pg.about.upload.onPress();
     assert.strictEqual(ui.pickers.length, 1);
     const p = ui.pickers[0];

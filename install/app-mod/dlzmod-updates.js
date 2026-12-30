@@ -1,7 +1,7 @@
-// The Mod page's Updates side: the update popups, Go Back, the installer's backup, the card check's
-// note, Check for Updates, the red dots and Upload Update. The server mod does the work.
+// The Modded tab's Updates side: the next step, the update popups, Go Back, the installer's backup, the card
+// check's note, Check for Updates, the red dots and Upload Update. The server mod does the work.
 
-// What the server last sent for the Mod page: the update status (DLZMOD_setUpdateStatus) and the
+// What the server last sent for the Modded tab: the update status (DLZMOD_setUpdateStatus) and the
 // installer's backup (DLZMOD_setBackupState); null until its first answer
 var DLZMOD_updateInfo = { status: null, backup: null };
 
@@ -18,39 +18,31 @@ var DLZMOD_uploadState = { input: null, busy: false };
 // The drop-in update's result, once after the start that installed it (or refused it), in the style
 // of Mackie's firmware popups (green / red text, showMessage); OK tells the server it was seen
 // (dlzmod-server.js, DLZMOD_updateNoteSend). n: {ok, version} or {ok: false, report}. After an
-// update that went in, What's New shows this version's notes: the running app is the one the update
+// update that went in, it holds this version's notes: the running app is the one the update
 // brought, so its notes are the installed version's
 function DLZMOD_showUpdateNote(n) {
   if (!n) return;
   const text = n.ok
     ? "Updated to " + n.version + "."
     : "The update was not installed.\nSee " + (n.report ? "dlzmod-logs/" + n.report : "dlzmod-logs") + " on the card.";
-  const seen = () => $NET.cmd("DLZMOD_UPDATE_NOTE_OK");
   const opts = {
     title: DLZMOD_tabLabel() + " update", textColor: n.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32, func: seen,
+    font: Font.font(500, "17pt"), textDY: 32, func: () => $NET.cmd("DLZMOD_UPDATE_NOTE_OK"),
   };
   // ("v0.5.0 (dev-fa646fa)": the version before the build)
   const notes = n.ok && String(n.version || "").split(" ")[0] === DLZMOD_version() ? DLZMOD_versionNotes() : "";
-  if (notes) {
-    opts.buttons = [
-      { text: $FA.check, textStyle: { font: Font.fa("36px") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      DLZMOD_popupButton("What's New", "", function () {
-        this.parent.destroy();
-        seen();
-        DLZMOD_releaseNotes({ version: n.version, notes: notes });
-      }),
-    ];
-  }
+  // the text's place counts from the popup's middle: here it goes above the notes
+  if (notes) Object.assign(opts, DLZMOD_notesInside(notes, 112), { textY: 84 - DLZMOD_NOTES.H / 2 });
   showMessage(text, opts);
 }
 
 // An update file on the card passed the updater's checks and waits for Install (dlzmod-server.js,
 // DLZMOD_updatePendingFrom; sent to the mixer's own screen only). Laid out as Mackie's firmware update
 // question (askConfirm: current and new version, an arrow on top), Install and Later. Later only
-// closes it: the question comes back at the next start and the Mod page keeps an Install button.
+// closes it: the question comes back at the next start and the Modded tab keeps an Install button.
 function DLZMOD_askUpdate(p) {
   if (!p || !p.sum) return;
+  DLZMOD_supportLeave();
   askConfirm("", {
     title: "Install This Update?", font: Font.font(500, "17pt"), textDY: 32,
     paintCustom: function (t) {
@@ -88,7 +80,7 @@ function DLZMOD_updateRevertable() {
   return r && r.sum ? r : null;
 }
 
-// Go Back on the Mod page: asked first (the settings stay); once chosen, the same button takes it back
+// Go Back on the Modded tab: asked first (the settings stay); once chosen, the same button takes it back
 function DLZMOD_askRevert(r) {
   if (!r) return;
   if (r.asked) return $NET.cmd("DLZMOD_UPDATE_REVERT", { sum: r.sum, cancel: true });
@@ -108,49 +100,49 @@ function DLZMOD_updateReverted(r) {
 }
 
 // the installer's backup of the internal memory on the card, DLZDATA/dlzmod-backup: {card, busy,
-// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when the Mod page opens
-// and after Delete Backup. {} until the first answer
+// present, size, partial, local} (dlzmod-server.js, DLZMOD_backupState), asked when Logs and
+// Backup opens, and after Delete. {} until the first answer
 function DLZMOD_backupState() {
   return DLZMOD_updateInfo.backup || {};
 }
 
 function DLZMOD_setBackupState(s) {
   DLZMOD_updateInfo.backup = s && typeof s === "object" ? s : {};
-  const page = DLZMOD_page();
-  if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  if (DLZMOD_supportUi.popup) DLZMOD_supportUi.popup.sync();
 }
 
-// the Mod page's Installer's Backup row: [text, colour or null for the usual one]
-function DLZMOD_backupRow() {
+// the Installer's Backup row in Logs and Backup
+function DLZMOD_backupText() {
   const s = DLZMOD_backupState();
-  if (s.card === undefined) return ["…", null];
-  if (!s.card) return ["The mixer cannot read the card's files", null];
-  if (s.busy) return ["Shown when the recording has finished", null];
-  if (s.present) return [DLZMOD_size(s.size) + " on the SD card", null];
-  if (s.partial) return ["Unfinished (" + DLZMOD_size(s.partial) + ")", null];
-  return ["None on the card: only a new install makes one", null];
+  if (s.card === undefined) return "…";
+  if (!s.card) return "The mixer cannot read the card's files";
+  if (s.busy) return "Shown when the recording has finished";
+  if (s.present) return DLZMOD_size(s.size) + " on the SD card. Copy it to a computer, keep it private";
+  if (s.partial) return "Unfinished (" + DLZMOD_size(s.partial) + ")";
+  return "None on the card: only a new install makes one";
 }
 
-// Delete Backup...: asked first, with the reminder to copy it to a computer
+// Delete... in Logs and Backup, which comes back after it: asked first, with the reminder to copy it to a computer
 function DLZMOD_askBackupDelete() {
   const s = DLZMOD_backupState();
   if (!s.local || !(s.present || s.partial)) return;
-  askConfirm(s.present
-    ? "Only a new install can make it again.\nCopy it to a computer first and keep it private:\nthe folder dlzmod-backup on the SD card."
-    : "It cannot be used.\nA new install makes a new one.", {
+  DLZMOD_askOver({
     title: s.present ? "Delete the Installer's Backup?" : "Delete the Unfinished Backup?", icon: $FA.exclamation,
+    text: s.present
+      ? "Only a new install can make it again.\nCopy it to a computer first and keep it private:\nthe folder dlzmod-backup on the SD card."
+      : "It cannot be used.\nA new install makes a new one.",
     textColor: s.present ? Color.red2 : Color.text, font: Font.font(500, "17pt"), textDY: 32,
     buttons: [DLZMOD_popupButton("Delete", "delete"), DLZMOD_popupButton("Cancel")],
-  }, () => $NET.cmd("DLZMOD_BACKUP_DELETE", {}));
+    func: () => $NET.cmd("DLZMOD_BACKUP_DELETE", {}),
+  }, DLZMOD_supportBack, true);
 }
 
 // Delete Backup's answer: done, or why not (the new state follows)
 function DLZMOD_backupResult(r) {
   if (!r) return;
-  showMessage(r.text, {
+  showMessage(r.text, DLZMOD_messageOver({
     title: "Installer's Backup", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"), textDY: 32,
-  });
+  }, DLZMOD_supportBack));
 }
 
 // The card's check before the FPGA loader failed (sd-system/dlzmod-cardcheck): no audio this start.
@@ -167,9 +159,15 @@ function DLZMOD_showCardNote(text) {
 // installed and failed may be ""
 function DLZMOD_setUpdateStatus(s) {
   DLZMOD_updateInfo.status = s && typeof s === "object" ? s : {};
-  const page = DLZMOD_page();
-  if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  DLZMOD_moddedSync();
+}
+
+// the Modded tab after a new status: the next step's buttons, and drawn again while on screen
+function DLZMOD_moddedSync() {
+  const about = DLZMOD_modded();
+  if (!about) return;
+  about.syncUpdates();
+  if (about.globalVisible()) about.update();
 }
 
 function DLZMOD_updateFailed() {
@@ -183,42 +181,136 @@ function DLZMOD_updatePending() {
 }
 
 // the same, but null for one that did not install before (until Install is tapped again): it is only
-// offered, and leaves the row and the buttons for another update as they are without it
+// offered, and leaves the status and the buttons for another update as they are without it
 function DLZMOD_updateWaits() {
   const p = DLZMOD_updatePending();
   return p && (p.approved || !p.failedBefore) ? p : null;
 }
 
-// the Mod page's Updates row: [text, colour or null for the usual one]
-function DLZMOD_updateRow() {
-  return DLZMOD_updateRowCard() || DLZMOD_updateRowRelease();
+// The Updates card's large button is always the next step: its text and what a tap does
+const DLZMOD_UPDATE_STEPS = {
+  check: ["Check for Updates...", () => DLZMOD_releaseSend("check")],
+  download: ["Download Update...", () => DLZMOD_askRelease(DLZMOD_release())],
+  install: ["Install Update...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
+  again: ["Try Again...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
+  usb: ["From USB Drive...", () => DLZMOD_usbPress()],
+  upload: ["Upload Update...", () => DLZMOD_uploadPick()],
+  // these run: no tap
+  checking: ["Checking..."],
+  downloading: ["Downloading..."],
+  copying: ["Copying..."],
+};
+// the next step is not one for this page: said in the button's place
+const DLZMOD_UPDATE_ELSEWHERE = {
+  restart: "Switch the mixer off and on",
+  screen: "Install it on the mixer's own screen",
+  full: "See its page on GitHub",
+};
+
+// The next step, a name of the two lists above. What waits on the card goes before what a check found
+function DLZMOD_updateStep() {
+  const p = DLZMOD_updateWaits(), back = DLZMOD_updateRevertable();
+  if ((p && p.approved) || (back && back.asked)) return "restart";
+  if (p) return DLZMOD_updateLocal() ? "install" : "screen";
+  return DLZMOD_updateStepRelease(DLZMOD_release().state);
 }
 
-// the row while an update waits on the card or Go Back is chosen; null otherwise
-function DLZMOD_updateRowCard() {
-  const p = DLZMOD_updateWaits();
-  if (p && p.approved) return ["Switch off and on to install " + p.version, DLZMOD_accent()];
-  const back = DLZMOD_updateRevertable();
-  if (back && back.asked) return ["Switch off and on to go back to " + back.version, DLZMOD_accent()];
-  if (p && (DLZMOD_updateInfo.status || {}).local) return [p.version + " is ready to install", DLZMOD_accent()];
-  if (p) return ["Install " + p.version + " on the mixer's own screen", DLZMOD_accent()];
-  return null;
+function DLZMOD_updateStepRelease(state) {
+  if (DLZMOD_relRunning()) return state;
+  const again = DLZMOD_updatePending() && DLZMOD_updateLocal();
+  if (state === "done") return DLZMOD_external() ? "screen" : again ? "again" : "restart";
+  if (DLZMOD_relOffline()) {
+    if (DLZMOD_external()) return "upload";
+    if (DLZMOD_usbReady()) return "usb";
+    if (again) return "again";
+  }
+  return state === "newer" ? "download" : state === "full" ? "full" : "check";
 }
 
-// the row from the last check for a release, the last update's failure, or that nothing was looked for yet
-function DLZMOD_updateRowRelease() {
-  const r = DLZMOD_release();
-  if (r.state === "checking") return ["Looking for a new version on GitHub...", null];
-  if (r.state === "downloading") return ["Downloading " + (r.version || "the update") + "...", DLZMOD_accent()];
-  if (r.state === "copying") return ["Copying " + (r.version || "the update") + " from the USB drive...", DLZMOD_accent()];
-  if (DLZMOD_relOffline()) return ["No internet: cannot check for updates", null];
-  if (r.state === "newer") return [r.version + " is available (" + DLZMOD_size(r.size) + ")", DLZMOD_accent()];
-  if (r.state === "full") return [r.version + " is out and needs a full install", DLZMOD_accent()];
+// whether the large button can be tapped; without internet check and download stay, greyed
+function DLZMOD_updateReady(step) {
+  if (step === "check" || step === "download") return !DLZMOD_relOffline();
+  return !!(DLZMOD_UPDATE_STEPS[step] || [])[1];
+}
+
+// the grey buttons under it at this step, from left to right
+function DLZMOD_updateOthers(step) {
+  const p = DLZMOD_updatePending(), external = DLZMOD_external(), list = [];
+  if (!DLZMOD_relOffline() && ["install", "again", "restart", "screen", "full"].includes(step)) list.push("check");
+  if (p && !p.approved && p.failedBefore && DLZMOD_updateLocal() && step !== "restart") list.push("again");
+  if (!external && !DLZMOD_updateWaits()) list.push("usb");
+  if (external) list.push("upload");
+  return list.filter((k) => k !== step);
+}
+
+// the mixer's own screen, the only one that installs and goes back
+function DLZMOD_updateLocal() {
+  return !!(DLZMOD_updateInfo.status || {}).local;
+}
+
+// The Updates card's status at this step: {text, color, sub: the line below it, subColor}, no colour for the
+// usual one. An update that failed is told until one goes in
+function DLZMOD_updateStatus(step) {
+  const s = DLZMOD_updateOnCard(step) || DLZMOD_updateRunning(step) || DLZMOD_updateFound(step);
   const failed = DLZMOD_updateFailed();
-  if (failed) return [failed, Color.red2];
-  if (r.state === "error") return [r.error.split("\n")[0], Color.red2];
-  if (r.state === "current") return ["Up to date: " + r.version + " is the latest release", null];
-  return ["Not checked yet", null];
+  return failed && s.looked && s.text !== failed ? Object.assign(s, { sub: failed, subColor: Color.red2 }) : s;
+}
+
+function DLZMOD_updateNews(text, sub) {
+  return { text: text, color: DLZMOD_accent(), sub: sub };
+}
+
+// an update on the SD card or the next start's; null at another step
+function DLZMOD_updateOnCard(step) {
+  const p = DLZMOD_updatePending(), version = DLZMOD_release().version || "The update";
+  if (step === "restart") return DLZMOD_updateNews(...DLZMOD_updateAtStart(p, version));
+  if (step === "install" || step === "screen") return DLZMOD_updateNews((p ? p.version : version) + " is ready to install");
+  if (step !== "again") return null;
+  return { text: DLZMOD_updateFailed() || "The last update was not installed", color: Color.red2,
+    sub: p.version + " is still on the SD card" };
+}
+
+// what runs; null at another step
+function DLZMOD_updateRunning(step) {
+  const name = DLZMOD_release().version || "the update";
+  if (step === "checking") return { text: "Looking for a new version" };
+  if (step === "downloading") return DLZMOD_updateNews("Downloading " + name);
+  return step === "copying" ? DLZMOD_updateNews("Copying " + name, "Leave the USB drive in") : null;
+}
+
+// what a check found, or that it cannot look (looked: a failed update is told below it)
+function DLZMOD_updateFound(step) {
+  const r = DLZMOD_release(), version = r.version || "The update";
+  const s = DLZMOD_relOffline() ? { text: "The mixer has no internet connection", sub: DLZMOD_updateOffline(step) }
+    : step === "download" ? DLZMOD_updateNews(version + " is available", DLZMOD_size(r.size) + " to download")
+      : step === "full" ? DLZMOD_updateNews(version + " needs a full install", "From a computer; it erases the SD card")
+        : DLZMOD_updateChecked(r);
+  return Object.assign(s, { looked: true });
+}
+
+// what the next start does: installs, goes back, or first asks about what was copied to the card
+function DLZMOD_updateAtStart(p, version) {
+  const back = DLZMOD_updateRevertable();
+  if (p && p.approved) return [p.version + " installs at the next start"];
+  if (back && back.asked) return [back.version + " comes back at the next start"];
+  return [version + " is on the SD card", "The screen then asks to install it"];
+}
+
+function DLZMOD_updateOffline(step) {
+  if (step === "upload") return "Send it the update from this device";
+  return step === "usb" ? "The update can come from the USB drive" : "Connect it in Network / Time, or use a USB drive";
+}
+
+// what the last check came to, after an update that failed before it
+function DLZMOD_updateChecked(r) {
+  const failed = DLZMOD_updateFailed(), current = r.state === "current";
+  const latest = current ? r.version + " is the latest version" : "";
+  if (failed) return { text: failed, color: Color.red2, sub: latest };
+  if (r.state === "error") {
+    const lines = String(r.error || "The check did not work").split("\n");
+    return { text: lines[0], color: Color.red2, sub: lines[1] };
+  }
+  return { text: current ? "Up to date" : r.state === "none" ? "No release on GitHub yet" : "Not checked yet", sub: latest };
 }
 
 // What the last check for a new release found (dlzmod-server.js, DLZMOD_relPublic: state,
@@ -240,15 +332,13 @@ function DLZMOD_setRelease(s) {
   }
   DLZMOD_releaseSeen();
   DLZMOD_syncDots();
-  const page = DLZMOD_page();
-  if (page) page.about.syncInstall();
-  if (page && page.visible) page.about.update();
+  DLZMOD_moddedSync();
 }
 
 // whether state r ends the request this page waits for (DLZMOD_setRelease); a running one is noted
 function DLZMOD_releaseEnds(r) {
   const st = DLZMOD_releaseState;
-  const running = r.state === "checking" || r.state === "downloading" || r.state === "copying";
+  const running = DLZMOD_relRunning(r);
   if (running) st.seen = true;
   const restarted = st.run !== undefined && r.run !== undefined && r.run !== st.run;
   return !running && (st.seen || r.ref === st.ref || restarted);
@@ -256,6 +346,11 @@ function DLZMOD_releaseEnds(r) {
 
 function DLZMOD_release() {
   return DLZMOD_releaseState.last || {};
+}
+
+// a check, a download or a copy from a USB drive under way, also one from another device
+function DLZMOD_relRunning(r = DLZMOD_release()) {
+  return r.state === "checking" || r.state === "downloading" || r.state === "copying";
 }
 
 // a newer release (also one that needs a full install)
@@ -267,12 +362,6 @@ function DLZMOD_releaseNew() {
 // the mixer has no way out (dlzmod-server.js, DLZMOD_relOnline): Check and Download greyed out
 function DLZMOD_relOffline() {
   return DLZMOD_release().online === false;
-}
-
-// Check for Updates... / Download Update... on the Mod page
-function DLZMOD_releasePress() {
-  if (DLZMOD_release().state === "newer" && !DLZMOD_updateWaits()) return DLZMOD_askRelease(DLZMOD_release());
-  DLZMOD_releaseSend("check");
 }
 
 function DLZMOD_releaseSend(op) {
@@ -340,17 +429,17 @@ function DLZMOD_releaseDone(op, r, title) {
 }
 
 // From USB Drive... (the mixer's own screen): the server copies the update from the drive
-// (dlzmod-server.js, DLZMOD_relUsb). Greyed out without one (hub key usb: 0 none, 1 FAT, 2 another
-// file system); the line under the buttons says what it needs (DLZMOD_usbHint)
+// (dlzmod-server.js, DLZMOD_relUsb). Greyed out without one or while something runs (hub key usb: 0 none, 1 FAT, 2 another
+// file system); the line under it says what it needs (DLZMOD_usbHint)
 function DLZMOD_usbReady() {
   return Data.get("usb") === 1;
 }
 
 function DLZMOD_usbPress() {
-  if (DLZMOD_usbReady()) DLZMOD_releaseSend("usb");
+  if (DLZMOD_usbReady() && !DLZMOD_relRunning()) DLZMOD_releaseSend("usb");
 }
 
-// the line under the Mod page's buttons: what a USB drive needs, nothing once a usable one is in
+// the line under From USB Drive...: what a USB drive needs, nothing once a usable one is in
 function DLZMOD_usbHint() {
   const usb = Data.get("usb");
   if (usb === 1) return "";
@@ -358,91 +447,62 @@ function DLZMOD_usbHint() {
   return "Put in a USB drive with the update on it";
 }
 
-// Download's question, laid out as the Install question (DLZMOD_askUpdate): the installed and the new
-// version, the size and the first sentence of the release notes; Download, What's New and Later
+// the size of a popup with release notes in it, X: the notes' left and right edge, BOTTOM: the buttons' part
+const DLZMOD_NOTES = { W: 900, H: 520, X: 32, BOTTOM: 92 };
+
+// the notes in a popup, scrolled there, from top down to the buttons
+function DLZMOD_notesArea(popup, text, top) {
+  const { W, H, X, BOTTOM } = DLZMOD_NOTES;
+  return DLZMOD_scrollText(popup, { anchors: [X, top], size: [W - X - 12, H - top - BOTTOM] }, text);
+}
+
+// what a question or message of Mackie's (askConfirm, showMessage) needs to hold the notes
+function DLZMOD_notesInside(text, top) {
+  return {
+    w: DLZMOD_NOTES.W, h: DLZMOD_NOTES.H, buttonWidth: 260,
+    initWidgets: function () {
+      PopupConfirm.prototype.initWidgets.call(this);
+      this.notes = DLZMOD_notesArea(this, text, top);
+    },
+  };
+}
+
+function DLZMOD_notesText(r) {
+  return r.notes || r.summary || "No release notes.";
+}
+
+// Download's question: the installed and the new version with its size, the release notes, Download and Later
 function DLZMOD_askRelease(r) {
   if (!r || r.state !== "newer") return;
   const press = (then) => function () {
     this.parent.destroy();
     then();
   };
-  askConfirm("", {
-    title: "Download This Update?", w: 760, h: 420, font: Font.font(500, "17pt"), textDY: 32,
+  askConfirm("", Object.assign({
+    title: "Download This Update?",
     paintCustom: function (t) {
-      const x = this.w / 2 | 0;
-      const big = { font: Font.font(500, "18pt"), align: "center", valign: "middle" };
-      t.drawText($FA.arrow_to_top, x, 92, { font: Font.fa("36px"), color: Color.main, align: "center" });
-      t.drawText(lang.CURRENT_VERSION, x, 136, Object.assign({ color: Color.white }, big));
-      t.drawText(r.installed || "-", x, 168, Object.assign({ color: Color.main }, big));
-      t.drawText(lang.UPDATE_VERSION, x, 204, Object.assign({ color: Color.white }, big));
-      t.drawText(r.version + "  (" + DLZMOD_size(r.size) + ")", x, 236, Object.assign({ color: Color.main }, big));
-      DLZMOD_wrap(t, r.summary || "", Font.font(500, "13pt"), this.w - 80).slice(0, 2).forEach((line, i) =>
-        t.drawText(line, x, 274 + i * 24, DLZMOD_note({ font: Font.font(500, "13pt"), align: "center" })));
+      const side = (x, label, version) => {
+        const style = { font: Font.font(500, "18pt"), align: "center", valign: "middle" };
+        t.drawText(label, x, 80, Object.assign({ color: Color.white }, style));
+        t.drawText(version, x, 110, Object.assign({ color: Color.main }, style));
+      };
+      side(this.w / 4 | 0, lang.CURRENT_VERSION, r.installed || "-");
+      side(this.w * 3 / 4 | 0, lang.UPDATE_VERSION, r.version + "  (" + DLZMOD_size(r.size) + ")");
     },
     buttons: [
       DLZMOD_popupButton("Download", "go", press(() => DLZMOD_releaseSend("download"))),
-      DLZMOD_popupButton("What's New", "", press(() => DLZMOD_releaseNotes(r))),
       DLZMOD_popupButton("Later", "", press(() => {})),
     ],
-  });
+  }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }
 
-// text cut into lines that fit max px in the font (words kept whole; a word longer than a line gets
-// a line of its own). On the mixer (glesgui, $ENV.isNode) measureText gives no usable width (one word
-// per line [device]): Mackie's own popups wrap by a character count there (Util.wrapText), and so
-// does this, at 10 px a character (13pt: about 9 [static, Mackie's 45 characters at 15pt])
-function DLZMOD_wrap(t, text, font, max) {
-  const byLength = typeof $ENV !== "undefined" && $ENV && $ENV.isNode;
-  if (!byLength) t.font = font;
-  const fits = byLength ? (s) => s.length <= (max / 10 | 0) : (s) => t.measureText(s).width <= max;
-  const out = [];
-  for (const para of String(text).split("\n")) {
-    let line = "";
-    for (const word of para.split(" ")) {
-      const next = line ? line + " " + word : word;
-      if (!line || fits(next)) {
-        line = next;
-        continue;
-      }
-      out.push(line);
-      line = word;
-    }
-    out.push(line);
-  }
-  return out;
-}
-
-// What's New: the release notes on pages of their own (the screen has no scrolling text), < and >
-// to turn, Download and Close
+// What's New on the Modded tab: the notes of a version ({version, notes}) and Close
 function DLZMOD_releaseNotes(r) {
-  const W = 900, H = 520, TOP = 70, LINE = 26, BOTTOM = 84;
-  const per = (H - TOP - BOTTOM) / LINE | 0;
   if (DLZMOD_releaseState.notes) return;
   DLZMOD_releaseState.notes = new PopupWindow(app, {
-    w: W, h: H, bgColor: Color.bgPopup, page: 0, lines: null,
+    w: DLZMOD_NOTES.W, h: DLZMOD_NOTES.H, bgColor: Color.bgPopup,
     initWidgets: function () {
-      DLZMOD_button(this, {
-        anchors: [24, null, null, 22], size: [140, 50], text: "<",
-        onPress: () => this.show(this.page - 1),
-        getState: function () {
-          this.enabled = this.parent.page > 0;
-        },
-      });
-      DLZMOD_button(this, {
-        anchors: [176, null, null, 22], size: [140, 50], text: ">",
-        onPress: () => this.show(this.page + 1),
-        getState: function () {
-          this.enabled = this.parent.page < this.parent.pages() - 1;
-        },
-      });
-      DLZMOD_button(this, {
-        anchors: [null, null, 212, 22], size: [180, 50], text: "Download", colors: DLZMOD_buttonColors("go"),
-        visible: r.state === "newer" && !DLZMOD_updateWaits(),
-        onPress: () => {
-          this.close();
-          DLZMOD_releaseSend("download");
-        },
-      });
+      this.notes = DLZMOD_notesArea(this, DLZMOD_notesText(r), 70);
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CLOSE || "Close",
         onPress: () => this.close(),
@@ -453,41 +513,24 @@ function DLZMOD_releaseNotes(r) {
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
-    pages: function () {
-      return this.lines ? Math.max(1, Math.ceil(this.lines.length / per)) : 1;
-    },
-    show: function (page) {
-      this.page = Math.max(0, Math.min(page, this.pages() - 1));
-      this.update();
-    },
     paint: function (t) {
       PopupWindow.prototype.paint.call(this, t);
-      const font = Font.font(500, "13pt");
-      if (!this.lines) this.lines = DLZMOD_wrap(t, r.notes || r.summary || "No release notes.", font, W - 64);
-      const n = this.pages();
-      t.drawText("What's New in " + r.version + (n > 1 ? "  " + (this.page + 1) + "/" + n : ""), W / 2 | 0, 36,
+      t.drawText("What's New in " + r.version, this.w / 2 | 0, 36,
         { color: Color.white, font: Font.font(600, "18pt"), align: "center", valign: "middle" });
-      this.lines.slice(this.page * per, (this.page + 1) * per).forEach((line, i) =>
-        t.drawText(line, 32, TOP + i * LINE + LINE / 2, { color: Color.white, font: font, align: "left", valign: "middle" }));
-      // the first paint knows the lines: the buttons' states follow
-      if (!this.painted) {
-        this.painted = true;
-        setTimeout(() => this.update(), 0);
-      }
     },
   });
 }
 
-// A small red dot on the cogwheel, the mod's Settings tab and its Mod sub-tab while a new
-// version is out that the Mod page has not shown yet (dlzmod.updateSeen); on the mixer's own screen
-// only, never a popup. Opening the Mod page clears it until the next version
-function DLZMOD_dot(button) {
+// A small red dot (size px, edge px from the corner) on the cogwheel and the Modded tab while a new
+// version is out that the Modded tab has not shown yet (dlzmod.updateSeen); on the mixer's own screen
+// only, never a popup. Opening the tab clears it until the next version
+function DLZMOD_dot(button, size = 12, edge = 6) {
   if (!button) return null;   // (a tab not there: no dot, never a broken Settings page)
   const d = new Widget(button, {
-    anchors: [null, 6, 6], size: [12, 12], opaque: false, visible: false,
+    anchors: [null, edge, edge], size: [size, size], opaque: false, visible: false,
     paint: function (t) {
       t.fillStyle = Color.red2;
-      t.fillCircle(6, 6, 6);
+      t.fillCircle(size / 2, size / 2, size / 2);
     },
   });
   DLZMOD_releaseState.dots.push(d);
@@ -508,16 +551,16 @@ function DLZMOD_syncDots() {
   }
 }
 
-// the Mod page on the mixer's screen shows the new version: its dot goes
+// the Modded tab on the mixer's screen shows the new version: its dot goes
 function DLZMOD_releaseSeen() {
-  const page = DLZMOD_page();
-  if (DLZMOD_external() || !DLZMOD_releaseNew() || !page || !page.about.globalVisible()) return;
+  const about = DLZMOD_modded();
+  if (DLZMOD_external() || !DLZMOD_releaseNew() || !about || !about.globalVisible()) return;
   const v = DLZMOD_release().version;
   if (Data.get("dlzmod.updateSeen") !== v) Data.set("dlzmod.updateSeen", v);
   DLZMOD_syncDots();
 }
 
-// Upload Update... (Mod page, in a browser): the browser's file picker for the update's two files.
+// Upload Update... (the Modded tab, in a browser): the browser's file picker for the update's two files.
 // In the page while open (a picker outside it can be dropped by some browsers before it answers); the
 // one of an earlier press (cancelled: no answer) goes. Not while one is being sent
 function DLZMOD_uploadPick() {

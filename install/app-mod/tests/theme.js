@@ -1,6 +1,6 @@
 // Tests for themes and the owner's colours (dlzmod-theme.js).
 const assert = require("assert");
-const { ctx, settings, test, reset, plain, settingsPage, stripMeter, zones, ui, regs, canvas } = require("./harness");
+const { ctx, settings, test, reset, plain, settingsPage, stripMeter, zones, ui, regs, canvas, canvasLog, textsOf } = require("./harness");
 
 // #21: themes and the owner's colours. Applied as at a start (startGUI, patched), then Mackie's
 // palette, the functions the theme wraps and the mod's theme state put back for the other tests.
@@ -48,7 +48,7 @@ test("theme: Mackie's look draws every palette colour as Mackie's; no outline; t
       assert.strictEqual(draw(c[k]), MACKIE[k], k + ": drawn as Mackie's");
     }
     assert.deepStrictEqual([draw(c.main50), draw(ctx.DLZMOD_accent()), draw(ctx.DLZMOD_ovColor("bg", "x"))],
-      ["#9CCC56@0.5", ctx.DLZMOD_yellow(), "#000000"], "the derived ones, the Mod page's yellow, the Overview");
+      ["#9CCC56@0.5", ctx.DLZMOD_yellow(), "#000000"], "the derived ones, the Modded tab's yellow, the Overview");
     assert.deepStrictEqual(plain(c.channel), MACKIE.channel);
     assert.deepStrictEqual(plain(c.vuGrad), MACKIE.vuGrad);
     assert.deepStrictEqual([c.black, c.transparent, c.purple], [MACKIE.black, "transparent", MACKIE.purple],
@@ -103,7 +103,7 @@ test("theme: an own background and colour on top of the theme; warnings at the t
     assert.deepStrictEqual([draw(ctx.DLZMOD_ovColor("bg", "x")), draw(ctx.DLZMOD_knobColor(c.white)),
       ctx.DLZMOD_knobColor(undefined), ctx.DLZMOD_knobColor("#ea1a5b")], ["#061514", "#40d6c8", "#40d6c8", "#ea1a5b"],
     "an aux's own knob colour stays");
-    assert.strictEqual(draw(ctx.DLZMOD_accent()), "#40d6c8", "the Mod page's switches and tabs");
+    assert.strictEqual(draw(ctx.DLZMOD_accent()), "#40d6c8", "the Modded tab's switches and tabs");
     assert.strictEqual(ctx.DLZMOD_preColor(), "#40d6c8", "the before-fader bar");
     assert.deepStrictEqual([draw(c.buttonBg), draw(c.vuBg)], ["#2b4341", "#1b3331"], "the theme's greys in the background's hue");
     assert.strictEqual(draw("#303030"), "#617977", "grey written into the code too (High contrast's track grey)");
@@ -130,7 +130,7 @@ test("theme: Red like every colour, meters included; the warning stops at the to
     assert.deepStrictEqual(plain(c.vuGrad), [[0, "#e0533f"], [0.85, "#ffc909"], [0.95, "#ee3524"]]);
   });
   settings({ "dlzmod.faderColor": 4 });
-  assert.strictEqual(settingsPage().meters.preColor.items[0][0], "Red", "the meters panel names it");
+  assert.strictEqual(settingsPage("display").display.meters.preColor.items[0][0], "Red", "the meters card names it");
 });
 test("theme: Yellow (Mackie's own warning yellow) still gets the meters' yellow zone", () => {
   reset();
@@ -211,10 +211,10 @@ test("theme: a theme that fails leaves Mackie's look, untouched", () => {
     }
   });
 });
-test("Colors tab: a tap saves that choice at once; the marks follow any change; a browser cannot pick", () => {
+test("Colors card: a tap saves that choice at once; the marks follow any change; a browser cannot pick", () => {
   reset();
   settings();
-  const pg = settingsPage().colours;
+  const pg = settingsPage("display").display.colours;
   pg.faderBtns[3].onPress();
   assert.deepStrictEqual(plain(ui.sets), [["dlzmod.faderColor", 3]]);
   pg.faderBtns[3].onPress();
@@ -224,22 +224,38 @@ test("Colors tab: a tap saves that choice at once; the marks follow any change; 
   ctx.Data.data["dlzmod.theme"] = 1;   // from the other side
   regs["dlzmod.theme"].forEach((cb) => cb());
   assert.deepStrictEqual([pg.themeBtns[1].borderColors[0], pg.themeBtns[0].borderColors[0]], ["#ffffff", "#5a5a5a"]);
+  assert.deepStrictEqual([plain(pg.themeBtns.map((b) => b.text)), plain(pg.bgBtns.map((b) => b.text))],
+    [["Normal", "High"], ["Default", "Tinted"]]);
+  pg.bgBtns[1].onPress();
+  pg.themeBtns[0].onPress();
+  assert.deepStrictEqual(plain(ui.sets.slice(1)), [["dlzmod.bgColor", 1], ["dlzmod.theme", 0]]);
   assert.strictEqual(pg.apply, undefined, "no Apply");
+  const words = (card) => {
+    const t = canvasLog();
+    card.paint(t);
+    return textsOf(t);
+  };
+  for (const s of ["Colors", "Contrast", "Background", "Default", "White", "Purple"]) assert.ok(words(pg).includes(s), s);
+  const WEB = "Set on the mixer's screen";
+  assert.ok(!words(pg).includes(WEB));
   ctx.EXTERNAL = true;
   try {
     settings();
     ui.sets.length = 0;
-    const web = settingsPage().colours;
+    const web = settingsPage("display").display.colours;
     web.faderBtns[3].onPress();
+    web.themeBtns[1].onPress();
+    web.bgBtns[1].onPress();
     assert.deepStrictEqual(ui.sets, [], "a browser cannot pick");
+    assert.ok(words(web).includes(WEB));
   } finally {
     ctx.EXTERNAL = false;
   }
 });
-test("Meters panel: the before-fader colour is named after the own colour, also after a change", () => {
+test("Meters card: the before-fader colour is named after the own colour, also after a change", () => {
   reset();
   settings({ "dlzmod.faderColor": 5 });
-  const m = settingsPage().meters;
+  const m = settingsPage("display").display.meters;
   assert.strictEqual(m.preColor.items[0][0], "Teal");
   ctx.Data.data["dlzmod.faderColor"] = 0;
   regs["dlzmod.faderColor"].forEach((cb) => cb());

@@ -8,9 +8,11 @@
 # - the patched audio graph builds Mackie's blocks unchanged, the EQ spectrum's (#131) only on the mod's
 #   own buffers (tests/graph-check.js, by the mixer's node)
 # - the patched app.js carries the version's CHANGELOG.md section (What's New after an update, #224)
-# - the Time tab's zones (#9, DLZMOD_zoneList) are in the mixer's tzdata, and each row's offset is the
+# - the time zones to pick from (#9, DLZMOD_zoneList) are in the mixer's tzdata, and each row's offset is the
 #   zone's winter offset (standard time: the lower of January's and July's, by the mixer's node)
 # - every Mackie class, helper and lang key the app mod uses exists in the stock app.js (tests/names-check.js)
+# - Mackie's tab names in Settings, in every language it has, are in the mod's list of text widths
+#   (tests/tab-widths.js)
 # - stopping the active pads unmutes what only a pad muted, never what was muted by hand
 #   (tests/pads-stop-check.js)
 # - the top sheet's clear goes only when the sheet is known to be empty (tests/overlay-check.js, #243)
@@ -96,6 +98,12 @@ if dnode tests/names-check.js install/app-mod "$TMP/orig-app.js" > "$TMP/names.c
 else
   bad "app.js: Mackie names of the app mod: $(grep -v '^ok' "$TMP/names.check" | head -5)"
 fi
+# the widths the mod knows for Settings' tabs cover Mackie's names in every language
+if dnode tests/tab-widths.js install/app-mod "$TMP/orig-app.js" > "$TMP/tabs.check" 2>&1; then
+  ok "$(sed -n 's/^ok *//p' "$TMP/tabs.check") (tests/tab-widths.js)"
+else
+  bad "app.js: Settings' tabs: $(grep -v '^ok' "$TMP/tabs.check" | head -5)"
+fi
 # #224: the patched app carries VERSION's CHANGELOG.md section, as patch.py groups it (not empty:
 # every version's section gets a bullet per finished issue)
 if [ -f "$TMP/app.js" ]; then
@@ -120,7 +128,7 @@ want="['DLZ features\\n• D feat\\n\\nMod features\\n• M feat\\n\\nMod bugs f
 for f in $(parts install/app-mod) $(parts install/server-mod) install/graph-mod/dlzmod-graph.js; do
   dnode --check "$f" > "$TMP/f.check" 2>&1 && ok "$f parses" || bad "$f does not parse: $(head -3 "$TMP/f.check")"
 done
-# the Time tab's list: the function alone, from the app mod (the rest of it needs Mackie's UI)
+# the time zones: the function alone, from the app mod (the rest of it needs Mackie's UI)
 parts install/app-mod | xargs cat | sed -n '/^function DLZMOD_zoneList() {$/,/^}$/p' > "$TMP/zones.js"
 echo 'for (const z of DLZMOD_zoneList()) {
   const off = (m) => new Intl.DateTimeFormat("en-GB", { timeZone: z.zone, timeZoneName: "longOffset" })
@@ -140,12 +148,12 @@ if dnode "$TMP/zones.js" > "$TMP/zones.out" 2>&1 && [ -s "$TMP/zones.out" ]; the
   n=0
   while read -r zone res; do
     n=$((n + 1))
-    [ "$res" = ok ] || bad "Time tab: $zone: $res"
-    head -c 4 "$DUMP/usr/share/zoneinfo/$zone" 2>/dev/null | grep -q TZif || bad "Time tab: $zone is not in the mixer's tzdata"
+    [ "$res" = ok ] || bad "time zones: $zone: $res"
+    head -c 4 "$DUMP/usr/share/zoneinfo/$zone" 2>/dev/null | grep -q TZif || bad "time zones: $zone is not in the mixer's tzdata"
   done < "$TMP/zones.out"
-  ok "Time tab: $n zones checked against the mixer's tzdata and offsets"
+  ok "time zones: $n checked against the mixer's tzdata and offsets"
 else
-  bad "Time tab: the zone list does not run: $(head -3 "$TMP/zones.out")"
+  bad "time zones: the zone list does not run: $(head -3 "$TMP/zones.out")"
 fi
 
 # the channel icons (#375): the server mod's reader on the dump's own Solid font gives its names, and each

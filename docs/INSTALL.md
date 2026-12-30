@@ -142,18 +142,18 @@ mixer has no other way to switch off; this is normal.
   (`dlzmod-vX.Y.Z.tar` and `dlzmod-vX.Y.Z.tar.sig`) into `DLZDATA/dlzmod-update/` and switch on.
   The screen asks whether to install it: tap **Install**, then switch the mixer off and on with the
   switch on the back. (From v0.2.0 on, a computer paired with the mixer can send both instead, without
-  taking the card out: Settings → DLZ Creator Modded → **Mod** → **Upload Update...** in its web
-  browser. From v0.5.0 on the mixer's screen asks right after it has arrived: tap **Install**, then
+  taking the card out: Settings → **Modded** → **Upload Update...** in its web
+  browser; up to v0.10.0 the tab is Settings → DLZ Creator Modded → Mod. From v0.5.0 on the mixer's screen asks right after it has arrived: tap **Install**, then
   switch the mixer off and on once.) With the mixer online, from v0.5.0 on it can also fetch the
-  update itself: Settings → DLZ Creator Modded → **Mod** → **Check for Updates...**, then
+  update itself: Settings → **Modded** → **Check for Updates...**, then
   **Download**; the screen then asks to install it. Without a network, from v0.5.0 on: put both
   files in a folder `dlzmod-update` on a FAT32 USB drive (from v0.9.0 on also exFAT), plug it into the mixer's USB port and
-  tap Settings → DLZ Creator Modded → **Mod** →
+  tap Settings → **Modded** →
   **From USB Drive...** (up to v0.9.1 **From USB Stick...**); the screen then asks to install it. The mixer also looks by itself every few hours
   and shows a small red dot on the cogwheel when a new version is out (only a request for the latest
-  release goes to GitHub; turn it off with **Automatic Update Check** on the Mod page). The update installs while the logo shows (about 15 seconds), then a message
-  says whether it worked (from v0.5.0 on with **What's New**: what changed in that version; the Mod page has it too). **Later** keeps it on the card; the question comes back at the next start,
-  and Settings → DLZ Creator Modded → **Mod** has an **Install Update...** button meanwhile.
+  release goes to GitHub; turn it off with **Automatic Update Check** on the Modded tab). The update installs while the logo shows (about 15 seconds), then a message
+  says whether it worked (from v0.5.0 on with what changed in that version; **What's New** on the Modded tab shows it too). **Later** keeps it on the card; the question comes back at the next start,
+  and Settings → **Modded** has an **Install Update...** button meanwhile.
   **A card installed with v0.1.0 or v0.2.0 cannot take update files**: it refuses them and says it
   needs a full install. Such a card needs one full install with a newer installer (below); from
   v0.3.0 on, updates work.

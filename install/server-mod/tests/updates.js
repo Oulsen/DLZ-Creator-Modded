@@ -153,7 +153,7 @@ test("update approve: from the screen writes this record, flushed; then no more 
   const again = [];
   noteSend(onScreen(again), dir);
   assert.deepStrictEqual(again.map((m) => m.cmd), ["DLZMOD_UPDATE_STATUS", "DLZMOD_RELEASE_STATE"]);
-  // a second Install (the Mod page, a double tap) answers the same and does not write again
+  // a second Install (the Modded tab, a double tap) answers the same and does not write again
   const old = new Date(2000, 0, 1);
   fs.utimesSync(path.join(dir, "approved"), old, old);
   const twice = [];

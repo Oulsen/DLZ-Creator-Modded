@@ -1,10 +1,11 @@
-// Save Settings, Load Settings and Save Logs on the mixer's own screen (the Mod tab's Backup and Logs
-// card): where to, the list of settings files, and the outcome. The server mod does the work
+// Save Settings, Load Settings and Save Logs on the mixer's own screen (the Modded tab, Save Logs in its
+// Logs and Backup): where to, the list of settings files, and the outcome. The server mod does the work
 // (dlzmod-server-mediafiles.js); a picked file is then asked about as an uploaded one
 // (DLZMOD_askSettings).
 
-// the message while the mixer works, with its time-out; the open list
-var DLZMOD_filesUi = { popup: null, timer: null, list: null };
+// the message while the mixer works, with its time-out, and what opens again after the outcome (back: Logs and Backup's,
+// or null); the open list
+var DLZMOD_filesUi = { popup: null, timer: null, back: null, list: null };
 
 const DLZMOD_FILES_LAYOUT = { ROWS: 6, ROW_H: 48, TOP: 66, W: 860, H: 440 };
 
@@ -14,10 +15,10 @@ function DLZMOD_filesMedia() {
 }
 
 // nothing to save to or load from: says so, and why for a USB drive the mixer cannot read; true: stop there
-function DLZMOD_filesNone(title) {
+function DLZMOD_filesNone(title, back) {
   if (DLZMOD_filesMedia().length) return false;
   showMessage(Data.get("usb") === 2 ? "The mixer cannot read this USB drive.\nUse FAT32 or exFAT."
-    : "The mixer sees no SD card or USB drive.\nPut in a USB drive and try again.", { title: title });
+    : "The mixer sees no SD card or USB drive.\nPut in a USB drive and try again.", DLZMOD_messageOver({ title: title }, back));
   return true;
 }
 
@@ -32,7 +33,7 @@ function DLZMOD_askSaveSettings() {
   }));
   askConfirm("All settings, presets and pad sounds, as one file.\n" +
     "A file on the SD card is lost when the card is written again.\n" +
-    "Not in it: Wi-Fi, the lock PIN, paired devices.", {
+    "Not in it: Wi-Fi, the lock PIN, paired devices, OSC.", {
     DLZMOD_filesAsk: true, title: "Where to Save the Settings?", w: 760, font: Font.font(500, "17pt"), textDY: 32,
     buttons: media.concat(DLZMOD_popupButton("Cancel", "", function () {
       this.parent.destroy();
@@ -46,22 +47,27 @@ function DLZMOD_loadSettingsList() {
   DLZMOD_filesSend("Looking for settings files.", { op: "list" }, 60);
 }
 
-// Save Logs...: where they go and what is not in them, then the save
-function DLZMOD_askSaveLogs() {
-  if (DLZMOD_filesNone("Save Logs")) return;
+// Save Logs...: where they go and what is not in them, then the save. back: what opens again afterwards, from
+// Logs and Backup; none from the message about a crash
+function DLZMOD_askSaveLogs(back = null) {
+  if (DLZMOD_filesNone("Save Logs", back)) return;
   const usb = DLZMOD_filesMedia()[0].id === "usb";
-  askConfirm("One file for a bug report; it can take a few minutes.\n" +
-    "Passwords and keys are left out, network names are in it." + (usb ? "" : "\nWith a USB drive in, it goes there."), {
+  DLZMOD_askOver({
     DLZMOD_filesAsk: true, title: "Save the Logs on the " + (usb ? "USB Drive?" : "SD Card?"), w: 640,
+    text: "One file for a bug report; it can take a few minutes.\n" +
+      "Passwords and keys are left out, network names are in it." + (usb ? "" : "\nWith a USB drive in, it goes there."),
     font: Font.font(500, "17pt"), textDY: 32, buttons: [DLZMOD_popupButton("Save", "go"), DLZMOD_popupButton("Cancel")],
-  }, () => DLZMOD_filesSend("Saving the logs.\nThis can take a few minutes." + (usb ? "\nLeave the USB drive in." : ""), { op: "logs" }));
+    func: () => DLZMOD_filesSend("Saving the logs.\nThis can take a few minutes." + (usb ? "\nLeave the USB drive in." : ""),
+      { op: "logs" }, 900, back),
+  }, back, true);
 }
 
 // a request to the server behind a message that stays until its answer, or `seconds` without one (longer
-// than the server's own limits). A tap next to it does not close it
-function DLZMOD_filesSend(text, args, seconds = 900) {
+// than the server's own limits). A tap next to it does not close it. back: DLZMOD_filesUi
+function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
   DLZMOD_filesIdle();
   const s = DLZMOD_filesUi;
+  s.back = back;
   s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.save, text: text });
   s.timer = setTimeout(() => DLZMOD_filesResult({ ok: false, text: "No answer from the mixer.\nTry again." }), seconds * 1000);
   $NET.cmd("DLZMOD_FILES", args);
@@ -73,6 +79,7 @@ function DLZMOD_filesIdle() {
   clearTimeout(s.timer);
   if (s.popup) s.popup.close();
   s.popup = null;
+  s.back = null;
   if (s.list) s.list.close();
 }
 
@@ -86,6 +93,7 @@ function DLZMOD_filesLost() {
 // words of Download Settings
 function DLZMOD_filesResult(r) {
   if (!r) return;
+  const back = DLZMOD_filesUi.back;
   DLZMOD_filesIdle();
   const opts = { title: r.title || "", textColor: r.ok ? Color.green : Color.red2, w: 640,
     font: Font.font(500, "17pt"), textDY: 32 };
@@ -94,10 +102,10 @@ function DLZMOD_filesResult(r) {
       colors: [Color.confirm, Color.main], onPress: function () {
         this.parent.destroy();
         showMessage("Not everything is in the file:\n" + DLZMOD_settingsLeftNames(r.left),
-          { title: r.title || "", w: 640, h: 440, font: Font.font(500, "15pt") });
+          DLZMOD_messageOver({ title: r.title || "", w: 640, h: 440, font: Font.font(500, "15pt") }, back));
       } }];
   }
-  showMessage(r.text, opts);
+  showMessage(r.text, DLZMOD_messageOver(opts, back));
 }
 
 // the files the server found (l: {files, error}): the list, or a message when there are none

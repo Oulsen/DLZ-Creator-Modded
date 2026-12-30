@@ -120,8 +120,8 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Project choices
 
-- **Name** DLZ Creator Modded (also the name of its Settings page); repo
-  `github.com/Oulsen/DLZ-Creator-Modded`, shown on the Mod page.
+- **Name** DLZ Creator Modded (in Settings its own tab is "Modded"); repo
+  `github.com/Oulsen/DLZ-Creator-Modded`, shown on the Modded tab.
 - **License: GPL-3.0** for our own code, notes and artwork: forks stay open, and it fits the GPL
   U-Boot and busybox on the installer card. Mackie's software is not covered, because it is not
   distributed: every card is built on its own mixer from that mixer's eMMC.
@@ -197,7 +197,7 @@ The repo is public, so what goes into it is limited by what the project may publ
 | `mount-ro.sh` | WSL (root) | Mount a dump's rootfs read-only |
 | `patch.py` | any | `patch.py app <app.js>`: our UI mods (the parts `app-mod/parts.txt` lists, joined in its order, + anchor patches). `patch.py graph <mixergraph-dlzlite.js>` and `patch.py graph-full <mixergraph.js>`: the EQ spectrum's analyser in the XS's and the full-size's audio graph (`graph-mod/dlzmod-graph.js` + anchor patches). `patch.py server <server.js>`: our server mods (the parts `server-mod/parts.txt` lists + anchor patches): FORMAT SD and firmware updates refused, free and unique recording names, the update popup, Wi-Fi and SSH for the Mod page's Network panel, control from other devices only when switched on and paired with a PIN (HTTP, socket.io and port 89 on loopback; the Remote Control panel), and Mackie's file commands checked (deleting and renaming only from the mixer's own screen and paired devices, recordings only in their folders, preset folders and names checked, no shell for file names, the kept `*.orig` originals not served), recordings downloaded by paired computers (read only, nothing read while recording) and every client's recording list refreshed after a recording, rename or delete |
 | `server-mod/test-dlzmod-server.js` | Node | Unit tests for the server mod (this file runs them: the tests are in `server-mod/tests/`, one file per part of the mod, their stand-ins in `tests/harness.js`): recording names, update popup, Network panel, pairing (PIN, pause, cookie, Origin, which files other devices get), file command checks, the recordings download and list refresh (`node install/server-mod/test-dlzmod-server.js`) |
-| `app-mod/test-dlzmod.js` | Node | Unit tests for the app mod (this file runs them: the tests are in `app-mod/tests/`, one file per part of the mod, the stand-ins for Mackie's UI in `tests/harness.js`): the recordings download, meters, the header setting and the message bar, the Mod page's tabs, Wi-Fi, SSH and Remote Control (states, passwords, the network list), the PIN pad, the update and card popups (`node install/app-mod/test-dlzmod.js`) |
+| `app-mod/test-dlzmod.js` | Node | Unit tests for the app mod (this file runs them: the tests are in `app-mod/tests/`, one file per part of the mod, the stand-ins for Mackie's UI in `tests/harness.js`): the recordings download, meters, the header setting and the message bar, the mod's tabs in Settings, Wi-Fi, SSH and Remote Control (states, passwords, the network list), the PIN pad, the update and card popups (`node install/app-mod/test-dlzmod.js`) |
 
 ### `dev/`: develop mods on a PC
 
@@ -289,8 +289,8 @@ after a rebuild, and never rebuild while a flash is running; cancel Windows' for
 ### SSH key (optional, test cards only)
 
 Key-based root login, with SSH on from the first start and after every restart. The key is baked
-into the image, so this is for test cards; installed cards turn SSH on on the mixer (Settings, DLZ
-Creator Modded, Network), where Wi-Fi is set up too (a USB Wi-Fi stick: tested with the TP-Link
+into the image, so this is for test cards; installed cards turn SSH on on the mixer (Settings,
+Modded, SSH...); Wi-Fi is set up in Settings, Network / Time (a USB Wi-Fi stick: tested with the TP-Link
 Archer T3U, driver `88x2bu` from the stock kernel). Keep the config outside the repo:
 
 ```bash
@@ -313,7 +313,7 @@ release image trusts only the release keys: use a second microSD for development
 1. Install it from a dev installer image (`install/release/mkpackage.sh` and `mkinstaller.sh`,
    without `RELEASE=1`, with your own `DLZMOD_SIGNING_KEYS`), or build it with `build-sd.sh` and an
    SSH key in `sd.env` (above).
-2. On the mixer's screen (Settings, DLZ Creator Modded, Network): connect Wi-Fi, turn Remote Login (SSH) on
+2. On the mixer's screen (Settings): connect Wi-Fi (Network / Time), turn SSH on (Modded, SSH...)
    with "Keep On After a Restart".
 3. Make a key only for the dev card, without a passphrase (Git Bash, once):
    `ssh-keygen -t ed25519 -N '' -C dlz-dev-card -f ~/.ssh/dlz-dev`. Without a passphrase `push.sh`
@@ -340,7 +340,7 @@ that PC's firewall once.
 
 ```bash
 git commit -m "WIP ..."   # only a committed tree is signed; WIP commits disappear in the squash merge
-bash dev/push.sh          # build in WSL, check, copy; switch the mixer off and on; it prints update-N-<version>.txt
+bash dev/push.sh          # look whether the mixer records, build in WSL, check, copy; switch the mixer off and on; it prints update-N-<version>.txt
 ```
 
 Every push needs a new start of the mixer: not during a recording. `push.sh` asks for it and waits:
@@ -351,7 +351,13 @@ one built with another dev key, stops here), `CHANNEL=dev`, no full install need
 or `REINSTALL_BELOW` and a card at that version with an updater that knows it), not older than the
 card's version (unless its updater takes an older dev build, below), and not a file the card refused before. The mixer software keeps DLZDATA mounted
 read-only and writable only while it records: `push.sh` stops when it finds it writable, else makes
-it writable for the copy and read-only again after it. Earlier packages in `dlzmod-update/` are
+it writable for the copy and read-only again after it. A USB drive works the same way, so before the
+build, before the copy and right before the restart or the message to switch off, `push.sh` looks at all
+of them: one that is writable means that the mixer records, is paused, has a sample not kept yet or
+finished less than a minute ago. Then, and when the mixer gives no answer, it stops: nothing is built or
+copied, or the package stays in place for the next start and nothing restarts. Push only when the
+mixer's screen is up: without the network log `push.sh` cannot see a start that is still going on (with it,
+it waits as below). Earlier packages in `dlzmod-update/` are
 removed (more than one is never installed). It logs in to the new start only once it has settled
 (with the network log: 30 s after the screen is up; without: 90 s after the mixer has gone away; see
 below), then waits for the updater's report, prints it and says from the report whether the package was installed. Packages
@@ -377,7 +383,7 @@ hangs). The `mixer-ssh` wrapper and `push.sh` go by the newest network log: a lo
 screen is up (at 25-33 s), or 300 s into a start whose screen does not come; `push.sh` without a
 network log logs in 90 s after the mixer has gone away. From a worktree, point them at the main
 checkout's log: `DLZ_NETLOG_DIR=<repo>/build/device-logs`. The pin log (pins, screen, power side,
-load and memory, for #257 and #8) is the mod's Diagnostic Logging (Mod tab, #302), on a dev card as
+load and memory, for #257 and #8) is the mod's Diagnostic Logging (Modded tab, #302), on a dev card as
 on any mixer: its lines arrive in the network log too. It turns itself off after 7 days of use (time
 switched on, `DLZMOD_DIAG_DAYS`): for a longer hunt turn it on again before then. A card that still
 has the old dev unit (`dev/pinlog.sh on`, before #305) runs both pin logs while Diagnostic Logging is on; remove it
@@ -386,7 +392,7 @@ once over SSH: `systemctl disable --now dlzdev-pinlog.service; rm -f
 
 **Back to an older build** of the same version (bisecting): equal versions install, so check out
 the older commit and push again, or push its package from before: `bash dev/push.sh
-build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again by itself (the Mod page offers Install for it); a new build is a new
+build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again by itself (the Modded tab offers Install for it); a new build is a new
 file.
 
 **An older version** (a patch to try, "Patches" below, on a card that runs `develop`): from v0.6.1 on
@@ -541,7 +547,11 @@ issue's technical notes point to the note section instead of copying it.
      the build also leaves a dev installer image of that commit in `build/devcard/`, for a new dev
      card: the `release-build` skill). The PC builds unsigned, in the same build environment as
      GitHub: the image is the one GitHub builds from the tag (step 5 compares them), so the mixer
-     test holds for the published files.
+     test holds for the published files. The build starts with `install/release/ubuntu-check.sh`, which
+     stops it when Ubuntu has a newer SSH or encryption package than `install/release/ubuntu-packages.txt`
+     names: take that version in there (`take`) or leave it out with a reason (`skip`), run
+     `tests/ubuntu-libs.sh`, and build again once that change is merged
+     ([notes/updates.md](../notes/updates.md), "Ubuntu's packages").
   2. Open the release PR `develop` → `main` and review it: a final `/code-review` on
      the PR, findings fixed (a fix PR into `develop`, then back to step 1) or named in the PR as
      accepted, before step 3.
@@ -659,7 +669,7 @@ issue's technical notes point to the note section instead of copying it.
   parser in `patch.py` puts a bullet without a prefix last instead of stopping, as a popup should).
   The README's "What the mod does" follows: it describes the current mod, so the PR
   that brings a new feature or stock fix puts it into its section there: one bullet per feature,
-  what the owner gets first, then where it is in italics (the Settings → DLZ Creator Modded tab);
+  what the owner gets first, then where it is in italics (the tab in Settings);
   a stock fix as what no longer happens; no versions or internals (a new area gets a new section).
 - **Community**: questions, bug reports and support go through issues, with templates for a bug,
   a feature and help with an install (GitHub Discussions are off); anyone can file, the maintainer sets labels, milestones and board columns. Triage of a report:

@@ -36,9 +36,9 @@ How to make a mod without rediscovering the system. Read [architecture.md](archi
 9. **Integrate like stock**: a mod feature lives where a stock user would look
    for it (ducking with the channel/effect it acts on, hide header with the display settings,
    meter choice near the meters), drawn with Mackie's own widgets, fonts, colours and wording, and
-   only present on the mod card. The Mod tab keeps what is about the mod itself (version, about,
+   only present on the mod card. The Modded tab keeps what is about the mod itself (version, about,
    startup log, update, start the original firmware once) and experiments. A new feature may start
-   in the Mod tab for a first test version, then moves to its stock place once it works. Each
+   in the Modded tab for a first test version, then moves to its stock place once it works. Each
    setting in a stock screen gets a small, consistent mod marker (for bug reports and support):
    a short bar in the mod's yellow left of its label (`DLZMOD_stockMark`; first on Recording /
    Routing, #14).
@@ -74,7 +74,7 @@ likely FEL (unconfirmed, [hardware.md](hardware.md)).
   shortens their title line). It is
   bumped in `develop` right after a release ([updates.md](updates.md), "Versions and channels"), and
   a new version is released only when functionality is added or changed, not for cosmetic tweaks;
-  it shows on the installer's screens, the Settings → DLZ Creator Modded page and the update popup.
+  it shows on the installer's screens, the Modded tab in Settings and the update popup.
   Always write the full form (`v0.1.0`, not `v0.1`).
 - **Not on the card's start screens** (kernel splash, Weston background; #97): those are made only
   when a card is built, and a drop-in update cannot change them (`notes/updates.md`, "Drop-in
@@ -88,9 +88,9 @@ likely FEL (unconfirmed, [hardware.md](hardware.md)).
 - The Weston background is not a boot step but what shows whenever glesgui is not drawing: during
   boot, during a glesgui restart, and after the card was pulled while running. Hence its hint line.
 
-## Mod settings (Settings → DLZ Creator Modded page)
+## Mod settings (Settings: Display, Network / Time, Modded)
 
-Where a setting belongs: ground rule 9 (stock place first, the Mod tab for the mod itself and first
+Where a setting belongs: ground rule 9 (stock place first, the Modded tab for the mod itself and first
 tests). The storage and widget pattern below is the same wherever the setting is drawn.
 
 The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its default in `DLZMOD_keys` in `dlzmod.js`):
@@ -105,18 +105,30 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   `Data.regWidget(key, callback)` (also fires when a browser changes it) and in the switch's
   `onToggleON/OFF`.
 - The key is global: a browser remote sees the same setting as the device.
-- Not for state the server owns (Wi-Fi, SSH on the Network panel): those come from the server mod
+- Not for state the server owns (Wi-Fi, SSH, Remote Control, OSC): those come from the server mod
   as messages (`DLZMOD_NET_STATE`), so nothing is broadcast or saved in `srv_data.json`.
-- Layout: sub-tabs Display / Colors / Time / Network / Remote / Mod (Mackie `ToggleButton`, 149 x 44 every 153 px, mod
-  yellow when active, or the owner's colour: `DLZMOD_accent()`, #21), 8 px gap, then that sub-page's
-  cards, 388 px high. Unlike Mackie's pages
-  (829 x 392) the page fills Settings with 12 px margins: 914 x 440, laid out for the header shown
-  (464 px under the tab bar, measured in the sandbox); with it hidden,
-  Mackie's centring splits the extra 30 px. Display = Screen (290) + Meters (612); Network = Wi-Fi +
-  SSH cards (451 each) inside `page.network`, a paint-less container so `page.network.update()`
-  still repaints both; Colors = one card (theme, background and colour swatches; a tap applies at once); Remote Control = one card (switch, warning, address, PIN, Forget, #45); Mod =
-  one card (version, update hint or refusal in red, credits). A new
-  setting goes on the sub-page it belongs to; a new topic gets a sub-tab, not a squeezed row.
+- Tabs (#433): Mackie's own row, his indices kept (0-3) and the mod's behind them (`DLZMOD_TAB`: 4 Modded,
+  5 Knobs / Faders, 6 Display, 7 Network / Time), shown in another order (`DLZMOD_tabOrder`: About, the (i), last). Each is as wide as its
+  text; app.js cannot measure text on the mixer, so the widths are a list (`DLZMOD_tabTextWidths`, measured
+  with the fonts in glesgui: Proxima Nova Semibold, Noto Sans SC / KR Medium, 18 px;
+  `tests/tab-widths.js` holds Mackie's names in it against the dump). Of the 938 px, both models, the row needs
+  920 in French on the XS (the tightest), 924 on the full-size; on the XS 888 in Portuguese, 887 in German, 843
+  in English and 723 in Chinese [static]. Too narrow: "Network" instead of "Network / Time" (no language needs it now), then all of them
+  narrower, the text squeezed by Mackie's drawText. An error there leaves Mackie's equal tabs. A page that
+  cannot be built hides only its own tab (`DLZMOD_settingsPages`).
+- Colour: Mackie's green (`Color.main`), the mod's mark before the tab's name; yellow (`DLZMOD_accent()`) only
+  on Modded.
+- Layout: unlike Mackie's pages (829 x 392) a tab of the mod's fills Settings with 12 px margins
+  (`DLZMOD_tabPage`): cards 440 high in 914 px, laid out for the header shown (464 px under the tab bar, measured
+  in the sandbox); with it hidden, Mackie's centring splits the extra 30 px. The page is a paint-less
+  container, so its `update()` repaints all its cards; its `onShow` asks for the status it shows. Display and
+  Modded = two cards of 451, Network / Time = three of ~296, its buttons in line (`DLZMOD_NET_ROWS`). A new
+  setting goes on the tab it belongs to; what has no room goes in a popup from its card (Pair a Device, OSC,
+  SSH, Logs and Backup), not in another row of tabs.
+- A popup of a tab and a question: never one over the other, as the one that closes wipes the one below it
+  ("PC sandbox"). The popup closes, then the question or keyboard opens, and `DLZMOD_backTo` opens the popup
+  again after it, only while its tab is on screen (`DLZMOD_askOver` for Mackie's questions,
+  `DLZMOD_netUi.back` for an outcome).
 - Segmented controls (`SwitchBox`) and buttons on these pages are sized for fingers: 46-56 px high.
 - Header specifics: `app.setPage` shows the header on every page switch (patched to ask
   `DLZMOD_headerHidden()`); hidden widgets count as 0 px in anchors, so everything moves up.
@@ -184,7 +196,7 @@ Looked into and not doable on this hardware or within the ground rules:
 1. **Pick the hook** from the table above; check the component page under `components/`.
 2. **Prototype from a PC** where possible: a port-89/socket.io client on the laptop needs no
    reflash at all. For UI (`app.js`) and hub (`server.js`) changes, use the PC sandbox below.
-3. **Prototype on the device** over SSH (turned on from the Mod page), editing the card's copy live.
+3. **Prototype on the device** over SSH (turned on from the Modded tab), editing the card's copy live.
 4. **Fold it into `install/`** (app patches in `patch.py` / `app-mod/`, server code in `server-mod/`,
    units and rules in `sd-system/`), so a clean dump plus `card-core.sh` (used by `build-sd.sh`, the
    installer and the update package) reproduces it. Keep originals as `*.orig`. The app and server
@@ -206,7 +218,7 @@ bash $B/install/build-sd.sh /root/dlz/orig.img $B/build/dlz-sd-$(cat $B/VERSION)
 
 Name images after the version (`build/dlz-sd-v0.1.0.img`), never a generic `sd.img`: balenaEtcher
 remembers the last file, so an unversioned name makes it easy to flash an old build. Check
-the version on the Mod page before testing. An older version is rebuilt from a
+the version on the Modded tab before testing. An older version is rebuilt from a
 detached worktree of its commit (`git worktree add --detach build/wt-vX.Y.Z <commit>`) with that
 worktree's own `install/build-sd.sh`.
 
@@ -347,11 +359,11 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
 - Remaining device differences: a few `$ENV.isNode` text offsets/fonts, NanoVG vs browser
   anti-aliasing, and canvas calls glesgui lacks (e.g. `setLineDash`).
 - A closed popup stays on the device's screen until the page below it draws again [device: up to
-  3 s on the Mod page's Network panel, until its status redraw, #67]. On the device, closing one
+  3 s on the mod's network page, until its status redraw, #67]. On the device, closing one
   clears the whole foreground layer (`clearFgRect`) and asks for a frame (`needDrawFrame`) [static],
   yet that frame still shows it (why: open-questions.md, 34); pages with meters draw all the time and
   hide it.
-  The mod draws the Mod page right after every `PopupWindow` closes (`DLZMOD_hookPopups`) and after
+  The mod draws its tab on screen right after every `PopupWindow` closes (`DLZMOD_hookPopups`) and after
   the keyboard [device: gone at once after the SSH warning, keyboard, spinner and result message].
 - Screenshots without touching your own browser:
   `node dev/ui-sandbox/shot.js build/shots/x.png [x,y taps...]` (headless Chrome, `#INT`,
@@ -367,7 +379,7 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
 - **A phone on the network, on this PC** (#45): `DLZ_SANDBOX_REMOTE=1 bash dev/ui-sandbox.sh`. Then
   http://localhost/ plays another device (the shim gives that connection the address 192.0.2.10 and
   leaves `index.html` to Mackie's server, so it opens in remote mode), while http://127.0.0.1/ stays
-  the mixer's screen. Turn Remote Control on in the screen's Remote tab and pair
+  the mixer's screen. Turn Remote Control on on the screen (Settings, Network / Time) and pair
   the localhost tab with the PIN; the browser keeps a cookie per host, so the two stay apart. Still
   this PC only. Without clicking: `node dev/ui-sandbox/pair.js` turns it on from the screen's side
   (port 89), pairs with the PIN as localhost and prints the token; `DLZ_SHOT_URL=http://localhost/

@@ -17,16 +17,26 @@ const ui = { buttons: [], popups: [], toasts: [], links: [], fetches: [], cmds: 
 const regs = {};   // Data.regWidget: key -> callbacks
 // Mackie's Widget: the parameters become properties, then _constructor runs
 function Widget(parent, p) {
+  this.widgets = [];
   Object.assign(this, p);
   this.parent = parent;
   if (!("visible" in this)) this.visible = true;
   this.updates = 0;
+  if (parent && parent.widgets) parent.widgets.push(this);
   ui.widgets.push(this);
   if (this._constructor) this._constructor();
 }
 Object.assign(Widget.prototype, {
   setVisible(v) {
     this.visible = v;
+  },
+  // Mackie's: a widget that comes on screen gets its onShow
+  show() {
+    this.visible = true;
+    if (this.onShow) this.onShow();
+  },
+  hide() {
+    this.visible = false;
   },
   update() {
     this.updates++;
@@ -172,6 +182,10 @@ const ctx = vm.createContext({
     body: { appendChild: (el) => ui.attached.push(el) },
   },
 });
+// Mackie's own initWidgets makes the buttons (the tests read them from the options)
+ctx.PopupConfirm.prototype.initWidgets = function () {
+  this.ownButtons = true;
+};
 // the parts joined, as patch.py appends them; the first part's name lets tests/coverage.js tell the
 // mods apart
 const MOD_FILE = path.join(APP_DIR, "dlzmod.js");
@@ -187,6 +201,11 @@ const reset = () => {
   ctx.DLZMOD_netIdle();
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
+  ctx.DLZMOD_pairCodeUi.popup = null;
+  ctx.DLZMOD_pairUi.popup = null;
+  ctx.DLZMOD_sshUi.popup = null;
+  ctx.DLZMOD_supportUi.popup = null;
+  ctx.DLZMOD_setBackupState(null);
   ctx.DLZMOD_timeUi.zonePopup = null;
   ctx.DLZMOD_timeUi.clockPopup = null;
   ctx.DLZMOD_timeUi.status = null;
@@ -215,8 +234,31 @@ const stripMeter = (o) => Object.assign({ gradArr: ctx.Color.vuGrad, flipped: fa
 const TICK = "rgba(0,0,0,0.8)";
 const zones = (t) => t.fills.filter((f) => f[0] !== TICK);
 const ticks = (t) => t.fills.filter((f) => f[0] === TICK).map((f) => f[1]);
-// The Mod page (Settings, DLZ Creator Modded): its tabs and what they show
-const settingsPage = () => ctx.DLZMOD_settingsPage({}, 0);
+// The mod's tabs in Settings, with the one named (display, network or about) on screen, as after a tap on it
+// but without its status requests
+const settingsPage = (tab) => {
+  const pages = ctx.DLZMOD_settingsPages({ widgets: [] }, 0);
+  for (const w of pages.list) w.visible = w === pages[tab];
+  return pages;
+};
+// the same as Mackie's app has them, so that the mod's own code finds them
+const onScreen = (tab) => {
+  const pages = settingsPage(tab);
+  ctx.app = Object.assign(ctx.app || {}, { pageSettings: { dlzmod: pages } });
+  return pages;
+};
+// a tap on a button of a popup or card
+const pressIn = (parent, text) => {
+  const b = ui.buttons.filter((x) => x.parent === parent && x.text === text).at(-1);
+  assert.ok(b, text + " is there");
+  b.onPress();
+  return b;
+};
+// Mackie's question ends: run the button's func (yes) or not, then onDestroy, as its close() does
+const endQuestion = (popup, yes) => {
+  if (yes && popup.opts.func) popup.opts.func();
+  if (popup.opts.onDestroy) popup.opts.onDestroy.call(popup);
+};
 // a key of the PIN pad (Remote Control, Own PIN) by its digit
 const pinKey = (d) => ui.buttons.find((b) => b.text === d);
 const relPage = (o = {}) => {
@@ -226,7 +268,7 @@ const relPage = (o = {}) => {
   ctx.DLZMOD_releaseState.last = undefined;
   ctx.DLZMOD_releaseState.asked = "";
   ctx.DLZMOD_releaseState.dots = [];
-  const pg = settingsPage();
+  const pg = settingsPage("about");
   ctx.app = { pageSettings: { dlzmod: pg } };
   return pg;
 };
@@ -307,8 +349,25 @@ const canvasLog = () => ({ texts: [], rects: [], fillStyle: "#ffffff", drawText(
   this.texts.push([String(s), x, y, o || {}]);
 }, fRect(c, x, y, w, h) {
   this.rects.push([c, x, y, w, h]);
-}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {} });
+}, fillPolygon() {}, beginPath() {}, rect() {}, stroke() {}, setParams() {} });
 const textsOf = (t) => t.texts.map((x) => x[0]);
+// a scrolling area (dlzmod-scroll.js) as Mackie's app has it, with its size; view(): what it draws now
+const scrolling = (area) => {
+  [area.w, area.h] = area.size;
+  area.view = () => {
+    const t = Object.assign(canvasLog(), { measureText: (s) => ({ width: s.length * 8 }) });
+    area.paint(t);
+    return t;
+  };
+  return area;
+};
+// the notes in a question or message of Mackie's, as its constructor makes them
+const notesIn = (popup) => {
+  const w = { widgets: [], bgColor: "bgPopup", globalVisible: () => true };
+  popup.opts.initWidgets.call(w);
+  assert.ok(w.ownButtons, "Mackie's buttons are made too");
+  return scrolling(w.notes);
+};
 // the mod's marks (DLZMOD_stockMark) as [x, the centre's y]
 const marksOf = (t) => t.rects.filter((r) => r[0] === "#FFD600" && r[3] === 3).map((r) => [r[1], r[2] + 9]);
 // globals of Mackie's app set for one test and put back after it
@@ -385,7 +444,8 @@ const screen = () => {
 
 module.exports = {
   tests, ctx, ui, regs, plain, tick, reset, settings, test, APP_DIR, Widget, TopBar, kind, PopupWindow,
-  mackieOnDestroy, modText, hrefs, canvas, stripMeter, TICK, zones, ticks, settingsPage, pinKey, relPage, relDone,
+  mackieOnDestroy, modText, hrefs, canvas, stripMeter, TICK, zones, ticks, settingsPage, onScreen, pressIn, endQuestion,
+  pinKey, relPage, relDone,
   GREY, YELLOW, enabled, keyboard, NETS, rowsOf, ctlWith, ctlMap, duckGraph, SRC_STOCK, srcStrip, withSrc,
-  canvasLog, textsOf, marksOf, withGlobals, withRegKey, fakeTimers, screen,
+  canvasLog, textsOf, scrolling, notesIn, marksOf, withGlobals, withRegKey, fakeTimers, screen,
 };

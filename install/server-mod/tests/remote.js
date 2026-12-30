@@ -281,12 +281,14 @@ test("pairing: HTTP: the mixer itself as stock; other devices: off page, PIN pag
   assert.strictEqual(gate(httpReq("127.0.0.1", "/srv_data.json")), "next", "the mixer itself: unchanged");
   const off = gate(httpReq("192.168.1.50", "/"));
   assert.strictEqual(off.status, 403);
-  assert.match(off.body, /Remote Control is off/);
+  assert.match(off.body, /Remote Control is off\. Turn it on at the mixer: Settings → Network \/ Time\./);
   assert.ok(!/<form/.test(off.body), "no PIN form while off");
   pairSet(true);
   const form = gate(httpReq("192.168.1.50", "/"));
   assert.strictEqual(form.status, 200);
   assert.match(form.body, /<form method="post" action="\/dlzmod-pair">/);
+  assert.deepStrictEqual([...form.body.matchAll(/<span class="n">([^<]*)</g)].map((m) => m[1]),
+    ["Settings", "Network / Time", "Pair a Device", "Use a PIN Instead"], "where the PIN is");
   assert.ok(!form.body.includes(pairStatus().pin), "the PIN is never on the page");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/app.js")).status, 403, "not paired: not even the UI");
   assert.strictEqual(gate(httpReq("192.168.1.50", "/srv_data.json")).status, 403);

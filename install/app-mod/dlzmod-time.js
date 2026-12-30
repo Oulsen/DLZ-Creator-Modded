@@ -1,8 +1,8 @@
-// The Time tab: the time zone recordings get their times in, and the mixer's clock. A computer shows
-// a FAT card's file times as its own local time, so a mixer on UTC (stock) puts them 1-2 h early in
-// the Netherlands. The server mod keeps the zone (DLZMOD_time in dlzmod-server.js) and sends it with
-// its offset and the time there now; nothing of it is a hub key. It takes a change from the mixer's
-// own screen and from paired devices, and tells the others.
+// The clock on Network / Time (Time in a browser): the time zone recordings get their times in, and the
+// mixer's clock. A computer shows a FAT card's file times as its own local time, so a mixer on UTC (stock)
+// puts them 1-2 h early in the Netherlands. The server mod keeps the zone (DLZMOD_time in dlzmod-server.js)
+// and sends it with its offset and the time there now; nothing of it is a hub key. It takes a change from
+// the mixer's own screen and from paired devices, and tells the others.
 
 // the server's last time status, and the open pickers (one of each at a time)
 var DLZMOD_timeUi = { status: null, clockPopup: null, zonePopup: null };
@@ -14,14 +14,14 @@ function DLZMOD_timeState() {
 function DLZMOD_setTimeState(s) {
   DLZMOD_timeUi.status = s;
   const page = DLZMOD_page();
-  if (page) page.time.update();
+  if (page && page.network) page.network.update();
 }
 
 function DLZMOD_timeResult(r) {
   showMessage(r.text, { title: "Time", textColor: r.ok ? Color.green : Color.red2, font: Font.font(500, "17pt"),
     textDY: 32 });
   const page = DLZMOD_page();
-  if (page) page.time.update();
+  if (page && page.network) page.network.update();
 }
 
 // "America/Argentina/Buenos_Aires" as "America / Argentina / Buenos Aires"; stock's Etc/UTC as UTC
@@ -43,31 +43,38 @@ function DLZMOD_setZone(zone) {
   if (zone) $NET.cmd("DLZMOD_TIME", { op: "set", zone: zone });
 }
 
-// Time page: two cards, the time zone and the clock, in a container without paint of its own (as
-// the Network page), so that page.time.update() and globalVisible() cover both
-function DLZMOD_timePanel(parent, x, y, w) {
-  const cw = (w - 12) / 2 | 0;
-  return new Widget(parent, {
-    anchors: [x, y],
-    size: [w, DLZMOD_panelH()],
-    opaque: false,
-    paint: function () {},
+// The mixer's own screen: date, time and time zone on one card
+function DLZMOD_timeCard(parent, x, w) {
+  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  return DLZMOD_card(parent, x, w, {
     _constructor: function () {
-      this.zone = DLZMOD_zoneCard(this, 0, cw);
-      this.clock = DLZMOD_clockCard(this, w - cw, cw);
+      this.set = DLZMOD_button(this, {
+        anchors: [24, TOP], size: [w - 48, 56], text: "Set Clock...", onPress: () => DLZMOD_clockPicker(),
+        getState: function () {
+          this.enabled = DLZMOD_clockFree();
+        },
+      });
+      this.change = DLZMOD_button(this, {
+        anchors: [24, BOTTOM], size: [w - 48, 56], text: "Time Zone...", onPress: () => DLZMOD_zonePicker(),
+      });
+    },
+    paint: function (t) {
+      DLZMOD_paintPanel(this, t, "Date and Time");
+      const s = DLZMOD_timeState(), name = DLZMOD_zoneName(s.zone);
+      const [text, color] = DLZMOD_clockSourceText(s);
+      DLZMOD_paintStatus(t, s.local ? s.local.date + "  " + s.time : "…", text, Color.white, w - 48, color);
+      DLZMOD_paintRow(t, 24, ROW, "Time Zone", (name || "…") + (s.offset && s.offset !== name ? ", " + s.offset : ""),
+        w - 48);
     },
   });
 }
 
+// A browser: the zone and the clock on a card each, with the computer's own to take over
 function DLZMOD_zoneCard(parent, x, w) {
-  const external = DLZMOD_external();
-  return new Widget(parent, {
-    anchors: [x, 0],
-    size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
+  return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       this.own = DLZMOD_button(this, {
-        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Zone", visible: external,
+        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Zone",
         onPress: () => DLZMOD_setZone(DLZMOD_ownZone()),
         getState: function () {
           const z = DLZMOD_ownZone();
@@ -79,65 +86,64 @@ function DLZMOD_zoneCard(parent, x, w) {
       });
     },
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Time Zone", Color.white, Font.font(500, "20pt"));
+      DLZMOD_paintPanel(this, t, "Time Zone");
       const s = DLZMOD_timeState(), max = this.w - 48;
       t.drawText(s.zone ? DLZMOD_zoneName(s.zone) : "…", 24, 92, { color: Color.white, font: Font.font(500, "16pt"),
         align: "left", valign: "middle", max: max });
       if (s.offset && s.offset !== DLZMOD_zoneName(s.zone)) t.drawText(s.offset, 24, 118, DLZMOD_note({ max: max }));
-      if (external) DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_zoneName(DLZMOD_ownZone()) || "Unknown", max);
+      DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_zoneName(DLZMOD_ownZone()) || "Unknown", max);
       t.drawText("Recording times follow it, summer time too", this.w / 2 | 0, this.h - 26,
         DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
 
-// Clock: the mixer's date and time and where they came from this start (the server's
-// DLZMOD_clockSource). Without internet it is set here: by hand (DLZMOD_clockPicker), or in a browser
-// to the computer's own time; a browser also gives its time when it connects (DLZMOD_connected,
-// forward only). With internet the server refuses both, so the buttons are off.
+// Whether the clock can be set here: by hand (DLZMOD_clockPicker), or in a browser to the computer's own time;
+// a browser also gives its time when it connects (DLZMOD_connected, forward only). With internet the server
+// refuses both, so the buttons are off.
+function DLZMOD_clockFree() {
+  return DLZMOD_timeState().clock !== "internet" && !!DLZMOD_timeState().local;
+}
+
 function DLZMOD_clockCard(parent, x, w) {
-  const external = DLZMOD_external();
-  const free = () => DLZMOD_timeState().clock !== "internet" && !!DLZMOD_timeState().local;
-  return new Widget(parent, {
-    anchors: [x, 0],
-    size: [w, DLZMOD_panelH()],
-    bgColor: Color.bgDark,
+  return DLZMOD_card(parent, x, w, {
     _constructor: function () {
       this.own = DLZMOD_button(this, {
-        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Time", visible: external,
+        anchors: [0, 210, null, null, true], size: [w - 48, 56], text: "Use This Computer's Time",
         onPress: () => $NET.cmd("DLZMOD_TIME", { op: "clock", now: Date.now() }),
         getState: function () {
-          this.enabled = free();
+          this.enabled = DLZMOD_clockFree();
         },
       });
       this.set = DLZMOD_button(this, {
         anchors: [0, 280, null, null, true], size: [w - 48, 56], text: "Set Clock...", onPress: () => DLZMOD_clockPicker(),
         getState: function () {
-          this.enabled = free();
+          this.enabled = DLZMOD_clockFree();
         },
       });
     },
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Clock", Color.white, Font.font(500, "20pt"));
+      DLZMOD_paintPanel(this, t, "Clock");
       const s = DLZMOD_timeState(), max = this.w - 48;
       t.drawText(s.local ? s.local.date + "  " + s.time : "…", 24, 92, { color: Color.white,
         font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });
       const [text, color] = DLZMOD_clockSourceText(s);
-      if (text) t.drawText(text, 24, 118, DLZMOD_note({ color: color, max: max }));
-      if (external) DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_ownTime(), max);
+      if (text) t.drawText(text.replace("\n", " "), 24, 118, DLZMOD_note({ color: color, max: max }));
+      DLZMOD_paintRow(t, 24, 178, "This Computer", DLZMOD_ownTime(), max);
       t.drawText("With internet the mixer sets its clock itself", this.w / 2 | 0, this.h - 26,
         DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
 
+// where the clock's time came from this start (the server's DLZMOD_clockSource), and its colour
 function DLZMOD_clockSourceText(s) {
   if (!s.local) return ["", ""];
   return {
     internet: ["Set from the internet", Color.green],
     hand: ["Set by hand", Color.text],
     device: ["From a phone or computer", Color.text],
-  }[s.clock] || ["Not checked since the start (no internet)", DLZMOD_yellow()];
+  }[s.clock] || ["Not checked since the start\n(no internet)", DLZMOD_yellow()];
 }
 
 // the browser's own date and time, as the card shows the mixer's
@@ -353,7 +359,7 @@ function DLZMOD_zonePageButtons(popup, pages) {
 }
 
 // The list in a Mackie popup (modal), in pages of 14 that read down each column, opened on the page
-// of the zone set now (in the Mod page's colour). A tap on a row closes it and sets that zone.
+// of the zone set now (in green). A tap on a row closes it and sets that zone.
 function DLZMOD_zonePicker() {
   const COLS = 2, ROWS = 7, ROW_H = 48, TOP = 66, W = 900, H = 500, PER = COLS * ROWS;
   const colW = (W - 48) / COLS | 0;
@@ -391,11 +397,14 @@ function DLZMOD_zonePicker() {
       PopupWindow.prototype.paint.call(this, t);
       t.drawText("Time Zone  " + (this.page + 1) + "/" + pages, this.w / 2 | 0, 36, { color: Color.white,
         font: Font.font(600, "18pt"), align: "center", valign: "middle" });
+      // between the page buttons and Cancel
+      t.drawText("Recording times follow it,\nsummer time too", 432, H - 47,
+        DLZMOD_note({ dy: 20, max: W - 24 - 180 - 456 }));
       const cur = DLZMOD_timeState().zone;
       this.items().forEach((z, i) => {
         const x = 24 + (i / ROWS | 0) * colW, y = TOP + (i % ROWS) * ROW_H, cy = y + (ROW_H - 6) / 2 | 0;
         const on = z.zone === cur;
-        t.fRect(on ? DLZMOD_accent() : Color.buttonBg, x, y, colW - 6, ROW_H - 6);
+        t.fRect(on ? Color.main : Color.buttonBg, x, y, colW - 6, ROW_H - 6);
         t.drawText(z.offset, x + 12, cy, DLZMOD_note({ color: on ? Color.black : Color.text,
           font: Font.font(500, "13pt") }));
         t.drawText(z.cities, x + 112, cy, { color: on ? Color.black : Color.white, font: Font.font(500, "13pt"),

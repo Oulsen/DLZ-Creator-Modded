@@ -144,8 +144,10 @@ const DLZMOD_oscSwitches = {
   mute: DLZMOD_oscMute,
   solo: DLZMOD_oscMute,
   pad: (c, on, value, by) => (on ? DLZMOD_oscPadDown(c.pad, by) : DLZMOD_oscPadUp(c.pad)),
+  // not under stock's mute of everything from the start until the screen is up (9): the stop would end it early
   stop: (c, on, value, by) => {
-    if (on && !DLZMOD_oscGet("lock") && by.may()) DLZMOD_oscRun({ cmd: "STOP_ACTIVE_PADS", id: 0 });
+    const starting = +DLZMOD_oscGet("Bleep.sample.mute") === 9;
+    if (on && !starting && !DLZMOD_oscGet("lock") && by.may()) DLZMOD_oscRun({ cmd: "STOP_ACTIVE_PADS", id: 0 });
   },
   // a 2 (paused) sent back changes nothing
   record: (c, on, value) => value < 1.5 && DLZMOD_oscRecord(on ? "record" : "stop"),

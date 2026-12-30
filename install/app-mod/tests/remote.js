@@ -1,6 +1,6 @@
-// Tests for the PIN pad (dlzmod-remote.js).
+// Tests for the PIN pad and what a new PIN shows (dlzmod-remote.js).
 const assert = require("assert");
-const { ui, test, reset, ctx, tick, settings, settingsPage, pinKey } = require("./harness");
+const { ui, test, reset, ctx, tick, settings, onScreen, pinKey } = require("./harness");
 
 test("PIN pad: six digits enable the tick, a seventh starts over, the back key closes without a PIN", async () => {
   reset();
@@ -8,6 +8,8 @@ test("PIN pad: six digits enable the tick, a seventh starts over, the back key c
   ctx.DLZMOD_pinPad("Your own PIN", (v) => got.push(v));
   const pad = ui.windows[0];
   assert.deepStrictEqual(ui.buttons.map((b) => b.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""]);
+  assert.deepStrictEqual([pad.w, pad.h, ui.buttons[0].anchors[1], ui.buttons[11].anchors[1]], [350, 430, -60, 156],
+    "in the places of Mackie's");
   assert.strictEqual(pad.done, ui.buttons[11]);
   assert.strictEqual(pad.done.enabled, false);
   for (const d of "12345") pinKey(d).onPress();
@@ -44,22 +46,40 @@ test("PIN pad: your own PIN goes to the server behind the spinner", async () => 
   ctx.DLZMOD_netIdle();
   assert.strictEqual(ui.progress[0].closed, true);
 });
-test("PIN pad: a PIN set shows on the Remote panel instead of a popup; elsewhere, or refused, a popup", () => {
+test("PIN pad: closed without a PIN, with the back key or a tap outside, runs what comes back; a PIN entered does not", async () => {
+  for (const end of [() => ui.buttons[9].onPress(), () => ui.windows[0].onDestroy()]) {
+    reset();
+    const back = [];
+    ctx.DLZMOD_pinPad("Your own PIN", () => back.push("pin"), () => back.push("back"));
+    end();
+    await tick(40);
+    assert.deepStrictEqual(back, ["back"]);
+  }
+  reset();
+  const back = [];
+  ctx.DLZMOD_pinPad("Your own PIN", () => back.push("pin"), () => back.push("back"));
+  for (const d of "246813") pinKey(d).onPress();
+  ui.windows[0].done.onPress();
+  await tick(40);
+  assert.deepStrictEqual(back, ["pin"]);
+});
+test("Remote Control: a PIN set shows in PIN and Devices instead of a message; elsewhere nothing; refused, a message", async () => {
   reset();
   settings();
-  const pg = settingsPage();
-  ctx.app = { pageSettings: { dlzmod: pg } };
+  const pg = onScreen("network");
   try {
-    pg.tabs[4].onToggleON();
     ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "PIN set" });
+    await tick(40);
     assert.deepStrictEqual(ui.popups, []);
-    assert.strictEqual(pg.pair.shown, true, "the new PIN shown");
-    ctx.DLZMOD_netResult({ ok: false, quiet: true, text: "Too easy to guess" });
+    assert.strictEqual(ctx.DLZMOD_pairUi.popup.shown, true, "the new PIN shown");
+    ctx.DLZMOD_pairUi.popup.close();
+    ctx.DLZMOD_netResult({ ok: false, text: "Too easy to guess" });
     assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["Too easy to guess", "red2"]);
-    pg.tabs[5].onToggleON();
+    pg.network.hide();
     ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "PIN set" });
-    assert.deepStrictEqual([ui.popups[1].text, ui.popups[1].opts.textColor], ["PIN set", "green"]);
+    await tick(40);
+    assert.strictEqual(ctx.DLZMOD_pairUi.popup, null, "never over another page");
   } finally {
-    ctx.app = undefined;
+    reset();
   }
 });
