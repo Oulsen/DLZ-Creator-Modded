@@ -1414,7 +1414,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     own PIN the right keeps nobody out who knows it: the popup says so.
   - The mixer's screen then says "Android phone was paired by iPhone" (`DLZMOD_deviceNote`, through
     `DLZMOD_askAlone`, so also after a sleep), until a tap on Close or for 30 s, counted down on the button
-    (`DLZMOD_deviceNoteTick`: only while it can be seen, so not asleep, locked or under another popup; another device
+    (`DLZMOD_deviceNoteTick`: only while it can be seen, so not asleep or under another popup; another device
     joins it and starts them again). The list has when and by whom for good, also without a connected screen. Also for a
     pairing with the PIN while Web Browser is not open there. Another device cannot fake it:
     server.js relays only `BMSG` and `VU` messages between clients, under those names, and app.js does nothing with

@@ -238,11 +238,11 @@ function DLZMOD_deviceNote(n) {
   });
 }
 
-// Every second: it counts only while somebody can see it, so not asleep, locked, on a full-screen page or under
+// Every second: it counts only while somebody can see it, so not asleep, on a full-screen page or under
 // another popup. A warning about the SD card that waits does not stop it: that one opens once this is closed
 function DLZMOD_deviceNoteTick() {
   const ui = DLZMOD_devicesUi, own = app.mWidgets.find((w) => w.DLZMOD_deviceAdded);
-  if (!own || !DLZMOD_screenSeen() || Data.get("lock") || app.mWidgets.at(-1) !== own) return;
+  if (!own || !DLZMOD_screenSeen() || app.mWidgets.at(-1) !== own) return;
   if (!app.overlayBgColor) return own.onShow();   // gone with a popup that was on top of it: drawn again
   if (--ui.left <= 0) return own.close();
   own.update();

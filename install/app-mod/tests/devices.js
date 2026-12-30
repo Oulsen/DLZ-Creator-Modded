@@ -355,12 +355,10 @@ test("New Device: Close counts 30 s down, only while the message can be seen, th
       tickOf(3);
       assert.strictEqual(label(), "Close (27)");
       // not while nobody can see it
-      for (const [key, on, off] of [["dlzmod.sleep", 1, 0], ["lock", "x", ""]]) {
-        ctx.Data.data[key] = on;
-        tickOf(40);
-        assert.strictEqual(label(), "Close (27)", key);
-        ctx.Data.data[key] = off;
-      }
+      ctx.Data.data["dlzmod.sleep"] = 1;
+      tickOf(40);
+      assert.strictEqual(label(), "Close (27)", "asleep");
+      ctx.Data.data["dlzmod.sleep"] = 0;
       app.navBar.visible = false;
       tickOf(40);
       app.navBar.visible = true;
@@ -372,9 +370,13 @@ test("New Device: Close counts 30 s down, only while the message can be seen, th
       tickOf(1);
       assert.deepStrictEqual([app.overlayBgColor, own().drawn, label()], ["dim", true, "Close (27)"], "drawn again first");
       ctx.DLZMOD_failState.say = "x";
-      tickOf(2);
+      tickOf(1);
       ctx.DLZMOD_failState.say = "";
-      assert.strictEqual(label(), "Close (25)", "a warning about the SD card waits for it to close");
+      assert.strictEqual(label(), "Close (26)", "a warning about the SD card waits for it to close");
+      ctx.Data.data.lock = "x";
+      tickOf(1);
+      ctx.Data.data.lock = "";
+      assert.strictEqual(label(), "Close (25)", "a locked screen shows it too");
       // one more: shown too, from 30 again
       ctx.DLZMOD_deviceNote({ name: "iPad", by: "iPhone" });
       assert.deepStrictEqual([scr.open.length, own().title, label()], [1, "New Devices", "Close (30)"]);
