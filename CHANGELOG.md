@@ -12,6 +12,7 @@
 - (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
 - (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
 - (MOD BUG) A sleep error in the log at the start
+- (MOD BUG) Without internet, the mixer does not take the time from a browser that opens its page
 
 ## v0.10.0
 
