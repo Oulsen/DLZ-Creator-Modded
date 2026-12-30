@@ -22,12 +22,12 @@ not sure, ignore it. A new rule for everyone goes into `AGENTS.md`, not here.
   the device review on the PR's final diff, then a drop-in of its branch on the dev card
   (`dev/push.sh`) that the user looks at.
 - That drop-in: ask one question that names the build and both things, copying it to the card and
-  restarting the mixer. After the user's yes in chat, which counts for that build only, run
+  restarting the mixer. It also says that nothing may record until the mixer is back, and that the
+  speakers go down first: the script restarts the mixer right after the copy, without a pause.
+  `push.sh` stops by itself when a recording goes to the SD card, but does not see one that goes to a
+  USB drive. After the user's yes in chat, which counts for that build and one restart, run
   `dev/push.sh --restart` yourself: the mixer restarts from software and installs the build, nobody
-  uses the switch. The script restarts it right after the copy, without a pause: say just before you
-  run it that the mixer is about to restart, so the speakers can be turned down. Never while the mixer
-  records: `push.sh` stops by itself when the recording goes to the SD card, but does not see one that
-  goes to a USB drive, so the question also says that nothing may be recording.
+  uses the switch. Say so when you start it.
 - A milestone's issues of one area share one branch and PR: coded side by side by agents in their own
   worktrees, one commit per issue, then one `/code-review`, one device review at their highest tier
   and one drop-in with a checklist. The next PR is coded while the user looks at the last.
