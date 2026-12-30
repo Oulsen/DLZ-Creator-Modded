@@ -12,6 +12,8 @@ Creator Modded; **without the card** it starts its normal Mackie software, exact
 > Unofficial, beta, at your own risk. Not supported by Mackie, and it could void your mixer's
 > warranty. Read [Is it safe?](../README.md#is-it-safe) and [DISCLAIMER.md](../DISCLAIMER.md) first.
 
+What the mod can do, and how to use it, is in **[the manual](manual/README.md)**. You can look around there before you install.
+
 ## What you need
 
 - **A Mackie DLZ Creator XS or DLZ Creator with firmware 1.2.0** (build 1731, shown in Settings →
@@ -124,7 +126,7 @@ mixer has no other way to switch off; this is normal.
   **MODDED** sticker.
 - The first start shows a short welcome, once (from v0.11.0 on): set your time zone there, so your recordings get
   the right time, and look at **What the Mod Adds**. You can also just close it: both stay in **Settings**, under
-  **Network / Time** and **Modded** (What's New, All Features).
+  **Network / Time** and **Modded** (What's New, All Features). How to use each of them: [the manual](manual/README.md).
 - In **Settings** the mod's own tabs have a yellow mark; **Modded** shows the version.
 - **The card stays in the mixer.** Taking it out and switching on starts the normal Mackie software.
 - **The card belongs to this mixer.** In another mixer (also another DLZ Creator of the same model) it
@@ -155,8 +157,8 @@ mixer has no other way to switch off; this is normal.
   **DLZ Creator Modded** → **Mod**, and their names end in three dots.
 - **Then the mixer's screen asks whether to install it**, right after the update has arrived (before v0.5.0 at
   the next start). Tap **Install**, turn your speakers down, then tap **Restart Now**: the sound stops for
-  about a minute. Up to v0.10.0 there is no Restart Now: after **Install**, switch the mixer off and on with
-  the switch on the back.
+  about a minute, sometimes up to 3. Leave the mixer on, also when the picture stands still.
+  Up to v0.10.0 there is no Restart Now: after **Install**, switch the mixer off and on with the switch on the back.
   - The mixer never restarts by itself. **Later** instead of **Restart Now**: the update installs the next time
     you switch the mixer on. **Later** instead of **Install**: the update stays on the card, the question comes
     back at the next start, and there is an **Install Update** button next to the others meanwhile.
