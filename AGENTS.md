@@ -186,11 +186,12 @@ and for a changed rule in `CONTRIBUTING.md`, `docs/DEVELOPMENT.md`, `docs/CODING
   section of the version being worked on (newest version first), in the order DLZ FEATURE, DLZ BUG,
   MOD FEATURE, MOD BUG, no DEV.
 - **What owners read changes in the same PR.** A PR that adds, changes or removes something an owner sees
-  or does (a feature, a setting, a name, a button, a step, a time) also updates every text that tells
-  about it. Search all four for the old name, and say in the PR which changed, or why none had to:
+  or does (a feature, a setting, a name, a button, a step, a time), or anything else about what the mod
+  does, also updates every text that tells about it. Search all four for the old name, and say in the PR which changed, or why none had to:
   - the README's "What the mod does" (the current mod, by group)
   - the manual (`docs/manual/`): the text, and the pictures with `node dev/ui-sandbox/manual-shots.js`;
-    look at each picture that changed. If you cannot make them (no dump), say so in the PR
+    look at each picture that changed. If you cannot make them (no dump, no Chrome), add no picture and
+    say so in the PR
   - the list **What the Mod Adds** on the mixer (`DLZMOD_addsSubjects` in
     `install/app-mod/dlzmod-welcome.js`); `node tests/manual.js` compares the manual with it
   - the install guide (`docs/INSTALL.md`)

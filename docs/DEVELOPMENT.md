@@ -651,7 +651,8 @@ issue's technical notes point to the note section instead of copying it.
 
   A docs-only patch (the README, the install guide) ends there: no version, tag or release files.
   A patch that changes what runs on the mixer is a new version `vX.Y.Z+1`: its branch sets
-  `VERSION` and adds a `## vX.Y.Z+1` section to `CHANGELOG.md`; the merge into `develop` keeps
+  `VERSION`, adds a `## vX.Y.Z+1` section to `CHANGELOG.md`, and names that version on
+  the manual's start page; the merge into `develop` keeps
   `develop`'s `VERSION` and puts that section below `develop`'s own. Settings files ("Version bump"):
   the patch branch adds those of the version it patches (`main` does not have them yet; `develop`'s
   are the same bytes, so the merge is clean), and the `sync/...` branch adds the patch's own in a
