@@ -156,6 +156,7 @@ STATE=$(mixer 'echo "data=$(findmnt -rno TARGET -S LABEL=DLZDATA | head -n 1)"
   echo "failed=$(cat /var/lib/dlzmod-update/failed 2>/dev/null)"
   echo "below=$(grep -c REINSTALL_BELOW /usr/local/sbin/dlzmod-update 2>/dev/null)"
   echo "olddev=$(grep -c "a dev package on a developer card" /usr/local/sbin/dlzmod-update 2>/dev/null)"
+  echo "ubuntu=$(grep -c ubuntu/files.txt /usr/local/sbin/dlzmod-update 2>/dev/null)"
   echo "boot=$(cat /proc/sys/kernel/random/boot_id)"' | tr -d '\r') \
   || die "no SSH login on $HOST ($HINT)"
 st() { sed -n "s/^$1=//p" <<< "$STATE"; }
@@ -179,6 +180,12 @@ if [ -n "$BELOW" ]; then
     || die "$NAME needs a full install on this card: its updater is from before REINSTALL_BELOW (#63), install it with a $PVER dev installer image"
   [ -n "$CVER" ] && [ "$(printf '%s\n%s\n' "$CVER" "$BELOW" | sort -V | head -n 1)" = "$BELOW" ] \
     || die "$NAME needs a full install on a card from before $BELOW (this one: ${CVER:-unknown})"
+fi
+# updaters from v0.11.0 on refuse a build without the mod's SSH files as incomplete (a cpio holds file
+# names as plain text; grep -c reads to the end, as pipefail needs)
+if [ "$(st ubuntu)" -gt 0 ] 2>/dev/null \
+   && ! tar -xOf "$TAR" "$NAME/initrd.cpio.gz" | gzip -dc | grep -ac 'pkg/mod/ubuntu/files\.txt' > /dev/null; then
+  die "$NAME is from before the mod brought SSH's files (v0.11.0) and this card's updater refuses it as incomplete; nothing was copied"
 fi
 mixer 'cat /usr/local/share/dlzmod-keys/dev.pub' > "$OUT/card-dev.pub" 2>/dev/null \
   || die "the card has no dev key: not a dev card (a card from the release image trusts only the release keys)"
