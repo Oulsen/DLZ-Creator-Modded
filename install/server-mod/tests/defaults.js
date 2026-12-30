@@ -57,7 +57,7 @@ test("snapshots: what goes on at the moment is neither loaded nor saved; setting
   assert.deepStrictEqual(loaded, { "dlzmod.sleepAfter": 10, "m.fader": 0.5 });
   // Mackie's own code around it: the state is copied, thinned out and written
   const src = require("fs").readFileSync(require("path").join(INSTALL, "patch.py"), "utf8");
-  const save = /'(let t=Object\.assign\(\{\},dt\);DLZMOD_snapMoment\(t\);)/.exec(src);
+  const save = /"(let t=Object\.assign\(\{\},dt\);DLZMOD_snapMoment\(t\);)/.exec(src);
   assert.ok(save, "patched into SNAP_SAVE");
   const out = require("vm").runInNewContext(save[1] + "t", { dt: all, DLZMOD_snapMoment: ctx.DLZMOD_snapMoment });
   assert.deepStrictEqual(plain(out), loaded);
