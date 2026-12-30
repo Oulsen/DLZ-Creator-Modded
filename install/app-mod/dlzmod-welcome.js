@@ -1,5 +1,5 @@
 // The welcome after a fresh install, once and only on the mixer's own screen: the time zone, the yellow mark, and
-// the list What the Mod Adds, which the Modded tab opens too. The server knows whether it is due (DLZMOD_welcomeDue
+// the list What the Mod Adds, which What's New on the Modded tab opens too. The server knows whether it is due (DLZMOD_welcomeDue
 // in dlzmod-server-welcome.js) and hears when it was closed.
 
 const DLZMOD_WELCOME_LOOK_MS = 2000;
@@ -129,7 +129,8 @@ function DLZMOD_welcomePaint(t) {
   t.drawText("Time Zone: " + (name || "…") + (z.offset && z.offset !== name ? ", " + z.offset : ""), X, 104, head);
   t.drawText("Your recordings get this time.", X, 136, sub);
   t.drawText("What the Mod Adds", X, 202, head);
-  DLZMOD_yellowMarkLine(t, X, 234, sub);
+  t.drawText("Also later: Settings, Modded, What's New.", X, 234, sub);
+  DLZMOD_yellowMarkLine(t, X, 264, sub);
 }
 
 // what the yellow mark means, with the mark itself in front
@@ -224,7 +225,7 @@ function DLZMOD_addsRows() {
   ]);
 }
 
-// The list: back is called when it ends, whichever way (the welcome's way back; the Modded tab has none)
+// The list: back is called when it ends, whichever way (the welcome's way back, or What's New's)
 function DLZMOD_addsList(back) {
   const s = DLZMOD_welcomeState, { W, H, X, TOP, BOTTOM } = DLZMOD_ADDS;
   if (s.list) return;

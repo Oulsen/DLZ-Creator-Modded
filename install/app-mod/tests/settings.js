@@ -17,7 +17,8 @@ const NAMES = {
   ru: ["Система", "Bluetooth / Disk", "Запись / маршрутизация"],
 };
 const TAB = { ABOUT: 3, MODDED: 4, CONTROLS: 5, DISPLAY: 6, NETWORK: 7 };
-const ORDER = [0, 1, 2, 5, 6, 7, 3, 4];
+// as they stand on the screen: Mackie's, the mod's, and About, the (i), last
+const ORDER = [0, 1, 2, 5, 6, 7, 4, 3];
 // Mackie's row of tabs, w px wide, as its Settings page builds it with the mod's names behind its own
 const bar = (w, names = NAMES.en) => {
   const banks = names.concat("About", plain(ctx.DLZMOD_tabLabels())).map((text) => ({

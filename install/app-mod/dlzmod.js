@@ -49,9 +49,10 @@ function DLZMOD_networkLabels() {
   return DLZMOD_external() ? ["Time", "Time"] : ["Network / Time", "Network"];
 }
 
+// Mackie's, the mod's, and About, the narrow (i), at the end
 function DLZMOD_tabOrder() {
   const T = DLZMOD_TAB;
-  return [0, 1, 2, T.CONTROLS, T.DISPLAY, T.NETWORK, T.ABOUT, T.MODDED];
+  return [0, 1, 2, T.CONTROLS, T.DISPLAY, T.NETWORK, T.MODDED, T.ABOUT];
 }
 
 // How wide each tab's text is, in px in Mackie's tab font (semibold, 18 px), measured with the fonts the mixer
@@ -97,8 +98,9 @@ function DLZMOD_tabPlan(tabs, room) {
     if (spare < 0) t.w = t.w * scale | 0;
     else if (!tabs[i].fixed) t.w += share;
   });
-  // the last tab takes the rounding remainder
-  if (list.length) list[list.length - 1].w += inner - sum(list);
+  // the last tab without a width of its own takes the rounding remainder
+  const last = tabs.map((t) => !t.fixed).lastIndexOf(true);
+  if (last >= 0) list[last].w += inner - sum(list);
   return list;
 }
 

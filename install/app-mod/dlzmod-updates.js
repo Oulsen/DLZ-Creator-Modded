@@ -522,7 +522,8 @@ function DLZMOD_askRelease(r) {
   }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }
 
-// What's New on the Modded tab: the notes of a version ({version, notes}) and Close
+// What's New on the Modded tab: the notes of a version ({version, notes}), Close, and All Features...: the list
+// What the Mod Adds in its place, which comes back here
 function DLZMOD_releaseNotes(r) {
   if (DLZMOD_releaseState.notes) return;
   DLZMOD_releaseState.notes = new PopupWindow(app, {
@@ -532,6 +533,13 @@ function DLZMOD_releaseNotes(r) {
       DLZMOD_button(this, {
         anchors: [null, null, 24, 22], size: [180, 50], text: lang.CLOSE || "Close",
         onPress: () => this.close(),
+      });
+      DLZMOD_button(this, {
+        anchors: [24, null, null, 22], size: [210, 50], text: "All Features...",
+        onPress: () => {
+          this.close();
+          setTimeout(() => DLZMOD_addsList(() => DLZMOD_backTo("about", () => DLZMOD_releaseNotes(r))), 0);
+        },
       });
     },
     onDestroy: function () {

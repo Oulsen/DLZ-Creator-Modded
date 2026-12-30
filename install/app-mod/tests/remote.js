@@ -8,6 +8,8 @@ test("PIN pad: six digits enable the tick, a seventh starts over, the back key c
   ctx.DLZMOD_pinPad("Your own PIN", (v) => got.push(v));
   const pad = ui.windows[0];
   assert.deepStrictEqual(ui.buttons.map((b) => b.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""]);
+  assert.deepStrictEqual([pad.w, pad.h, ui.buttons[0].anchors[1], ui.buttons[11].anchors[1]], [350, 430, -60, 156],
+    "in the places of Mackie's");
   assert.strictEqual(pad.done, ui.buttons[11]);
   assert.strictEqual(pad.done.enabled, false);
   for (const d of "12345") pinKey(d).onPress();

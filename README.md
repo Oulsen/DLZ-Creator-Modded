@@ -54,7 +54,8 @@ The mod's own settings are tabs in Settings, next to Mackie's, with a yellow mar
 and the installer's backup. The brackets below say where. Most start as stock: turn on what you want; the
 few that are on from the start say so.
 After a fresh install the screen asks once for your time zone and offers **What the Mod Adds**, a short list of
-what is new and where to find it; the list stays available in the **Modded** tab.
+what is new and where to find it; the list stays available: **Modded**, What's New, All
+Features.
 
 ### Sound
 
@@ -87,9 +88,10 @@ what is new and where to find it; the list stays available in the **Modded** tab
   channel *(Channel, EQ; in Pro mode)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Settings → Display, Colors)*
-- Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
-  set time (never while recording); any button, knob, fader or tap wakes it *(Settings → System,
-  Sleep After / Sleep Now; Pads, a pad in Control mode, Sleep)*
+- Sleep mode: screen and lights off while the sound keeps running, from a button, a pad, a paired
+  phone or computer, or after a set time (never while recording); any button, knob, fader or tap
+  wakes it, and so does Wake Up on the phone or computer *(Settings → System, Sleep After / Sleep
+  Now; Pads, a pad in Control mode, Sleep)*
 - The Home, REC and AUTOMIX buttons dimmer, or off; they still light up while recording or AUTOMIX
   is on *(Settings → System)*
 - The mod's own startup screens

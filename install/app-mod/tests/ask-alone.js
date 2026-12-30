@@ -114,6 +114,22 @@ test("a question from the server: the mod's popups close, one with something typ
   }
 });
 
+test("a question from the server: the list opened from What's New closes too, and What's New does not return over it", () => {
+  for (const [title, ask] of Object.entries(QUESTIONS)) {
+    mixer((m) => {
+      onScreen("about");
+      const notes = m.add(() => ctx.DLZMOD_releaseNotes({ version: "v0.2.0", notes: "x" }));
+      pressIn(notes, "All Features...");
+      m.open.splice(m.open.indexOf(notes), 1);   // (the stand-in's close leaves it there)
+      const list = m.add(() => m.flush());
+      assert.ok(list !== notes && ctx.DLZMOD_welcomeState.list === list);
+      ask();
+      m.flush();
+      assert.deepStrictEqual([list.destroyed, m.titles(), ctx.DLZMOD_releaseState.notes], [true, [title], null]);
+    });
+  }
+});
+
 test("a question from the server: the pairing code ends with its popup", () => mixer((m) => {
   m.add(() => ctx.DLZMOD_pairCodePopup());
   assert.deepStrictEqual(pairCode(), [true]);

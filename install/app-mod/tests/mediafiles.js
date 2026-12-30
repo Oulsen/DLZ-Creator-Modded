@@ -23,10 +23,12 @@ test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's o
   start();
   const a = settingsPage("about").about;
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
-  const all = [a.svSettings, a.openSettings, a.ssh, a.support, a.adds];
-  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true, true]);
+  const all = [a.svSettings, a.openSettings, a.ssh, a.support];
+  assert.deepStrictEqual(all.map((b) => b.visible), [true, true, true, true]);
   assert.deepStrictEqual(all.map((b) => b.text),
-    ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup...", "Show List"]);
+    ["Save Settings...", "Load Settings...", "SSH...", "Logs and Backup..."]);
+  assert.strictEqual(ui.buttons.filter((b) => b.parent === a.right && b.visible).length, 4, "nothing else on the card");
+  assert.strictEqual(a.ssh.anchors[1], a.check.anchors[1], "level with the Updates card's grey buttons");
   assert.deepStrictEqual([a.ssh.anchors[0], a.support.anchors[0]], [a.svSettings.anchors[0], a.openSettings.anchors[0]],
     "in line with the two above");
   const boxes = all.map(box);
@@ -40,8 +42,8 @@ test("Settings and Advanced: Save and Load Settings and SSH are on the mixer's o
   ctx.EXTERNAL = true;
   try {
     const b = settingsPage("about").about;
-    assert.deepStrictEqual([b.svSettings, b.openSettings, b.ssh, b.support, b.adds].map((x) => x.visible),
-      [false, false, false, true, true]);
+    assert.deepStrictEqual([b.svSettings, b.openSettings, b.ssh, b.support].map((x) => x.visible),
+      [false, false, false, true]);
     assert.ok(box(b.support)[0] === 24 && box(b.support)[2] >= box(b.ldSettings)[2], "alone in its row");
   } finally {
     ctx.EXTERNAL = false;
