@@ -1,6 +1,6 @@
 // Tests for the pad editor's Sleep mode and the Sleep settings (dlzmod-sleep.js).
 const assert = require("assert");
-const { test, ctx, withGlobals, plain, ui, canvasLog, marksOf, kind, Widget } = require("./harness");
+const { test, ctx, withGlobals, withRegKey, plain, ui, canvasLog, marksOf, kind, Widget } = require("./harness");
 
 test("sleep: the pad editor's seventh mode is named Sleep, with Font Awesome's moon, and says how to wake it", () => {
   assert.strictEqual(ctx.DLZMOD_sleepLabel(), "Sleep");
@@ -9,7 +9,7 @@ test("sleep: the pad editor's seventh mode is named Sleep, with Font Awesome's m
   assert.match(text, /the sound keeps running/);
   assert.match(text, /Any button, pad, knob, fader or a tap on the screen wakes it\.$/);
 });
-test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now only on the mixer's screen", () => {
+test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now next to it on the screen and in a browser", () => {
   const range = ctx.Util.range, knobs = ctx.Color.knobs, saved = Object.assign({}, ctx.Data.data);
   ctx.Util.range = (from, to, step) => [from, to, step];
   ctx.Color.knobs = ["k0", "k1", "k2", "k3"];
@@ -21,14 +21,15 @@ test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now
         const page = new Widget(null, {});
         ctx.DLZMOD_buttonRow(page, 30);
         ctx.DLZMOD_sleepRow(page, 30);
-        const b = page.dlzmodButton, s = page.dlzmodSleep, now = page.dlzmodSleepNow;
+        const b = page.dlzmodButton, s = page.dlzmodSleep, now = page.dlzmodSleepNow, rowY = ctx.DLZMOD_brightRow(4);
         assert.deepStrictEqual([b.key, b.label, b.color, plain(b.anchors)],
           ["dlzmod.button", "Home, REC, AUTOMIX Brightness", "k3", [30, ctx.DLZMOD_brightRow(3), 30, null]]);
         assert.deepStrictEqual([s.key, s.label, plain(s.items), plain(s.values)],
           ["dlzmod.sleepAfter", "Sleep After (minutes)", [["Off", "10", "15", "30", "60"]], [0, 10, 15, 30, 60]]);
         assert.deepStrictEqual([ctx.Data.data["dlzmod.sleepAfter"], ctx.Data.data["dlzmod.button"]], [0, 0.88],
           "Off, and the buttons' default");
-        assert.strictEqual(now.visible, !external, "Sleep Now: the server takes it from the mixer's screen alone");
+        assert.deepStrictEqual([now.visible, now.text, plain(now.anchors)], [true, "Sleep Now", [null, rowY, 30, null]],
+          "Sleep Now: the same place on the screen and in a browser");
         ui.cmds.length = 0;
         now.onPress();
         assert.deepStrictEqual(ui.cmds, [["DLZMOD_SLEEP", { sleep: 1 }]]);
@@ -48,6 +49,37 @@ test("sleep: Button Brightness and Sleep After under Mackie's sliders, Sleep Now
     ctx.EXTERNAL = false;
     ctx.Util.range = range;
     ctx.Color.knobs = knobs;
+    ctx.Data.data = saved;
+  }
+});
+test("sleep: in a browser Sleep Now is Wake Up while the mixer sleeps, both ways; the mixer's screen keeps Sleep Now", () => {
+  const saved = Object.assign({}, ctx.Data.data);
+  try {
+    withRegKey(() => {
+      for (const external of [true, false]) {
+        ctx.Data.data = {};
+        ctx.EXTERNAL = external;
+        const page = new Widget(null, {});
+        ctx.DLZMOD_sleepRow(page, 30);
+        const now = page.dlzmodSleepNow;
+        // what the button says and sends with the server's word on it
+        const shows = (sleep) => {
+          ctx.Data.data["dlzmod.sleep"] = sleep;
+          now.getState();
+          ui.cmds.length = 0;
+          now.onPress();
+          return [now.text, ...ui.cmds.map((c) => c[1])];
+        };
+        const awake = ["Sleep Now", { sleep: 1 }];
+        assert.deepStrictEqual(shows(0), awake);
+        assert.deepStrictEqual(shows(1), external ? ["Wake Up", { wake: 1 }] : awake, "asleep, external " + external);
+        assert.deepStrictEqual(shows(0), awake, "awake again");
+        assert.deepStrictEqual(now.keys, external ? ["dlzmod.sleep"] : undefined,
+          "repaints by itself when the mixer sleeps or wakes, only in a browser");
+      }
+    });
+  } finally {
+    ctx.EXTERNAL = false;
     ctx.Data.data = saved;
   }
 });

@@ -2,6 +2,7 @@
 
 ## v0.11.0
 
+- (DLZ FEATURE) Put the mixer to sleep and wake it from a paired phone or computer
 - (MOD FEATURE) The mixer no longer installs Ubuntu updates from the internet; security fixes come with the mod
 - (MOD BUG) A long list of mounted drives could make the hub miss the data partition or a USB stick
 - (MOD BUG) A sleep error in the log at the start
