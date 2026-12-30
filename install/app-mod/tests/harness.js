@@ -288,6 +288,7 @@ const GREY = "text", YELLOW = "#FFD600";
 // getState that hides its own widget
 const enabled = (b) => {
   assert.ok(b.globalVisible(), (b.text || "a control") + " is on screen");
+  if (!b.getState) return b.enabled !== false;
   b.getState();
   return b.enabled;
 };

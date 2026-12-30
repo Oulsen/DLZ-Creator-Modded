@@ -203,7 +203,7 @@ test("next step: the grey buttons share one row, in line with the large one; not
     });
   }
 });
-test("next step: Go Back is far from the large button, and there only for the mixer's own screen", () => {
+test("next step: Go Back is far from the large button, and grey in a browser, which says why", () => {
   page({ status: { pending: WAITS, revert: BACK } }, (a) => {
     assert.strictEqual(a.back.visible, true);
     // 14 px are 2 mm on the XS: 1 cm between them
@@ -211,7 +211,16 @@ test("next step: Go Back is far from the large button, and there only for the mi
     assert.ok(a.next.size[1] > a.back.size[1] && a.next.size[1] > a.check.h, "the large one is the largest");
     assert.strictEqual(a.back.colors, undefined, "grey");
   });
-  page({ external: true, status: { revert: BACK } }, (a) => assert.strictEqual(a.back.visible, false));
+  const line = "Go Back: only on the mixer's own screen", said = (a) => {
+    const t = canvasLog();
+    a.left.paint(t);
+    return textsOf(t);
+  };
+  page({ status: { revert: BACK } }, (a) => assert.deepStrictEqual([enabled(a.back), said(a).includes(line)], [true, false]));
+  page({ external: true, status: { revert: BACK } }, (a) => {
+    assert.deepStrictEqual([a.back.visible, enabled(a.back), said(a).includes(line)], [true, false, true]);
+  });
+  page({ external: true }, (a) => assert.deepStrictEqual([a.back.visible, said(a).includes(line)], [false, false]));
 });
 test("next step: a USB drive in or out changes it at once; no tap while something runs", () => {
   page({ rel: off() }, (a) => {

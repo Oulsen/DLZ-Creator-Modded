@@ -149,6 +149,22 @@ function DLZMOD_wifiCard(parent, x, w) {
   });
 }
 
+// the Network card in a browser: what it holds, in grey, and no status that would look like the mixer's
+function DLZMOD_wifiCardBrowser(parent, x, w) {
+  const { TOP, ROW, BOTTOM } = DLZMOD_NET_ROWS;
+  return DLZMOD_card(parent, x, w, {
+    _constructor: function () {
+      this.networks = DLZMOD_greyButton(this, TOP, w, "Wi-Fi Networks...");
+      this.rename = DLZMOD_greyButton(this, BOTTOM, w, "Rename...");
+    },
+    paint: function (t) {
+      DLZMOD_paintPanel(this, t, "Network");
+      DLZMOD_paintStatus(t, "Wi-Fi", DLZMOD_screenText(), Color.white, w - 48);
+      DLZMOD_paintRow(t, 24, ROW, "Mixer Name", "", w - 48);
+    },
+  });
+}
+
 // a card's status under its title: what it is, in its colour, and one or two lines about it
 function DLZMOD_paintStatus(t, line1, line2, color, max, subColor, y = 92) {
   t.drawText(line1, 24, y, { color: color, font: Font.font(500, "16pt"), align: "left", valign: "middle", max: max });

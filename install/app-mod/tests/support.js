@@ -47,22 +47,27 @@ test("Logs and Backup: everything in it on the mixer; it asks for what it shows"
     "1.0 GB on the SD card. Copy it to a computer, keep it private"]) {
     assert.ok(t.includes(s), s + " in " + t.join("|"));
   }
-  assert.ok(!t.some((s) => /SSH/.test(s)), "SSH has its own button");
+  assert.ok(!t.some((s) => /SSH|own screen/.test(s)), "SSH has its own button, and nothing is grey here");
   const n = popup.updates;
   ctx.DLZMOD_setNetState(Object.assign({}, NET, { ssh: true, diag: true }));
   assert.ok(popup.updates > n, "a new state is drawn");
   const diag = popup.widgets.find((w) => w.onToggleON);
   assert.deepStrictEqual([enabled(diag), diag.value], [true, true]);
 }));
-test("Logs and Backup: a browser gets the logs as a download and whether there is a backup, nothing else", () =>
+test("Logs and Backup: a browser downloads the logs and sees whether there is a backup; the rest is grey", () =>
   support({ external: true }, (popup) => {
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_BACKUP", {}]], "no network status asked");
     ctx.DLZMOD_setBackupState(Object.assign({}, BACKUP, { local: false }));
-    assert.deepStrictEqual(names(popup), ["Download Logs", "Close"]);
-    assert.strictEqual(popup.widgets.filter((w) => w.onToggleON).length, 0);
+    assert.deepStrictEqual(names(popup), ["Download Logs", "Delete...", "Close"]);
+    assert.strictEqual(enabled(popup.bk), false, "Delete... is grey");
+    const diag = popup.widgets.filter((w) => w.paintKnob);
+    assert.deepStrictEqual(diag.map((w) => [enabled(w), w.onToggleON]), [[false, undefined]], "Diagnostic Logging too");
     const t = said(popup);
-    assert.ok(t.includes("Installer's Backup"));
-    assert.ok(!t.some((s) => /SSH|Diagnostic|Remote/.test(s)), t.join("|"));
+    for (const s of ["Logs", "Diagnostic Logging", "Installer's Backup", "Grey: only on the mixer's own screen"]) {
+      assert.ok(t.includes(s), s + " in " + t.join("|"));
+    }
+    ctx.DLZMOD_setBackupState(Object.assign({}, BACKUP, { local: false, present: false }));
+    assert.strictEqual(popup.bk.visible, false, "nothing to delete, as on the mixer");
   }));
 test("Logs and Backup: the rows and buttons fit the screen and do not overlap", () => support({}, (popup) => {
   const { TOP, ROW_H } = vm.runInContext("DLZMOD_SUPPORT", ctx);

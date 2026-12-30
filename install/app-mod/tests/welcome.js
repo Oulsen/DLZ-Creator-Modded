@@ -303,8 +303,8 @@ test("What the Mod Adds: from What's New, on the mixer and in a browser; one lis
       assert.strictEqual(ui.windows.length, 2, "open once");
       const w = ui.windows[1], frame = canvasLog();
       w.paint(frame);
-      assert.deepStrictEqual(textsOf(frame), ["What the Mod Adds",
-        external ? "Where to find it on the mixer's screen" : "Where to find it", "The yellow mark means: added by the mod."]);
+      assert.deepStrictEqual(textsOf(frame), ["What the Mod Adds", "Where to find it",
+        "The yellow mark means: added by the mod."]);
       assert.ok(frame.rects.some((r) => r[0] === "#FFD600"), "the mark itself");
       assert.deepStrictEqual(ui.buttons.filter((b) => b.parent === w).map((b) => b.text), ["Close"], "no pages");
       const area = scrolling(w.list), all = ctx.DLZMOD_addsSubjects();

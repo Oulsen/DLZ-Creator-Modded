@@ -1,6 +1,6 @@
 // Tests for the popups, status polls and cards of the mod's tabs (dlzmod-settings.js, dlzmod-panels.js).
 const assert = require("assert");
-const { test, reset, settings, ctx, ui, tick, settingsPage, onScreen, pinKey, NETS, PopupWindow, mackieOnDestroy,
+const { test, reset, settings, ctx, ui, tick, enabled, settingsPage, onScreen, pinKey, NETS, PopupWindow, mackieOnDestroy,
   fakeTimers } = require("./harness");
 
 test("popups: the mod's tab on screen repaints right after a popup closes, a hidden one does not", async () => {
@@ -35,6 +35,21 @@ test("browser: what only the mixer's own screen may do says so in a browser, and
   try {
     assert.strictEqual(ctx.DLZMOD_screenOnly(), true, "stop there");
     assert.strictEqual(ui.popups[0].text, "Only on the mixer's own screen");
+  } finally {
+    ctx.EXTERNAL = false;
+  }
+});
+test("browser: the line under a grey button on Mackie's cards, not on the mixer", () => {
+  const button = { h: 50, geomCenterX: () => 140, geomTop: () => 210 };
+  const line = () => {
+    const at = [];
+    ctx.DLZMOD_screenLine({ drawText: (s, x, y) => at.push([s, x, y]) }, button);
+    return at;
+  };
+  assert.deepStrictEqual(line(), []);
+  ctx.EXTERNAL = true;
+  try {
+    assert.deepStrictEqual(line(), [["Only on the mixer's own screen", 140, 274]]);
   } finally {
     ctx.EXTERNAL = false;
   }
@@ -149,7 +164,9 @@ test("Settings and Advanced: SSH's line follows the state, only while its tab is
     assert.strictEqual(right.updates, n);
     ctx.EXTERNAL = true;
     const t = said(onScreen("about"));
-    assert.ok(t.includes("Logs for a bug report") && !t.some((s) => /SSH/.test(s)), t.join("|"));
+    assert.ok(t.includes("SSH: only on the mixer's own screen") && !t.some((s) => /SSH is/.test(s)), t.join("|"));
+    assert.deepStrictEqual([enabled(ctx.app.pageSettings.dlzmod.about.ssh), enabled(ctx.app.pageSettings.dlzmod.about.support)],
+      [false, true], "SSH... is grey, Logs and Backup... works");
   } finally {
     ctx.EXTERNAL = false;
     ctx.DLZMOD_setNetState(undefined);
