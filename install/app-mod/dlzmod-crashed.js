@@ -124,10 +124,14 @@ function DLZMOD_crashNext(list, told, now) {
     told: { count: list.length, quiet: Object.assign({}, told.quiet, { [part.units[0]]: quiet }) } };
 }
 
-// Whether a message can come up now, popups aside: glesgui draws, no full-screen page (they hide the bars),
-// awake, and no warning about the SD card waits, which goes first
+// Whether a popup can be seen now: glesgui draws, no full-screen page (they hide the bars), awake
+function DLZMOD_screenSeen() {
+  return canvasWebsocketOpen && app.navBar.visible && !Data.get("dlzmod.sleep");
+}
+
+// Whether a message can come up now, popups aside: no warning about the SD card waits, which goes first
 function DLZMOD_crashFree() {
-  return canvasWebsocketOpen && app.navBar.visible && !Data.get("dlzmod.sleep") && !DLZMOD_failState.say;
+  return DLZMOD_screenSeen() && !DLZMOD_failState.say;
 }
 
 // Whether the popup may open: not over a recording, and not on a locked mixer, where its Save Logs would be a

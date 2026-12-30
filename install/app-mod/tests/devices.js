@@ -371,6 +371,10 @@ test("New Device: Close counts 30 s down, only while the message can be seen, th
       assert.strictEqual(app.overlayBgColor, null);
       tickOf(1);
       assert.deepStrictEqual([app.overlayBgColor, own().drawn, label()], ["dim", true, "Close (27)"], "drawn again first");
+      ctx.DLZMOD_failState.say = "x";
+      tickOf(2);
+      ctx.DLZMOD_failState.say = "";
+      assert.strictEqual(label(), "Close (25)", "a warning about the SD card waits for it to close");
       // one more: shown too, from 30 again
       ctx.DLZMOD_deviceNote({ name: "iPad", by: "iPhone" });
       assert.deepStrictEqual([scr.open.length, own().title, label()], [1, "New Devices", "Close (30)"]);
@@ -385,6 +389,7 @@ test("New Device: Close counts 30 s down, only while the message can be seen, th
       assert.deepStrictEqual([scr.open.length, stopped.length], [0, 3], "a tap closes it at once");
     });
   } finally {
+    ctx.DLZMOD_failState.say = "";
     timers.restore();
     reset();
   }
