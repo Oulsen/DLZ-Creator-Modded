@@ -1,17 +1,19 @@
 #!/bin/bash
-# Push a dev build to a dev card over Wi-Fi (Git Bash): build the package in WSL, copy it into the
-# card's DLZDATA/dlzmod-update/ over SSH, wait for the mixer's next start and show the update's
-# report. The card applies it at startup like any drop-in update (notes/updates.md, "Drop-in update"): signature,
-# checks, sandbox. Nothing else on the mixer is changed (DLZDATA, read-only while the mixer runs, is
-# writable only for the copy) but the approval the screen's Install would write (#65), so a push needs
-# no tap on the screen.
+# Push a dev build to a dev card over Wi-Fi (Git Bash): look whether the mixer records, build the
+# package in WSL, copy it into the card's DLZDATA/dlzmod-update/ over SSH, wait for the mixer's next
+# start and show the update's report. The card applies it at startup like any drop-in update
+# (notes/updates.md, "Drop-in update"): signature, checks, sandbox. Nothing else on the mixer is
+# changed (DLZDATA, read-only while the mixer runs, is writable only for the copy) but the approval the
+# screen's Install would write (#65), so a push needs no tap on the screen.
 #
 # Usage: bash dev/push.sh [--restart]                 build HEAD into build/push, push it, wait for
 #                                                     the next start, show the result
 #        bash dev/push.sh [--restart] <package>.tar   push a package built before (its .tar.sig next to
 #                                                     it), e.g. an older build of the same version while bisecting
-# The mixer is switched off and on by hand (the switch on the back): a restart from software (--restart,
-# systemctl reboot) often hangs on the loading screen with the current Mackie software (#81).
+# The mixer is switched off and on by hand (the switch on the back), or with --restart restarted from
+# software (systemctl reboot): before #140 that often hung on the loading screen, 10 of 10 went through
+# since (#81). While the mixer records, to the card or a USB drive, nothing is built, copied or
+# restarted: it is asked before the build, before the copy and right before the restart.
 #
 # Needs a dev card (docs/DEVELOPMENT.md, "Dev card"): it trusts your dev key, Wi-Fi on, SSH kept on
 # after a restart, your SSH key in its authorized_keys. Settings in dev/push.env (git-ignored, see
@@ -48,6 +50,61 @@ if [ -n "$KEY" ]; then
 fi
 mixer() { ssh "${SSHOPTS[@]}" "root@$HOST" "$@"; }
 
+# Does the mixer record? Read from the mounts alone: server.js mounts the card's DLZDATA and USB drives
+# read-only, makes one read-write before it writes there, and the mod makes it read-only again once
+# nothing records, is paused, waits as a sample to keep or is being finished (notes/mod.md, "Media back
+# to read-only"). On a read-only medium no file can be open for writing, so all read-only = no
+# recording. Runs on the mixer and prints "busy <medium>" or "free"; anything else, also no "/" in the
+# list (not read), is no answer. No single quotes in it: it is sent as it is
+RECCHECK='root=
+while read -r _ dir type opts _; do
+  [ "$dir" != / ] || root=1
+  case $dir:$type in /tmp/mnt/*|*:vfat|*:exfat) ;; *) continue ;; esac
+  case $opts in ro|ro,*) ;; rw|rw,*) echo "busy $dir"; exit ;; *) exit ;; esac
+done < /proc/mounts
+[ -n "$root" ] || exit
+echo free'
+# if_free <what the message ends with> [remote command]: goes on only when nothing records. The command
+# runs in the same call, right after the answer; how it ends is not looked at (a restart cuts the login)
+# [added to the message when there is no answer]
+if_free() {
+  local a
+  a=$(mixer "$RECCHECK${2:+
+$2}" | tr -d '\r') || true
+  a=${a%%$'\n'*}
+  case $a in
+    free) ;;
+    "busy "*) die "the mixer records (or is paused, has a sample not kept yet, or finished less than a minute ago): ${a#busy } is writable; $1" ;;
+    *) die "no answer from the mixer whether it records; $1${3:-}" ;;
+  esac
+}
+
+HINT="address, Wi-Fi, SSH kept on, your key in authorized_keys, a key with a passphrase in ssh-agent? A new install has new host keys: delete $KNOWN"
+NETLOG_DIR=${DLZ_NETLOG_DIR:-$REPO/build/device-logs}
+# The look before the build, which takes minutes: a mixer that records or gives no answer stops the push
+# here. No login while a start settles, as in step 4: with a recent network log (its current start, as
+# the mixer-ssh guard reads it) until the screen is up plus 30 s, or 300 s into a start without one.
+# Without a network log a start cannot be seen: push only when the mixer's screen is up
+early_look() {
+  local nl age up scr said=""
+  echo "== does the mixer record?"
+  while :; do
+    nl=$(ls -t "$NETLOG_DIR"/netlog-*.txt 2>/dev/null | head -n 1 || true)
+    up="" scr=""
+    if [ -n "$nl" ]; then
+      age=$(( $(date +%s) - $(stat -c %Y "$nl") ))
+      [ "$age" -gt 600 ] || read -r up scr < <(awk -f "$REPO/.claude/skills/mixer-ssh/netlog-start.awk" "$nl") || true
+    fi
+    [ -n "$up" ] || break
+    up=$((up + age))
+    if [ -n "$scr" ]; then [ "$up" -lt $((scr + 30)) ] || break; else [ "$up" -lt 300 ] || break; fi
+    [ -n "$said" ] || echo "   the mixer is starting ($up s in): no login until its screen is up plus 30 s (network log $nl)"
+    said=yes
+    sleep 5
+  done
+  if_free "nothing was built or copied" "" " ($HINT)"
+}
+
 RESTART=no
 ARGS=()
 for a in "$@"; do
@@ -56,13 +113,15 @@ done
 [ ${#ARGS[@]} -le 1 ] || die "one package at most"
 set -- "${ARGS[@]+"${ARGS[@]}"}"
 
-# 1. the package: built now from HEAD, or one given on the command line
+# 1. the package: built now from HEAD, after a look at the mixer, or one given on the command line
 if [ $# -ge 1 ]; then
   TAR=$(cygpath -u "$1")   # a D:\... path too (tar reads "D:" as a remote host)
   [ -f "$TAR" ] || die "$1 not found"
+  early_look
 else
   [ -z "$(git -C "$REPO" status --porcelain -- install VERSION)" ] \
     || die "uncommitted changes in install/ or VERSION: commit first (an unsigned build is refused by the card)"
+  early_look
   echo "== build $(git -C "$REPO" rev-parse --short HEAD) in WSL"
   LOG=$OUT/build.log
   # GIT_DIR/GIT_WORK_TREE as WSL paths: a worktree's .git file names its git folder by a Windows
@@ -98,7 +157,7 @@ STATE=$(mixer 'echo "data=$(findmnt -rno TARGET -S LABEL=DLZDATA | head -n 1)"
   echo "below=$(grep -c REINSTALL_BELOW /usr/local/sbin/dlzmod-update 2>/dev/null)"
   echo "olddev=$(grep -c "a dev package on a developer card" /usr/local/sbin/dlzmod-update 2>/dev/null)"
   echo "boot=$(cat /proc/sys/kernel/random/boot_id)"' | tr -d '\r') \
-  || die "no SSH login on $HOST (address, Wi-Fi, SSH kept on, your key in authorized_keys, a key with a passphrase in ssh-agent? A new install has new host keys: delete $KNOWN)"
+  || die "no SSH login on $HOST ($HINT)"
 st() { sed -n "s/^$1=//p" <<< "$STATE"; }
 DATA=$(st data); CVER=$(st version); REPORT_BEFORE=$(st report); BOOT=$(st boot)
 # the updater remembers a refused file by the hash of the package and its signature (at most 65
@@ -135,6 +194,7 @@ echo "   signature matches the card's dev key"
 # recording (notes/mod.md, "Media back to read-only"): read-write now means it is busy, so stop (checked and
 # remounted in one command, no recording can start in between); otherwise read-write for the copy
 # and read-only again after it, however the script ends (the trap: an error, Ctrl-C, a closed window)
+if_free "nothing was copied"
 echo "== copy to $U/"
 RW=0
 rodata() {
@@ -184,8 +244,9 @@ rodata || die "do not switch the mixer off now; the package is in place and goes
 # 4. the next start (switched off and on by hand, or --restart), then the updater's report
 if [ "$RESTART" = yes ]; then
   echo "== restart"
-  mixer 'systemctl reboot' || true
+  if_free "not restarted; the package is in place and goes in at the next start" 'systemctl reboot'
 else
+  if_free "do not switch the mixer off now; the package is in place and goes in at the next start"
   echo "== switch the mixer off and on now (the switch on the back); waiting for its next start"
 fi
 START=$(date +%s)
@@ -196,7 +257,6 @@ START=$(date +%s)
 # lines after this point only (a listener started again meanwhile: its new file from the start).
 # Without one: 90 s after the mixer has gone away (GONE), counted from its first failed login: between
 # switching off and SSH in the new start (Wi-Fi first) the polls every 5 s cannot all get through.
-NETLOG_DIR=${DLZ_NETLOG_DIR:-$REPO/build/device-logs}
 NL=$(ls -t "$NETLOG_DIR"/netlog-*.txt 2>/dev/null | head -n 1 || true)
 GONE=""
 if [ -n "$NL" ] && [ $(( START - $(stat -c %Y "$NL") )) -le 600 ]; then
