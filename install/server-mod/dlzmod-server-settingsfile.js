@@ -395,7 +395,7 @@ function DLZMOD_settingsUpload(root, req, res, o = {}) {
   }
   const refuse = (status, text) => DLZMOD_uploadDrain(req, () => DLZMOD_uploadAnswer(res, status, text));
   if (DLZMOD_updateWrite.running || DLZMOD_settingsState.loading) {
-    return refuse(409, "Another file is being sent to the mixer.\nTry again when it has finished.");
+    return refuse(409, DLZMOD_writeBusy("Another file is being sent to the mixer.\nTry again when it has finished."));
   }
   if (DLZMOD_recNoRead()) return refuse(503, "The mixer is busy with a recording.\nSend the settings when it has finished.");
   if (!root || root === "-") return refuse(503, "The mixer cannot find DLZDATA on its SD card.");
@@ -801,7 +801,9 @@ function DLZMOD_settingsLoadRefused(a, send, live) {
   if (!(send && send.dlzmodLocal === true)) return "Settings can only be loaded\non the mixer's own screen.";
   if (!s.pending || a.id !== s.pending.id) return "This settings file is no longer waiting on the card.";
   if (!a.load) return "";
-  if (s.loading || DLZMOD_updateWrite.running) return "Another file is being sent to the mixer.\nTry again when it has finished.";
+  if (s.loading || DLZMOD_updateWrite.running) {
+    return DLZMOD_writeBusy("Another file is being sent to the mixer.\nTry again when it has finished.");
+  }
   if (DLZMOD_recNoRead()) return "The mixer is busy with a recording.\nLoad the settings when it has finished.";
   if (![undefined, -1].includes(live.state()["bank.temp"])) return "Finish the setup assistant first,\nthen load the settings.";
   return "";

@@ -28,6 +28,7 @@ test("recording refused: every reason has its text, for the SD card and the USB 
   assert.strictEqual(t("protected", "sd"), "Not recording: the SD card is write-protected");
   assert.strictEqual(t("failed", "sd"), "Not recording: the SD card cannot be written to");
   assert.strictEqual(t("name", "sd"), "Not recording: no free file name");
+  assert.strictEqual(t("restarting", ""), "The mixer is restarting");
   assert.strictEqual(t("toString", "sd"), "", "a reason from outside the list says nothing");
   assert.strictEqual(t(undefined, "sd"), "");
 });

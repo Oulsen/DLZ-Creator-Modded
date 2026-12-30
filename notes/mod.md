@@ -57,8 +57,9 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
     systemd's default start limit (5 in 10 s), so a few in a row leave the screen dark until a power
     cycle [static]
   - the System Lock PIN (key `lock`): set, changed or removed only from the screen
-  - installing a mod update (`DLZMOD_UPDATE_APPROVE`, #65) only from the screen, always (also not
-    from paired devices): [updates.md](updates.md), "The question before an update"
+  - installing a mod update (`DLZMOD_UPDATE_APPROVE`, #65) and restarting for it (`DLZMOD_UPDATE_RESTART`,
+    #457) only from the screen, always (also not from paired devices): [updates.md](updates.md), "The
+    question before an update"
   - for everyone: a command's name must be text, a list of messages holds no lists, and preset
     folders only Mackie's own (`ch comp del ds eq gate rev snaps`), and names
     plain names (no `/`, `\`, NUL, `.` or `..`) where stock uses them raw; saving keeps stock's own
@@ -770,11 +771,15 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
   ("Network: Wi-Fi and SSH", below) and **Logs and Backup...**; the credit. A browser gets Logs and Backup only, nothing about SSH.
 - **The next step** (#429; `DLZMOD_updateStep`, `DLZMOD_UPDATE_STEPS`, the status in `DLZMOD_updateStatus`):
   Check for Updates..., Download Update... once a newer version is found, Install Update... once one waits on the
-  card. While it checks, downloads or copies the button says so and is greyed. What the owner does without a button
-  stands in its place (`DLZMOD_UPDATE_ELSEWHERE`): switch the mixer off and on (Install or Go Back chosen),
+  card, Restart Now... once Install was tapped (#457). While it checks, downloads or copies the button says so
+  and is greyed. What the owner does without a button
+  stands in its place (`DLZMOD_UPDATE_ELSEWHERE`): switch the mixer off and on (Go Back chosen, or Install in a browser),
   install it on the mixer's own screen (a browser), see the release's page (a full install). Without a network the
   large button is From USB Drive... with a drive in, Upload Update... in a browser, else Check, greyed. An update
   that failed before is a grey "Try Again..." (the same question as Install), large only when nothing better is left.
+  While the mixer records (`DLZMOD_recNow`, from the hub's keys, as the server's `DLZMOD_recBusy`) what the server
+  refuses is grey: Download, Upload, From USB Drive and Restart Now; the line under the status says why. Check,
+  Install, Try Again and Go Back work meanwhile.
 - **Scrolling text** (#429; `dlzmod-scroll.js`): the release notes scroll in What's New, in Download's question and
   in the message after an update; a drag, or the wheel in a browser, and a bar at the right only when there is more.
   `DLZMOD_scrollText` takes plain text, `DLZMOD_scrollArea` drawn rows (`content(t, w)` gives `{ h, paint(t, y, w) }`
@@ -883,7 +888,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   given up and told, and the next press goes ahead (a remount or `df` that hangs in the kernel never
   answers). Should its remount answer later, stock's part stops there (`n.gone`, patch.py). `HWREC` runs
   `DLZMOD_recKey` first: One Tap Record, READY or FULL, medium missing or not supported, or FULL.
-  The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
+  (`restarting`: Restart Now, [updates.md](updates.md).) The reason goes to every connection as `DLZMOD_REC_REFUSED {why, medium}` through stock's
   broadcaster, and to the log.
 - **App** (`dlzmod-recrefused.js`): `DLZMOD_showRecRefused` makes the text. A press on the greyed-out
   record button (unsupported format, full card), which stock leaves unanswered, is told on the
@@ -1576,8 +1581,8 @@ power cuts); the mixer still to come]:
 - **Then** (#207): once both files are in place and synced, the server writes their question to
   `pending` (`DLZMOD_uploadAsk`, `DLZMOD_writeDurable` on the card's ext4 system: their record, the
   updater's `SUM`, hashed as they stream in, and the version from the package's name) and sends it to
-  the mixer's screen; the answer says "Tap Install on the mixer's screen, then switch the mixer off
-  and on." Install and one switch off and on install it. Before #207 the first start only asked, and
+  the mixer's screen; the answer says "Tap Install on the mixer's screen, then Restart Now."
+  Install and one restart install it. Before #207 the first start only asked, and
   the start after the Install installed it. The record names exactly these two files: changed or
   replaced on the card since, they are asked about again. The very files that failed before
   (`failed`) are asked about too, and the question says that they did not install before.

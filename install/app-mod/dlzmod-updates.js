@@ -67,12 +67,12 @@ function DLZMOD_approveUpdate(sum) {
   $NET.cmd("DLZMOD_UPDATE_APPROVE", { sum: sum });
 }
 
-// Install's answer: what to do now (switch off and on), or why not
+// Install's answer: a restart now or later, or why it is not installed
 function DLZMOD_updateApproved(r) {
   if (!r) return;
+  if (r.ok) return DLZMOD_askRestart(r);
   showMessage(r.text, {
-    title: DLZMOD_tabLabel() + " update", textColor: r.ok ? Color.green : Color.red2,
-    font: Font.font(500, "17pt"), textDY: 32,
+    title: DLZMOD_tabLabel() + " update", textColor: Color.red2, font: Font.font(500, "17pt"), textDY: 32,
   });
 }
 
@@ -165,12 +165,17 @@ function DLZMOD_setUpdateStatus(s) {
   DLZMOD_moddedSync();
 }
 
-// the Modded tab after a new status: the next step's buttons, and drawn again while on screen
+// the Modded tab after a new status: the next step's buttons, and drawn again while on screen. Also a
+// listener on Mackie's recording keys, whose loop has no try: an error would stop Mackie's own after it
 function DLZMOD_moddedSync() {
-  const about = DLZMOD_modded();
-  if (!about) return;
-  about.syncUpdates();
-  if (about.globalVisible()) about.update();
+  try {
+    const about = DLZMOD_modded();
+    if (!about) return;
+    about.syncUpdates();
+    if (about.globalVisible()) about.update();
+  } catch (e) {
+    console.error("dlzmod: the Modded tab does not follow:", e.message);
+  }
 }
 
 function DLZMOD_updateFailed() {
@@ -195,6 +200,7 @@ const DLZMOD_UPDATE_STEPS = {
   check: ["Check for Updates...", () => DLZMOD_releaseSend("check")],
   download: ["Download Update...", () => DLZMOD_askRelease(DLZMOD_release())],
   install: ["Install Update...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
+  now: ["Restart Now...", () => DLZMOD_askRestart(DLZMOD_updatePending())],
   again: ["Try Again...", () => DLZMOD_askUpdate(DLZMOD_updatePending())],
   usb: ["From USB Drive...", () => DLZMOD_usbPress()],
   upload: ["Upload Update...", () => DLZMOD_uploadPick()],
@@ -213,6 +219,7 @@ const DLZMOD_UPDATE_ELSEWHERE = {
 // The next step, a name of the two lists above. What waits on the card goes before what a check found
 function DLZMOD_updateStep() {
   const p = DLZMOD_updateWaits(), back = DLZMOD_updateRevertable();
+  if (p && p.approved && DLZMOD_updateLocal()) return "now";
   if ((p && p.approved) || (back && back.asked)) return "restart";
   if (p) return DLZMOD_updateLocal() ? "install" : "screen";
   return DLZMOD_updateStepRelease(DLZMOD_release().state);
@@ -230,8 +237,23 @@ function DLZMOD_updateStepRelease(state) {
   return state === "newer" ? "download" : state === "full" ? "full" : "check";
 }
 
+// The hub's keys that say the mixer records, and whether it does: as the server's own check (DLZMOD_recBusy:
+// recording, paused, being saved, the pad recorder and its take until it is stored or dropped). Every screen and
+// browser gets them. Not among them: a recording that only starts, and one finished after a power cut
+const DLZMOD_REC_KEYS = ["hw_rec", "recState", "sample.rec.state", "sample.rec.file"];
+function DLZMOD_recNow() {
+  return !!Data.get("hw_rec") || [1, 2, 3].includes(Data.get("recState")) || Data.get("sample.rec.state") === 1 ||
+    !!Data.get("sample.rec.file");
+}
+
+// the steps the server refuses meanwhile (Install, Go Back and a check only save a choice or look)
+function DLZMOD_updateHeld(step) {
+  return ["download", "now", "usb", "upload"].includes(step) && DLZMOD_recNow();
+}
+
 // whether the large button can be tapped; without internet check and download stay, greyed
 function DLZMOD_updateReady(step) {
+  if (DLZMOD_updateHeld(step)) return false;
   if (step === "check" || step === "download") return !DLZMOD_relOffline();
   return !!(DLZMOD_UPDATE_STEPS[step] || [])[1];
 }
@@ -239,7 +261,7 @@ function DLZMOD_updateReady(step) {
 // the grey buttons under it at this step, from left to right
 function DLZMOD_updateOthers(step) {
   const p = DLZMOD_updatePending(), external = DLZMOD_external(), list = [];
-  if (!DLZMOD_relOffline() && ["install", "again", "restart", "screen", "full"].includes(step)) list.push("check");
+  if (!DLZMOD_relOffline() && ["install", "again", "now", "restart", "screen", "full"].includes(step)) list.push("check");
   if (p && !p.approved && p.failedBefore && DLZMOD_updateLocal() && step !== "restart") list.push("again");
   if (!external && !DLZMOD_updateWaits()) list.push("usb");
   if (external) list.push("upload");
@@ -252,9 +274,14 @@ function DLZMOD_updateLocal() {
 }
 
 // The Updates card's status at this step: {text, color, sub: the line below it, subColor}, no colour for the
-// usual one. An update that failed is told until one goes in
+// usual one. An update that failed is told until one goes in; while the mixer records, the line below says why
+// buttons are grey
 function DLZMOD_updateStatus(step) {
   const s = DLZMOD_updateOnCard(step) || DLZMOD_updateRunning(step) || DLZMOD_updateFound(step);
+  const fetching = step === "downloading" || step === "copying";
+  if (!fetching && [step].concat(DLZMOD_updateOthers(step)).some(DLZMOD_updateHeld)) {
+    return Object.assign(s, { sub: "Recording: updates wait until it has finished", subColor: undefined });
+  }
   const failed = DLZMOD_updateFailed();
   return failed && s.looked && s.text !== failed ? Object.assign(s, { sub: failed, subColor: Color.red2 }) : s;
 }
@@ -266,7 +293,7 @@ function DLZMOD_updateNews(text, sub) {
 // an update on the SD card or the next start's; null at another step
 function DLZMOD_updateOnCard(step) {
   const p = DLZMOD_updatePending(), version = DLZMOD_release().version || "The update";
-  if (step === "restart") return DLZMOD_updateNews(...DLZMOD_updateAtStart(p, version));
+  if (step === "now" || step === "restart") return DLZMOD_updateNews(...DLZMOD_updateAtStart(p, version));
   if (step === "install" || step === "screen") return DLZMOD_updateNews((p ? p.version : version) + " is ready to install");
   if (step !== "again") return null;
   return { text: DLZMOD_updateFailed() || "The last update was not installed", color: Color.red2,
@@ -427,7 +454,7 @@ function DLZMOD_releaseDone(op, r, title) {
   if (r.error) return showMessage(r.error, { title: title });
   if (op === "download" && DLZMOD_external()) {
     showMessage(r.version + " is on the mixer's card.\n" +
-      "Tap Install on the mixer's screen, then switch the mixer off and on.", { title: title });
+      "Tap Install on the mixer's screen, then Restart Now.", { title: title });
   }
 }
 
@@ -477,10 +504,6 @@ function DLZMOD_notesText(r) {
 // Download's question: the installed and the new version with its size, the release notes, Download and Later
 function DLZMOD_askRelease(r) {
   if (!r || r.state !== "newer") return;
-  const press = (then) => function () {
-    this.parent.destroy();
-    then();
-  };
   askConfirm("", Object.assign({
     title: "Download This Update?",
     paintCustom: function (t) {
@@ -493,8 +516,8 @@ function DLZMOD_askRelease(r) {
       side(this.w * 3 / 4 | 0, lang.UPDATE_VERSION, r.version + "  (" + DLZMOD_size(r.size) + ")");
     },
     buttons: [
-      DLZMOD_popupButton("Download", "go", press(() => DLZMOD_releaseSend("download"))),
-      DLZMOD_popupButton("Later", "", press(() => {})),
+      DLZMOD_popupButton("Download", "go", DLZMOD_closeThen(() => DLZMOD_releaseSend("download"))),
+      DLZMOD_popupButton("Later", "", DLZMOD_closeThen(() => {})),
     ],
   }, DLZMOD_notesInside(DLZMOD_notesText(r), 140)));
 }

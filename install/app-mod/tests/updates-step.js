@@ -41,7 +41,7 @@ const card = (a) => {
 
 const CHECK = "Check for Updates...", DOWNLOAD = "Download Update...", USB = "From USB Drive...", UPLOAD = "Upload Update...";
 const INSTALL = "Install Update...", AGAIN = "Try Again...", OFFLINE = "The mixer has no internet connection";
-const SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
+const RESTART = "Restart Now...", SWITCH = "Switch the mixer off and on", rel = (state, more) => Object.assign({}, NEW, { state }, more);
 const off = (o) => Object.assign({ online: false }, o);
 const SCREEN = [
   ["nothing known yet", {}, ["Not checked yet", "", CHECK, "green", [USB]]],
@@ -62,7 +62,9 @@ const SCREEN = [
   ["ready, while it looks for another", { rel: rel("checking"), status: { pending: WAITS } },
     ["v0.5.1 is ready to install", "", INSTALL, "green", [CHECK]]],
   ["Install tapped", { status: { pending: Object.assign({ approved: true }, WAITS), revert: BACK } },
-    ["v0.5.1 installs at the next start", "", SWITCH, "text", [CHECK]]],
+    ["v0.5.1 installs at the next start", "", RESTART, "green", [CHECK]]],
+  ["Install tapped, no internet", { rel: off(), status: { pending: Object.assign({ approved: true, failedBefore: true }, WAITS) } },
+    ["v0.5.1 installs at the next start", "", RESTART, "green", []]],
   ["Go Back tapped", { status: { revert: Object.assign({ asked: true }, BACK) } },
     ["v0.4.0 comes back at the next start", "", SWITCH, "text", [CHECK, USB]]],
   ["on the card, the question not saved", { rel: rel("done") },
@@ -92,6 +94,8 @@ const BROWSER = [
   ["nothing known yet", {}, ["Not checked yet", "", CHECK, "green", [UPLOAD]]],
   ["a new version", { rel: NEW }, ["v0.5.1 is available", "1.2 MB to download", DOWNLOAD, "green", [UPLOAD]]],
   ["ready to install", { status: { pending: WAITS } }, ["v0.5.1 is ready to install", "", OWN, "text", [CHECK, UPLOAD]]],
+  ["Install tapped on the mixer", { status: { pending: Object.assign({ approved: true }, WAITS) } },
+    ["v0.5.1 installs at the next start", "", SWITCH, "text", [CHECK, UPLOAD]]],
   ["downloaded from here", { rel: rel("done") }, ["v0.5.1 is ready to install", "", OWN, "text", [CHECK, UPLOAD]]],
   ["failed before", { status: failed }, [FAILED, "", CHECK, "green", [UPLOAD]]],
   ["no internet", { rel: off() }, [OFFLINE, "Send it the update from this device", UPLOAD, "green", []]],
@@ -103,6 +107,89 @@ for (const [where, external, list] of [["on the mixer", false, SCREEN], ["in a b
     }
   });
 }
+// #457: what the server refuses while the mixer records. at(key, value): a key as the hub sends it, with what
+// Mackie's app does for it
+const at = (key, value) => {
+  ctx.Data.data[key] = value;
+  for (const f of regs[key] || []) f();
+};
+const HELD = "Recording: updates wait until it has finished";
+const waits = { status: { pending: WAITS } }, asked = { status: { pending: Object.assign({ approved: true }, WAITS) } };
+// [the situation, in a browser, the step, the buttons that go grey, those that stay]
+const RECORDING = [
+  ["Upload Update...", true, {}, ["upload"], ["next"]],
+  ["Upload Update..., the large one", true, { rel: off() }, ["next"], []],
+  ["Download, in a browser", true, { rel: NEW }, ["next", "upload"], []],
+  ["Install is on the mixer", true, waits, ["upload"], ["check"]],
+  ["Download", false, { rel: NEW, usb: 1 }, ["next", "usb"], []],
+  ["From USB Drive...", false, { usb: 1 }, ["usb"], ["next"]],
+  ["From USB Drive..., the large one", false, { rel: off(), usb: 1 }, ["next"], []],
+  ["Restart Now...", false, asked, ["next"], ["check"]],
+  ["Install", false, waits, [], ["next", "check"]],
+  ["Try Again...", false, { status: failed, usb: 1 }, ["usb"], ["again", "next"]],
+  ["Go Back...", false, { status: { revert: BACK }, usb: 1 }, ["usb"], ["back", "next"]],
+];
+const can = (a, k) => (a[k].getState ? enabled(a[k]) : a[k].visible && a[k].enabled !== false);
+test("next step, while recording: what the server refuses is grey, with the reason, until it has finished", () => {
+  for (const [what, external, o, held, stay] of RECORDING) {
+    page(Object.assign({ external }, o), (a) => {
+      const before = plain(card(a)), all = held.concat(stay);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), [], what + ": before");
+      at("recState", 1);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), held, what + ": grey");
+      const during = plain(card(a));
+      assert.deepStrictEqual([during[0], during[1]], [before[0], held.length ? HELD : before[1]], what);
+      at("recState", 0);
+      assert.deepStrictEqual(all.filter((k) => !can(a, k)), [], what + ": back by themselves");
+      assert.deepStrictEqual(plain(card(a)), before, what + ": as before");
+    });
+  }
+});
+test("next step, while recording: paused, being saved and the pad recorder count as in the server's check", () => {
+  const ways = [["recState", 1], ["recState", 2], ["recState", 3], ["hw_rec", 1], ["sample.rec.state", 1],
+    ["sample.rec.file", "/tmp/mnt/mmcblk0p2/x/RS_0001.wav"]];
+  for (const external of [false, true]) {
+    page({ external, rel: NEW }, (a) => {
+      for (const [k, v] of ways) {
+        const n = a.updates;
+        at(k, v);
+        assert.ok(a.updates > n, k + ": drawn again");
+        assert.deepStrictEqual([can(a, "next"), plain(card(a))[1]], [false, HELD], k + " " + v);
+        at(k, k === "sample.rec.file" ? "" : 0);
+        assert.strictEqual(can(a, "next"), true, k);
+      }
+      at("recState", 5);
+      assert.strictEqual(can(a, "next"), true, "a full card is no recording");
+    });
+  }
+});
+test("next step: an error in it is logged and never stops Mackie's listeners on the same key", () => {
+  const { error } = ctx.console, keys = ["usb"].concat(plain(vm.runInContext("DLZMOD_REC_KEYS", ctx)));
+  page({}, (a) => {
+    a.syncUpdates = () => { throw new Error("broken"); };
+    for (const k of keys) {
+      const said = [], before = regs[k].slice();
+      let stock = 0;
+      regs[k].push(() => stock++);
+      ctx.console.error = (...m) => said.push(m.join(" "));
+      try {
+        at(k, 1);
+      } finally {
+        ctx.console.error = error;
+        regs[k].splice(0, regs[k].length, ...before);
+        ctx.Data.data[k] = 0;
+      }
+      assert.strictEqual(stock, 1, k);
+      assert.ok(said.some((m) => m.startsWith("dlzmod: ") && m.endsWith("broken")), k + ": " + said);
+    }
+  });
+});
+test("next step, while recording: a download or copy under way keeps its own line", () => {
+  page({ rel: rel("copying"), usb: 1 }, (a) => {
+    at("recState", 1);
+    assert.deepStrictEqual(plain(card(a)).slice(0, 2), ["Copying v0.5.1", "Leave the USB drive in"]);
+  });
+});
 test("next step: the grey buttons share one row, in line with the large one; nothing overlaps", () => {
   for (const [what, o] of SCREEN) {
     page(o, (a) => {

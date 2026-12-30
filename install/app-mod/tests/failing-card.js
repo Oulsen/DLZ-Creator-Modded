@@ -229,6 +229,19 @@ test("failing card: a message waits until no other popup is open, its line in th
     assert.deepStrictEqual([r.said(), answers], [[NOW], ["delete"]]);
   });
 });
+test("failing card: not while the mixer restarts, also when Home closed that message", () => {
+  rig({ files: { mounts: READ_ONLY } }, (r) => {
+    ctx.DLZMOD_restartUi.popup = {};
+    try {
+      r.poll();
+      assert.deepStrictEqual(r.said(), []);
+    } finally {
+      ctx.DLZMOD_restartUi.popup = null;
+    }
+    r.poll();
+    assert.deepStrictEqual(r.said(), [NOW]);
+  });
+});
 test("failing card: Home closes the message unread, so it comes again", () => {
   rig({ files: { mounts: READ_ONLY } }, (r) => {
     r.poll();

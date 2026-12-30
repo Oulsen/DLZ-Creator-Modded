@@ -131,8 +131,8 @@ The pattern, as used by "Hide Header" (`install/app-mod/dlzmod-header.js`, its d
   `DLZMOD_netUi.back` for an outcome).
 - A question from the server (an update, a settings file) comes at any moment. `DLZMOD_askAlone` gives it the screen
   to itself: every plain `PopupWindow` (only the mod makes those) closes for it, unless it sets `DLZMOD_unfinished`;
-  the question waits, looking every second, for those, for other questions, messages, running work, Mackie's popups
-  and the keyboard; the welcome gives way and comes back. A new popup needs nothing but a line in
+  the question waits, looking every second, for those, for other questions, messages, running work, a restart, Mackie's
+  popups and the keyboard; the welcome gives way and comes back. A new popup needs nothing but a line in
   `tests/ask-alone.js`, which opens them all.
 - Segmented controls (`SwitchBox`) and buttons on these pages are sized for fingers: 46-56 px high.
 - Header specifics: `app.setPage` shows the header on every page switch (patched to ask
@@ -396,7 +396,8 @@ Fallback, the whole rootfs: on Linux, mount partition 1 read-only and read `/var
   recordings, a `*.unfinished` one and a sub-folder), answers its remounts and `df`, and its look for
   a firmware file (`find ... *.upd`: unguarded in server.js, an error there ends the server).
   `/proc/mounts` lists them read-only for the mod's read-only watcher. Mackie's `wavfinalizer` stays
-  blocked. Off by default: other screens expect no media.
+  blocked. Off by default: other screens expect no media. Restart Now (#457) needs it too: the server first
+  sees to it that no medium is writable. Its `systemctl reboot` is only printed in the sandbox.
 - Works: the whole UI, state changes, presets/snapshots, port-89 clients (state persists in the
   sandbox's `srv_data.json`). Not there: dspserver, faderlink, glesgui, so no audio or hardware
   buttons, and no media without `DLZ_FAKE_MEDIA`. Meters show moving fake levels that follow the

@@ -4,6 +4,7 @@
 // The text for a refusal: why and medium as the server sends them (dlzmod-server-recrefused.js,
 // DLZMOD_REC_REFUSED); "" for a reason it does not know
 function DLZMOD_recRefusedText(why, medium) {
+  if (why === "restarting") return "The mixer is restarting";   // (also for a snapshot or preset, not only a recording)
   const name = medium === "usb" ? "USB drive" : "SD card";
   const texts = {
     none: "no " + name,
