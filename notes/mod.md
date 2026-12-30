@@ -1400,6 +1400,8 @@ timer. Tried with a small OSC client, in the PC sandbox on both models and on an
   warning (another device could pretend to be an allowed one), the popup has none. An unknown sender does nothing and gets
   nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
   from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
+  Both ports are typed on the own PIN's pad (`DLZMOD_pinPad`, made for other numbers by its last argument), whose
+  check mark takes only 1024 to 65535.
 - **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
   when it still differs (a snapshot changes a mute without counting the press); a mute held by a pad (`.lock`) is left alone.
   Under the System Lock the pads and `/pads/stop` do nothing, the rest works, as in a paired browser. `/pads/stop` also
