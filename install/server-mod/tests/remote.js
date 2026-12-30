@@ -182,6 +182,18 @@ test("pairing: socket.io from other devices only paired and from the mixer's own
   pairForget();
   assert.strictEqual(good.dropped, 0, "a connection that ended is not kept");
 });
+test("pairing: a new PIN is on the screen before its popup comes back", async () => {
+  pairIn("newpin");
+  pairSet(true);
+  for (const a of [{ op: "pairPin", pin: "482915" }, { op: "pairPin" }]) {
+    const sent = [], old = pairStatus().pin;
+    await net(a, sendTo(sent), fakeNet());
+    const done = sent.findIndex((m) => m.cmd === "DLZMOD_NET_RESULT"), first = sent.findIndex((m) => m.cmd === "DLZMOD_NET_STATE");
+    assert.ok(first >= 0 && first < done, "before the answer that opens it");
+    const { only, pair } = sent[first].data;
+    assert.deepStrictEqual([only, pair.pin, pair.pin !== old], ["pair", pairStatus().pin, true]);
+  }
+});
 test("pairing: a connection that ended may send nothing more: forgotten, all forgotten, off, gone by itself", () => {
   const ends = {
     "one forgotten": () => ctx.DLZMOD_pairCommit({ on: true, pin: "482915", own: false, tokens: [] }, true),

@@ -321,9 +321,11 @@ function DLZMOD_netPair(a, result, reply) {
   }
   const pin = typeof a.pin === "string" ? a.pin.trim() : "";
   const why = DLZMOD_pairSetPin(pin);
-  // done: no message on the screen (quiet), the Web Browser popup shows the new PIN
-  if (why) result(false, why);
-  else reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
+  if (why) return result(false, why);
+  // Done: no message on the screen (quiet), the Web Browser popup shows the new PIN. So that goes first: the whole
+  // status takes a moment, and the popup would show the old one until then
+  reply("DLZMOD_NET_STATE", { only: "pair", pair: DLZMOD_pairStatus() });
+  reply("DLZMOD_NET_RESULT", { ok: true, text: pin ? "Your own PIN is set" : "Back to a random PIN", quiet: true });
 }
 
 // one change from the mixer's own screen (DLZMOD_net holds the lock); o: run, dir, paths, diag, host, sshdDir
