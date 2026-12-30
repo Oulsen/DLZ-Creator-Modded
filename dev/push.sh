@@ -10,8 +10,9 @@
 #                                                     the next start, show the result
 #        bash dev/push.sh [--restart] <package>.tar   push a package built before (its .tar.sig next to
 #                                                     it), e.g. an older build of the same version while bisecting
-# The mixer is switched off and on by hand (the switch on the back): a restart from software (--restart,
-# systemctl reboot) often hangs on the loading screen with the current Mackie software (#81).
+# The mixer is switched off and on by hand (the switch on the back), or with --restart restarted from
+# software (systemctl reboot): before #140 that often hung on the loading screen, 10 of 10 went through
+# since (#81).
 #
 # Needs a dev card (docs/DEVELOPMENT.md, "Dev card"): it trusts your dev key, Wi-Fi on, SSH kept on
 # after a restart, your SSH key in its authorized_keys. Settings in dev/push.env (git-ignored, see

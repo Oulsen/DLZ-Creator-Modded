@@ -541,7 +541,11 @@ issue's technical notes point to the note section instead of copying it.
      the build also leaves a dev installer image of that commit in `build/devcard/`, for a new dev
      card: the `release-build` skill). The PC builds unsigned, in the same build environment as
      GitHub: the image is the one GitHub builds from the tag (step 5 compares them), so the mixer
-     test holds for the published files.
+     test holds for the published files. The build starts with `install/release/ubuntu-check.sh`, which
+     stops it when Ubuntu has a newer SSH or encryption package than `install/release/ubuntu-packages.txt`
+     names: take that version in there (`take`) or leave it out with a reason (`skip`), run
+     `tests/ubuntu-libs.sh`, and build again once that change is merged
+     ([notes/updates.md](../notes/updates.md), "Ubuntu's packages").
   2. Open the release PR `develop` → `main` and review it: a final `/code-review` on
      the PR, findings fixed (a fix PR into `develop`, then back to step 1) or named in the PR as
      accepted, before step 3.
