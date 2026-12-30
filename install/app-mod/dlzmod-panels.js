@@ -325,10 +325,7 @@ function DLZMOD_updateButtons(about, cw) {
     this.enabled = DLZMOD_usbReady() && !DLZMOD_relRunning();
   };
   // a drive in or out: the next step, From USB Drive... and the line under it
-  Data.regWidget("usb", () => {
-    about.syncUpdates();
-    about.update();
-  });
+  Data.regWidget("usb", DLZMOD_moddedSync);
   about.auto = DLZMOD_switch(about.left, cw, L.AUTO, "dlzmod.updateAuto", () => about.update(), DLZMOD_accent());
 }
 
