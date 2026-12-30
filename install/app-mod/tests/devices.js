@@ -1,0 +1,328 @@
+// Tests for Paired Devices (dlzmod-devices.js), and for the page of a browser that is not paired any more
+// (dlzmod-browser.js).
+const assert = require("assert");
+const { test, reset, settings, onScreen, ctx, enabled, ui, plain, tick, keyboard, pressIn, endQuestion, canvasLog, textsOf,
+  scrolling, fakeTimers, withGlobals } = require("./harness");
+
+const PHONE = { id: "a1", name: "iPhone", kind: "iPhone", when: "30 Dec, 14:02", by: "", may: true, connected: true, paired: 0 };
+const TABLET = { id: "b2", name: "Kitchen", kind: "Android tablet", when: "30 Dec, 15:10", by: "iPhone", may: false,
+  connected: false, paired: 0 };
+const OLD = { id: "c3", name: "Device", kind: "Device", when: "", by: "", may: false, connected: false, paired: 0 };
+const PAIR = { on: true, pin: "482915", own: false, devices: 3, wait: 0, stopped: false, pairings: 3, code: false,
+  ips: ["192.168.1.42"] };
+const answer = (list, more) => ctx.DLZMOD_setNetState({ only: "pair", pair: { ...PAIR, ...more, list } });
+const devicesUi = ctx.DLZMOD_devicesUi;
+// Network / Time on screen, with this list from the server
+const at = (list, more) => {
+  reset();
+  settings();
+  const pages = onScreen("network");
+  answer(list, more);
+  return pages;
+};
+// the popup's own texts and those of the list in it, with their places
+const texts = (popup) => {
+  const t = canvasLog();
+  popup.paint(t);
+  if (popup.area) t.texts.push(...scrolling(popup.area).view().texts);
+  return t;
+};
+const tapRow = (area, i) => {
+  area.ondown(100, i * 70 + 20);
+  area.onup(100, i * 70 + 20);
+};
+const sent = () => plain(ui.cmds.at(-1));
+
+test("Paired Devices: each with its name, when or by whom it was paired, connected now, may pair others; it asks for the list", () => {
+  at([PHONE, TABLET, OLD]);
+  try {
+    ctx.DLZMOD_devicesPopup();
+    assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "status", only: "pair", list: true }]);
+    const t = texts(devicesUi.popup);
+    assert.deepStrictEqual(textsOf(t), ["Paired Devices", "iPhone", "Paired 30 Dec, 14:02", "Connected now",
+      "May pair others", "Kitchen", "Paired by iPhone, 30 Dec, 15:10", "Device", "Paired earlier"]);
+    assert.strictEqual(t.texts.find((x) => x[0] === "iPhone")[3].color, "white");
+    assert.strictEqual(ctx.DLZMOD_deviceLine({ by: "iPhone", when: "" }), "Paired by iPhone");
+    // the server's next list
+    answer([{ ...PHONE, connected: false }]);
+    assert.ok(!textsOf(texts(devicesUi.popup)).some((s) => /Connected|Kitchen/.test(s)));
+    ctx.DLZMOD_setNetState({ pair: PAIR });
+    assert.ok(textsOf(texts(devicesUi.popup)).includes("iPhone"), "a status without a list leaves it");
+    assert.strictEqual(enabled(devicesUi.popup.forget), true);
+    answer([]);
+    assert.ok(textsOf(texts(devicesUi.popup)).includes("No devices paired yet"));
+    assert.strictEqual(enabled(devicesUi.popup.forget), false);
+    answer([], { on: false });
+    assert.ok(textsOf(texts(devicesUi.popup)).includes("Remote Control is off"));
+  } finally {
+    reset();
+  }
+});
+test("Paired Devices: sixteen scroll; a tap opens the one under the finger, a drag none; fewer of them: never past the end", async () => {
+  const many = Array.from({ length: 16 }, (x, i) => ({ ...PHONE, id: "n" + i, name: "Phone " + i }));
+  at(many);
+  try {
+    ctx.DLZMOD_devicesPopup();
+    const popup = devicesUi.popup, area = scrolling(popup.area);
+    area.view();
+    area.ondown(100, 200);
+    area.onmove(100, 200 - 350);
+    area.onup(100, 200 - 350);
+    assert.deepStrictEqual([area.at, !!popup.closed], [350, false], "a drag scrolls and opens nothing");
+    answer(many.slice(0, 5));
+    texts(popup);
+    assert.strictEqual(area.at, 5 * 70 - 304);
+    answer(many);
+    texts(popup);
+    area.scrollTo(350);
+    area.ondown(100, 30);
+    area.onmove(100, 34);
+    area.onup(100, 34);
+    assert.ok(popup.closed, "a finger never keeps quite still");
+    await tick(20);
+    assert.ok(textsOf(texts(devicesUi.one)).includes("Phone 5"));
+  } finally {
+    reset();
+  }
+});
+test("Paired Devices: below the last one a tap opens nothing", () => {
+  at([PHONE]);
+  try {
+    ctx.DLZMOD_devicesPopup();
+    texts(devicesUi.popup);
+    tapRow(devicesUi.popup.area, 1);
+    assert.ok(!devicesUi.popup.closed);
+  } finally {
+    reset();
+  }
+});
+test("a paired device: may pair others on and off, and back to it; Close goes back to the list", async () => {
+  at([PHONE, TABLET]);
+  try {
+    ctx.DLZMOD_devicePopup("b2");
+    let one = devicesUi.one;
+    assert.ok(textsOf(texts(one)).includes("May Pair Other Devices"));
+    assert.deepStrictEqual([enabled(one.may), one.may.value], [true, false]);
+    one.may.onToggleON();
+    await tick(20);
+    assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceMay", id: "b2", on: true }]);
+    assert.deepStrictEqual([devicesUi.one, devicesUi.popup, ui.progress.length], [null, null, 1]);
+    ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "" });
+    answer([PHONE, { ...TABLET, may: true }]);
+    await tick(20);
+    one = devicesUi.one;
+    assert.deepStrictEqual([enabled(one.may), one.may.value, ui.popups.length], [true, true, 0]);
+    one.may.onToggleOFF();
+    await tick(20);
+    assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceMay", id: "b2", on: false }]);
+    ctx.DLZMOD_netResult({ ok: false, text: "Could not save the change" });
+    assert.strictEqual(ui.popups[0].text, "Could not save the change");
+    endQuestion(ui.popups[0], true);
+    await tick(20);
+    pressIn(devicesUi.one, "Close");
+    await tick(20);
+    assert.deepStrictEqual([devicesUi.one, !!devicesUi.popup], [null, true]);
+  } finally {
+    reset();
+  }
+});
+test("a paired device: Rename on the keyboard, its name to start with; empty means what it is; cancelled: back to it", async () => {
+  at([TABLET]);
+  const app = ctx.app, kbd = keyboard();
+  Object.assign(ctx.app, app);
+  try {
+    ctx.DLZMOD_devicePopup("b2");
+    pressIn(devicesUi.one, "Rename...");
+    await tick(20);
+    assert.deepStrictEqual([ui.inputs[0].text, ui.titles[0], kbd.maxInput],
+      ["Kitchen", "Name of this device (empty: Android tablet)", 24]);
+    ui.inputs[0].cancel();
+    await tick(20);
+    assert.ok(devicesUi.one);
+    pressIn(devicesUi.one, "Rename...");
+    await tick(20);
+    ui.inputs[1].accept(" Studio ");
+    await tick(20);
+    assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceName", id: "b2", name: "Studio" }]);
+  } finally {
+    reset();
+  }
+});
+test("a paired device: Forget asks in red, with what it does not undo; Cancel goes back to it, the answer to the list", async () => {
+  try {
+    for (const [d, own, text] of [
+      [PHONE, false, "iPhone is disconnected and must be paired again."],
+      [PHONE, true, "iPhone is disconnected and must be paired again.\nChange the PIN too if its owner knows it."],
+      [{ ...PHONE, paired: 1 }, false, "iPhone is disconnected and must be paired again.\nThe device it paired stays paired."],
+      [{ ...PHONE, paired: 2 }, false, "iPhone is disconnected and must be paired again.\nThe 2 devices it paired stay paired."],
+    ]) {
+      at([d], { own });
+      ctx.DLZMOD_devicePopup("a1");
+      const forget = pressIn(devicesUi.one, "Forget This Device...");
+      assert.deepStrictEqual(plain(forget.colors), ["deny", "red"]);
+      await tick(20);
+      const c = ui.popups[0];
+      assert.deepStrictEqual([c.opts.title, c.text, plain(c.opts.buttons[0].colors)],
+        ["Forget This Device?", text, ["deny", "red"]]);
+      endQuestion(c, false);
+      await tick(20);
+      assert.ok(devicesUi.one, "Cancel");
+      assert.ok(!ui.cmds.some((x) => x[1].op === "deviceForget"));
+    }
+    pressIn(devicesUi.one, "Forget This Device...");
+    await tick(20);
+    endQuestion(ui.popups.at(-1), true);
+    assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "deviceForget", id: "a1" }]);
+    ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "" });
+    await tick(20);
+    assert.ok(devicesUi.popup && !devicesUi.one);
+  } finally {
+    reset();
+  }
+});
+test("a paired device forgotten meanwhile: its popup says so, and nothing in it works but Close", () => {
+  at([PHONE]);
+  try {
+    ctx.DLZMOD_devicePopup("a1");
+    answer([TABLET]);
+    const one = devicesUi.one;
+    assert.ok(textsOf(texts(one)).includes("This device is not paired any more"));
+    assert.deepStrictEqual([enabled(one.may), enabled(one.rename), enabled(one.forget)], [false, false, false]);
+  } finally {
+    reset();
+  }
+});
+test("Forget All Devices: at the list, asks in words for a random or your own PIN; back to the list either way", async () => {
+  try {
+    for (const [own, text] of [[false, /^Paired devices are disconnected and need the new PIN\.$/],
+      [true, /need your PIN again\.\nChange the PIN too if others know it\.$/]]) {
+      at([PHONE], { own });
+      ctx.DLZMOD_devicesPopup();
+      const n = ui.cmds.length, w = devicesUi.popup;
+      pressIn(w, "Forget All Devices...");
+      assert.ok(w.closed, "the question takes its place");
+      await tick(20);
+      assert.match(ui.popups.at(-1).text, text);
+      endQuestion(ui.popups.at(-1), false);
+      assert.strictEqual(ui.cmds.length, n, "nothing before Forget");
+      await tick(20);
+      pressIn(devicesUi.popup, "Forget All Devices...");
+      await tick(20);
+      endQuestion(ui.popups.at(-1), true);
+      assert.deepStrictEqual(sent(), ["DLZMOD_NET", { op: "pairForget" }]);
+      await tick(20);
+      assert.strictEqual(devicesUi.popup, null, "not under the spinner");
+      ctx.DLZMOD_netResult({ ok: true, text: "All devices are forgotten." });
+      endQuestion(ui.popups.at(-1), true);
+      await tick(20);
+      assert.ok(devicesUi.popup);
+    }
+  } finally {
+    reset();
+  }
+});
+test("a device paired by another one: the screen says so, also when it sleeps; more join until somebody closes it", () => {
+  reset();
+  settings({ "dlzmod.sleep": 1 });
+  const open = [];
+  ctx.app = { mWidgets: open };
+  const show = (text, o) => {
+    const w = Object.assign(Object.create({}), { text }, o);
+    w.close = w.destroy = () => {
+      open.splice(open.indexOf(w), 1);
+      o.onDestroy.call(w);
+    };
+    open.push(w);
+  };
+  try {
+    withGlobals({ showMessage: show }, () => {
+      ctx.DLZMOD_deviceNote(null);
+      assert.strictEqual(open.length, 0);
+      ctx.DLZMOD_deviceNote({ name: "Android phone", by: "iPhone" });
+      assert.deepStrictEqual([open.length, open[0].title, open[0].text], [1, "New Device", "Android phone was paired by iPhone"]);
+      ctx.DLZMOD_deviceNote({ name: "Mac", by: "iPhone" });
+      assert.deepStrictEqual([open.length, open[0].title, open[0].text],
+        [1, "New Devices", "Android phone was paired by iPhone\nMac was paired by iPhone"]);
+      open[0].close();
+      for (let i = 1; i < 7; i++) ctx.DLZMOD_deviceNote({ name: "Mac " + i, by: "iPhone" });
+      assert.strictEqual(open[0].text, "2 more, and\n" + [3, 4, 5, 6].map((i) => "Mac " + i + " was paired by iPhone").join("\n"));
+      open[0].close();
+      assert.deepStrictEqual(plain(devicesUi.added), []);
+    });
+  } finally {
+    reset();
+  }
+});
+
+// a browser's page: where it goes, and the mixer's answers to its question
+const page = async (answers, run) => {
+  reset();
+  settings();
+  const went = [], asked = [], on = {};
+  ctx.EXTERNAL = true;
+  ctx.$NET.wsock = { on: (n, f) => (on[n] = [].concat(on[n] || [], f)) };
+  Object.assign(ctx.DLZMOD_pairWatchState, { socket: null, asking: false });
+  const fetch0 = ctx.fetch;
+  ctx.fetch = (url, o) => {
+    asked.push([url, o.method, o.cache]);
+    const a = answers.shift();
+    return a === undefined ? Promise.reject(new Error("no answer")) : Promise.resolve({ headers: { get: (h) => a[h] || null } });
+  };
+  ctx.window = { location: { replace: (u) => went.push(u) } };
+  ctx.AbortController = AbortController;
+  try {
+    await run({ went, asked, on });
+  } finally {
+    ctx.fetch = fetch0;
+    for (const k of ["window", "AbortController"]) delete ctx[k];
+    delete ctx.$NET.wsock;
+    reset();
+  }
+};
+test("forgotten: the server's last word takes the browser's page to the PIN page, never the mixer's own screen", () =>
+  page([], ({ went }) => {
+    ctx.DLZMOD_unpaired();
+    assert.deepStrictEqual(went, ["/"]);
+    ctx.EXTERNAL = false;
+    ctx.DLZMOD_unpaired();
+    assert.strictEqual(went.length, 1);
+  }));
+test("forgotten while it slept: a refused connection asks the mixer, and only its clear answer ends the page", () =>
+  page([undefined, {}, { "X-Dlzmod-Unpaired": "1" }], async ({ went, asked, on }) => {
+    ctx.DLZMOD_connected();
+    ctx.DLZMOD_connected();
+    assert.strictEqual(on.connect_error.length, 1, "once for a connection");
+    const refused = on.connect_error[0];
+    refused();
+    await refused();   // the mixer is off: no answer yet to the first
+    await tick(5);
+    assert.deepStrictEqual([went, asked], [[], [["/", "HEAD", "no-store"]]], "one question at a time");
+    await refused();
+    assert.deepStrictEqual(went, [], "paired: the connection comes back by itself");
+    await refused();
+    assert.deepStrictEqual([went, asked.length], [["/"], 3]);
+  }));
+test("forgotten: a mixer that never answers is asked again after 5 s; the mixer's own screen never asks", () =>
+  page([], async ({ on }) => {
+    ctx.DLZMOD_connected();
+    const timers = fakeTimers();
+    let stopped = false;
+    try {
+      ctx.fetch = (url, o) => new Promise((resolve, reject) => o.signal.addEventListener("abort", () => {
+        stopped = true;
+        reject(new Error("stopped"));
+      }));
+      const asked = on.connect_error[0]();
+      assert.strictEqual(timers.timeouts[0].ms, 5000);
+      timers.flush();
+      await asked;
+      assert.deepStrictEqual([stopped, ctx.DLZMOD_pairWatchState.asking], [true, false]);
+    } finally {
+      timers.restore();
+    }
+    ctx.EXTERNAL = false;
+    delete on.connect_error;
+    ctx.DLZMOD_pairWatchState.socket = null;
+    ctx.DLZMOD_connected();
+    assert.strictEqual(on.connect_error, undefined);
+  }));

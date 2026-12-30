@@ -755,11 +755,11 @@ setting: [modding-guide.md](modding-guide.md), "Mod settings". Every default on 
 - **Network / Time**: three cards on the mixer's screen. **Network** (#12, #44): Wi-Fi and the mixer's name, below.
   **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52). Its switch and the address are on the
-  card, the rest in the popup **Pair a Device...** ("Pairing by scanning a code", below) and, from there, **PIN and
-  Devices...** (own or random PIN, Forget All Devices). **Control With OSC** has its switch there too, the only one.
+  card, the rest in the popup **Pair a Device...** (a code, or the PIN with Own PIN and Random PIN; below) and, from
+  there, **Paired Devices...** (below). **Control With OSC** has its switch there too, the only one.
   Beside it: on or off, a device that asks, or that it is not running; why, the port and the devices are in OSC's
   popup, **OSC...** ("Control with OSC", below). **Date and Time** (#9, #13): the clock and the time zone, below;
-  a browser has only these, on two cards.
+  a browser has only these, on two cards, and Pair a Device... if it may pair others (`DLZMOD_pairHere`).
 - **Modded**: two cards [static, sandbox]. **Updates**: the version with What's New (its All Features... opens the list What
   the Mod Adds, "Welcome after a fresh install" below) and, on the mixer's own
   screen while the version before the last update can be put back, "Go Back..." ("Don't Go Back" once chosen;
@@ -1135,15 +1135,16 @@ Wi-Fi and the mixer's name are on Network / Time, SSH and, in Logs and Backup, D
 - One command `DLZMOD_NET {op}` (`status`, `scan`, `connect`, `forget`, `ssh`, `sshKeep`, `hostname`); answers go
   to that screen only. One change at a time.
 - **The poll** (every 3 s while Network / Time or SSH's popup is open, not on a sleeping mixer's own screen; Logs and
-  Backup asks once, when it opens; the Modded tab too, and every 3 s only while SSH's state is unknown or changing): with PIN and
-  Devices or OSC open only that part (`only: "pair"` or `"osc"`), which starts no program. The whole answer keeps what
+  Backup asks once, when it opens; the Modded tab too, and every 3 s only while SSH's state is unknown or changing): with
+  Pair a Device, Paired Devices (`list: true`: with the list) or OSC open only that part (`only: "pair"` or `"osc"`),
+  which starts no program. The whole answer keeps what
   `nmcli` and `systemctl` said for up to 30 s (`DLZMOD_netProbeKept`), and asks them again at once when the
   kernel's interface list changes (`operstate`, `carrier_changes`, the IPv4 addresses) or after a
   change, and every time after a failed `nmcli` and while the Wi-Fi connects or the stick is not ready
   (or not listed by NetworkManager yet). Asking them at every poll
   made cores 0-2 ~5 points busier each, ~14 % of one core together [device].
 - **Changes only from the mixer itself**, also for paired devices (#45): a phone must not set the
-  root password or pair more devices. server.js's socket.io and TCP
+  root password; one thing a paired device gets if the owner allows it, a code to pair another ("Paired Devices"). server.js's socket.io and TCP
   connections stamp their send function with `dlzmodLocal` (peer 127.0.0.1 or ::1); the screen
   (app.js in jsdom) connects to 127.0.0.1. Other devices get an empty status (no network name,
   address or SSH state; a browser does not show them) and nothing is run
@@ -1298,7 +1299,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
 - **On** (Settings → Network / Time, asks first, with the whole warning: the card has none;
   only from the screen): Pair a Device, "Use a PIN Instead...",
   shows the address(es) to open and a 6-digit PIN for 30 s, then dots until "Show PIN" (the screen
-  is often on camera); PIN and Devices has it too, hidden at first. A browser without a pairing gets the mod's PIN page;
+  is often on camera). A browser without a pairing gets the mod's PIN page;
   the right PIN sets a random 32-byte token as cookie `dlzmod_pair` (`HttpOnly`, `SameSite=Strict`,
   400 days). A random PIN pairs one device: a new PIN shows after each pairing. Or the owner's own
   PIN ("Own PIN...", 6 digits on a PIN pad in the layout of Mackie's System Lock; at most two different digits, straight runs like 123456 or 987654,
@@ -1344,6 +1345,31 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   - A scan in a tab that still shows one of the mod's pages changes only the part after the `#`:
     `DLZMOD_pairScanAgain` then loads the code's page in its place [tried in Edge].
   - Accepted: the key is in the phone's own browsing history at most as one that is used up [guess].
+- **Paired Devices** (#430; `dlzmod-devices.js`, `dlzmod-server-devices.js`) [static, tried in the sandbox]:
+  - Per device its name (the owner's, else what it is), when or by whom it was paired, whether a page of it is
+    connected now, and whether it may pair others. What it is: one of a fixed list, from the `User-Agent`, which is
+    itself never kept, shown or logged; both pairing forms say whether there is a touch screen, as an iPad's Safari
+    calls itself a Mac. No date from a clock before 2026.
+  - `state.json` has it in `devices`, by the token's hash, beside `tokens`, which stays the plain list v0.10.0 reads.
+    An older version leaves `devices` out at its next save: the devices stay paired, without name or right, as those
+    paired before ("Paired earlier"; what they are comes at the next connection, saved with the next change). Every
+    entry is checked when it is read, a damaged one counts as not known. The screen gets ids made at each start.
+  - **Forget This Device** follows `DLZMOD_pairCommit`, as Forget All; so does taking a right away. Whoever has no
+    token after a change is dropped (`DLZMOD_pairDrop`), also the one a 17th pairing pushes out. A download that runs
+    finishes. The question says that an own PIN lets it in again, and that devices it paired stay.
+  - **May Pair Other Devices**: off by default, only the mixer's own screen sets it, a device paired by another never
+    has it. Its browser gets Pair a Device... with the code alone (`DLZMOD_deviceCode`): never the PIN, the other
+    devices or the mixer's other addresses; the code holds the IP that browser uses, or the mixer's end of its
+    connection for a `.local` name. The right is looked at for each request and again when the code is used
+    (`DLZMOD_deviceMayNow`): right or device gone, off, or a pause after wrong PINs end the code. One code at a time
+    on the whole mixer, the screen's takes a device's place. At most 5 codes a minute for each, and never a 17th
+    device. Life and one-time use as the screen's.
+  - The mixer's screen then says "Android phone was paired by iPhone" (`DLZMOD_deviceNote`, through
+    `DLZMOD_askAlone`, so also after a sleep), until somebody closes it; without a connected screen only the list has it.
+- **A page that is not paired any more** goes to the PIN page, or with Remote Control off to the page that says where
+  to turn it on, instead of "Connecting...": the server says so before it drops the connection (`DLZMOD_UNPAIRED`). A
+  page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused, and goes only when the
+  mixer answers with `X-Dlzmod-Unpaired` (`DLZMOD_pairLost`); while the mixer is off or starting it stays.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`
@@ -1353,8 +1379,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   drops an own PIN (on again starts random); Forget makes a random PIN new and keeps an own one (the
   popup says to change it if others know it).
 - **On the card**: `/var/lib/dlzmod-remote/state.json` (folder 700, file 600, durable write): on, the
-  PIN, whether it is the owner's own, and the sha256 of each token (at most 16: the 17th pairing
-  drops the oldest). An update keeps it. The PIN goes only to the screen (the Network status), never
+  PIN, whether it is the owner's own, the sha256 of each token (at most 16: the 17th pairing
+  drops the oldest), and what is known of each device (above). An update keeps it. The PIN goes only to the screen (the Network status), never
   into a hub key or a log line. Every change goes to the card first and into memory after
   (`DLZMOD_pairCommit`): a change that opens up (on, a pairing, an own PIN) only happens once saved;
   off and Forget hold in memory at once, and when the card cannot save them the file is removed (no
@@ -1365,7 +1391,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   `DLZMOD_external`): the server refuses them, and Mackie's web UI would otherwise lock or "reset"
   only itself. A mixer locked on its screen shows the lock in the browser too; tapping it says
   "Only on the mixer's own screen" (`DLZMOD_screenOnly`). Setting an own PIN or a random one
-  shows no message: PIN and Devices shows the new PIN.
+  shows no message: Pair a Device shows the new PIN.
 - **Port 89** listens on 127.0.0.1 and ::1 only (`DLZMOD_listen89`): its only client is the screen.
   That also ends the unbounded line buffer there as a network problem.
 - **For a computer, not yet for phones and tablets**: Mackie's web UI does not fit a phone and misses

@@ -775,6 +775,9 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_NET_STATE",(t=>DLZMOD_setNetState(t))),'
         '$NET.addCallback("DLZMOD_WIFI_LIST",(t=>DLZMOD_setWifiList(t))),'
         '$NET.addCallback("DLZMOD_NET_RESULT",(t=>DLZMOD_netResult(t))),'
+        # Remote Control: a browser that is not paired any more, a device paired by another one
+        '$NET.addCallback("DLZMOD_UNPAIRED",(()=>DLZMOD_unpaired())),'
+        '$NET.addCallback("DLZMOD_DEVICE_ADDED",(t=>DLZMOD_deviceNote(t))),'
         # Network / Time: the zone set, the outcome of a change
         '$NET.addCallback("DLZMOD_TIME_STATE",(t=>DLZMOD_setTimeState(t))),'
         '$NET.addCallback("DLZMOD_KNOB",(t=>DLZMOD_knobStep(t))),'

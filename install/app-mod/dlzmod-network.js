@@ -25,6 +25,7 @@ function DLZMOD_netState() {
 
 // s.only "pair" or "osc": the Remote Control or OSC part alone (that page's poll), the rest stays as it was
 function DLZMOD_setNetState(s) {
+  if (s && s.pair && s.pair.list) DLZMOD_devicesUi.list = s.pair.list;
   DLZMOD_netUi.status = s && (s.only === "pair" || s.only === "osc")
     ? Object.assign({}, DLZMOD_netUi.status || DLZMOD_netUnknown(), { [s.only]: s[s.only] }) : s;
   DLZMOD_netRepaint();
@@ -37,7 +38,11 @@ function DLZMOD_netRepaint() {
   if (page && page.network) page.network.update();
   const about = DLZMOD_modded();
   if (about && about.globalVisible()) about.right.update();
-  for (const ui of [DLZMOD_pairUi, DLZMOD_oscUi, DLZMOD_sshUi, DLZMOD_supportUi]) if (ui.popup) ui.popup.update();
+  const devices = DLZMOD_devicesUi;
+  for (const popup of [devices.popup, devices.one, DLZMOD_oscUi.popup, DLZMOD_sshUi.popup, DLZMOD_supportUi.popup]) {
+    if (popup) popup.update();
+  }
+  DLZMOD_pairHereShow();
 }
 
 // what it is for and its cost, or where the logs are, then on or off; Cancel changes nothing.
@@ -334,12 +339,12 @@ function DLZMOD_netIdle() {
   if (p) p.close();
 }
 
-// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set): no popup, PIN and Devices
-// shows the new PIN instead
+// outcome of a network change, in the style of Mackie's popups. quiet (a PIN set, a paired device changed): no
+// message, the popup it was asked from shows it
 function DLZMOD_netResult(r) {
   const back = DLZMOD_netUi.back;
   DLZMOD_netIdle();
-  if (r.ok && r.quiet) return DLZMOD_backTo("network", () => DLZMOD_pairDevices(true));
+  if (r.ok && r.quiet) return back && back();
   showMessage(r.text, DLZMOD_messageOver({ title: r.title || "Network", textColor: r.ok ? Color.green : Color.red2,
     font: Font.font(500, "17pt"), textDY: 32 }, back));
   DLZMOD_netRepaint();

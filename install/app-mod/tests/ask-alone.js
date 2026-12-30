@@ -12,11 +12,13 @@ const FILE = { name: "a.tar", time: "", medium: "usb", dir: "", made: 1 };
 const QUESTIONS = {
   "Install This Update?": () => ctx.DLZMOD_askUpdate({ sum: "a", version: "v0.2.0" }),
   "Load These Settings?": () => ctx.DLZMOD_askSettings({ id: "a", mod: "v0.9.0", made: "" }),
+  "New Device": () => ctx.DLZMOD_deviceNote({ name: "Mac", by: "iPhone" }),
 };
 // every popup of the mod's own: [what opens it, whether the question waits for it]
 const POPUPS = {
   "Pair a Device": [() => ctx.DLZMOD_pairCodePopup()],
-  "PIN and Devices": [() => ctx.DLZMOD_pairDevices()],
+  "Paired Devices": [() => ctx.DLZMOD_devicesPopup()],
+  "a paired device": [() => ctx.DLZMOD_devicePopup("a1")],
   OSC: [() => ctx.DLZMOD_oscPopup()],
   "an OSC device": [() => ctx.DLZMOD_oscDevice({ ip: "10.0.0.5", port: 0 })],
   "Wi-Fi Networks": [() => ctx.DLZMOD_wifiList()],
@@ -81,6 +83,7 @@ const mixer = (fn) => withSrc("xs", () => {
     ctx.DLZMOD_releaseState.popup = null;
     ctx.DLZMOD_filesUi.list = null;
     ctx.DLZMOD_filesUi.popup = null;
+    ctx.DLZMOD_devicesUi.added = [];
     ctx.DLZMOD_settingsFile.popup = null;
     timers.restore();
     reset();

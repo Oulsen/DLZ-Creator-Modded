@@ -34,6 +34,8 @@ dlzmod-server-tabicon.js
 dlzmod-server-remote.js
 # pairing by scanning a code: the one-time key, the page a scanned code opens
 dlzmod-server-paircode.js
+# the paired devices one by one: name, kind, when and by whom, forget one, the right to pair others
+dlzmod-server-devices.js
 # OSC: its packets, the socket, the devices allowed to control the mixer, the limits
 dlzmod-server-oscnet.js
 # OSC: what each address does in the mixer, and the changes sent back

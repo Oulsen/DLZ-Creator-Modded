@@ -2,11 +2,8 @@
 // (DLZMOD_pair* in dlzmod-server.js). Off by default; on shows a PIN that pairs one device (then a
 // new one shows). The state comes with the network status (pair: {on, pin, devices, wait, ips}),
 // which the server sends only to this screen; nothing of it is a hub key. Its card on Network / Time
-// has the switch, OSC's and what is on; Pair a Device is a popup (dlzmod-paircode.js), from which one gets to
-// PIN and Devices, and OSC's rest is in another.
-
-// the open PIN and Devices popup, or null: one at a time
-var DLZMOD_pairUi = { popup: null };
+// has the switch, OSC's and what is on; Pair a Device is a popup (dlzmod-paircode.js), with the PIN and what changes
+// it, from which one gets to Paired Devices (dlzmod-devices.js); OSC's rest is in another.
 
 function DLZMOD_pairInfo() {
   return DLZMOD_netState().pair;
@@ -77,96 +74,13 @@ function DLZMOD_pairCount(p) {
   return p.devices === 1 ? "1 device paired" : p.devices ? p.devices + " devices paired" : "No devices paired yet";
 }
 
-const DLZMOD_PAIR_POPUP = { W: 760, H: 440, PIN: 224, BUTTONS: 296 };
-
-// PIN and Devices: the address, how many devices are paired, the PIN and what changes them. shown: with the PIN
-// on it, else hidden until Show PIN (the screen is often on camera), then for 30 s. A change takes the popup's
-// place (DLZMOD_backTo)
-function DLZMOD_pairDevices(shown) {
-  const { W, H } = DLZMOD_PAIR_POPUP;
-  if (DLZMOD_pairUi.popup) return;
-  DLZMOD_pairUi.popup = new PopupWindow(app, {
-    w: W, h: H, bgColor: Color.bgPopup, shown: false, hideTimer: null,
-    initWidgets: function () {
-      DLZMOD_pairButtons(this);
-    },
-    revealPin: function (on) {
-      clearTimeout(this.hideTimer);
-      this.shown = !!on;
-      if (on) this.hideTimer = setTimeout(() => this.revealPin(false), 30000);
-      this.update();
-    },
-    // a tap outside ends here too, without close() (as the Wi-Fi list)
-    onDestroy: function () {
-      clearTimeout(this.hideTimer);
-      DLZMOD_pairUi.popup = null;
-      PopupWindow.prototype.onDestroy.call(this);
-    },
-    paint: function (t) {
-      PopupWindow.prototype.paint.call(this, t);
-      DLZMOD_pairPaint(this, t);
-    },
-  });
-  if (shown) DLZMOD_pairUi.popup.revealPin(true);
-}
-
-function DLZMOD_pairBack() {
-  DLZMOD_backTo("network", DLZMOD_pairDevices);
-}
-
-// Show PIN, set on the popup, and the row of changes under it: a random PIN (new after each pairing), the
-// owner's own (stays until changed), all devices gone
-function DLZMOD_pairButtons(popup) {
-  const { W, PIN, BUTTONS } = DLZMOD_PAIR_POPUP, bw = (W - 48 - 24) / 3 | 0;
-  const on = (more) => function () {
-    const p = DLZMOD_pairInfo();
-    this.enabled = !!(p && p.on && (!more || more(p)));
-  };
-  const change = (i, text, step, more) => DLZMOD_button(popup, {
-    anchors: [24 + i * (bw + 12), BUTTONS], size: [bw, 56], text: text, getState: on(more),
-    onPress: () => {
-      popup.close();
-      setTimeout(step, 0);   // once the popup has closed
-    },
-  });
-  popup.random = change(0, "Random PIN", DLZMOD_randomPin, (p) => p.own);
-  popup.ownPin = change(1, "Own PIN...", DLZMOD_askOwnPin);
-  popup.forget = change(2, "Forget All Devices...", DLZMOD_confirmPairForget);
-  popup.showPin = DLZMOD_button(popup, {
-    anchors: [W - 24 - bw, PIN - 28], size: [bw, 56], text: "Show PIN",
-    onPress: () => {
-      popup.revealPin(!popup.shown);
-      // after too many wrong PINs the server pairs nobody until this (DLZMOD_pairResume)
-      const p = DLZMOD_pairInfo();
-      if (popup.shown && p && p.stopped) $NET.cmd("DLZMOD_NET", { op: "pairShow" });
-    },
-    getState: function () {
-      on().call(this);
-      this.text = popup.shown ? "Hide PIN" : "Show PIN";
-    },
-  });
-  DLZMOD_button(popup, {
-    anchors: [null, null, 24, 18], size: [180, 50], text: "Close", onPress: () => popup.close(),
-  });
-}
-
-function DLZMOD_pairPaint(popup, t) {
-  const { W, PIN } = DLZMOD_PAIR_POPUP, p = DLZMOD_pairInfo();
-  t.drawText("PIN and Devices", W / 2 | 0, 36, { color: Color.white, font: Font.font(600, "18pt"), align: "center",
-    valign: "middle" });
-  if (!p || !p.on) return t.drawText("Remote Control is off", 24, 92, DLZMOD_note());
-  DLZMOD_paintRow(t, 24, 92, "Open in a Web Browser", DLZMOD_pairAddresses(p).join("  or  "), W - 48);
-  t.drawText(DLZMOD_pairCount(p), 24, 134, DLZMOD_note({ max: W - 48 }));
-  t.drawText(p.own ? "Your own PIN" : "PIN", 24, PIN - 38, DLZMOD_note());
-  t.drawText(popup.shown ? p.pin.slice(0, 3) + " " + p.pin.slice(3) : "••• •••", 24, PIN,
-    { color: Color.main, font: Font.font(600, "34pt"), align: "left", valign: "middle" });
-  t.drawText(p.stopped ? "Too many wrong PINs: tap Show PIN" : p.wait ? "Too many wrong PINs: wait " + p.wait + " s"
-    : p.own ? "Stays until you change it" : "A new one after each pairing", 24, PIN + 40,
-    DLZMOD_note({ color: p.stopped || p.wait ? Color.red2 : Color.text }));
+// after a change of the PIN: Pair a Device again, with the PIN
+function DLZMOD_pinBack() {
+  DLZMOD_backTo("network", () => DLZMOD_pairCodePopup(true));
 }
 
 function DLZMOD_randomPin() {
-  DLZMOD_netBusy("Making a random PIN…", 30, $FA.lock, DLZMOD_pairBack);
+  DLZMOD_netBusy("Making a random PIN…", 30, $FA.lock, DLZMOD_pinBack);
   $NET.cmd("DLZMOD_NET", { op: "pairPin" });   // no message after: the popup shows the new PIN
 }
 
@@ -189,12 +103,12 @@ function DLZMOD_confirmPair() {
 
 // on a PIN pad in the layout of Mackie's System Lock (PopupLock: 3 x 4 keys, the digits above as
 // underscores), for 6 digits; the server checks it too (not an obvious one). Set: no message,
-// PIN and Devices shows the new PIN (DLZMOD_netResult, quiet)
+// Pair a Device shows the new PIN (DLZMOD_netResult, quiet)
 function DLZMOD_askOwnPin() {
   DLZMOD_pinPad("Your own PIN", (pin) => {
-    DLZMOD_netBusy("Setting your PIN…", 30, $FA.lock, DLZMOD_pairBack);
+    DLZMOD_netBusy("Setting your PIN…", 30, $FA.lock, DLZMOD_pinBack);
     $NET.cmd("DLZMOD_NET", { op: "pairPin", pin: pin });
-  }, DLZMOD_pairBack);
+  }, DLZMOD_pinBack);
 }
 
 // Mackie's PopupLock layout and behaviour (the back key closes, a 7th digit starts over, the lock
@@ -310,9 +224,9 @@ function DLZMOD_confirmPairForget() {
     buttons: [DLZMOD_popupButton("Forget", "delete"), DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.lock,
     func: () => {
-      DLZMOD_netBusy("Forgetting all devices…", 30, $FA.lock, DLZMOD_pairBack);
+      DLZMOD_netBusy("Forgetting all devices…", 30, $FA.lock, DLZMOD_devicesBack);
       $NET.cmd("DLZMOD_NET", { op: "pairForget" });
     },
-  }, DLZMOD_pairBack, true);
+  }, DLZMOD_devicesBack, true);
 }
 

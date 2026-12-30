@@ -62,7 +62,8 @@ test("buttons: on the mod's tabs and popups white, in the size of Mackie's own",
     ctx.EXTERNAL = external;
     try {
       settingsPage();
-      ctx.DLZMOD_pairDevices();
+      ctx.DLZMOD_pairCodePopup();
+      ctx.DLZMOD_devicesPopup();
       ctx.DLZMOD_oscPopup();
       ctx.DLZMOD_sshPopup();
       const named = ui.buttons.filter((b) => b.text);

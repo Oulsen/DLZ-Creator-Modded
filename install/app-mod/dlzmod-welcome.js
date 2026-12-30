@@ -162,6 +162,7 @@ function DLZMOD_addsSubjects() {
     ["Network and Time", [
       ["Time zone and clock, for recording times", "Settings, Network / Time"],
       ["Control from a phone or computer: scan a code", "Settings, Network / Time, Pair a Device"],
+      ["See and forget each paired device", "Settings, Network / Time, Pair a Device"],
       ["Control from apps such as TouchOSC", "Settings, Network / Time, Control With OSC"],
       ["Wi-Fi with a USB Wi-Fi stick", "Settings, Network / Time"],
       ["Your own name on the network", "Settings, Network / Time, Mixer Name"],

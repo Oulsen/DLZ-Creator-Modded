@@ -63,22 +63,26 @@ test("PIN pad: closed without a PIN, with the back key or a tap outside, runs wh
   await tick(40);
   assert.deepStrictEqual(back, ["pin"]);
 });
-test("Remote Control: a PIN set shows in PIN and Devices instead of a message; elsewhere nothing; refused, a message", async () => {
+test("Remote Control: a PIN set shows in Pair a Device instead of a message; elsewhere nothing; refused, a message", async () => {
   reset();
   settings();
-  const pg = onScreen("network");
+  const pg = onScreen("network"), code = ctx.DLZMOD_pairCodeUi;
+  const set = (r) => {
+    ctx.DLZMOD_randomPin();
+    ctx.DLZMOD_netResult(r);
+    return tick(40);
+  };
   try {
-    ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "PIN set" });
-    await tick(40);
+    ctx.DLZMOD_setNetState({ pair: { on: true, pin: "482915", own: true, pairings: 0, ips: ["192.168.1.42"] } });
+    await set({ ok: true, quiet: true, text: "PIN set" });
     assert.deepStrictEqual(ui.popups, []);
-    assert.strictEqual(ctx.DLZMOD_pairUi.popup.shown, true, "the new PIN shown");
-    ctx.DLZMOD_pairUi.popup.close();
-    ctx.DLZMOD_netResult({ ok: false, text: "Too easy to guess" });
-    assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["Too easy to guess", "red2"]);
+    assert.deepStrictEqual([!!code.popup, code.pin, code.shown], [true, true, true], "the new PIN shown");
+    code.popup.close();
+    await set({ ok: false, text: "Could not save the PIN" });
+    assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["Could not save the PIN", "red2"]);
     pg.network.hide();
-    ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "PIN set" });
-    await tick(40);
-    assert.strictEqual(ctx.DLZMOD_pairUi.popup, null, "never over another page");
+    await set({ ok: true, quiet: true, text: "PIN set" });
+    assert.strictEqual(code.popup, null, "never over another page");
   } finally {
     reset();
   }

@@ -181,7 +181,7 @@ test("mod's tabs: a tap shows its page alone and asks for what it shows", () => 
   assert.deepStrictEqual(tap(9), [[], []]);
   ctx.DLZMOD_showTab({ page: TAB.DISPLAY });   // Mackie's first setPage, before the mod's pages are there
 });
-test("mod's tabs: a browser gets the time alone on Network / Time, and asks for nothing else there", () => {
+test("mod's tabs: a browser gets the time alone on Network / Time, and Pair a Device once the mixer says that it may", () => {
   reset();
   settings();
   ctx.EXTERNAL = true;
@@ -191,13 +191,18 @@ test("mod's tabs: a browser gets the time alone on Network / Time, and asks for 
     assert.deepStrictEqual([pages.network.wifi, pages.network.pair], [undefined, undefined], "no Wi-Fi, Remote Control or OSC");
     assert.ok(!ui.buttons.some((b) => /Wi-Fi|OSC|PIN|Rename/.test(b.text)));
     pages.network.show();
-    assert.deepStrictEqual(ui.cmds, [["DLZMOD_TIME", { op: "status" }]]);
+    assert.deepStrictEqual(ui.cmds, [["DLZMOD_NET", { op: "status" }], ["DLZMOD_TIME", { op: "status" }]]);
+    const here = pages.network.pairHere;
+    for (const [s, seen] of [[{ remote: true }, false], [{ remote: true, mayPair: true }, true], [{ remote: true }, false]]) {
+      ctx.DLZMOD_setNetState(s);
+      assert.strictEqual(here.visible, seen, JSON.stringify(s));
+    }
     pages.network.hide();
     ui.cmds.length = 0;
     pages.about.show();
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_RELEASE", { op: "status" }]], "Modded: nothing about SSH");
   } finally {
-    ctx.EXTERNAL = false;
+    reset();
   }
 });
 test("mod's tabs: a page that cannot be built takes only its own tab away", () => {

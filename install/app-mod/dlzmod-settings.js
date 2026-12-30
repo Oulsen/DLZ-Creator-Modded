@@ -39,7 +39,7 @@ function DLZMOD_hookPopups() {
   };
 }
 
-// What a tab has too much of for its cards is in a popup over it: Pair a Device, PIN and Devices, OSC, SSH, Logs and
+// What a tab has too much of for its cards is in a popup over it: Pair a Device, Paired Devices, OSC, SSH, Logs and
 // Backup. A popup that closes wipes the one below it (notes/modding-guide.md), and the keyboard needs the screen to
 // itself, so a question asked from such a popup takes its place, and this opens it again afterwards: only while its
 // tab is still on screen (tab: "network" or "about") and nothing else has come up meanwhile
@@ -111,17 +111,17 @@ function DLZMOD_askBusy() {
     !!(DLZMOD_netUi.popup || DLZMOD_releaseState.popup || DLZMOD_restartUi.popup);
 }
 
-// every 3 s: the status of the tab on screen. With Pair a Device, PIN and Devices or OSC open only that part, which
-// starts no program (the PIN changes after each pairing). On Modded SSH's state only until it is known and while it
-// changes: otherwise it changes only in its popup. Nothing on the mixer's own screen while it sleeps: off, but the
-// tab still counts as visible
+// every 3 s: the status of the tab on screen. With Pair a Device, Paired Devices or OSC open only that part, which
+// starts no program (the PIN changes after each pairing). A browser learns from it whether it may pair others. On
+// Modded SSH's state only until it is known and while it changes: otherwise it changes only in its popup. Nothing on
+// the mixer's own screen while it sleeps: off, but the tab still counts as visible
 function DLZMOD_pagePoll(page) {
   const external = DLZMOD_external();
   if (!external && Data.get("dlzmod.sleep")) return;
   if (page.network && page.network.globalVisible()) {
-    const only = DLZMOD_pairUi.popup || DLZMOD_pairCodeUi.popup ? { only: "pair" }
+    const only = DLZMOD_devicesOpen() ? { only: "pair", list: true } : DLZMOD_pairCodeUi.popup ? { only: "pair" }
       : DLZMOD_oscUi.popup ? { only: "osc" } : {};
-    if (!external) $NET.cmd("DLZMOD_NET", Object.assign({ op: "status" }, only));
+    $NET.cmd("DLZMOD_NET", Object.assign({ op: "status" }, only));
     $NET.cmd("DLZMOD_TIME", { op: "status" });
   }
   const about = page.about, net = DLZMOD_netState();
@@ -160,8 +160,8 @@ function DLZMOD_displayPage(parent, y) {
 }
 
 // Network / Time: Wi-Fi and the mixer's name, Remote Control with OSC, the clock and its zone. A browser gets
-// only the time, on two cards: only the mixer's own screen changes the rest (the server refuses it from
-// other devices)
+// only the time, on two cards, and Pair a Device if it may (DLZMOD_pairHere): only the mixer's own screen changes
+// the rest (the server refuses it from other devices)
 function DLZMOD_networkPage(parent, y) {
   const external = DLZMOD_external();
   return DLZMOD_tabPage(parent, y, {
@@ -170,6 +170,7 @@ function DLZMOD_networkPage(parent, y) {
       if (external) {
         this.zone = DLZMOD_zoneCard(this, 0, half);
         this.clock = DLZMOD_clockCard(this, w - half, half);
+        this.pairHere = DLZMOD_pairHere(this.clock, { anchors: [0, 344, null, null, true], size: [half - 48, 56] });
         return;
       }
       this.wifi = DLZMOD_wifiCard(this, 0, cw);
@@ -177,7 +178,7 @@ function DLZMOD_networkPage(parent, y) {
       this.clock = DLZMOD_timeCard(this, w - cw, cw);
     },
     onShow: function () {
-      if (!external) $NET.cmd("DLZMOD_NET", { op: "status" });
+      $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
     },
   });

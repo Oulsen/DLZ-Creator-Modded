@@ -44,6 +44,8 @@ dlzmod-remote.js
 dlzmod-qr.js
 # Pair a Device: the code to scan, the address and the PIN
 dlzmod-paircode.js
+# Paired Devices: the list, one device, the message about a new one, the button in a browser
+dlzmod-devices.js
 # OSC: its popup from Remote Control's card, the devices that may control the mixer
 dlzmod-osc.js
 # the Wi-Fi network list

@@ -283,7 +283,9 @@ function DLZMOD_frameNow() {
 function DLZMOD_connected() {
   DLZMOD_settingsLost();
   DLZMOD_filesLost();
-  if (DLZMOD_external()) $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
+  if (!DLZMOD_external()) return;
+  DLZMOD_pairWatch();
+  $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }
 
 // The zones to pick from on the mixer, the way Windows lists them: one row per set of clock rules,

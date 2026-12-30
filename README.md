@@ -141,6 +141,8 @@ Features.
 - Control the mixer from a web browser on a computer, phone or tablet, paired by scanning a code or with
   a PIN: on a phone the whole screen fits (best held sideways), the knob panel shows on every page and every
   channel has a fader *(Settings → Network / Time)*
+- See, name and forget each paired device, and choose which of them may pair another one from its own
+  browser *(Network / Time, Pair a Device, Paired Devices)*
 - Control the mixer from OSC apps such as TouchOSC, QLab or Companion: faders, mute, solo, headphone
   levels, pads and recording, and the app follows what you change on the mixer. Off until you turn
   it on; only devices you allow on the mixer's screen *(Network / Time; [how](#control-with-osc))*

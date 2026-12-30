@@ -202,7 +202,7 @@ const reset = () => {
   ctx.DLZMOD_wifiUi.popup = null;
   ctx.DLZMOD_oscUi.popup = null;
   ctx.DLZMOD_pairCodeUi.popup = null;
-  ctx.DLZMOD_pairUi.popup = null;
+  Object.assign(ctx.DLZMOD_devicesUi, { list: [], popup: null, one: null, added: [], here: null });
   ctx.DLZMOD_sshUi.popup = null;
   ctx.DLZMOD_supportUi.popup = null;
   ctx.DLZMOD_setBackupState(null);
