@@ -16,7 +16,8 @@ Get a new version of the mod. Your recordings and settings stay.
 
    ![The question to install the update](../images/manual/update-install.webp)
 
-3. Turn your speakers down and tap **Restart Now**. The sound stops for about a minute. Do not switch the mixer off.
+3. Turn your speakers down and tap **Restart Now**. The mixer starts again by itself. That takes about a
+   minute, sometimes up to 3, and the picture can stand still for a while: do not switch the mixer off.
 
    ![The question to restart the mixer](../images/manual/update-restart.webp)
 
@@ -97,7 +98,8 @@ again and save the logs about 2 minutes after that start.
 
 **Good to know**
 
-- Passwords and keys are not in the file. The names and addresses of your networks are.
+- Passwords and keys are not in the file. The names and addresses of your networks are, and everybody can read an issue
+  on GitHub.
 - **Diagnostic Logging** turns itself off after 7 days of use.
 
 ---

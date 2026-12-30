@@ -157,8 +157,8 @@ mixer has no other way to switch off; this is normal.
   **DLZ Creator Modded** → **Mod**, and their names end in three dots.
 - **Then the mixer's screen asks whether to install it**, right after the update has arrived (before v0.5.0 at
   the next start). Tap **Install**, turn your speakers down, then tap **Restart Now**: the sound stops for
-  about a minute. Up to v0.10.0 there is no Restart Now: after **Install**, switch the mixer off and on with
-  the switch on the back.
+  about a minute, sometimes up to 3. Leave the mixer on, also when the picture stands still.
+  Up to v0.10.0 there is no Restart Now: after **Install**, switch the mixer off and on with the switch on the back.
   - The mixer never restarts by itself. **Later** instead of **Restart Now**: the update installs the next time
     you switch the mixer on. **Later** instead of **Install**: the update stays on the card, the question comes
     back at the next start, and there is an **Install Update** button next to the others meanwhile.
