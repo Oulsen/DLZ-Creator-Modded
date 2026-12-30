@@ -8,6 +8,7 @@ UBUNTU_PINS=${BASH_SOURCE[0]%/*}/ubuntu-packages.txt
 # packages, keeps every one, so an older tag still builds
 UBUNTU_ARCHIVE=https://ports.ubuntu.com/ubuntu-ports
 UBUNTU_LAUNCHPAD=https://launchpad.net/ubuntu/+archive/primary/+files
+UBUNTU_PROTO='=https'   # curl takes nothing else, after a redirect neither (the tests: '=file')
 
 # ubuntu_fetch <sha256> <path in the archive> <file>
 ubuntu_fetch() {
@@ -15,7 +16,7 @@ ubuntu_fetch() {
   if [ ! -f "$file" ]; then
     mkdir -p "${file%/*}"
     for url in "$UBUNTU_ARCHIVE/$path" "$UBUNTU_LAUNCHPAD/${path##*/}"; do
-      curl -fsSL --retry 2 -o "$file.part" "$url" && mv "$file.part" "$file" && break
+      curl -fsSL --proto "$UBUNTU_PROTO" --proto-redir "$UBUNTU_PROTO" --retry 2 -o "$file.part" "$url" && mv "$file.part" "$file" && break
       echo "not at $url" >&2
     done
   fi
@@ -31,7 +32,7 @@ ubuntu_files() {
   local all stock unknown
   all=$(sed -n '/^SYSTEM_FILES="/,/"$/p' "$1" | sed 's/^SYSTEM_FILES="//; s/"$//')
   [ -n "$all" ] || { echo "$1: SYSTEM_FILES not found" >&2; return 1; }
-  stock=$(tr -d '\r' < "$UBUNTU_PINS" | sed -n 's/^stock  *//p')
+  stock=$(tr -d '\r' < "$UBUNTU_PINS" | sed -n 's/^stock  *[^ ][^ ]*  *//p')
   unknown=$(printf '%s\n' "$stock" | grep -vxF -- "$all" | grep .) \
     && { echo "${UBUNTU_PINS##*/}: stock, but not on the updater's list: $unknown" >&2; return 1; }
   [ -n "$stock" ] || { echo "$all"; return; }
@@ -55,7 +56,7 @@ ubuntu_prepare() {
     # (a link to a sister package's in some: the text itself is wanted)
     [ ! -f "$work/usr/share/doc/$name/copyright" ] || cat "$work/usr/share/doc/$name/copyright" > "$out/copyright/$name" || return 1
   done || return 1
-  tr -d '\r' < "$UBUNTU_PINS" | while read -r kind f; do
+  tr -d '\r' < "$UBUNTU_PINS" | while read -r kind name f; do
     [ "$kind" != stock ] || [ ! -e "$work/$f" ] \
       || { echo "$f is to stay as on the card (stock), but a package that is taken in has it" >&2; return 1; }
   done || return 1

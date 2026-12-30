@@ -4,7 +4,8 @@
 #   take <package> <version> <sha256> <path in the archive>
 #   skip <package> <version> <reason>     that version is left out: the reason in words. With a `take` of
 #                                         the package the older one stays in, without one the card's own
-#   stock <file>                          on the updater's list, but it stays as it is on the card
+#   stock <package> <file>                on the updater's list, but it stays as it is on the card; the
+#                                         package needs a `skip` line, so that its newer versions are seen
 # install/release/ubuntu-check.sh prints the lines for a newer version; before every release it stops
 # until that version is taken in or left out here. After a change: tests/ubuntu-libs.sh
 take openssh-client 1:8.9p1-3ubuntu0.18 8484179f8362c795470631a3c9a8f56a69f58c43e95c555ad3f36c56cf1ef031 pool/main/o/openssh/openssh-client_8.9p1-3ubuntu0.18_armhf.deb
@@ -14,10 +15,10 @@ take openssh-sftp-server 1:8.9p1-3ubuntu0.18 89748c9a9b5a3361ae04daa5ffbab0af780
 # put itself back. To take a version in: its `take` lines for both packages, and the `stock` lines out
 skip openssl 3.0.2-0ubuntu1.31 the holes it fixes are in parts the mixer does not use, as far as we know
 skip libssl3 3.0.2-0ubuntu1.31 the holes it fixes are in parts the mixer does not use, as far as we know
-stock usr/bin/openssl
-stock usr/lib/arm-linux-gnueabihf/engines-3/afalg.so
-stock usr/lib/arm-linux-gnueabihf/engines-3/loader_attic.so
-stock usr/lib/arm-linux-gnueabihf/engines-3/padlock.so
-stock usr/lib/arm-linux-gnueabihf/libcrypto.so.3
-stock usr/lib/arm-linux-gnueabihf/libssl.so.3
-stock usr/lib/arm-linux-gnueabihf/ossl-modules/legacy.so
+stock openssl usr/bin/openssl
+stock libssl3 usr/lib/arm-linux-gnueabihf/engines-3/afalg.so
+stock libssl3 usr/lib/arm-linux-gnueabihf/engines-3/loader_attic.so
+stock libssl3 usr/lib/arm-linux-gnueabihf/engines-3/padlock.so
+stock libssl3 usr/lib/arm-linux-gnueabihf/libcrypto.so.3
+stock libssl3 usr/lib/arm-linux-gnueabihf/libssl.so.3
+stock libssl3 usr/lib/arm-linux-gnueabihf/ossl-modules/legacy.so

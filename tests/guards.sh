@@ -175,15 +175,16 @@ for g in gpg gpg2; do
 done
 entry() { printf 'Package: %s\nVersion: %s\nFilename: pool/%s.deb\nSHA256: %s\n\n' "$1" "$2" "$1" "$3"; }
 S1=$(printf '%064d' 1) S2=$(printf '%064d' 2) S3=$(printf '%064d' 3)
-suite() {   # suite <name> [<key folder>]: its package list from stdin, indexed and signed
+ago() { LC_ALL=C date -u -d "$1 days ago" '+%a, %d %b %Y %H:%M:%S UTC'; }
+suite() {   # suite <name> [<key folder>]: its package list from stdin, indexed and signed (DATE: the index's date, else now)
   local d=$UB/dists/$1 sum
   mkdir -p "$d/main/binary-armhf/by-hash/SHA256"
   xz -c > "$d/Packages.xz"; sum=$(sha256sum < "$d/Packages.xz" | cut -d' ' -f1)
   cp "$d/Packages.xz" "$d/main/binary-armhf/by-hash/SHA256/$sum"
-  printf 'Suite: %s\nDate: test\nMD5Sum:\n %s 1 main/binary-armhf/Packages.xz\nSHA256:\n %s 1 main/binary-armhf/Packages.xz\n' "$1" "$S3" "$sum" > "$d/Release"
+  printf 'Suite: %s\nDate: %s\nMD5Sum:\n %s 1 main/binary-armhf/Packages.xz\nSHA256:\n %s 1 main/binary-armhf/Packages.xz\n' "$1" "${DATE-$(ago 0)}" "$S3" "$sum" > "$d/Release"
   gpg --homedir "$UB/${2:-gpg}" --batch --yes --quiet --passphrase '' --clearsign -o "$d/InRelease" "$d/Release" 2> /dev/null
 }
-UC() { bash "$REPO/install/release/ubuntu-check.sh" --mirror "file://$UB" --keyring "$UB/gpg.gpg" --pins "$UB/pins"; }
+UC() { bash "$REPO/install/release/ubuntu-check.sh" --mirror "file://$UB" --keyring "$UB/gpg.gpg" --pins "$UB/pins" --today "${TODAY:-$(date -u +%F)}"; }
 uc() {   # uc <exit> <text> <what>
   local rc; UC > "$T/out" 2>&1; rc=$?
   if [ $rc = "$1" ] && grep -qF -- "$2" "$T/out"; then ok "$3"; else bad "$3 (rc=$rc, expected $1 and \"$2\")"; sed 's/^/    | /' "$T/out"; fi
@@ -209,10 +210,10 @@ echo "${take/1ubuntu1.9/1ubuntu2}" > "$UB/pins"; uc 1 "newer than anything Ubunt
 { echo "$take"; grep liba <<< "$take"; } > "$UB/pins"; uc 1 "more than one take line for: liba" "two take lines for one package: stops"
 # a package that stays as on the card: skipped, never taken
 only=$(grep sshb <<< "$take"; echo "skip liba 1.0-1ubuntu1.8 only for big-endian processors")
-{ echo "$only"; echo "stock usr/lib/liba.so"; } > "$UB/pins"
+{ echo "$only"; echo "stock liba usr/lib/liba.so"; } > "$UB/pins"
 uc 1 "take liba 1.0-1ubuntu1.9 $S1 pool/liba.deb" "one that stays as on the card, with a version newer than the skipped one: stops"
 grep -qF "liba: stays as on the card, Ubuntu's newest is 1.0-1ubuntu1.9" "$T/out" && ok "and says that it stays as on the card" || bad "the message does not say that it stays as on the card"
-{ echo "${only/1ubuntu1.8/1ubuntu1.9}"; echo "stock usr/lib/liba.so"; } > "$UB/pins"; uc 0 "left out: only for big-endian processors" "skipped again with a reason: goes on"
+{ echo "${only/1ubuntu1.8/1ubuntu1.9}"; echo "stock liba usr/lib/liba.so"; } > "$UB/pins"; uc 0 "left out: only for big-endian processors" "skipped again with a reason: goes on"
 { echo "$only"; echo "skip liba 1.0-1ubuntu1.9"; } > "$UB/pins"; uc 1 "STOP" "skipped again without a reason: stops"
 echo "skip nolib 1.0 only for big-endian processors" > "$UB/pins"; uc 1 "does not have it" "a skipped package Ubuntu does not have: stops"
 : > "$UB/pins"; uc 2 "names no package" "an empty pins file: not checked"
@@ -225,6 +226,30 @@ uc 2 "is of another suite" "another suite's signed index: not checked"
 secure; for f in "$UB"/dists/jammy-security/main/binary-armhf/by-hash/SHA256/*; do entry liba 1.0-1ubuntu1.9 "$S3" | xz -c > "$f"; done
 uc 2 "not the signed one" "a changed package list: not checked"
 mv "$UB/dists/jammy-updates" "$UB/dists/gone"; secure; uc 2 "could not be read" "an archive that does not answer: not checked"
+# files that stay as on the card, their package without a line of its own: nobody would see its newer versions
+entry liba 1.0-1ubuntu1.9 "$S1" | suite jammy-updates
+{ grep sshb <<< "$take"; echo "stock liba usr/lib/liba.so"; } > "$UB/pins"
+uc 1 "liba: files of it stay as on the card (stock), but it has neither a take nor a skip line" "stock files without a take or skip line for their package: stops"
+# an old index, still signed well, hides what came since
+echo "$take" > "$UB/pins"; TODAY=2027-01-31
+dated() { entry liba 1.0-1ubuntu1.9 "$S1" | DATE=$1 suite jammy-updates; { entry liba 1.0-1ubuntu1.9 "$S1"; entry sshb 1:8-1 "$S2"; } | DATE='Sat, 30 Jan 2027 12:00:00 UTC' suite jammy-security; }
+dated 'Fri, 01 Jan 2027 00:00:00 UTC'; uc 0 "are the newest" "an index of 30 days ago passes"
+dated 'Thu, 31 Dec 2026 00:00:00 UTC'; uc 2 "jammy-updates: the index is 31 days old" "one of 31 days ago: not checked"
+{ echo "Date: Sat, 30 Jan 2027 12:00:00 UTC"; cat "$UB/dists/jammy-updates/InRelease"; } > "$UB/x"; cp "$UB/x" "$UB/dists/jammy-updates/InRelease"
+uc 2 "jammy-updates: the index is 31 days old" "also with a newer date outside the signed text"
+for d in "" "no date"; do dated "$d"; uc 2 "jammy-updates: the index has no date that can be read" "one with the date '$d': not checked"; done
+dated 'Thu, 31 Dec 2026 00:00:00 UTC'
+TODAY=2027-05-31; uc 2 "days old" "an old index on the last day of the free fixes: not checked"
+TODAY=2027-06-01; uc 0 "Note: Ubuntu's jammy-updates index is 152 days old" "the day after only a note"
+TODAY=""
+# the real addresses: curl is held to https, also after a redirect (a stand-in for curl notes its options)
+mkdir -p "$UB/bin"; printf '#!/bin/sh\necho "$*" >> "%s/curl.args"\nexit 1\n' "$UB" > "$UB/bin/curl"; chmod 755 "$UB/bin/curl"
+only_https() {   # only_https <calls> <what>
+  if [ "$(grep -c '^' "$UB/curl.args")" = "$1" ] && [ "$(grep -cE -- '--proto =https --proto-redir =https .*https://' "$UB/curl.args")" = "$1" ]; then ok "$2"; else bad "$2"; sed 's/^/    | /' "$UB/curl.args"; fi
+  rm -f "$UB/curl.args"
+}
+PATH=$UB/bin:$PATH bash "$REPO/install/release/ubuntu-check.sh" --keyring "$UB/gpg.gpg" --pins "$UB/pins" > /dev/null 2>&1; only_https 1 "ubuntu-check.sh reads the index over https only"
+PATH=$UB/bin:$PATH bash -c '. "$1/install/release/ubuntu.sh"; ubuntu_fetch x pool/x.deb "$2/none/x.deb"' _ "$REPO" "$UB" > /dev/null 2>&1; only_https 2 "ubuntu.sh downloads over https only, from both places"
 # the download and what is taken out of it: a package of our own with one listed file
 printf 'SYSTEM_FILES="usr/bin/toola\nusr/lib/libb.so.3"\n' > "$UB/updater"
 elf() { printf '\177ELF\001\001\001\000\000\000\000\000\000\000\000\000\003\000%b\000' "$1"; }
@@ -238,7 +263,7 @@ mkdeb() {   # mkdeb <what toola's processor byte is>: pool/tool.deb, its pin in 
   echo "take tool ${2:-1:2-3} $(sha256sum < "$UB/pool/tool.deb" | cut -d' ' -f1) pool/tool.deb" > "$UB/pins"
   rm -rf "$UB/debs" "$UB/out"
 }
-UP() { bash -c 'set -euo pipefail; . "$1/install/release/ubuntu.sh"; UBUNTU_PINS=$2/pins UBUNTU_ARCHIVE=file://$2 UBUNTU_LAUNCHPAD=file://$2/launchpad
+UP() { bash -c 'set -euo pipefail; . "$1/install/release/ubuntu.sh"; UBUNTU_PINS=$2/pins UBUNTU_ARCHIVE=file://$2 UBUNTU_LAUNCHPAD=file://$2/launchpad UBUNTU_PROTO="=file"
   ubuntu_prepare "$2/debs" "$2/updater" "$2/out"' _ "$REPO" "$UB"; }
 mkdeb '\050'; UP > "$T/out" 2>&1 && [ "$(cd "$UB/out" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./copyright/tool ./files.txt ./usr/bin/toola ./usr/lib/libb.so.3 " ] \
   && [ "$(cat "$UB/out/files.txt")" = "$(printf 'usr/bin/toola\nusr/lib/libb.so.3')" ] && ok "only the listed files are taken, with the licence" || { bad "ubuntu_prepare"; cat "$T/out"; }
@@ -252,12 +277,12 @@ mkdeb '\267'; expect "a program for another processor is refused" "is no 32-bit 
 # the files that stay as on the card (stock)
 mkdeb '\050'; cp "$UB/pins" "$UB/pins.take"; printf 'SYSTEM_FILES="usr/bin/toola\nusr/lib/libb.so.3\nusr/lib/libz.so.3"\n' > "$UB/updater"
 expect "a listed file neither taken nor stock stops the build" "usr/lib/libz.so.3 is in none of" UP
-rm -rf "$UB/out"; printf 'stock usr/lib/libz.so.3\r\n' >> "$UB/pins"
+rm -rf "$UB/out"; printf 'stock libz usr/lib/libz.so.3\r\n' >> "$UB/pins"
 UP > "$T/out" 2>&1 && [ "$(cat "$UB/out/files.txt")" = "$(printf 'usr/bin/toola\nusr/lib/libb.so.3')" ] && [ ! -e "$UB/out/usr/lib/libz.so.3" ] \
   && ok "a stock file is not on the list and not in the package" || { bad "a stock file"; cat "$T/out"; }
-rm -rf "$UB/out"; echo "stock usr/lib/libb.so.3" >> "$UB/pins"; expect "a stock file that a taken package has stops the build" "usr/lib/libb.so.3 is to stay as on the card" UP
-rm -rf "$UB/out"; { cat "$UB/pins.take"; echo "stock usr/lib/libz.so"; } > "$UB/pins"; expect "a stock file the updater does not know stops the build" "not on the updater's list: usr/lib/libz.so" UP
-rm -rf "$UB/out"; printf 'stock usr/bin/toola\nstock usr/lib/libb.so.3\nstock usr/lib/libz.so.3\n' > "$UB/pins"; expect "a list with every file stock stops the build" "every file is stock" UP
+rm -rf "$UB/out"; echo "stock tool usr/lib/libb.so.3" >> "$UB/pins"; expect "a stock file that a taken package has stops the build" "usr/lib/libb.so.3 is to stay as on the card" UP
+rm -rf "$UB/out"; { cat "$UB/pins.take"; echo "stock libz usr/lib/libz.so"; } > "$UB/pins"; expect "a stock file the updater does not know stops the build" "not on the updater's list: usr/lib/libz.so" UP
+rm -rf "$UB/out"; printf 'stock tool usr/bin/toola\nstock tool usr/lib/libb.so.3\nstock libz usr/lib/libz.so.3\n' > "$UB/pins"; expect "a list with every file stock stops the build" "every file is stock" UP
 mkdeb '\050'; printf 'SYSTEM_FILES="usr/bin/toolz"\n' > "$UB/updater"; expect "a listed file no package has stops the build" "is in none of" UP
 : > "$UB/updater"; rm -rf "$UB/out"; expect "an updater without its list stops the build" "SYSTEM_FILES not found" UP
 # the build stops at the check, before it builds anything
@@ -272,13 +297,13 @@ for g in gpg gpg2; do gpgconf --homedir "$UB/$g" --kill all 2> /dev/null; done
 PINS=$REPO/install/release/ubuntu-packages.txt
 [ "$(awk '$1 == "take" { split($5, p, "/"); v[p[4]] = v[p[4]] " " $3 } END { for (s in v) { m = split(v[s], a, " "); for (i = 2; i <= m; i++) if (a[i] != a[1]) print s } }' "$PINS")" = "" ] \
   && ok "ubuntu-packages.txt: the packages of one source at one version" || bad "ubuntu-packages.txt mixes versions of one source"
-names() { awk -v k="$1" '$1 == k { print $2 }' "$PINS" | LC_ALL=C sort -u | tr '\n' ' '; }
+names() { awk -v k="$1" '$1 == k { print k == "stock" ? $2 ":" $3 : $2 }' "$PINS" | LC_ALL=C sort -u | tr '\n' ' '; }
 [ "$(names take)" = "openssh-client openssh-server openssh-sftp-server " ] && [ "$(names skip)" = "libssl3 openssl " ] \
   && ok "it takes OpenSSH's three packages and leaves OpenSSL's two out" || bad "ubuntu-packages.txt takes: $(names take); leaves out: $(names skip)"
 A=usr/lib/arm-linux-gnueabihf
 got=$(. "$REPO/install/release/ubuntu.sh"; ubuntu_files "$REPO/install/sd-system/dlzmod-update")
 [ "$got" = "$(printf '%s\n' usr/bin/{scp,sftp,ssh,ssh-add,ssh-keygen,ssh-keyscan} usr/lib/openssh/{sftp-server,ssh-pkcs11-helper,ssh-sk-helper} usr/sbin/sshd)" ] \
-  && [ "$(names stock)" = "usr/bin/openssl $A/engines-3/afalg.so $A/engines-3/loader_attic.so $A/engines-3/padlock.so $A/libcrypto.so.3 $A/libssl.so.3 $A/ossl-modules/legacy.so " ] \
+  && [ "$(names stock)" = "$(printf 'libssl3:%s ' $A/engines-3/{afalg,loader_attic,padlock}.so $A/lib{crypto,ssl}.so.3 $A/ossl-modules/legacy.so)openssl:usr/bin/openssl " ] \
   && ok "the mod brings OpenSSH's ten files; OpenSSL's seven stay as on the card" || bad "the mod brings: $(echo $got); stock: $(names stock)"
 
 echo "== the repo"

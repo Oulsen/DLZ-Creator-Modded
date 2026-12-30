@@ -564,8 +564,10 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
     22.04 (signature checked with Ubuntu's archive key), lists each package with both versions, and stops the
     build when there is a newer one, until it is taken in (`take`) or left out with a reason (`skip`,
     for that one version) in `ubuntu-packages.txt`. A package that stays as on the card is checked the
-    same way: a version newer than the skipped one stops the build until somebody has looked at it. It also
-    stops when it cannot read or trust the index.
+    same way: a version newer than the skipped one stops the build until somebody has looked at it, and
+    `stock` files whose package has neither line stop it too. It also stops when it cannot read or
+    trust the index, or when the index is over 30 days old (its signed `Date`; from 1 June 2027 only a
+    note). It and `ubuntu.sh` download over https only.
   - **After 31 May 2027** Ubuntu's free fixes for 22.04 end. Decided by the maintainer: the last free
     OpenSSH stays, and nothing comes from Ubuntu Pro. The check says from that day that "newest" means
     nothing for later holes.
