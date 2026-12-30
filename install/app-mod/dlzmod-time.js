@@ -283,8 +283,8 @@ function DLZMOD_frameNow() {
 function DLZMOD_connected() {
   DLZMOD_settingsLost();
   DLZMOD_filesLost();
-  if (!DLZMOD_external()) return;
   DLZMOD_pairWatch();
+  if (!DLZMOD_external()) return;
   $NET.cmd("DLZMOD_TIME", { op: "sync", now: Date.now() });
 }
 

@@ -1368,7 +1368,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     `DLZMOD_askAlone`, so also after a sleep), until somebody closes it; without a connected screen only the list has it.
 - **A page that is not paired any more** goes to the PIN page, or with Remote Control off to the page that says where
   to turn it on, instead of "Connecting...": the server says so before it drops the connection (`DLZMOD_UNPAIRED`). A
-  page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused, and goes only when the
+  page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused
+  or closed by the mixer, and goes only when the
   mixer answers with `X-Dlzmod-Unpaired` (`DLZMOD_pairLost`); while the mixer is off or starting it stays.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local

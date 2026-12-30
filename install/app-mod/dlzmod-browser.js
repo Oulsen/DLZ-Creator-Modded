@@ -73,12 +73,15 @@ function DLZMOD_unpaired() {
   if (DLZMOD_external()) window.location.replace("/");
 }
 
-// at each connect (DLZMOD_connected): listens for refused ones on this connection, once
+// at each connect (DLZMOD_connected): listens for refused ones on this connection, once. Also on the mixer's own
+// screen: at the first connect the page does not know yet whether it is a browser
 function DLZMOD_pairWatch() {
   const s = DLZMOD_pairWatchState, socket = $NET.wsock;
   if (!socket || typeof socket.on !== "function" || socket === s.socket) return;
   s.socket = socket;
   socket.on("connect_error", DLZMOD_pairLost);
+  // closed by the mixer: socket.io does not connect again by itself then
+  socket.on("disconnect", (why) => why === "io server disconnect" && DLZMOD_pairLost());
 }
 
 // No connection again: a phone that slept when its device was forgotten, or a mixer that is off or starts. Only a
@@ -86,7 +89,7 @@ function DLZMOD_pairWatch() {
 // here can load it again and again
 function DLZMOD_pairLost() {
   const s = DLZMOD_pairWatchState;
-  if (s.asking) return Promise.resolve();
+  if (s.asking || !DLZMOD_external()) return Promise.resolve();
   s.asking = true;
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
   return fetch("/", { method: "HEAD", cache: "no-store", signal: stop.signal }).then((r) => {

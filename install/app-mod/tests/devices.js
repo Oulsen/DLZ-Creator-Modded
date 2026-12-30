@@ -134,6 +134,7 @@ test("a paired device: Rename on the keyboard, its name to start with; empty mea
     ctx.DLZMOD_devicePopup("b2");
     pressIn(devicesUi.one, "Rename...");
     await tick(20);
+    assert.strictEqual(devicesUi.popup, null, "no list under the keyboard");
     assert.deepStrictEqual([ui.inputs[0].text, ui.titles[0], kbd.maxInput],
       ["Kitchen", "Name of this device (empty: Android tablet)", 24]);
     ui.inputs[0].cancel();
@@ -161,6 +162,7 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
       const forget = pressIn(devicesUi.one, "Forget This Device...");
       assert.deepStrictEqual(plain(forget.colors), ["deny", "red"]);
       await tick(20);
+      assert.strictEqual(devicesUi.popup, null, "no list under the question");
       const c = ui.popups[0];
       assert.deepStrictEqual([c.opts.title, c.text, plain(c.opts.buttons[0].colors)],
         ["Forget This Device?", text, ["deny", "red"]]);
@@ -289,7 +291,10 @@ test("forgotten: the server's last word takes the browser's page to the PIN page
   }));
 test("forgotten while it slept: a refused connection asks the mixer, and only its clear answer ends the page", () =>
   page([undefined, {}, { "X-Dlzmod-Unpaired": "1" }], async ({ went, asked, on }) => {
+    // at the first connect the page does not know yet that it is a browser's
+    ctx.EXTERNAL = false;
     ctx.DLZMOD_connected();
+    ctx.EXTERNAL = true;
     ctx.DLZMOD_connected();
     assert.strictEqual(on.connect_error.length, 1, "once for a connection");
     const refused = on.connect_error[0];
@@ -301,6 +306,14 @@ test("forgotten while it slept: a refused connection asks the mixer, and only it
     assert.deepStrictEqual(went, [], "paired: the connection comes back by itself");
     await refused();
     assert.deepStrictEqual([went, asked.length], [["/"], 3]);
+  }));
+test("forgotten: a page that the mixer closed without a word asks once; one that lost its connection waits", () =>
+  page([{ "X-Dlzmod-Unpaired": "1" }], async ({ went, asked, on }) => {
+    ctx.DLZMOD_connected();
+    on.disconnect[0]("transport close");
+    assert.strictEqual(asked.length, 0);
+    await on.disconnect[0]("io server disconnect");
+    assert.deepStrictEqual([went, asked.length], [["/"], 1]);
   }));
 test("forgotten: a mixer that never answers is asked again after 5 s; the mixer's own screen never asks", () =>
   page([], async ({ on }) => {
@@ -321,8 +334,6 @@ test("forgotten: a mixer that never answers is asked again after 5 s; the mixer'
       timers.restore();
     }
     ctx.EXTERNAL = false;
-    delete on.connect_error;
-    ctx.DLZMOD_pairWatchState.socket = null;
-    ctx.DLZMOD_connected();
-    assert.strictEqual(on.connect_error, undefined);
+    ctx.fetch = () => assert.fail("asked");
+    await on.connect_error[0]();
   }));
