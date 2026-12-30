@@ -1,6 +1,7 @@
 // Tests for Save Settings, Load Settings and Save Logs on the mixer's own screen (dlzmod-mediafiles.js).
 const assert = require("assert");
-const { ctx, ui, test, reset, settings, settingsPage, plain, enabled, rowsOf, canvasLog, textsOf, fakeTimers } = require("./harness");
+const { ctx, ui, test, reset, settings, settingsPage, plain, enabled, rowsOf, canvasLog, textsOf, fakeTimers,
+  withGlobals, screen } = require("./harness");
 
 const file = (i, o) => Object.assign({ medium: "usb", dir: "dlzmod-settings", size: 9000, time: "2026-12-" + (10 + i) + " 09:30",
   name: "dlzmod-settings-xs-2026-12-" + (10 + i) + "-0930.tar" }, o);
@@ -169,6 +170,26 @@ test("Load Settings: the mixer's question about a picked file closes the message
   ctx.DLZMOD_askSettings({ id: "y" });
   assert.ok(ui.progress[0].closed);
   assert.strictEqual(ctx.DLZMOD_filesUi.popup, null);
+});
+test("Load Settings: the question after Home closed the message leaves a popup opened since as it is", () => {
+  start();
+  const scr = screen(), timers = fakeTimers();
+  try {
+    withGlobals({ app: scr.app, PopupShowProgress: function (parent, p) {
+      return scr.popup(p);
+    } }, () => {
+      ctx.DLZMOD_filesSend("Reading the settings file.", { op: "pick" });
+      ctx.DLZMOD_filesUi.pick = true;
+      scr.home();
+      const other = scr.popup({ title: "Another" });
+      ctx.DLZMOD_askSettings({ id: "y" });
+      assert.deepStrictEqual([scr.open.length, other.drawn, scr.app.overlayBgColor], [1, true, "dim"]);
+      assert.strictEqual(ctx.DLZMOD_filesUi.popup, null);
+    });
+  } finally {
+    timers.restore();
+    ctx.DLZMOD_askWaits = {};
+  }
 });
 test("settings and logs: no answer, or connected again: the message goes with a word; else nothing", () => {
   start();

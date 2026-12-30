@@ -4,8 +4,8 @@
 // (DLZMOD_askSettings).
 
 // the message while the mixer works, with its time-out, and what opens again after the outcome (back: Logs and Backup's,
-// or null); pick: it reads a picked file, which ends in the question; the open list
-var DLZMOD_filesUi = { popup: null, timer: null, back: null, pick: false, list: null };
+// or null); open: not closed by Home meanwhile; pick: it reads a picked file, which ends in the question; the open list
+var DLZMOD_filesUi = { popup: null, open: false, timer: null, back: null, pick: false, list: null };
 
 const DLZMOD_FILES_LAYOUT = { ROWS: 6, ROW_H: 48, TOP: 66, W: 860, H: 440 };
 
@@ -68,7 +68,12 @@ function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
   const s = DLZMOD_filesUi;
   s.back = back;
   s.pick = args.op === "pick";
-  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.save, text: text });
+  s.open = true;
+  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.save, text: text,
+    onDestroy: function () {
+      s.open = false;
+      PopupWindow.prototype.onDestroy.call(this);
+    } });
   s.timer = setTimeout(() => DLZMOD_filesResult({ ok: false, text: "No answer from the mixer.\nTry again." }), seconds * 1000);
   $NET.cmd("DLZMOD_FILES", args);
 }
@@ -77,7 +82,8 @@ function DLZMOD_filesSend(text, args, seconds = 900, back = null) {
 function DLZMOD_filesIdle() {
   const s = DLZMOD_filesUi;
   clearTimeout(s.timer);
-  if (s.popup) s.popup.close();
+  // closed twice, it would wipe a popup that opened after Home
+  if (s.popup && s.open) s.popup.close();
   s.popup = null;
   s.back = null;
   s.pick = false;
