@@ -35,7 +35,13 @@ async function connect(address) {
     pending.delete(msg.id);
     if (done) done(msg);
   };
+  // Chrome ended or crashed: no answer comes any more, and whoever waits for one has to clean up
+  ws.onclose = () => {
+    for (const done of pending.values()) done({ error: { message: 'Chrome is gone' } });
+    pending.clear();
+  };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (ws.readyState !== WebSocket.OPEN) return reject(new Error(`${method}: Chrome is gone`));
     pending.set(++id, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
     ws.send(JSON.stringify({ id, method, params }));
   });
