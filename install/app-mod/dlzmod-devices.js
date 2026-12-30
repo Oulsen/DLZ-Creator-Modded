@@ -209,9 +209,9 @@ function DLZMOD_deviceForget(d) {
 
 // ---- a device paired by another one, or with the PIN and nobody had it open here (n.by "")
 
-const DLZMOD_DEVICE_NOTE_S = 30;
+const DLZMOD_DEVICE_NOTE_S = 15;
 
-// The mixer's screen says so once it is free (DLZMOD_askAlone), until a tap or for 30 s in which it can be seen.
+// The mixer's screen says so once it is free (DLZMOD_askAlone), until a tap or for 15 s in which it can be seen.
 // Another one before that joins it, and it starts again. The list has when and by whom for good
 function DLZMOD_deviceNote(n) {
   const ui = DLZMOD_devicesUi;

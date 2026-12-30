@@ -576,7 +576,7 @@ test("sleep: a paired device changes it at most once a second, the last press st
     sleepDone();
   }
 });
-test("sleep: woken by hand on the mixer, a paired device cannot put it to sleep for a minute, and is told why", () => {
+test("sleep: woken by hand on the mixer, a paired device cannot put it to sleep for 5 s, and is told why", () => {
   const said = [], paired = Object.assign((m) => said.push(plain(m)), { dlzmodPaired: true });
   const screen = Object.assign(() => {}, { dlzmodLocal: true }), mono = ctx.DLZMOD_monoNow;
   let now = 1000;
@@ -598,17 +598,17 @@ test("sleep: woken by hand on the mixer, a paired device cannot put it to sleep 
       now += 5000;
       wake(r);
       assert.strictEqual(r.state["dlzmod.sleep"], 0, name);
-      now += 59000;
+      now += 4000;
       assert.strictEqual(say({ sleep: 1 }, paired), 0, name + ": refused");
       assert.deepStrictEqual(said.map((m) => [m.cmd, m.data]), [["DLZMOD_REC_REFUSED", { why: "woken", medium: "" }]]);
       assert.strictEqual(say({ sleep: 1 }, screen), 1, name + ": the mixer's own screen may");
       assert.strictEqual(say({ wake: 1 }, paired), 0, name + ": waking it is no problem");
       now += 1000;
-      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": a minute later");
+      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": 5 s later");
       now += 5000;
       say({ wake: 1 }, paired);
       now += 5000;
-      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": woken from a browser: no minute");
+      assert.strictEqual(say({ sleep: 1 }, paired), 1, name + ": woken from a browser: no wait");
       assert.strictEqual(said.length, 1);
       sleepDone();
     }

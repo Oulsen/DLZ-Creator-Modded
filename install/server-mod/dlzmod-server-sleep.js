@@ -19,7 +19,7 @@ var DLZMOD_SLEEP_GLOW = 1;    // the sleep pad keeps its idle colour (stock's al
 var DLZMOD_SLEEP_CMDS = ["PADPRSD", "HWREC", "ALT", "BMSG"];
 var DLZMOD_SLEEP_TOUCH_MS = 10000;   // the screen reports touches at most this often (dlzmod.js)
 var DLZMOD_SLEEP_PAIRED_MS = 1000;   // paired devices put the mixer to sleep or wake it at most this often
-var DLZMOD_SLEEP_HAND_MS = 60000;    // and not to sleep so soon after somebody woke it on the mixer itself
+var DLZMOD_SLEEP_HAND_MS = 5000;     // and not to sleep so soon after somebody woke it on the mixer itself
 
 // While it records (hw_rec: stock clears it for a pause too) the ring of the first knob next to the screen
 // flashes red, its level k at 40 %. Not REC itself: its red needs the level that also lights Home and

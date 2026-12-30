@@ -624,7 +624,7 @@ models: one code path, the same brightness keys and backlight driver [static]; t
   hand on the mixer. Paired devices change it at most once a second (`DLZMOD_sleepPaired`,
   `DLZMOD_SLEEP_PAIRED_MS`: each change writes the backlight and sends every LED key); a press that
   comes sooner waits, and the last one asked for happens when the second is up, unless anybody else
-  put the mixer to sleep or woke it meanwhile. For 60 s after a wake on the mixer itself (touch, button, knob,
+  put the mixer to sleep or woke it meanwhile. For 5 s after a wake on the mixer itself (touch, button, knob,
   fader, pad) their `{sleep: 1}` is refused, with a line in that browser's header (`DLZMOD_SLEEP_HAND_MS`,
   `DLZMOD_REC_REFUSED` with why `woken`): a device that keeps sending it would else never leave the owner the time to
   forget it. Nothing else a paired device changes wakes the mixer (`DLZMOD_sleepKeys`)
@@ -1413,7 +1413,7 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
     At most 5 codes a minute for each. Life and one-time use as the screen's; a random PIN stays the same. With an
     own PIN the right keeps nobody out who knows it: the popup says so.
   - The mixer's screen then says "Android phone was paired by iPhone" (`DLZMOD_deviceNote`, through
-    `DLZMOD_askAlone`, so also after a sleep), until a tap on Close or for 30 s, counted down on the button
+    `DLZMOD_askAlone`, so also after a sleep), until a tap on Close or for 15 s, counted down on the button
     (`DLZMOD_deviceNoteTick`: only while it can be seen, so not asleep or under another popup; another device
     joins it and starts them again). The list has when and by whom for good, also without a connected screen. Also for a
     pairing with the PIN while Web Browser is not open there. Another device cannot fake it:
