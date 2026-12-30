@@ -31,7 +31,7 @@ put_link() {
 # of a development card and the drop-in update. The guards go first
 # and are flushed before anything else changes
 install_sd_system() {
-  local s=$TOOLS/sd-system u f sched=yes early=yes nosrc=yes
+  local s=$TOOLS/sd-system u f sched=yes early=yes nosrc=yes card=$MNT
   # an update checked by an updater that does not know the scheduling drop-ins (v0.2.0 and older) may
   # not place them (its allowlist): left out then, the new updater places them at the next start
   # (read here, before install_update_unit below puts the new copy in); the early-start ones too, and
@@ -39,6 +39,8 @@ install_sd_system() {
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'glesgui.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || sched=no
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'dlzmod-update.service.d:dlzmod.conf' "$MNT/usr/local/sbin/dlzmod-update" || early=no
   [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || grep -qF 'etc/apt/apt.conf.d) case $b in 99dlzmod-no-sources)' "$MNT/usr/local/sbin/dlzmod-update" || nosrc=no
+  # with an updater there this is an update: MNT is that updater's stage, the card itself is /
+  [ ! -f "$MNT/usr/local/sbin/dlzmod-update" ] || card=""
   # the FPGA loader's gate first: its drop-in calls it (no FPGA load from a card in another mixer)
   put_file 755 "$s/dlzmod-cardcheck" "$MNT/usr/local/sbin/dlzmod-cardcheck"
   # before the drop-ins that call it
@@ -122,7 +124,7 @@ install_sd_system() {
   fi
   sync
   # here and not as steps of their own: an older updater on the card only calls the steps it knew
-  install_ubuntu_files
+  install_ubuntu_files "$card"
   remove_factory_access
   echo "guards: eMMC read-only unit, GD32 flash and Mackie updater disabled, FPGA load only in this card's mixer; DLZDATA grower, boot log, clock saver, update and dspserver start guard enabled"
 }
@@ -137,20 +139,25 @@ ubuntu_list() {
 # card), each over the card's own, with its mode. Only where the card has one as a plain file: an updater
 # from before v0.10.0 has none of them in its stage and may not place them, so they are left out there and
 # come with the update after. No package's setup script runs, and dpkg's records keep the old versions.
+# install_ubuntu_files [<the card's root>]: another folder than MNT in an update; only looked at, to say why
+# a file is left out (an updater keeps links, setuid and setgid files out of its stage)
 install_ubuntu_files() {
-  local list f placed=0 left=0
+  local list f card=${1-$MNT} placed=0 later=0 missing=""
   list=$(ubuntu_list)
   while IFS= read -r f; do
     if [ -f "$MNT/$f" ] && [ ! -L "$MNT/$f" ]; then
       put_file "$(stat -c %a "$MNT/$f")" "${list%/*}/$f" "$MNT/$f"
       placed=$((placed + 1))
+    elif [ -f "$card/$f" ] && [ ! -L "$card/$f" ] && [ ! -u "$card/$f" ] && [ ! -g "$card/$f" ]; then
+      later=$((later + 1))
     else
-      left=$((left + 1))
+      missing="$missing /$f"
     fi
   done < "$list"
   sync
   echo "Ubuntu's security fixes: $placed files as this version brings them"
-  [ "$left" = 0 ] || echo "Ubuntu's security fixes: $left files left out, this card's updater does not place them yet: they come with the next update"
+  [ "$later" = 0 ] || echo "Ubuntu's security fixes: $later files left out, this card's updater does not place them yet: they come with the next update"
+  [ -z "$missing" ] || echo "Ubuntu's security fixes: left out, as this card does not have them as plain files:$missing"
 }
 
 # Mackie's factory network access, removed from the card once (a new card, or the first update that
