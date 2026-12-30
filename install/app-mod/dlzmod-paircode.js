@@ -43,7 +43,7 @@ function DLZMOD_pairCodePopup(pin = false) {
       clearInterval(timer);
       DLZMOD_pairCodeHide();
       ui.popup = null;
-      $NET.cmd("DLZMOD_NET", { op: "pairCode", show: false });
+      $NET.cmd("DLZMOD_NET", { op: "pairCode", show: false, closed: true });
       PopupWindow.prototype.onDestroy.call(this);
     },
     paint: function (t) {
@@ -186,10 +186,15 @@ function DLZMOD_pairCodePaint(t) {
   DLZMOD_pairCodeSquare(t, p);
   if (ui.pin) DLZMOD_pairCodePinSteps(t, p);
   else DLZMOD_pairCodeSteps(t);
-  // the count of wrong PINs holds up a code as well
-  const wrong = p.stopped ? "Too many wrong PINs: tap " + (ui.pin ? "Show PIN" : "New Code")
-    : p.wait ? "Too many wrong PINs: wait " + p.wait + " s" : "";
-  if (wrong) DLZMOD_pairCodeLine(t, ui.pin ? 212 : 252, wrong, { color: Color.red2 });
+  const held = DLZMOD_pairCodeHeld(p, ui.pin);
+  if (held) DLZMOD_pairCodeLine(t, ui.pin ? 212 : 252, held, { color: Color.red2 });
+}
+
+// why nobody can pair now, with the code neither
+function DLZMOD_pairCodeHeld(p, pin) {
+  if (p.full) return "16 devices are paired. Forget one first.";
+  if (p.stopped) return "Too many wrong PINs: tap " + (pin ? "Show PIN" : "New Code");
+  return p.wait ? "Too many wrong PINs: wait " + p.wait + " s" : "";
 }
 
 // a line of the right side, y from the popup's top

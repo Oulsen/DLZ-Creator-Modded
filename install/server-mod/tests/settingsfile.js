@@ -490,6 +490,11 @@ test("settings upload: cut off, a failed remount, a full card: nothing of it kep
     res = await upCall(up, upReq(good.subarray(0, 1500), { len: good.length }), screen);
     assert.strictEqual(res.status, 500);
     assert.match(res.body, /cut off\. Nothing was kept/);
+    // all of it came in, but its device was forgotten meanwhile (DLZMOD_pairEndRequests)
+    const gone = Object.assign(upReq(good), { dlzmodGone: true });
+    res = await upCall(up, gone, screen);
+    assert.ok(res.status !== 200 && ctx.DLZMOD_settingsState.pending === null);
+    assert.deepStrictEqual(fs.readdirSync(path.join(up.root, "dlzmod-settings")), []);
     const run = ctx.DLZMOD_run;
     ctx.DLZMOD_run = async () => ({ ok: false, out: "", err: "mount: busy\n" });
     res = await upCall(up, upReq(good), screen);

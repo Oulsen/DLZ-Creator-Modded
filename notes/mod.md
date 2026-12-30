@@ -1371,23 +1371,29 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   - Per device its name (the owner's, else what it is), when or by whom it was paired, whether a page of it is
     connected now, and whether it may pair others. What it is: one of a fixed list, from the `User-Agent`, which is
     itself never kept, shown or logged; both pairing forms say whether there is a touch screen, as an iPad's Safari
-    calls itself a Mac; the page tells it too when it connects (`DLZMOD_deviceTouch`), for an iPad paired before. No date from a clock before 2026.
+    calls itself a Mac; the page tells it too when it connects (`DLZMOD_deviceTouch`), for an iPad paired before. No
+    date from a clock before 2026.
   - `state.json` has it in `devices`, by the token's hash, beside `tokens`, which stays the plain list v0.10.0 reads.
     An older version leaves `devices` out at its next save: the devices stay paired, without name or right, as those
     paired before ("Paired earlier"; what they are comes at the next connection, saved with the next change). Every
     entry is checked when it is read, a damaged one counts as not known. The screen gets ids made at each start.
   - **Forget This Device** follows `DLZMOD_pairCommit`, as Forget All; so does taking a right away. Whoever has no
-    token after a change is dropped (`DLZMOD_pairDrop`), also the one a 17th pairing pushes out. A download that runs
-    finishes. The question says that an own PIN lets it in again, and that devices it paired stay.
-  - **May Pair Other Devices**: off by default, never passed on to a device it pairs, and set only on the mixer's own
-    screen, where the owner may turn it on for any device. Its browser gets Pair a Device... with the code alone (`DLZMOD_deviceCode`): never the PIN, the other
-    devices or the mixer's other addresses; the code holds the IP that browser uses, or the mixer's end of its
-    connection for a `.local` name. The right is looked at for each request and again when the code is used
-    (`DLZMOD_deviceMayNow`): right or device gone, off, or a pause after wrong PINs end the code. One code at a time
-    on the whole mixer, the screen's takes a device's place. At most 5 codes a minute for each, and never a 17th
-    device. Life and one-time use as the screen's.
+    token after a change is dropped (`DLZMOD_pairDrop`), its downloads and uploads too (`DLZMOD_pairEndRequests`: as
+    when the browser goes away, nothing of an upload is kept). The question says that an own PIN lets it in again
+    and that OSC has its own list, and offers to forget the devices it paired along with it.
+  - **May Pair Other Devices**: off by default, never passed on to a device it pairs, and set only on the mixer's
+    own screen, where the owner may turn it on for any device. Its browser gets Pair a Device... with the code alone
+    (`DLZMOD_deviceCode`): never the PIN, the other devices or the mixer's other addresses; the code holds the IP
+    that browser uses, or the mixer's end of its connection for a `.local` name. The right is looked at for each
+    request and again when the code is used (`DLZMOD_deviceMay`): right or device gone, or off, end the code; a
+    pause after wrong PINs holds it up. One code at a time on the whole mixer, the screen's takes a device's place.
+    At most 5 codes a minute for each. Life and one-time use as the screen's; a random PIN stays the same. With an
+    own PIN the right keeps nobody out who knows it: the popup says so.
   - The mixer's screen then says "Android phone was paired by iPhone" (`DLZMOD_deviceNote`, through
-    `DLZMOD_askAlone`, so also after a sleep), until somebody closes it; without a connected screen only the list has it.
+    `DLZMOD_askAlone`, so also after a sleep), until somebody closes it; without a connected screen only the list
+    has it. Also for a pairing with the PIN while Pair a Device is not open there. Another device cannot fake it:
+    server.js relays only `BMSG` and `VU` messages between clients, under those names, and app.js does nothing with
+    a `BMSG` [static].
 - **A page that is not paired any more** goes to the PIN page, or with Remote Control off to the page that says where
   to turn it on, instead of "Connecting...": the server says so before it drops the connection (`DLZMOD_UNPAIRED`). A
   page that missed it (a phone that slept) asks with a `HEAD /` when its connection is refused or closed by the mixer, and goes
@@ -1400,14 +1406,13 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
 - **Off and "Forget all devices"** forget every pairing and drop paired connections at once. Off also
   drops an own PIN (on again starts random); Forget makes a random PIN new and keeps an own one (the
   popup says to change it if others know it).
-- **On the card**: `/var/lib/dlzmod-remote/state.json` (folder 700, file 600, durable write): on, the
-  PIN, whether it is the owner's own, the sha256 of each token (at most 16: the 17th pairing
-  drops the oldest), and what is known of each device (above). An update keeps it. The PIN goes only to the screen (the Network status), never
-  into a hub key or a log line. Every change goes to the card first and into memory after
-  (`DLZMOD_pairCommit`): a change that opens up (on, a pairing, an own PIN) only happens once saved;
-  off and Forget hold in memory at once, and when the card cannot save them the file is removed (no
-  file = off at the next start); if even that fails the screen says the devices may come back after
-  a restart.
+- **On the card**: `/var/lib/dlzmod-remote/state.json` (folder 700, file 600, durable write): on, the PIN, whether
+  it is the owner's own, the sha256 of each token (at most 16: then nobody can pair until one is forgotten,
+  `DLZMOD_pairHeld`), and what is known of each device (above). An update keeps it. The PIN goes only to the screen
+  (the Network status), never into a hub key or a log line. Every change goes to the card first and into memory
+  after (`DLZMOD_pairCommit`): a change that opens up (on, a pairing, an own PIN) only happens once saved; off and
+  Forget hold in memory at once, and when the card cannot save them the file is removed (no file = off at the next
+  start); if even that fails the screen says the devices may come back after a restart.
 - **In the browser** (Mackie's `EXTERNAL`, known before the pages are built) System Lock,
   Factory Reset, Format USB Drive and the cards Network and Remote Control are grey (patch.py,
   `DLZMOD_external`; "Mod settings", In a browser; Mackie's second Factory Reset, on the System tab's brightness card, it

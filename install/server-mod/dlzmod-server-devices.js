@@ -83,12 +83,12 @@ function DLZMOD_deviceList(now = Date.now()) {
 
 // ---- the mixer's own screen changes one
 
-// deviceForget, deviceName {name, "": what it is} and deviceMay {on}, each with the device's id (DLZMOD_net, from
-// the mixer's own screen). Done: no message, the screen shows it
+// deviceForget {paired: also those it paired}, deviceName {name, "": what it is} and deviceMay {on}, each with the
+// device's id (DLZMOD_net, from the mixer's own screen). Done: no message, the screen shows it
 function DLZMOD_deviceCommand(a, result, reply) {
   const p = DLZMOD_pair(), hash = p.tokens.find((t) => p.devices[t].id === a.id);
   const why = !hash ? "This device is not paired any more"
-    : a.op === "deviceForget" ? DLZMOD_deviceForget(hash)
+    : a.op === "deviceForget" ? DLZMOD_deviceForget(hash, a.paired === true)
     : a.op === "deviceName" ? DLZMOD_deviceSet(hash, { name: DLZMOD_deviceName(a.name) })
     : a.op === "deviceMay" ? DLZMOD_deviceSet(hash, { may: a.on === true })
     : "Unknown device action";
@@ -99,11 +99,11 @@ function DLZMOD_deviceCommand(a, result, reply) {
 
 // its token goes and with it its connections and its code (DLZMOD_pairCommit); a random PIN is new, as with
 // Forget All Devices. "" when done, else what to tell
-function DLZMOD_deviceForget(hash) {
-  const p = DLZMOD_pair();
+function DLZMOD_deviceForget(hash, paired) {
+  const p = DLZMOD_pair(), goes = (t) => t === hash || (paired && p.devices[t].by === hash);
   const r = DLZMOD_pairCommit({ on: true, pin: p.own ? p.pin : DLZMOD_newPin(), own: p.own,
-    tokens: p.tokens.filter((t) => t !== hash) }, true);
-  console.log("dlzmod: a paired device was forgotten on the screen");
+    tokens: p.tokens.filter((t) => !goes(t)) }, true);
+  console.log("dlzmod: a paired device was forgotten on the screen" + (paired ? ", and those it paired" : ""));
   return r === "saved" ? "" : r === "removed"
     ? "The device is forgotten.\nThe card could not save it,\nso Remote Control is off."
     : "Forgotten now, but the card could not save it:\nit may come back after a restart.";
@@ -139,13 +139,6 @@ function DLZMOD_deviceMay(hash) {
   return p.on && p.tokens.includes(hash) && p.devices[hash].may;
 }
 
-// Whether a code of this device's can pair now: asked when it is made and again when it is used. Not during the
-// pause after wrong PINs, and not a 17th device: that would push out one of the owner's
-function DLZMOD_deviceMayNow(hash, now) {
-  const p = DLZMOD_pair();
-  return DLZMOD_deviceMay(hash) && !DLZMOD_pairStopped(p) && now >= p.until && p.tokens.length < DLZMOD_DEVICE.MAX;
-}
-
 function DLZMOD_deviceAsked(hash) {
   if (!DLZMOD_deviceAsks.has(hash)) DLZMOD_deviceAsks.set(hash, { times: [], pairings: 0 });
   return DLZMOD_deviceAsks.get(hash);
@@ -154,8 +147,8 @@ function DLZMOD_deviceAsked(hash) {
 // why this device gets no code now, "" when it does. One code at a time on the whole mixer, whoever shows it
 function DLZMOD_deviceRefused(hash, now) {
   const p = DLZMOD_pair(), asked = DLZMOD_deviceAsked(hash);
-  if (p.tokens.length >= DLZMOD_DEVICE.MAX) return "Too many devices are paired.\nForget one on the mixer first.";
-  if (!DLZMOD_deviceMayNow(hash, now)) return "Too many wrong PINs.\nTry again later.";
+  if (DLZMOD_pairFull(p)) return DLZMOD_DEVICE.MAX + " devices are paired.\nForget one on the mixer first.";
+  if (DLZMOD_pairStopped(p) || now < p.until) return "Too many wrong PINs.\nTry again later.";
   if (DLZMOD_pairCodeOn(now) && DLZMOD_pairCodeState.by !== hash) {
     return "Another device is being paired.\nTry again in a moment.";
   }
@@ -199,14 +192,15 @@ function DLZMOD_deviceAddress(socket) {
   return ip.test(own) && !DLZMOD_isLocal(own) ? own : host;
 }
 
-// a device was paired with this one's code: the owner did not see it happen, so the mixer's screen says so
+// a device was paired with this one's code (by), or with the PIN and nobody had it open on the mixer (by ""): the
+// owner did not see it happen, so the mixer's screen says so
 function DLZMOD_deviceAdded(hash, by) {
   const p = DLZMOD_pair();
-  DLZMOD_deviceAsked(by).pairings++;
+  if (by) DLZMOD_deviceAsked(by).pairings++;
   try {
     DLZMOD_noteState.screen({ cmd: "DLZMOD_DEVICE_ADDED", id: 0,
-      data: { name: DLZMOD_deviceLabel(p.devices[hash]), by: DLZMOD_deviceLabel(p.devices[by]) } });
+      data: { name: DLZMOD_deviceLabel(p.devices[hash]), by: by ? DLZMOD_deviceLabel(p.devices[by]) : "" } });
   } catch (e) {
-    console.error("dlzmod: the screen was not told of a device paired by another:", e.message);
+    console.error("dlzmod: the screen was not told of a new paired device:", e.message);
   }
 }

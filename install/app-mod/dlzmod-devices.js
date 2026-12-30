@@ -87,7 +87,7 @@ function DLZMOD_devicesRow(t, d, y, w) {
   const { ROW } = DLZMOD_DEVICES_POPUP;
   t.fRect(Color.buttonBg, 0, y, w, ROW);
   t.drawText(d.name, 16, y + 21, { color: Color.white, font: Font.font(500, "15pt"), align: "left", valign: "middle" });
-  t.drawText(DLZMOD_deviceLine(d), 16, y + 45, DLZMOD_note());
+  t.drawText(DLZMOD_deviceLine(d), 16, y + 45, DLZMOD_note({ max: w - 32 - (d.may ? 124 : 0) }));
   if (d.connected) t.drawText("Connected now", w - 16, y + 21, DLZMOD_note({ color: Color.main, align: "right" }));
   if (d.may) t.drawText("May pair others", w - 16, y + 45, DLZMOD_note({ align: "right" }));
 }
@@ -152,8 +152,11 @@ function DLZMOD_devicePaint(t, d) {
     t.drawText(DLZMOD_deviceLine(d) + (d.connected ? ". Connected now" : ""), mid, 76,
       DLZMOD_note({ align: "center", max: W - 48 }));
   }
-  DLZMOD_paintRow(t, 24, MAY, "May Pair Other Devices", "It can show a code that pairs one more device",
-    W - 24 - 72 - 32);
+  const max = W - 24 - 72 - 32;
+  DLZMOD_paintRow(t, 24, MAY, "May Pair Other Devices", "It can show a code that pairs one more device", max);
+  if ((DLZMOD_pairInfo() || {}).own) {
+    t.drawText("Whoever knows your own PIN can pair too", 24, MAY + 36, DLZMOD_note({ max }));
+  }
 }
 
 // a change for one device, behind the spinner; then the device again
@@ -175,33 +178,43 @@ function DLZMOD_deviceRename(d) {
   }, 24, d.name, () => DLZMOD_deviceBack(d));
 }
 
-// asks first, and says what forgetting alone does not undo
+// asks first, and says what forgetting alone does not undo. One that paired others: only this one, or those too
 function DLZMOD_deviceForget(d) {
-  const own = !!(DLZMOD_pairInfo() || {}).own;
+  const own = !!(DLZMOD_pairInfo() || {}).own, osc = DLZMOD_oscInfo() || {};
+  let answered = false;
+  const forget = (more) => {
+    DLZMOD_netBusy("Forgetting the device…", 30, $FA.lock, DLZMOD_devicesBack);
+    $NET.cmd("DLZMOD_NET", Object.assign({ op: "deviceForget", id: d.id }, more));
+  };
+  const both = d.paired === 1 ? "Both Devices" : "All " + (d.paired + 1) + " Devices";
+  const all = DLZMOD_popupButton(both, "delete", function () {
+    answered = true;
+    this.parent.destroy();
+    forget({ paired: true });
+  });
   DLZMOD_askOver({
-    title: "Forget This Device?", w: 640, font: Font.font(500, "17pt"), textDY: 32,
+    title: "Forget This Device?", w: d.paired ? 760 : 640, font: Font.font(500, "17pt"), textDY: 32,
     text: d.name + (d.name.length > 16 ? "\n" : " ") + "is disconnected and must be paired again." +
       (own ? "\nChange the PIN too if its owner knows it." : "") +
-      (d.paired ? "\n" + (d.paired === 1 ? "The device" : "The " + d.paired + " devices") + " it paired stay" +
-        (d.paired === 1 ? "s" : "") + " paired." : ""),
-    buttons: [DLZMOD_popupButton("Forget", "delete"), DLZMOD_popupButton(lang.CANCEL)],
+      (osc.on && (osc.devices || []).length ? "\nIf it also uses OSC, remove it in OSC..." : "") +
+      (d.paired ? "\nIt paired " + (d.paired === 1 ? "another device" : d.paired + " other devices") + "." : ""),
+    buttons: [DLZMOD_popupButton(d.paired ? "Only This One" : "Forget", "delete"), ...(d.paired ? [all] : []),
+      DLZMOD_popupButton(lang.CANCEL)],
     icon: $FA.lock,
-    func: () => {
-      DLZMOD_netBusy("Forgetting the device…", 30, $FA.lock, DLZMOD_devicesBack);
-      $NET.cmd("DLZMOD_NET", { op: "deviceForget", id: d.id });
-    },
-  }, () => DLZMOD_deviceBack(d), true);
+    func: () => forget(),
+  }, () => !answered && DLZMOD_deviceBack(d), true);
 }
 
-// ---- a device paired by another one
+// ---- a device paired by another one, or with the PIN and nobody had it open here (n.by "")
 
 // The mixer's screen says so once it is free (DLZMOD_askAlone); it stays until somebody closes it, also when the
 // mixer slept meanwhile. Another one before that joins it
 function DLZMOD_deviceNote(n) {
   const ui = DLZMOD_devicesUi;
   if (!n || !n.name) return;
-  const long = (n.name + n.by).length > 24;
-  const added = ui.added = ui.added.concat(n.name + (long ? "\n" : " ") + "was paired by " + n.by);
+  const long = (n.name + n.by).length >= 24;
+  const added = ui.added = ui.added.concat(n.name + (long ? "\n" : " ") + "was paired " +
+    (n.by ? "by " + n.by : "with the PIN"));
   DLZMOD_askAlone("DLZMOD_deviceAdded", () => {
     ui.added = added;   // the older message, closed for this one, had cleared them
     const shown = added.slice(added.some((s) => s.includes("\n")) ? -2 : -4), more = added.length - shown.length;

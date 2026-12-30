@@ -339,6 +339,7 @@ async function DLZMOD_settingsStore(req, root, len, mounts, model) {
     await fh.close();
     fh = null;
     const scan = await DLZMOD_settingsScan(part, model);
+    if (req.dlzmodGone) throw cut("The upload was cut off. Nothing was kept.");
     // synced again under its new name: FAT writes a renamed file's size only when the kernel writes
     // its inode back (DLZMOD_uploadPlace)
     // a question still open on the screen was about the file that goes now

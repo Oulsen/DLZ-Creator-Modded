@@ -265,13 +265,100 @@ test("devices: Rename: a plain name of at most 24 characters, what it is when em
   await screen({ op: "deviceForget", id: list()[1].id });
   assert.strictEqual(list()[0].by, "iPhone", "forgotten: as it was called when it paired");
 });
-test("devices: at most 16; the one pushed out by a PIN on the screen loses its open page too", () => {
+test("devices: 16 paired: a right PIN or code is refused in words, a wrong PIN does not count, the code works once one is gone", async () => {
   on("cap");
-  const first = connect(pairAs("iPhone"));
-  for (let i = 0; i < 15; i++) pairAs("Mac");
-  assert.strictEqual(first.socket.dropped, 0);
+  const first = connect(pairAs("iPhone")), T = ctx.DLZMOD_monoNow();
+  for (let i = 0; i < 14; i++) pairAs("Mac");
+  assert.strictEqual(status().full, false);
   pairAs("Mac");
-  assert.deepStrictEqual([first.socket.dropped, status().devices, Object.keys(state().devices).length], [1, 16, 16]);
+  assert.strictEqual(status().full, true);
+  const key = newCode(), { pin } = status(), text = /16 devices are paired\. Forget one on the mixer first\./;
+  for (const body of ["pin=" + pin, "key=" + key, ...Array(6).fill("pin=000000")]) {
+    const r = await post(body);
+    assert.match(r.body, text, body.slice(0, 4));
+    assert.strictEqual(r.headers["Set-Cookie"], undefined);
+  }
+  assert.deepStrictEqual([pair().fails, pair().pauses, pair().until > T, status().code, status().pin], [0, 0, false, true, pin]);
+  assert.deepStrictEqual([first.socket.dropped, status().devices, Object.keys(state().devices).length], [0, 16, 16]);
+  // (a place free by itself: a Forget would end the code)
+  const p = pair(), last = p.tokens.pop();
+  assert.strictEqual(tryCode(key).ok, true);
+  assert.ok(!p.tokens.includes(last));
+});
+test("devices: a state file with more than 16 loads as before: the newest 16", () => {
+  const tokens = Array.from({ length: 18 }, (x, i) => String(i).padStart(64, "0"));
+  on("over", { on: true, pin: "123456", own: false, tokens });
+  assert.deepStrictEqual([plain(pair().tokens), status().full], [tokens.slice(2), true]);
+});
+test("devices: Forget This Device takes those it paired along when asked, never others", async () => {
+  for (const [more, left] of [[{}, ["Mac", "Android phone", "iPad"]], [{ paired: "yes" }, ["Mac", "Android phone", "iPad"]],
+    [{ paired: true }, ["Mac"]]]) {
+    const d = await guestWithRight("along"), children = [];
+    for (const kind of ["iPad", "Android phone"]) children.push(connect(tryCode((await code(d)).key, undefined, "?", kind).token));
+    pairAs("Mac");
+    await screen({ op: "deviceForget", id: byName("iPhone").id, ...more });
+    assert.deepStrictEqual(list().map((x) => x.name), left);
+    assert.deepStrictEqual(children.map((c) => c.socket.dropped), left.length === 1 ? [1, 1] : [0, 0]);
+  }
+});
+test("devices: what a forgotten device still sends or loads ends at once, the others' goes on", async () => {
+  const run = (token) => {
+    const req = httpReq("192.168.1.50", "/dlzmod-rec/x", { headers: { cookie: cookie(token) } });
+    const res = Object.assign(new (require("events"))(), httpRes(), { destroyed: 0, destroy() {
+      this.destroyed++;
+      this.emit("close");
+    } });
+    for (const k of ["on", "emit"]) res[k] = require("events").prototype[k];
+    let went = false;
+    ctx.DLZMOD_remoteHttp(req, res, () => (went = true));
+    assert.ok(went);
+    return { req, res };
+  };
+  for (const [what, end, others] of [["forgotten", () => screen({ op: "deviceForget", id: byName("iPhone").id }), 0],
+    ["Forget All Devices", () => forgetAll(), 1], ["off", () => pairSet(false), 1]]) {
+    on("requests");
+    const phone = pairAs("iPhone"), a = run(phone), b = run(pairAs("Mac")), done = run(phone);
+    done.res.emit("close");
+    assert.strictEqual(ctx.DLZMOD_pairedRequests.size, 2, "a finished one is not kept");
+    await end();
+    assert.deepStrictEqual([a.res.destroyed, a.req.dlzmodGone, b.res.destroyed, done.res.destroyed], [1, true, others, 0], what);
+    forgetAll();
+    ctx.DLZMOD_pairedRequests.clear();
+  }
+});
+test("devices: paired with the PIN while Pair a Device is not open on the mixer: its screen says so", async () => {
+  on("told");
+  ctx.DLZMOD_pairPopup.seen = -Infinity;
+  const told = [], screen0 = ctx.DLZMOD_noteState.screen, { log } = ctx.console;
+  ctx.DLZMOD_noteState.screen = (m) => told.push(plain(m.data));
+  ctx.console.log = () => {};
+  const poll = () => screen({ op: "status", only: "pair", code: true });
+  try {
+    pairAs("Mac");
+    assert.deepStrictEqual(told, [{ name: "Mac", by: "" }]);
+    for (const open of [() => screen({ op: "pairCode", show: true }), poll, () => screen({ op: "pairCode", show: false })]) {
+      await open();
+      pairAs("Mac");
+      assert.strictEqual(told.length, 1, "somebody sees it in the popup");
+    }
+    await screen({ op: "pairCode", show: false, closed: true });
+    pairAs("iPad");
+    assert.strictEqual(told.length, 2, "closed");
+    await poll();
+    pairAs("iPhone", ctx.DLZMOD_monoNow() + 5001);
+    assert.strictEqual(told.length, 3, "silent: the mixer sleeps, or the screen went");
+  } finally {
+    ctx.DLZMOD_noteState.screen = screen0;
+    ctx.console.log = log;
+  }
+});
+test("pairing by a device: the screen's popup does not take it for its own, and its random PIN stays", async () => {
+  const d = await guestWithRight("notmine"), before = status();
+  assert.strictEqual(tryCode((await code(d)).key).ok, true);
+  assert.deepStrictEqual([status().pairings, status().pin], [before.pairings, before.pin]);
+  assert.strictEqual(tryCode(newCode()).ok, true);
+  assert.strictEqual(status().pairings, before.pairings + 1);
+  assert.notStrictEqual(status().pin, before.pin);
 });
 test("devices: the card is written for a pairing, a forget, a name and the right, never for a look or a connection", async () => {
   const d = await guestWithRight("writes"), write = ctx.DLZMOD_writeDurable;
@@ -369,11 +456,10 @@ test("pairing by a device: the address in its code: the IP it uses, else the mix
   assert.deepStrictEqual([at("fe80::1"), at("127.0.0.1"), at(undefined)], Array(3).fill("studio-a.local"));
   assert.strictEqual(ctx.DLZMOD_deviceAddress({ handshake: { headers: { host: "a.local" } } }), "a.local");
 });
-test("pairing by a device: the right gone, the device forgotten, Remote Control off or a pause: its code is worth nothing", async () => {
+test("pairing by a device: the right gone, the device forgotten, Remote Control off: its code is worth nothing", async () => {
   const ends = {
     "the right taken away": () => allow("iPhone", false), "forgotten": () => screen({ op: "deviceForget", id: byName("iPhone").id }),
     "Forget All Devices": () => forgetAll(), "off": () => pairSet(false), "off and on": () => (pairSet(false), pairSet(true)),
-    "the pause after wrong PINs": () => (pair().until = ctx.DLZMOD_monoNow() + 60000), "stopped": () => (pair().pauses = 10),
     // as if the change had missed the code: it is looked at once more when it is used
     "the right, in memory alone": () => (pair().devices[pair().tokens[0]].may = false),
   };
@@ -383,11 +469,14 @@ test("pairing by a device: the right gone, the device forgotten, Remote Control 
     await end();
     const before = status().devices;
     assert.strictEqual(tryCode(key).ok, false, what);
-    pair().until = 0;
-    pair().pauses = 0;
-    assert.strictEqual(tryCode(key).ok, false, what + ": ended, not only held up");
     assert.strictEqual(status().devices, before, what);
   }
+  // wrong PINs, from anybody on the network, only hold it up, as they do the screen's own code
+  const h = await guestWithRight("held"), { key } = await code(h);
+  for (let i = 0; i < 5; i++) pairTry("000000");
+  assert.ok(tryCode(key).wait > 0);
+  pair().until = 0;
+  assert.strictEqual(tryCode(key).ok, true, "after the pause");
   const d = await guestWithRight("paused");
   pair().pauses = 10;
   const s = await code(d);
@@ -465,10 +554,9 @@ test("pairing by a device: never a 17th device, which would push out one of the 
   for (let i = 0; i < 14; i++) pairAs("Mac");
   const { key } = await code(d);
   assert.strictEqual(tryCode(key).ok, true, "the 16th");
-  assert.match((await code(d)).refused, /^Too many devices are paired/);
+  assert.match((await code(d)).refused, /^16 devices are paired/);
   // a code from before, used once there are 16
-  ctx.DLZMOD_pairCodeNew(undefined, d.hash);
-  assert.strictEqual(ctx.DLZMOD_pairCodeOn(), false);
+  assert.strictEqual(tryCode(ctx.DLZMOD_pairCodeNew(undefined, d.hash)).full, true);
   assert.strictEqual(status().devices, 16);
 });
 test("forgotten: the mixer tells a browser that is not paired, and only that one, on the page and with Remote Control off", () => {

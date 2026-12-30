@@ -424,13 +424,13 @@ test("pairing: only by the mixer's IP address, its .local name or localhost (DNS
   assert.strictEqual(allowed(handshake("192.168.1.50", asHost(undefined, "http://" + HOST))), false, "no Host, but an Origin");
   assert.strictEqual(admit(fakeSocket("192.168.1.50", asHost("evil.example", "http://evil.example")), {}), false);
 });
-test("pairing: at most 16 devices, the oldest goes first", () => {
+test("pairing: at most 16 devices, nobody is pushed out", () => {
   pairIn("cap");
   pairSet(true);
   const tokens = [];
-  for (let i = 0; i < 17; i++) tokens.push(pairOne());
-  assert.strictEqual(pairValid(cookie(tokens[0])), false, "the first one paired");
-  for (const t of tokens.slice(1)) assert.strictEqual(pairValid(cookie(t)), true);
+  for (let i = 0; i < 16; i++) tokens.push(pairOne());
+  assert.deepStrictEqual(plain(pairTry(pairStatus().pin)), { ok: false, wait: 0, full: true });
+  for (const t of tokens) assert.strictEqual(pairValid(cookie(t)), true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ctx.DLZMOD_pairDir(), "state.json"), "utf8")).tokens.length, 16);
 });
 // #48: paired devices delete and rename again, recordings only in the recordings folders

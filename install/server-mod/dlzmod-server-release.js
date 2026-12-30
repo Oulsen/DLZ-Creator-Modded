@@ -803,6 +803,7 @@ async function DLZMOD_uploadRun(req, dir, name, len, mounts) {
     if ((await fh.stat()).size !== len - 64) throw new Error("the package on the card is not the size sent");
     await fh.close();
     fh = null;
+    if (req.dlzmodGone) throw cut("The upload was cut off.\nNothing was kept.");
     // the watch runs on (its "recently writable" mark) until the end: a read-only remount between
     // removing the old update files and the renames would leave none
     await DLZMOD_uploadPlace(dir, name, tar, sig, body.head, placed);

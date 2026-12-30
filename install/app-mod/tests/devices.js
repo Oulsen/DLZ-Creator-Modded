@@ -183,9 +183,9 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
     for (const [d, own, text] of [
       [PHONE, false, "iPhone is disconnected and must be paired again."],
       [PHONE, true, "iPhone is disconnected and must be paired again.\nChange the PIN too if its owner knows it."],
-      [{ ...PHONE, paired: 1 }, false, "iPhone is disconnected and must be paired again.\nThe device it paired stays paired."],
+      [{ ...PHONE, paired: 1 }, false, "iPhone is disconnected and must be paired again.\nIt paired another device."],
       [{ ...PHONE, name: "W".repeat(24) }, false, "W".repeat(24) + "\nis disconnected and must be paired again."],
-      [{ ...PHONE, paired: 2 }, false, "iPhone is disconnected and must be paired again.\nThe 2 devices it paired stay paired."],
+      [{ ...PHONE, paired: 2 }, false, "iPhone is disconnected and must be paired again.\nIt paired 2 other devices."],
     ]) {
       at([d], { own });
       ctx.DLZMOD_devicePopup("a1");
@@ -208,6 +208,49 @@ test("a paired device: Forget asks in red, with what it does not undo; Cancel go
     ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "" });
     await tick(20);
     assert.ok(devicesUi.popup && !devicesUi.one);
+  } finally {
+    reset();
+  }
+});
+test("a paired device: Forget with others it paired: only this one, or those too, both red; OSC has its own list", async () => {
+  try {
+    for (const [paired, labels] of [[1, ["Only This One", "Both Devices"]], [3, ["Only This One", "All 4 Devices"]]]) {
+      for (const i of [0, 1]) {
+        at([{ ...PHONE, paired }]);
+        ctx.DLZMOD_devicePopup("a1");
+        pressIn(devicesUi.one, "Forget This Device...");
+        await tick(20);
+        const c = ui.popups[0], b = c.opts.buttons;
+        assert.deepStrictEqual(plain(b.slice(0, 2).map((x) => [x.text, x.colors])), labels.map((l) => [l, ["deny", "red"]]));
+        assert.deepStrictEqual([b.length, c.opts.w], [3, 760]);
+        if (i) b[1].onPress.call({ parent: { destroy: () => endQuestion(c, false) } });
+        else endQuestion(c, true);
+        await tick(20);
+        assert.deepStrictEqual(sent(), ["DLZMOD_NET", i ? { op: "deviceForget", id: "a1", paired: true } : { op: "deviceForget", id: "a1" }]);
+        assert.deepStrictEqual([devicesUi.one, ui.progress.length], [null, 1], "the spinner, not the device again");
+        ctx.DLZMOD_netIdle();
+      }
+    }
+    for (const [osc, says] of [[undefined, false], [{ on: false, devices: [{}] }, false], [{ on: true, devices: [] }, false],
+      [{ on: true, devices: [{ ip: "10.0.0.2", port: 0 }] }, true]]) {
+      reset();
+      settings();
+      onScreen("network");
+      ctx.DLZMOD_setNetState({ pair: PAIR, osc });
+      ctx.DLZMOD_deviceForget(PHONE);
+      assert.strictEqual(/\nIf it also uses OSC, remove it in OSC\.\.\.$/.test(ui.popups[0].text), says, JSON.stringify(osc));
+    }
+  } finally {
+    reset();
+  }
+});
+test("a paired device: with an own PIN the right alone keeps nobody out, and its popup says so", () => {
+  try {
+    for (const own of [false, true]) {
+      at([PHONE], { own });
+      ctx.DLZMOD_devicePopup("a1");
+      assert.strictEqual(textsOf(texts(devicesUi.one)).includes("Whoever knows your own PIN can pair too"), own);
+    }
   } finally {
     reset();
   }
@@ -272,9 +315,9 @@ test("a device paired by another one: the screen says so, also when it sleeps; m
       assert.strictEqual(open.length, 0);
       ctx.DLZMOD_deviceNote({ name: "Android phone", by: "iPhone" });
       assert.deepStrictEqual([open.length, open[0].title, open[0].text], [1, "New Device", "Android phone was paired by iPhone"]);
-      ctx.DLZMOD_deviceNote({ name: "Mac", by: "iPhone" });
+      ctx.DLZMOD_deviceNote({ name: "Mac", by: "" });
       assert.deepStrictEqual([open.length, open[0].title, open[0].text],
-        [1, "New Devices", "Android phone was paired by iPhone\nMac was paired by iPhone"]);
+        [1, "New Devices", "Android phone was paired by iPhone\nMac was paired with the PIN"]);
       open[0].close();
       for (let i = 1; i < 7; i++) ctx.DLZMOD_deviceNote({ name: "Mac " + i, by: "iPhone" });
       assert.strictEqual(open[0].text, "2 more, and\n" + [3, 4, 5, 6].map((i) => "Mac " + i + " was paired by iPhone").join("\n"));

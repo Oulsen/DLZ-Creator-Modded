@@ -157,6 +157,18 @@ test("Pair a Device: no code without a network, and one by itself once there is 
     reset();
   }
 });
+test("Pair a Device: 16 devices paired: in red, beside the code and the PIN; closing says that it closed", () => withPopup((popup) => {
+  const full = "16 devices are paired. Forget one first.";
+  answer({ full: true, wait: 40 }, KEY);
+  assert.strictEqual(seen().texts.find((t) => t[0] === full)[3].color, "red2");
+  popup.other.onPress();
+  assert.ok(seen().words.includes(full));
+  assert.strictEqual(ui.cmds.at(-1)[1].closed, undefined, "still open");
+  answer({ full: false });
+  assert.ok(!seen().words.includes(full));
+  popup.close();
+  assert.deepStrictEqual(ui.cmds.at(-1), ["DLZMOD_NET", { op: "pairCode", show: false, closed: true }]);
+}));
 test("Pair a Device: without a network the PIN can still be seen and changed, the address follows once there is one", () => {
   reset();
   settings();

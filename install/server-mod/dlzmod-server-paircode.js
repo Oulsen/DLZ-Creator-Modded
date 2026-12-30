@@ -11,6 +11,14 @@ const DLZMOD_PAIR_CODE = { LIFE: 180000, SILENCE: 15000 };
 // device whose browser shows it (its token's hash, dlzmod-server-devices.js), "" for the mixer's own screen
 var DLZMOD_pairCodeState = { hash: null, until: 0, seen: 0, by: "" };
 
+// when the popup on the mixer's own screen, with the code or the PIN, last said that it is open (every 2 s)
+var DLZMOD_pairPopup = { seen: -Infinity };
+const DLZMOD_PAIR_POPUP_MS = 5000;
+
+function DLZMOD_pairPopupOpen(now = DLZMOD_monoNow()) {
+  return now - DLZMOD_pairPopup.seen < DLZMOD_PAIR_POPUP_MS;
+}
+
 function DLZMOD_pairCodeHash(key) {
   const crypto = require("crypto");
   return crypto.createHash("sha256").update(String(key)).digest();
@@ -31,17 +39,19 @@ function DLZMOD_pairCodeEnd(by = DLZMOD_pairCodeState.by) {
 }
 
 // whether a code can pair now. Its time is over, the popup went without a word (the screen restarted, the mixer
-// sleeps), or the device that shows it may not pair others now: it ends here
+// sleeps), or the device that shows it may not pair others any more: it ends here. A pause after wrong PINs only
+// holds it up (DLZMOD_pairGuess), or anybody on the network could end every code
 function DLZMOD_pairCodeOn(now = DLZMOD_monoNow()) {
   const s = DLZMOD_pairCodeState;
   if (s.hash && now < s.until && now - s.seen < DLZMOD_PAIR_CODE.SILENCE &&
-    (!s.by || DLZMOD_deviceMayNow(s.by, now))) return true;
+    (!s.by || DLZMOD_deviceMay(s.by))) return true;
   DLZMOD_pairCodeEnd();
   return false;
 }
 
 // the popup's poll: it is still open
 function DLZMOD_pairCodeSeen(now = DLZMOD_monoNow(), by = "") {
+  if (!by) DLZMOD_pairPopup.seen = now;
   if (DLZMOD_pairCodeOn(now) && DLZMOD_pairCodeState.by === by) DLZMOD_pairCodeState.seen = now;
 }
 
@@ -56,10 +66,12 @@ function DLZMOD_pairCodeTry(key, now = DLZMOD_monoNow(), from = "?", kind = "") 
   return r;
 }
 
-// a new code (show), or its own ended, from the mixer's own screen (DLZMOD_net; a paired device's: DLZMOD_deviceCode).
-// It takes the place of a device's code. Somebody is there: pairing goes on after too many wrong PINs, as with Show PIN
+// a new code (show), or its own ended, from the mixer's own screen (DLZMOD_net; a paired device's:
+// DLZMOD_deviceCode). closed: its popup went. It takes the place of a device's code. Somebody is there: pairing goes
+// on after too many wrong PINs, as with Show PIN
 function DLZMOD_pairCodeCommand(a, reply) {
   const answer = { only: "pair" };
+  DLZMOD_pairPopup.seen = a.closed ? -Infinity : DLZMOD_monoNow();
   if (a.show) {
     DLZMOD_pairResume();
     answer.key = DLZMOD_pairCodeNew();

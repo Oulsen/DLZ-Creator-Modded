@@ -107,7 +107,7 @@ const httpReq = (address, p, o = {}) => Object.assign(new (require("events"))(),
   }, destroy() {
     this.destroyed = true;
   } });
-const httpRes = () => ({ status: 0, headers: {}, body: "",
+const httpRes = () => ({ status: 0, headers: {}, body: "", on() {},
   setHeader(name, value) {
     this.headers[name] = value;
   },

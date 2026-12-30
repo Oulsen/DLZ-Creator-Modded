@@ -928,6 +928,12 @@ test("update upload: cut off, a failed remount, a full card: nothing of it kept,
     assert.deepStrictEqual(ls(up.dir), kept);
     assert.ok(!ctx.DLZMOD_updateWrite.running);
   }
+  // all of it came in, but its device was forgotten meanwhile (DLZMOD_pairEndRequests)
+  const gone = upMedia(), greq = upReq([SIG, PKG]);
+  old(gone);
+  greq.dlzmodGone = true;
+  await upCall(gone, greq);
+  assert.deepStrictEqual(ls(gone.dir), kept);
   // fewer bytes than announced
   const short = upMedia();
   old(short);

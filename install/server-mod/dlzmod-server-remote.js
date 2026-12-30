@@ -1,9 +1,11 @@
 // This part: the originals not served, and Remote Control: pairing, PIN, cookies, the remote page.
 
 // Made on first use: the pairing state (DLZMOD_pair) and the paired socket.io connections, each with its device
-// ({hash, send}, DLZMOD_remoteAdmit, for DLZMOD_pairDrop)
+// ({hash, send}, DLZMOD_remoteAdmit, for DLZMOD_pairDrop). pairedRequests: their HTTP requests that still run, by
+// the response: {hash, req}
 var DLZMOD_pairState;
 var DLZMOD_pairedSockets;
+var DLZMOD_pairedRequests = new Map();
 
 // express middleware in front of the static /srv: the originals kept next to the patched files
 // (*.orig: Mackie's server.js and app.js, srv_data.json from install day) and atomic-write temp
@@ -51,7 +53,7 @@ function DLZMOD_newPin() {
 const DLZMOD_PAIR_PAUSES = 10;
 
 // the state, read once per folder (the tests swap DLZMOD_pairDir). In memory only: fails/until, the wrong-PIN
-// pause, and pairings, how many since the start
+// pause, and pairings, how many with the screen's own code or PIN since the start
 function DLZMOD_pair() {
   const fs = require("fs");
   const p = DLZMOD_pairState || (DLZMOD_pairState = {});
@@ -157,6 +159,10 @@ function DLZMOD_originOk(headers) {
   return h.origin === "http://" + h.host;
 }
 
+function DLZMOD_pairFull(p) {
+  return p.tokens.length >= DLZMOD_DEVICE.MAX;
+}
+
 function DLZMOD_pairStopped(p) {
   return p.pauses >= DLZMOD_PAIR_PAUSES;
 }
@@ -175,18 +181,28 @@ function DLZMOD_pairResume() {
 function DLZMOD_pairTry(pin, now = DLZMOD_monoNow(), from = "?", kind = "") {
   const crypto = require("crypto");
   const given = Buffer.from(String(pin || "").trim());
-  return DLZMOD_pairGuess((p) => given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin)),
+  const r = DLZMOD_pairGuess((p) => given.length === 6 && crypto.timingSafeEqual(given, Buffer.from(p.pin)),
     now, from, { counts: true, kind: kind, by: "" });
+  // nobody at the mixer who waits for it: an own PIN lets in whoever knows it
+  if (r.ok && !DLZMOD_pairPopupOpen(now)) DLZMOD_deviceAdded(DLZMOD_pairHash(r.token), "");
+  return r;
 }
 
-// one try to pair, with a PIN or a scanned code's key: {ok, token} or {ok: false, wait (seconds), off,
-// stopped}. isRight(p): whether it was right, not asked during a pause. counts: a wrong one counts toward the
-// next pause, which holds up both kinds. kind: what the device is; by: the paired device whose code it used
-function DLZMOD_pairGuess(isRight, now, from, { counts, kind, by }) {
-  const p = DLZMOD_pair();
+// why nobody pairs now, whatever they send: DLZMOD_pairGuess's answer, or null. With all places taken nobody is pushed
+// out: a device that may pair others could else drop the owner's
+function DLZMOD_pairHeld(p, now) {
   if (!p.on) return { ok: false, off: true, wait: 0 };
   if (DLZMOD_pairStopped(p)) return { ok: false, wait: 0, stopped: true };
   if (now < p.until) return { ok: false, wait: Math.ceil((p.until - now) / 1000) };
+  return DLZMOD_pairFull(p) ? { ok: false, wait: 0, full: true } : null;
+}
+
+// one try to pair, with a PIN or a scanned code's key: {ok, token} or {ok: false, wait (seconds), off, stopped,
+// full}. isRight(p): whether it was right, not asked while DLZMOD_pairHeld. counts: a wrong one counts toward the
+// next pause, which holds up both kinds. kind: what the device is; by: the paired device whose code it used
+function DLZMOD_pairGuess(isRight, now, from, { counts, kind, by }) {
+  const p = DLZMOD_pair(), held = DLZMOD_pairHeld(p, now);
+  if (held) return held;
   if (!isRight(p)) {
     if (counts && ++p.fails >= 5) {
       p.fails = 0;
@@ -201,14 +217,15 @@ function DLZMOD_pairGuess(isRight, now, from, { counts, kind, by }) {
   const token = require("crypto").randomBytes(32).toString("hex"), hash = DLZMOD_pairHash(token);
   const device = DLZMOD_deviceFrom({ kind: kind, at: Date.now(), by: by,
     byName: by ? DLZMOD_deviceLabel(p.devices[by]) : "" });
-  // a pairing the card did not take is not given out (it would be gone after a restart)
-  if (!DLZMOD_pairCommit({ on: true, pin: p.own ? p.pin : DLZMOD_newPin(), own: p.own,
-    tokens: p.tokens.concat(hash).slice(-DLZMOD_DEVICE.MAX), devices: { ...p.devices, [hash]: device } }, false)) {
+  // a pairing the card did not take is not given out (it would be gone after a restart). Another device's code
+  // leaves a random PIN: it may be on the mixer's screen, and nobody used it
+  if (!DLZMOD_pairCommit({ on: true, pin: p.own || by ? p.pin : DLZMOD_newPin(), own: p.own,
+    tokens: p.tokens.concat(hash), devices: { ...p.devices, [hash]: device } }, false)) {
     return { ok: false, wait: 0, failed: true };
   }
   p.fails = 0;
   p.pauses = 0;
-  p.pairings++;
+  if (!by) p.pairings++;
   console.log("dlzmod: a device was paired" + (by ? " with another device's code" : "") + ", from " + from);
   return { ok: true, token: token };
 }
@@ -275,7 +292,7 @@ function DLZMOD_ipv4s() {
 function DLZMOD_pairStatus(now = DLZMOD_monoNow(), list = false) {
   const p = DLZMOD_pair();
   const s = { on: p.on, pin: p.pin, own: p.own, devices: p.tokens.length, wait: now < p.until ? Math.ceil((p.until - now) / 1000) : 0,
-    stopped: DLZMOD_pairStopped(p), pairings: p.pairings,
+    stopped: DLZMOD_pairStopped(p), full: DLZMOD_pairFull(p), pairings: p.pairings,
     code: DLZMOD_pairCodeOn(now) && DLZMOD_pairCodeState.by === "", ips: DLZMOD_ipv4s() };
   return list ? { ...s, list: DLZMOD_deviceList() } : s;
 }
@@ -297,6 +314,22 @@ function DLZMOD_pairDrop() {
       socket.disconnect(true);
     } catch (e) {
       // best effort: a connection that cannot be dropped is closing already
+    }
+  }
+  DLZMOD_pairEndRequests(p);
+}
+
+// their downloads and uploads end as when the browser went away. gone: also an upload that has come in whole does
+// not reach its place (DLZMOD_uploadRun, DLZMOD_settingsStore)
+function DLZMOD_pairEndRequests(p) {
+  for (const [res, r] of [...DLZMOD_pairedRequests]) {
+    if (p.on && p.tokens.includes(r.hash)) continue;
+    DLZMOD_pairedRequests.delete(res);
+    r.req.dlzmodGone = true;
+    try {
+      res.destroy();
+    } catch (e) {
+      // best effort: a request that cannot be ended has ended already
     }
   }
 }
@@ -386,6 +419,8 @@ function DLZMOD_remotePaired(req, res, next, path) {
     return DLZMOD_remotePage(res, 403, "Not paired with this mixer.");
   }
   if (!DLZMOD_remoteFileOk(path)) return DLZMOD_remotePage(res, 404, "");
+  DLZMOD_pairedRequests.set(res, { hash: DLZMOD_pairHash(DLZMOD_pairToken(req.headers.cookie)), req: req });
+  res.on("close", () => DLZMOD_pairedRequests.delete(res));
   next();
 }
 
@@ -432,6 +467,9 @@ function DLZMOD_pairPost(req, res) {
     }
     if (r.off) return DLZMOD_remotePage(res, 403, "Remote Control is off.");
     if (r.stopped) return DLZMOD_remotePage(res, 200, "Too many wrong PINs. Open Pair a Device on the mixer, then try again.", true);
+    if (r.full) {
+      return DLZMOD_remotePage(res, 200, DLZMOD_DEVICE.MAX + " devices are paired. Forget one on the mixer first.", true);
+    }
     if (r.failed) return DLZMOD_remotePage(res, 503, "The mixer could not save the pairing. Try again.", true);
     DLZMOD_remotePage(res, 200, r.wait ? "Too many wrong PINs. Try again in " + r.wait + " seconds."
       : key === null ? "Wrong PIN, try again."
